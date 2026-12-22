@@ -19,9 +19,9 @@
 | The maintainer | 1.1 | 21 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
 
 > [!IMPORTANT]
-> **Test money / sandbox. Template, not legal advice; not reviewed by counsel.** No company uses Purser Cloud with
-> real data: it runs a public test preview with made-up companies and a private console preview, and no customer
-> uses it ([runbook.md](../../runbook.md#purser-cloud-added-9-november)). The processor's details below are filled in
+> **Test money / sandbox. Template, not legal advice; not reviewed by counsel.** Purser
+> Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail; its public demo at `/try` has
+> made-up companies. No customer uses it yet ([runbook.md](../../runbook.md#purser-cloud-added-9-november)). The processor's details below are filled in
 > by the site from `PURSER_LEGAL_ENTITY` (legal name, trade name, legal form, KvK number; never an address). This
 > template is the agreement such a company and Purser Cloud's operator would start from, with counsel, before any
 > real data comes in ([data-inventory.md](../../privacy/data-inventory.md#roles)). Words in **[brackets]** are for the

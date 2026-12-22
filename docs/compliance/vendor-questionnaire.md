@@ -29,7 +29,7 @@
 | Question | Answer | Evidence |
 |---|---|---|
 | Who provides the service? | Purser's maintainer, a private person in the Netherlands. **No company is registered yet** | [/privacy](../../src/redesign/privacy.ts), [instructions-for-use.md](instructions-for-use.md#1-the-provider) |
-| Is the service in production? | **No.** A public test preview with made-up companies; a private console preview; test money only, no customer | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
+| Is the service in production? | **No.** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail; a public demo at `/try` with made-up companies. No customer uses it yet | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
 | Staff with access to customer data | One person, the maintainer; no deputy | [incident-response.md](incident-response.md#roles), [templates/dpa.md](templates/dpa.md#4-confidentiality) |
 
 ## Governance and assurance
