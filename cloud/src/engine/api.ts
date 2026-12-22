@@ -79,8 +79,9 @@ export interface EngineApi {
    * `rp`: the relying party of the request's host (cloud/src/hostOrigin.ts); without it, the engine's own. `add`: one more
    * key of this person beside theirs (a security key for the company safe, a second device), at most
    * MAX_APPROVAL_KEYS_PER_PERSON (src/engine/host.ts); without it the new key replaces the one under the person's name.
+   * `by`: the signed-in person, the only one who may finish this registration. `user_id`: its own user handle.
    */
-  passkeyStart(rp?: { rpId: string; origin: string }, add?: { person: string }): Promise<{ challenge: string; code: string; exclude: string[] }>;
+  passkeyStart(rp?: { rpId: string; origin: string }, add?: { person: string }, by?: { person: string }): Promise<{ challenge: string; code: string; exclude: string[]; user_id: string }>;
   /**
    * label: the person's name, shown; person: the cloud's id for them, by which forgetPasskey finds the passkey. While
    * another key is active the new one needs `endorsement` (an active key's signature, checked by the engine), or the

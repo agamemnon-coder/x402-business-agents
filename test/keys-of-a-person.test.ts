@@ -5,7 +5,7 @@
 // name completes "one person's two keys", or replaces another person's key; a person who changed their name can no
 // longer use their own two keys; a lost, erased or deactivated person's security key keeps counting; or if a payment
 // that needs two people, two keys each and post-quantum signatures cannot be signed to the end, or runs with one of
-// those signatures missing.
+// those signatures missing; or if a key that is active already becomes somebody else's by being sent in again.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
@@ -53,6 +53,7 @@ const setting = (w: World, key: string, value: string) => w.db.prepare("INSERT I
 const status = (w: World, id: string) => (w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 const count = (w: World, table: string, id: string) => (w.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE proposal_id = ?`).get(id) as { n: number }).n;
 const transfers = (w: World) => (w.db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
+const passkeyIds = (w: World) => (w.db.prepare("SELECT credential_id FROM passkeys ORDER BY rowid").all() as { credential_id: string }[]).map((r) => r.credential_id);
 const keyRow = (w: World, table: "passkeys" | "security_keys", id: string) => w.db.prepare(`SELECT status, label FROM ${table} WHERE credential_id = ?`).get(id) as { status: string; label: string };
 
 function sign(w: World, key: FakeAuthenticator, challenge: string): AuthenticationResponseJSON {
@@ -203,6 +204,108 @@ describe("only your own key signs in your name (finding 4)", () => {
   });
 });
 
+describe("nobody makes another person's key their own by enrolling it again (findings 4 and 32)", () => {
+  /** What a claim sends: the id of a key that is active already (GET /v1/engine lists them), and nothing it proves. */
+  const claimed = (id: string) => ({ id, rawId: id, type: "public-key", clientExtensionResults: {}, response: { clientDataJSON: "AA", attestationObject: "AA" } });
+  const claim = (w: World, id: string, who: Person, more: { endorsement?: unknown; cosigned?: { by: string } } = {}) =>
+    w.host.passkeyFinish({ code: "x", credential: claimed(id), label: who.label, person: who.person, coolingOffMs: 0, ...more });
+  const whose = (w: World) => w.db.prepare("SELECT credential_id, person FROM engine_passkey_people ORDER BY rowid").all();
+
+  it("another person's active key: refused, it stays theirs, and it signs for nobody else", async () => {
+    const w = world();
+    const old = face(), mine = face();
+    await enrol(w, old, DIRK);
+    await enrol(w, mine, CARLA, { by: old });
+    const p = await waiting(w);
+    const before = whose(w);
+    // As it is, vouched for, with a second owner's word, and while a window of the caller's own is open.
+    const vouch = () => sign(w, mine, endorsementChallenge(old.credentialId, old.spkiSha256));
+    for (const more of [{}, { endorsement: vouch() }, { cosigned: { by: "u_dirk" } }]) expect(await claim(w, old.credentialId, CARLA, more)).toMatchObject({ ok: false });
+    const s = await w.host.passkeyStart(undefined, undefined, { person: CARLA.person });
+    expect(await w.host.passkeyFinish({ code: s.code, credential: old.register({ challenge: s.challenge, ...C }), label: CARLA.label, person: CARLA.person, endorsement: vouch() }))
+      .toMatchObject({ ok: false, reason: expect.stringMatching(/already an approval key .* not yours/) as string });
+    expect(whose(w)).toEqual(before);
+    expect(await approve(w, p, old, CARLA)).toMatchObject({ status: "refused", code: "not_your_key" });
+    // Not locked out of it either: it still signs for the person whose it is.
+    expect(await approve(w, p, old, DIRK)).toMatchObject({ status: "approved" });
+  });
+
+  it("a key with nobody on record: refused, whoever asks, and it stays nobody's", async () => {
+    const w = world();
+    const first = face();
+    await enrol(w, first, CARLA);
+    w.db.prepare("DELETE FROM engine_passkey_people").run();
+    const p = await waiting(w);
+    for (const who of [DIRK, CARLA]) {
+      expect(await claim(w, first.credentialId, who)).toMatchObject({ ok: false });
+      expect(await approve(w, p, first, who)).toMatchObject({ status: "refused", code: "not_your_key" });
+    }
+    expect(whose(w)).toEqual([]);
+  });
+
+  it("one person's Face ID and a colleague's security key stay waiting after the colleague claimed that Face ID", async () => {
+    const w = world();
+    const anna = face(), bob = face(), bobUsb = usb();
+    await enrol(w, anna, CARLA);
+    await enrol(w, bob, DIRK, { by: anna });
+    await securityKey(w, bobUsb, DIRK);
+    setting(w, "approval.second_key_eur", "1.00");
+    const p = await waiting(w);
+    expect(await approve(w, p, anna, CARLA)).toMatchObject({ status: "second_key" });
+    await claim(w, anna.credentialId, DIRK);
+    expect(await approve(w, p, bobUsb, DIRK)).toMatchObject({ status: "second_key" });
+    expect(status(w, p.id)).toBe("PENDING_APPROVAL");
+    expect(transfers(w)).toBe(0);
+  });
+
+  it("the same person's own answer sent again is still answered, and changes nothing", async () => {
+    const w = world();
+    const key = face();
+    const s = await w.host.passkeyStart(undefined, undefined, { person: CARLA.person });
+    const sent = { code: s.code, credential: key.register({ challenge: s.challenge, ...C }), label: CARLA.label, person: CARLA.person };
+    const first = await w.host.passkeyFinish(sent);
+    expect(first).toMatchObject({ ok: true, credential_id: key.credentialId, how: "first" });
+    expect(await w.host.passkeyFinish(sent)).toEqual(first);
+    expect(whose(w)).toEqual([{ credential_id: key.credentialId, person: CARLA.person }]);
+  });
+
+  it("a registration is finished by the person who started it: another's new key, waiting or not, is not taken over", async () => {
+    const w = world();
+    const carla = face(), next = face();
+    await enrol(w, carla, CARLA);
+    const s = await w.host.passkeyStart(undefined, undefined, { person: DIRK.person });
+    const sent = { code: s.code, credential: next.register({ challenge: s.challenge, ...C }) };
+    const vouched = () => sign(w, carla, endorsementChallenge(next.credentialId, next.spkiSha256));
+    const other = () => w.host.passkeyFinish({ ...sent, label: CARLA.label, person: CARLA.person, endorsement: vouched() });
+    expect(await other()).toMatchObject({ ok: false, reason: expect.stringMatching(/started by someone else/) as string });
+    // Waiting for its vouch now: the same answer, also to one who knows only its id.
+    expect(await w.host.passkeyFinish({ ...sent, label: DIRK.label, person: DIRK.person })).toMatchObject({ ok: false, code: "endorsement_required" });
+    expect(await other()).toMatchObject({ ok: false });
+    expect(await claim(w, next.credentialId, CARLA, { endorsement: vouched() })).toMatchObject({ ok: false });
+    expect(passkeyIds(w)).toEqual([carla.credentialId]);
+    expect(await w.host.passkeyFinish({ ...sent, label: DIRK.label, person: DIRK.person, endorsement: vouched() })).toMatchObject({ ok: true, how: "endorsed" });
+    expect(whose(w)).toEqual([{ credential_id: carla.credentialId, person: CARLA.person }, { credential_id: next.credentialId, person: DIRK.person }]);
+  });
+
+  it("whose a new key is, and how long it waits, is written with the key or the key is not enrolled", async () => {
+    const w = world();
+    const first = face(), next = face();
+    await enrol(w, first, CARLA);
+    const s = await w.host.passkeyStart(undefined, undefined, { person: DIRK.person });
+    w.db.exec("CREATE TRIGGER no_person BEFORE INSERT ON engine_passkey_people BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    const out = await w.host.passkeyFinish({ code: s.code, credential: next.register({ challenge: s.challenge, ...C }), label: DIRK.label, person: DIRK.person, endorsement: sign(w, first, endorsementChallenge(next.credentialId, next.spkiSha256)) });
+    expect(out).toMatchObject({ ok: false });
+    expect(passkeyIds(w)).toEqual([first.credentialId]);
+  });
+
+  it("each registration has a user handle of its own: a device keeps the key it has beside the new one", async () => {
+    const w = world();
+    const [a, b] = [await w.host.passkeyStart(undefined, undefined, { person: CARLA.person }), await w.host.passkeyStart(undefined, undefined, { person: CARLA.person })];
+    expect(a.user_id).toMatch(/^[\w-]{22}$/);
+    expect(b.user_id).not.toBe(a.user_id);
+  });
+});
+
 describe("a new key replaces only its own person's (finding 31)", () => {
   it("a second account under the same name enrols: the first person's key stays active, and so does what it signed", async () => {
     const w = world();
@@ -343,6 +446,8 @@ describe("a company from before 22 December: whose a security key is was known b
     expect(approvalSignatureRefusal(w.db, p.id)).toMatch(/no stored security key signature of the same person/);
     w.reopen();
     expect(status(w, p.id)).toBe("NEEDS_REAPPROVAL");
+    // What the cloud tells every owner (cloud/src/keylog/revocations.ts).
+    expect(w.host.stoppedAtOpen).toEqual({ keys: [key.credentialId], voided: [p.id] });
     later(w, 6);
     expect(await w.host.retry(p.id)).toMatchObject({ status: "nothing_to_retry" });
     expect(transfers(w)).toBe(0);

@@ -47,7 +47,7 @@ import { execute, type Rails } from "../executors/index.js";
 import { verifyLedger } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
 import { fromCents } from "../lib/money.js";
-import { confirmPasskey, activePasskey, openEnrolment, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
+import { confirmPasskey, activePasskey, openEnrolment, openWindow, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, securityKeyById, startSecurityKey } from "../passkey/securityKey.js";
@@ -411,6 +411,8 @@ export interface VaultFile { path: string; kind: string; bytes: number; sha256: 
 const NO_FOLDER = "/purser-engine-has-no-folder";
 /** Whose each passkey is, by the id the caller (the cloud) gives its person; the host's own table, as feed.ts keeps one. */
 const PASSKEY_PEOPLE = "CREATE TABLE IF NOT EXISTS engine_passkey_people (credential_id TEXT PRIMARY KEY, person TEXT NOT NULL)";
+/** Who started each registration of an approval key, by the same id: only they finish it (22 Dec 2026). */
+const ENROLMENT_PEOPLE = "CREATE TABLE IF NOT EXISTS engine_enrolment_people (window_id TEXT PRIMARY KEY, person TEXT NOT NULL)";
 
 // The approval key's life (review finding 2, 20 Nov). The first key of a company is enrolled as before: the signed-in
 // person is the confirmation. A key added while one is active (another person's, or a replacement) needs more than a
@@ -548,6 +550,9 @@ export class EngineHost {
   /** The Payer's early answers, by invoice, while they are worked out and once they are (startEarlyPayer). */
   private early = new Map<string, { done: boolean; value: EarlyPayer | null; settled: Promise<void> }>();
 
+  /** Security keys switched off as this engine opened, and what they signed that went back (22 Dec 2026): the cloud tells every owner. */
+  readonly stoppedAtOpen: { keys: string[]; voided: string[] };
+
   constructor(deps: EngineDeps) {
     if (!docStoreOf(deps.db)) throw new Error("the engine host needs the ledger's own document store (useDocStore): it has no payables folder to write to");
     // 4 Dec review (B1): nothing here measures Roughtime, so time.secure_required is refused rather than left to stop every payment.
@@ -560,7 +565,10 @@ export class EngineHost {
     // Before anything runs, the alarm's payments too: whose each security key is (22 Dec 2026). What a key that stops with
     // that signed, and has not run, goes back to be signed again.
     const now = this.now();
-    deps.db.transaction(() => { this.voidSignedBy(ensureSecondKeyTables(deps.db, now), "a security key from before keys were kept by person", now); })();
+    this.stoppedAtOpen = deps.db.transaction(() => {
+      const keys = ensureSecondKeyTables(deps.db, now);
+      return { keys, voided: this.voidSignedBy(keys, "a security key from before keys were kept by person", now) };
+    })();
   }
 
   private now(): Date {
@@ -1291,9 +1299,11 @@ export class EngineHost {
   /**
    * Opens the window in which one passkey can be created (a new one replaces the same person's earlier one). `relying`:
    * the relying party of the page that asks (a host that serves the engine on more than one address checks it first);
-   * without it, the host's own.
+   * without it, the host's own. `by`: the signed-in person, the only one who may finish it (Purser Cloud always says).
+   * `user_id`: this registration's own user handle. A device drops the passkey it holds under the same handle when it
+   * makes a new one, and the old one must still be there to vouch for the new.
    */
-  passkeyStart(relying?: { rpId: string; origin: string }, add?: { person: string }): Promise<{ challenge: string; code: string; exclude: string[] }> {
+  passkeyStart(relying?: { rpId: string; origin: string }, add?: { person: string }, by?: { person: string }): Promise<{ challenge: string; code: string; exclude: string[]; user_id: string }> {
     return this.act(async () => {
       const { db } = this.deps;
       const rp = relying ?? this.deps.rp;
@@ -1304,9 +1314,15 @@ export class EngineHost {
       // person (src/lib/personName.ts), and so does the host by the cloud's id for them (ownProposal).
       const mine = add ? this.keysOf(add.person) : [];
       if (mine.length >= MAX_APPROVAL_KEYS_PER_PERSON) throw new Error(`this person already holds ${MAX_APPROVAL_KEYS_PER_PERSON} approval keys: remove one before adding another`);
-      const { window, code } = openEnrolment(db, { rpId: rp.rpId, origin: rp.origin, ...(mine.length ? { extraKey: this.freeLabel(mine[0]!.label) } : { replace: active.length > 0 }) }, this.now());
+      const person = by?.person ?? add?.person;
+      db.exec(ENROLMENT_PEOPLE);
+      const { window, code } = db.transaction(() => {
+        const opened = openEnrolment(db, { rpId: rp.rpId, origin: rp.origin, ...(mine.length ? { extraKey: this.freeLabel(mine[0]!.label) } : { replace: active.length > 0 }) }, this.now());
+        if (person !== undefined) db.prepare("INSERT INTO engine_enrolment_people (window_id, person) VALUES (?, ?)").run(opened.window.window_id, person);
+        return opened;
+      })();
       // One with nobody on record signs for nobody (notTheirKey): left out, so its person can make a new one on that device.
-      return { challenge: window.challenge, code, exclude: active.filter((k) => accountOf(db, k) !== null) };
+      return { challenge: window.challenge, code, exclude: active.filter((k) => accountOf(db, k) !== null), user_id: window.user_id };
     });
   }
 
@@ -1319,15 +1335,24 @@ export class EngineHost {
    * and refused here too); `recovered`, the host's word that the person's
    * account was recovered by two platform admins. Without one it stays pending (the window's ten minutes) and the
    * answer names the challenge. Such a key may not approve for `coolingOffMs` (default 72 hours; 0: none).
+   * Whose key it is, is written once, with the key itself, and never by sending a key in again (22 Dec 2026): one that
+   * is active already is answered only to its own person, and a registration is finished only by who started it.
    */
   passkeyFinish(a: { code: string; credential: unknown; label: string; person?: string; endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string }; coolingOffMs?: number }): Promise<PasskeyFinished> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
       const item: InboxItem = { ticket: "engine", kind: "registration", proposal_id: null, body: JSON.stringify({ code: a.code, credential: a.credential }), received_at: now.toISOString() };
+      const refused = (reason: string): PasskeyFinished => {
+        audit(db, "system", "passkey.enrol_refused", null, { reason }, now);
+        return { ok: false, reason };
+      };
+      if (a.person !== undefined && this.startedByAnother(credentialIdOf(a.credential), a.person, now)) return refused("this registration was started by someone else: start your own");
       const out = await processRegistration(db, item, { label: a.label }, now);
       if (out.status === "refused" || !out.credentialId) return { ok: false, reason: out.message };
+      if (out.status === "enrolled" && a.person !== undefined && accountOf(db, out.credentialId) !== a.person) return refused("this is already an approval key of this company, and it is not yours: add a new one");
       db.exec(PASSKEY_TRUST);
+      db.exec(PASSKEY_PEOPLE);
       let trust: { how: KeyHow; by: string | null; cooling_until: string | null } | null = this.trustOf(out.credentialId);
       // The same person's earlier key, which this one replaces (recordPasskey revokes it): every owner is told (cloud/src/engine/routes.ts).
       let replaced: string | null = null;
@@ -1385,21 +1410,31 @@ export class EngineHost {
             // Key transparency (src/keylog, 4 Dec): the key and its entry in the company's key log commit together, or
             // neither does; an enrolment the log refuses is not made (a no-op while the log is off).
             logEnrolment(db, { credential_id: id, replaces: replaced, how, by, endorsement: a.endorsement, notBefore: cooling }, now);
+            // So do how it was authorised and its cooling-off, and whose it is, by the caller's own id for the person: a name
+            // is free text and two people may share one.
+            db.prepare("INSERT INTO engine_passkey_trust (credential_id, how, by, enrolled_at, cooling_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET how = excluded.how, by = excluded.by, enrolled_at = excluded.enrolled_at, cooling_until = excluded.cooling_until")
+              .run(id, how, by, now.toISOString(), cooling);
+            if (a.person !== undefined) db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, ?)").run(id, a.person);
             return going.length ? this.voidSignedBy(going, "the key was replaced by a new one", now) : [];
           })();
         } catch (e) { return { ok: false, reason: message(e) }; }
-        db.prepare("INSERT INTO engine_passkey_trust (credential_id, how, by, enrolled_at, cooling_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET how = excluded.how, by = excluded.by, enrolled_at = excluded.enrolled_at, cooling_until = excluded.cooling_until")
-          .run(id, how, by, now.toISOString(), cooling);
         audit(db, "system", "passkey.key_authorised", id, { how, by, cooling_until: cooling, others_active: others.length }, now);
         trust = { how, by, cooling_until: cooling };
       }
-      // Whose passkey it is, by the caller's own id for the person: a name is free text and two people may share one.
-      if (a.person !== undefined) {
-        db.exec(PASSKEY_PEOPLE);
-        db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, ?) ON CONFLICT(credential_id) DO UPDATE SET person = excluded.person").run(out.credentialId, a.person);
-      }
       return { ok: true, credential_id: out.credentialId, how: trust?.how ?? "first", by: trust?.by ?? null, cooling_until: trust?.cooling_until ?? null, ...(replaced ? { replaced } : {}), ...(voided.length ? { voided } : {}) };
     });
+  }
+
+  /** Whether the registration this new key belongs to (the one it waits in, else the open one) was started by someone other than `person`. One with nobody on record (a host without people) is told by its code alone. */
+  private startedByAnother(credentialId: string | null, person: string, now: Date): boolean {
+    const { db } = this.deps;
+    // Active already: no registration of anyone's (passkeyFinish answers it by whose key it is).
+    if (credentialId !== null && passkeyById(db, credentialId)?.status === "ACTIVE") return false;
+    db.exec(ENROLMENT_PEOPLE);
+    const waits = credentialId === null ? undefined : (db.prepare("SELECT window_id FROM passkey_pending WHERE credential_id = ?").get(credentialId) as { window_id: string } | undefined);
+    const window = waits?.window_id ?? openWindow(db, now)?.window_id;
+    const by = window === undefined ? undefined : (db.prepare("SELECT person FROM engine_enrolment_people WHERE window_id = ?").get(window) as { person: string } | undefined);
+    return by !== undefined && by.person !== person;
   }
 
   /**

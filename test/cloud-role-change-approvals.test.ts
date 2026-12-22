@@ -69,6 +69,41 @@ describe("an insider owner deactivates the CFO", () => {
   });
 });
 
+describe("an owner who also signs in as a CFO they added (finding 4)", () => {
+  it("cannot make their old approval key the CFO's by enrolling it again: refused, and it approves nothing in that session", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const p = await filed();
+    const id = ownerPhone.credentialId;
+    const claimed = await c.req("POST", "/v1/engine/passkey/finish", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey),
+      body: { code: "x", credential: { id, rawId: id, type: "public-key", clientExtensionResults: {}, response: { clientDataJSON: "AA", attestationObject: "AA" } } } });
+    expect(claimed.status, JSON.stringify(claimed.json)).toBe(409);
+    expect(claimed.json.error).toMatch(/not yours/);
+    const engine = await c.req("GET", "/v1/engine", { key: A.session });
+    expect((engine.json as unknown as { passkeys: { credential_id: string; person: string }[] }).passkeys).toMatchObject([{ credential_id: id, person: A.owner }]);
+    const out = await approve(cfo.session, ownerPhone, p);
+    expect(out.status).toBe(403);
+    expect(out.json).toMatchObject({ code: "not_your_key" });
+    expect(await statusOf(p.id)).toBe("PENDING_APPROVAL");
+  });
+
+  it("cannot finish, as the CFO, a registration the owner started", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const s = await c.req("POST", "/v1/engine/passkey/start", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) });
+    // With a CFO in the company an owner may not even start one; a CFO's registration is another CFO's to finish as little.
+    const starter = s.status === 200 ? { session: A.session, passkey: A.ownerPasskey, s } : await (async () => {
+      const dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+      return { ...dana, s: await c.req("POST", "/v1/engine/passkey/start", { key: dana.session, headers: await stepUpHeaders(c, dana.session, dana.passkey) }) };
+    })();
+    expect(starter.s.status, JSON.stringify(starter.s.json)).toBe(200);
+    const body = { code: starter.s.json.code, credential: new FakeAuthenticator("platform").register({ challenge: starter.s.json.challenge as string, origin: ORIGIN, rpId: RP }) };
+    const other = await c.req("POST", "/v1/engine/passkey/finish", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body });
+    expect(other.status, JSON.stringify(other.json)).toBe(409);
+    expect(other.json.error).toMatch(/started by someone else/);
+    expect((await c.req("POST", "/v1/engine/passkey/finish", { key: starter.session, headers: await stepUpHeaders(c, starter.session, starter.passkey), body })).status).toBe(200);
+  });
+});
+
 describe("a role change into the CFO role", () => {
   it("revokes the owner's earlier approval keys: self-promoted to CFO, the old key approves nothing", async () => {
     const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });

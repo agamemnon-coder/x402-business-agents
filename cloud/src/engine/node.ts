@@ -186,7 +186,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         }));
       },
       proposal: async (id) => (await host()).proposal(id),
-      passkeyStart: async (rp, add) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined),
+      passkeyStart: async (rp, add, by) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),
       passkeyFinish: async (a) => (await host()).passkeyFinish(a),
       securityKeyStart: async (a) => (await host()).securityKeyStart({ label: a.label, person: a.person, ...(a.rp && rpAllowed(a.rp, env) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
       securityKeyFinish: async (a) => (await host()).securityKeyFinish(a),
