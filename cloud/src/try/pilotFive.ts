@@ -23,8 +23,8 @@
 //
 // The visitor's own uploads go to the engine's route POST /v1/engine/documents, which the gate opens for a pilot
 // company's session only (./gate.ts), counted against the trial's own invoices (company_modes.invoice_quota, ../pilot.ts
-// reserveIntake). The test copies are filed by Purser (the compose path) and use up neither that count nor a read by
-// Claude: Claude never reads a test copy (its document's read is marked the parser's before it is filed).
+// reserveIntake). The test copies are filed by Purser (the compose path) and use up neither that count nor one of the
+// trial's reads; Claude reads them as any invoice (AI first, 22 Dec 2026), unless the visitor chose to read without AI.
 // Every query names the company (invariant 4). Words from invoices are data: decisions here come from finding codes.
 import { z } from "zod";
 import { bump, sessionToken } from "../auth.js";

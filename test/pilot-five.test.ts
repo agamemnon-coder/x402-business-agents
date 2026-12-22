@@ -473,7 +473,7 @@ describe("the page", () => {
 });
 
 describe("Claude's reads in a trial", () => {
-  it("counts the trial's own invoices to its allowance; the test copies Purser writes are never read by Claude nor counted", async () => {
+  it("counts the trial's own invoices to its allowance; the test copies Purser writes are read by Claude and not counted", async () => {
     const { sqliteSql } = await import("../cloud/src/node.js");
     const { ensureSchema } = await import("../cloud/src/app.js");
     const { withPilotAllowance, claudeReadsUsed } = await import("../cloud/src/pilotReads.js");
@@ -490,10 +490,11 @@ describe("Claude's reads in a trial", () => {
     }
     expect(await held.reserve({ task: `engine.upload:${"f".repeat(16)}` })).toEqual({ ok: false, reason: "pilot_allowance" });
     expect(await claudeReadsUsed(sql, "t_try_00000000000000aa")).toBe(PILOT_FIVE_READS);
-    // A test copy (the compose path) is never handed to Claude, used up or not.
+    // A test copy (the compose path) goes to Claude as any invoice (AI first, 22 Dec 2026), used up or not, uncounted.
     const before = asked;
-    expect(await held.reserve({ task: `engine.compose:${"a".repeat(16)}` })).toEqual({ ok: false, reason: "pilot_allowance" });
-    expect(asked).toBe(before);
+    expect((await held.reserve({ task: `engine.compose:${"a".repeat(16)}` })).ok).toBe(true);
+    expect(asked).toBe(before + 1);
+    expect(await claudeReadsUsed(sql, "t_try_00000000000000aa")).toBe(PILOT_FIVE_READS);
   });
 
   it("a visitor who chose to read without AI sends nothing to Claude, and may change it only before anything is filed", async () => {
@@ -505,6 +506,8 @@ describe("Claude's reads in a trial", () => {
     const access = { reserve: async () => { asked++; return { ok: true as const, reservation: { micros: 1, settle: async () => {} } }; }, reader: () => { throw new Error("unused"); }, status: async () => ({ on: true, cap_micros: null, spent_micros: null }) };
     const r = await withPilotAllowance(access as never, c.env.sql, A.tenant, () => c.clock.now, async () => ({ limit: 10, usedWords: "x" })).reserve({ task: `engine.upload:${"b".repeat(16)}` });
     expect(r).toEqual({ ok: false, reason: "company_off" });
+    const copy = await withPilotAllowance(access as never, c.env.sql, A.tenant, () => c.clock.now, async () => ({ limit: 10, usedWords: "x" })).reserve({ task: `engine.compose:${"b".repeat(16)}` });
+    expect(copy).toEqual({ ok: false, reason: "company_off" });
     expect(asked).toBe(0);
     expect((await c.req("POST", "/v1/pilot/reader", { key: A.session, body: { claude: true } })).json).toEqual({ reader: "claude" });
     await upload(A.session, invoiceText({ no: "AI-2026-1", iban: NOT_TEST }));

@@ -746,7 +746,7 @@ export class EngineHost {
   // 18 Dec 2026: an e-mail (the cloud's inbox files each one as an .eml) is filed as source "email", so its event says so.
   // `practice`: an invoice Purser generated for a pilot, so its read counts apart (cloud/src/pilotReads.ts); nothing else differs.
   // 21 Dec 2026: `task` names the reservation; a written invoice (compose) is "engine.compose:<16 hex>", so a company
-  // held to an allowance of Claude's reads never spends one on an invoice Purser wrote itself (cloud/src/pilotReads.ts).
+  // held to an allowance of Claude's reads spends none on an invoice Purser wrote itself: Claude reads it, uncounted.
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string } = {}): Promise<UploadResult> {
     const { db } = this.deps;

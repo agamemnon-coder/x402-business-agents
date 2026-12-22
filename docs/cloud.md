@@ -936,7 +936,8 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   the same one. The pace is real time (30 days), 10x (3 days) or now; a change of pace never moves the clock back.
   **Claude's allowance:** Claude reads 100 of a pilot company's invoices, generated or its own; each read is claimed
   before Claude is asked, in one statement that also checks the count, and given back when Claude was not asked. After
-  100, the parser and Purser's checks read the rest (`claude.capped`, reason `pilot_allowance`), and the drip stops. A
+  100, the parser and Purser's checks read the rest (`claude.capped`, reason `pilot_allowance`), and the drip stops; the
+  agents still propose payments for the invoices Claude read, until a document is refused for the used allowance. A
   pilot's Claude runs under its own pool and caps, so it is on wherever the deployment has `ENGINE_CLAUDE=on` and the
   key; the platform's switch `claude` set to `off` still stops it. **Time saved** is invoices handled times a manual
   baseline (12 minutes an invoice by default), minus Purser's own measured time; the baseline is an assumption the
