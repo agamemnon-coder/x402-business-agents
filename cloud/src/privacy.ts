@@ -111,7 +111,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   await ensureSessionsTable(sql);
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]))?.n ?? 0;
   const targets = await ownAlertTargets(db, tenantId, user.email);
-  const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted`,
+  const devices = await db.count("headless_push_subs", { user_id: userId });
+  const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted; ${devices} push device(s) deleted`,
     ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "bookkeeping records kept (7-year retention)"].join("; ");
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
@@ -122,8 +123,12 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       db.delete("credentials", { user_id: userId }),
       { sql: "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       ...targets.ids.map((id) => db.delete("alert_targets", { id })),
-      // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys.
+      // The devices they get "a payment waits" on (22 Dec 2026): before, they stayed after the erasure.
+      db.delete("headless_push_subs", { user_id: userId }),
+      // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
+      { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      { sql: "DELETE FROM oauth_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
       db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
       // Their unused invites, and the ones they started for others, go too (red team round 5).
@@ -254,6 +259,10 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
     { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM oidc_states WHERE tenant_id = ?", params: [tenantId] },
+    // The approvers' push devices and the company's Slack and Teams links (22 Dec 2026): no push goes to a company that is
+    // gone, and its chat workspace can be linked by the company that uses it next.
+    { sql: "DELETE FROM headless_push_subs WHERE tenant_id = ?", params: [tenantId] },
+    { sql: "DELETE FROM headless_channel_links WHERE tenant_id = ?", params: [tenantId] },
   ];
 }
 
@@ -368,7 +377,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
   const passkeys = await db.count("credentials");
   const links = await db.count("identity_links");
   const keys = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM api_keys WHERE tenant_id = ? AND revoked_at IS NULL", [a.tenantId]))?.n ?? 0;
-  const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks")) + (await db.count("evidence_sinks"));
+  const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks")) + (await db.count("headless_push_subs")) + (await db.count("headless_channel_links")) + (await db.count("evidence_sinks"));
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
   const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
   await db.apply([
@@ -389,6 +398,8 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       db.delete("alert_targets", {}),
       db.delete("chat_hooks", {}),
       db.delete("evidence_sinks", {}),
+      // Who could mail it a payment ask (a masked address each).
+      db.delete("headless_email_senders", {}),
       { sql: "UPDATE alert_deliveries SET target_mask = '[removed]' WHERE tenant_id = ?", params: [a.tenantId] },
       db.insert("security_events", { id: `se_${iso}_offboard`.replace(/[^A-Za-z0-9_]/g, "x"), at: iso, kind: "company.offboarded", actor: a.by, detail_json: JSON.stringify({ ...detail, kept_until_purge: STATUTORY_TABLES }) }),
   ]);

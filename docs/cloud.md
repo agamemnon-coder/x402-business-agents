@@ -1131,11 +1131,7 @@ hands-on lane's.
   amount, but on a deployment with one or two companies the day's uploads and approvals are in effect that company's
   activity.
 - **Deploy steps**, after the steps under "Going live":
-  ```bash
-  npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc
-  ```
-  applies `0002_edge.sql` (the Worker also creates the three tables on first use if the migration was not run). Then
-  deploy as before. To check: `GET /v1/stats` answers today's counters, and a company's first digest is at
+  `npm run deploy` applies the migrations, then deploys ([runbook.md](runbook.md#deploy-added-20-november)). To check: `GET /v1/stats` answers today's counters, and a company's first digest is at
   `GET /v1/autopilot` after the Cron Trigger's next firing. The inbox queue only once a mail domain routes to the
   Worker: `npx wrangler queues create <name>-inbox`, `npx wrangler queues create <name>-inbox-dlq`, put the commented
   `queues` block of the config in, deploy.

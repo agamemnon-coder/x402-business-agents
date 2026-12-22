@@ -239,7 +239,8 @@ Since 22 December every company's files are encrypted under it too
    ([key-management.md](key-management.md#the-sealing-key-set-and-left-alone)). It is for a lost key, never for a leaked one (that one is rotated). From the moment it is used, the new
    `OAUTH_TOKEN_KEY` must be kept offline too: put it there first.
 
-**Deploying the version that encrypts files**, on each of the two deployments, in this order:
+**Deploying the version that encrypts files**, on each of the two deployments, in this order (the whole deploy, step by step:
+[runbook.md](../runbook.md#the-first-deploy-after-97ed0785-the-exact-order-22-december)):
 
 1. **The secret alone, nothing deployed.** `SELECT DISTINCT kek_id FROM tenant_deks` must give one id, the current key's.
    Two ids: a rotation is not finished, wait for the daily job. One id alone does not prove that the Worker holds the right secret, so
@@ -247,13 +248,13 @@ Since 22 December every company's files are encrypted under it too
    **Empty while older sealed values exist** (OAuth tokens, a webhook secret, alert targets): let the daily job of the present
    version seal them under data keys first. No sealed value at all: nothing can be lost yet, go on.
 2. **A bookmark, then the migrations.** Note what `npm run cloud:time-travel -- info --database <name>` prints: it is the way back if
-   a migration goes wrong (the restore also works while the three key tables are missing). Then `0045_sealed_files.sql` and `0046_security_findings.sql`, before the Worker that uses them.
+   a migration goes wrong (the restore also works while the three key tables are missing). The deploy then applies the migrations itself, before the Worker that uses them.
 3. **100 percent at once**, no gradual rollout, in a quiet hour, not near the daily job (03:17 UTC on `purser-cloud`; `purser-try`'s job
    runs every hour at 17 minutes past).
 4. **No sealing by hand** (no job started, no key rotated or set) until the old version is gone.
 5. **The next day**, look for `sealed.downgrade_refused` and `sealing_key_mismatch` in the security events and logs. There should be none.
    Have refused files sent again: the same file is then filed anew.
-6. **Never roll back to a version from before**: it reads an encrypted file as if it were the invoice, and stores plain ones. Go
+6. **Never roll back to a version from before** once a file was encrypted (the runbook has the count to run first): it reads an encrypted file as if it were the invoice, and stores plain ones. Go
    forward with a repair instead.
 7. **`PURSER_PLAIN_FILES_REFUSED` to `1`** only when, in `file_seal_state`, every company has `plain_refused_at` set and
    `engine_plain_left` is 0 (empty: that engine has not counted yet).

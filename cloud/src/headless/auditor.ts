@@ -53,6 +53,8 @@ async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date)
   const db = new TenantDb(sql, p.t);
   const row = await db.one<{ id: string; label: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", { id: p.l });
   if (!row || row.revoked_at || Date.parse(row.expires_at) <= now.getTime()) throw gone();
+  // A closed company answers no one: its auditor reads the export the company took.
+  if (!(await sql.first<{ id: string }>("SELECT id FROM tenants WHERE id = ? AND closed_at IS NULL", [p.t]))) throw gone();
   return { tenantId: p.t, link: { id: row.id, label: row.label, expires_at: row.expires_at } };
 }
 

@@ -680,8 +680,10 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
    (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret, as `npm run
-   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
-   (`npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc`).
+   relay:deploy` does), then purser-cloud (`cloud/wrangler.jsonc`), each with `--var GIT_SHA:<short sha> --var
+   BUILT_AT:<build time>`. The two with a D1 database, purser-try and purser-cloud, first get their pending migrations
+   (`wrangler d1 migrations apply <database> --remote --force`), also with `--canary`. A migration that fails stops the
+   run before that Worker is deployed ("A migration that fails", below; `test/deploy-migrations.test.ts`).
 3. It reads purser-try's `/v1/health` and kit11's `/health` until each reports that commit in `build.sha` (a minute at
    most) and checks the baseline security headers. A Worker that fails this check is rolled back at once to its
    previous version (`wrangler rollback -c <config> -m "post-deploy check failed for <sha>" -y`, P10-021,
@@ -736,7 +738,6 @@ the live code against the manifest each site serves.
 `npm run deploy -- --only purser-try` (or `kit11`) deploys, checks and records that one target.
 `npm run deploy -- --build-only <dir>` only builds the bundles into `<dir>/<target>/` (no credentials needed), and
 `npm run deploy -- --prebuilt <dir>` deploys bundles built before, as they are (how deploy.yml runs it).
-It deploys the hands-on deployment and the site only; the product cloud (`cloud/wrangler.jsonc`) keeps its own steps (above, Purser Cloud).
 Tested: `test/deploy-traceable.test.ts` (the refusals, the stamp, the post-deploy check, both health answers, the
 GitHub Deployment records against a stand-in for GitHub's API, `--only`).
 
@@ -750,14 +751,15 @@ environment of that name: it installs without install scripts, downloads the bun
 `npm run deploy -- --only <target> --prebuilt <dir>` with the Cloudflare secrets in that step alone and the job's
 token, which records the deployment (the environments are set `deployment: false`, so GitHub does not add a second
 record of its own). What goes live is byte for byte the attested bundle. Every job blocks outbound traffic to all
-but the hosts it lists (Harden-Runner). D1 migrations are still applied by hand first, as in step 2.
+but the hosts it lists (Harden-Runner). Each job applies its own database's migrations first, as in step 2.
 
 The owner's one-time setup for the workflow:
 
 1. Settings, Environments: create `purser-try` and `kit11`. For each: add yourself as a required reviewer, and under
    Deployment branches and tags choose Selected branches with the rule `main`.
 2. In each environment, add the secrets `CLOUDFLARE_API_TOKEN` (an API token made for this workflow, with the
-   permissions the deploy uses today, Workers Scripts: Edit first; not your wrangler login) and `CLOUDFLARE_ACCOUNT_ID`.
+   permissions the deploy uses today, Workers Scripts: Edit first; in `purser-try` also **D1: Edit**, for its migrations;
+   not your wrangler login) and `CLOUDFLARE_ACCOUNT_ID`.
    Environment secrets reach only jobs in that environment, after your approval.
 3. In `kit11`, add `KIT11_RELAY_TOKEN`: the relay token your runner uses (from your `.env`). Without it the job stops
    before deploying: a token derived from the workflow's Cloudflare token would replace the Worker's `RELAY_TOKEN` with
@@ -771,6 +773,68 @@ The owner's one-time setup for the workflow:
    because `npm run deploy` applies its pending D1 migrations before the code (they only add tables and columns; take
    a D1 bookmark first if one could not be undone, see Restore). Without the environment's token the job stops
    before deploying, rather than run in an environment GitHub made on the fly with no reviewer.
+
+#### The first deploy after `97ed0785`: the exact order (22 December)
+
+Live on all three Workers when this was written: `97ed0785`, with migrations up to `0039`. This deploy adds `0040` and
+later, on both databases, and starts encrypting companies' files. Take a quiet hour, not around 03:17 UTC
+(purser-cloud's daily job), and start just after a purser-try job (17 minutes past each hour).
+
+**Before, from the repository root, logged in to wrangler:**
+
+1. The secrets: `PILOT_OWNER_EMAILS` on kit11 and the check of the sealing key on both Clouds
+   ([owner-actions.md](security/owner-actions.md), "Who may open `/inbox`" and "Deploying the version that encrypts files",
+   step 1). Set no new `OAUTH_TOKEN_KEY`.
+2. The token in the GitHub environment `purser-try` may edit D1 (as `purser-cloud`'s). Without that right the job stops at
+   the migrations and the version that is live stays.
+3. What is pending, on each database; it changes nothing:
+   `worker/node_modules/.bin/wrangler d1 migrations list purser-try --remote -c cloud/wrangler.try.jsonc` and
+   `worker/node_modules/.bin/wrangler d1 migrations list purser-cloud --remote -c cloud/wrangler.jsonc`.
+   Expected: `0040_a2a_tasks.sql` and later, nothing older. **An older one in the list: stop**, that database is not where we
+   think it is; find out why first.
+4. The way back for the data: `npm run cloud:time-travel -- info --database purser-try`, the same for `purser-cloud`. Keep
+   both bookmarks.
+
+**The deploy:** merge to `main`, then Actions, deploy, Run workflow. No `--canary` this time: with two versions at once, the
+old one would be given files that only the new one can open. Approve one job at a time, and look before the next:
+
+| | Job | What it does, in order | Look before you approve the next |
+|---|---|---|---|
+| 1 | `purser-try` | migrations on `purser-try`, the Worker, the health check | `/v1/health` there says `"ok": true`; start the full demo (`/try/full`) and let it read a sample invoice |
+| 2 | `kit11` | the Worker (no database of this kind), its relay token, the health check | the site opens; `/status` and `/inbox` too |
+| 3 | `purser-cloud` | migrations on `purser-cloud`, the Worker, the health check | app.purseragent.com: sign in, open an older invoice, upload a new one |
+
+kit11 comes after purser-try and purser-cloud after kit11 because each calls the one before it. A job that fails stops the
+ones after it. From your own computer `npm run deploy` does the same three in the same order, without the pauses.
+
+**After:** `npm run deploy -- --check-only`, then the workflow *uptime-probe* once by hand: every address answers. The next
+day, step 5 of "Deploying the version that encrypts files" in owner-actions.md: no refused files.
+
+**A migration that fails.** The deploy stops and says so; that Worker and the ones after it keep their old version.
+Wrangler undoes the file that failed; the files before it stay applied and are remembered. That is safe: after every
+one of them the version of `97ed0785` still works (`test/deploy-migrations.test.ts` runs them one by one on its database).
+So change nothing by hand and restore nothing. Read the error, repair it in a pull request, run the deploy again: it goes
+on from the file that failed.
+
+**Back to `97ed0785`.** The migrations stay: the old version works on the new database. The files are what counts.
+The old version cannot open a file the new one encrypted: it would take it for the invoice itself.
+
+- The deploy does it by itself when its health check fails, a minute or two after the Worker went out. By hand:
+  `worker/node_modules/.bin/wrangler rollback -c cloud/wrangler.jsonc` (or `cloud/wrangler.try.jsonc`).
+- By hand, **count first** what the old version does not know: encrypted files, stopped payments, payments filed at a
+  company's own bank.
+
+  ```sh
+  worker/node_modules/.bin/wrangler d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "SELECT (SELECT COUNT(*) FROM sealed_files) + (SELECT COUNT(*) FROM engine_file_keys) + (SELECT COUNT(*) FROM payment_stops) + (SELECT COUNT(*) FROM filed_payouts) AS new_things"
+  ```
+
+  `0`: safe. More than `0`: **do not go back**; repair and deploy forward. After the first daily job it is not `0` any
+  more: that job encrypts the older files too.
+- Did the deploy go back by itself? Count as well. More than `0`: get the repaired new version out first, and ask for no
+  uploads and no payments until then. No file is lost: it opens again with the new version. What the old version stored
+  meanwhile may then be refused: have those files sent again.
+- **Never put the database back (Time Travel) because the code went back**: that throws away invoices and approvals made
+  since. It is only for data that is wrong (Restore, below).
 
 ### Restore
 

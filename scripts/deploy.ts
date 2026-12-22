@@ -3,7 +3,8 @@
 //
 // 1. Refuses a tree with uncommitted changes, or a commit that is not on origin/main (after fetching it).
 // 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
-//    secret, as npm run relay:deploy does), each with the commit's short sha and the build time stamped in as Worker
+//    secret, as npm run relay:deploy does), then purser-cloud (cloud/wrangler.jsonc); purser-try and purser-cloud get their
+//    D1's pending migrations first. Each with the commit's short sha and the build time stamped in as Worker
 //    vars (GIT_SHA, BUILT_AT): never secrets.
 // 3. Checks each live health answer (purser-try /v1/health, kit11 /health) until it reports that commit (a minute at
 //    most), and that it carries the baseline security headers. Exits non-zero on any refusal or failed check.
@@ -50,11 +51,13 @@ import type { CodeTrust } from "../src/codeTransparency/verify.js";
 
 /**
  * A Worker the deploy ships: its config, its health path, its public address (the GitHub environment's URL), the
- * bundled script's file name (wrangler names it after the config's main) and, for purser-try, its static assets.
+ * bundled script's file name (wrangler names it after the config's main) and, for purser-try, its static assets. `d1`: its
+ * own D1 database, whose pending migrations go before its code (migrateSteps); every target with one names it
+ * (test/deploy-migrations.test.ts holds this to the configurations).
  */
 export interface Target { name: string; config: string; health: string; url: string; entry: string; assets?: string; d1?: string }
 export const TARGETS: Target[] = [
-  { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev", entry: "entry.js", assets: "cloud/public" },
+  { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev", entry: "entry.js", assets: "cloud/public", d1: "purser-try" },
   { name: "kit11", config: "worker/wrangler.jsonc", health: "/health", url: "https://kit11.max-31b.workers.dev", entry: "index.js" },
   // The product's Purser Cloud on app.purseragent.com (16 Dec 2026, the owner: "put it in the deploy button"), until then
   // deployed by hand. Third, because it binds kit11's AwxGateway service. Its D1 migrations are applied first (d1).
@@ -63,8 +66,11 @@ export const TARGETS: Target[] = [
 /** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
 export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
 
-/** One command of the build or the deploy; `input` goes to its stdin (the relay token), never into its arguments. */
-export interface Step { cmd: string; args: string[]; input?: string; copy?: { from: string; to: string } }
+/**
+ * One command of the build or the deploy; `input` goes to its stdin (the relay token), never into its arguments; `stopped`:
+ * what it means when this one fails, said with the error.
+ */
+export interface Step { cmd: string; args: string[]; input?: string; copy?: { from: string; to: string }; stopped?: string }
 
 /** Where a target's bundle lives in a bundle folder: the script and its modules, and the static assets. */
 export const bundlePaths = (t: Target, dir: string) => ({ worker: join(dir, t.name, "worker"), assets: join(dir, t.name, "assets") });
@@ -78,6 +84,17 @@ export function buildSteps(t: Target, dir: string, node = process.execPath): Ste
 }
 
 /**
+ * A target's pending D1 migrations, before its new code: that code must never meet the old tables (a missing table is made
+ * on first use, a changed one is not: cloud/src/app.ts ensureSchema). Each file is applied whole or not at all, and the
+ * version still live works after every one of them (test/deploy-migrations.test.ts), so a file that fails stops the run
+ * with nothing of the target deployed. --force: never asks. Wrangler's own question, answered with no, ends as if all
+ * went well, and the deploy would go on with the old tables.
+ */
+const migrateSteps = (t: Target, node: string): Step[] => t.d1
+  ? [{ cmd: node, args: [WRANGLER, "d1", "migrations", "apply", t.d1, "--remote", "--force", "-c", t.config], stopped: `nothing of ${t.name} was deployed: the version that is live stays, and works with the migrations that did go in. Repair the migration and run the deploy again (docs/runbook.md, "A migration that fails")` }]
+  : [];
+
+/**
  * The steps that deploy a target's prebuilt bundle from dir/<target>/ as it is: `wrangler deploy <entry> --no-bundle`
  * with the target's config (bindings, migrations, triggers) and the commit stamp, purser-try with its bundled assets;
  * kit11 then gets its RELAY_TOKEN secret on stdin.
@@ -87,10 +104,7 @@ export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?
   // `served`: the static files as deployed (stageServed): the bundle's assets and the code manifest beside them.
   const assets = served ?? (t.assets ? b.assets : undefined);
   const deploy: Step = { cmd: node, args: [WRANGLER, "deploy", join(b.worker, t.entry), "--no-bundle", ...(assets ? ["--assets", assets] : []), "-c", t.config, ...stamp] };
-  // A target with its own D1 (purser-cloud): its pending migrations go first, so the new code never meets an old schema.
-  // Migrations only add (cloud/migrations); one that fails stops the run before the deploy.
-  const migrate: Step[] = t.d1 ? [{ cmd: node, args: [WRANGLER, "d1", "migrations", "apply", t.d1, "--remote", "-c", t.config] }] : [];
-  if (t.name !== "kit11") return [...migrate, deploy];
+  if (t.name !== "kit11") return [...migrateSteps(t, node), deploy];
   if (!relayToken) throw new Error("kit11 needs its relay token (KIT11_RELAY_TOKEN, or CLOUDFLARE_API_TOKEN to derive it)");
   return [deploy, { cmd: node, args: [WRANGLER, "secret", "put", "RELAY_TOKEN", "-c", t.config], input: relayToken }];
 }
@@ -132,6 +146,10 @@ export function canaryPercent(argv: readonly string[]): number | null {
 export function canaryRefusal(t: Target): string | null {
   return t.name === "kit11" ? "kit11 cannot go out gradually: putting its RELAY_TOKEN secret deploys a version at once; deploy it without --canary" : null;
 }
+
+/** What a gradual rollout runs before anything is served: the migrations, then the upload of the new version. */
+export const canaryUploadSteps = (t: Target, dir: string, stamp: string[], node = process.execPath, served?: string): Step[] =>
+  [...migrateSteps(t, node), canaryUploadStep(t, dir, stamp, node, served)];
 
 /** Uploads the prebuilt bundle as a new version that serves nothing yet. */
 export function canaryUploadStep(t: Target, dir: string, stamp: string[], node = process.execPath, served?: string): Step {
@@ -342,7 +360,9 @@ function runCaptured(st: Step, env: Record<string, string | undefined> = { ...pr
 async function canaryDeploy(t: Target, dir: string, stamp: string[], sha: string, percent: number, served?: string): Promise<boolean> {
   const current = currentVersionId(runCaptured({ cmd: process.execPath, args: [WRANGLER, "deployments", "status", "--json", "-c", t.config] }));
   if (!current) { console.error(`deploy refused: ${t.name} is not served by exactly one version at 100%; finish or undo that rollout first`); process.exit(2); }
-  const next = uploadedVersionId(runCaptured(canaryUploadStep(t, dir, stamp, process.execPath, served)));
+  const steps = canaryUploadSteps(t, dir, stamp, process.execPath, served);
+  runSteps(steps.slice(0, -1));
+  const next = uploadedVersionId(runCaptured(steps.at(-1)!));
   if (!next) { console.error(`deploy stopped: wrangler versions upload named no version id for ${t.name}`); process.exit(1); }
   runSteps([splitStep(t, next, current, percent, sha)]);
   console.log(`canary: ${t.name} ${next} serves ${percent}% beside ${current}`);
@@ -379,7 +399,8 @@ async function canaryCheckAndDecide(t: Target, sha: string, current: string, nex
   return true;
 }
 
-function runSteps(steps: Step[], env: Record<string, string | undefined> = { ...process.env, WRANGLER_SEND_METRICS: "false" }): void {
+/** Runs the steps in order and ends the process at the first that fails: nothing after it runs. */
+export function runSteps(steps: Step[], env: Record<string, string | undefined> = { ...process.env, WRANGLER_SEND_METRICS: "false" }): void {
   for (const st of steps) {
     if (st.copy) {
       rmSync(st.copy.to, { recursive: true, force: true });
@@ -393,6 +414,7 @@ function runSteps(steps: Step[], env: Record<string, string | undefined> = { ...
     });
     if (r.status !== 0) {
       console.error(`deploy stopped: ${viaNode ? "wrangler" : st.cmd} ${st.args.slice(viaNode ? 1 : 0, viaNode ? 3 : 2).join(" ")} failed (exit ${r.status})`);
+      if (st.stopped) console.error(st.stopped);
       process.exit(1);
     }
   }
