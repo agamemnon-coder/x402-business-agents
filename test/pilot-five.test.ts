@@ -688,3 +688,76 @@ describe("the re-review: Delete now during a platform freeze", () => {
     }
   });
 });
+
+describe("the re-review: a legal hold keeps a trial's data, in Delete now and in the sweep", () => {
+  const hold = (tenant: string) => c.env.sql.run("INSERT INTO legal_holds (tenant_id, reason, set_by, set_at) VALUES (?, 'court order (test)', 'platform:test', ?)", [tenant, c.clock.now.toISOString()]);
+  const release = (tenant: string) => c.env.sql.run("DELETE FROM legal_holds WHERE tenant_id = ?", [tenant]);
+  const kept = async (tenant: string) => ({
+    pilot: !!(await c.env.sql.first("SELECT 1 AS x FROM pilot_five WHERE tenant_id = ?", [tenant])),
+    swept: (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [tenant]))?.name === "[swept]",
+    // The engine's own ledger (its invoices): -1 once the engine was wiped (its ledger closed).
+    invoices: (() => { try { return (ledgers.get(tenant)!.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n; } catch { return -1; } })(),
+  });
+
+  it("Delete now under a hold: the trial is closed, nothing is erased, and the answer says why; once released, the sweep erases it", async () => {
+    const A = await trial("held-trial-account");
+    expect((await upload(A.session, invoiceText({ no: "HOLD-2026-1", iban: ON_FILE, total: "150.00" }))).status).toBe(200);
+    const before = await kept(A.tenant);
+    await hold(A.tenant);
+    const r = await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ deleted: false, closed: true, kept: "legal_hold" });
+    expect(String(r.json.message)).toMatch(/legal hold/);
+    expect(await kept(A.tenant)).toEqual({ ...before, swept: false });
+    expect(before.invoices).toBeGreaterThan(0);
+    // Closed: its session goes no further, its engine does not open.
+    expect((await c.req("GET", "/v1/pilot/state", { key: A.session })).status).toBe(410);
+    // The sweep passes it by while the hold stands, and erases it once the hold is released.
+    expect((await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, now: c.clock.now })).swept).not.toContain(A.tenant);
+    expect((await kept(A.tenant)).pilot).toBe(true);
+    await release(A.tenant);
+    expect((await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, now: c.clock.now })).swept).toContain(A.tenant);
+    expect(await kept(A.tenant)).toMatchObject({ pilot: false, swept: true, invoices: -1 });
+  });
+
+  it("a hold set after the sweep chose the trial, or one that cannot be read, still keeps it: nothing is wiped", async () => {
+    for (const how of ["set late", "unreadable"] as const) {
+      const A = await trial(`held-late-${how}`);
+      expect((await upload(A.session, invoiceText({ no: `LATE-HOLD-${how.length}`, iban: ON_FILE, total: "160.00" }))).status).toBe(200);
+      await c.env.sql.run("UPDATE try_companies SET expires_at = ? WHERE tenant_id = ?", [c.clock.now.toISOString(), A.tenant]);
+      const wiped: string[] = [];
+      const sql = {
+        ...c.env.sql,
+        all: async (q: string, p?: unknown[]) => {
+          const rows = await c.env.sql.all(q, p as never);
+          if (how === "set late" && /FROM try_companies WHERE wiped_at IS NULL/.test(q)) await hold(A.tenant);
+          return rows;
+        },
+        first: async (q: string, p?: unknown[]) => {
+          if (how === "unreadable" && /legal_holds/.test(q)) throw new Error("D1_ERROR: no answer");
+          return c.env.sql.first(q, p as never);
+        },
+      } as typeof c.env.sql;
+      const out = await sweepTry({ sql, blobs: c.env.blobs, engine: (t) => ({ wipe: async () => { wiped.push(t); } }), now: c.clock.now });
+      expect(out.swept, how).not.toContain(A.tenant);
+      expect(wiped, how).not.toContain(A.tenant);
+      expect((await kept(A.tenant)).pilot, how).toBe(true);
+      await release(A.tenant);
+      await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } });
+    }
+  });
+
+  it("an ordinary company's POST /v1/pilot/delete during a freeze: 404, and nothing changes", async () => {
+    const { setFreeze } = await import("../cloud/src/platformFreeze.js");
+    const t = await c.tenant("ordinary-frozen");
+    await setFreeze(c.env.sql, { on: true, by: "drill", reason: "incident drill", now: c.clock.now });
+    try {
+      const before = await c.env.sql.first("SELECT name, closed_at FROM tenants WHERE id = ?", [t.id]);
+      const r = await c.req("POST", "/v1/pilot/delete", { key: t.session, body: { confirm: "delete" } });
+      expect(r.status, JSON.stringify(r.json)).toBe(404);
+      expect(await c.env.sql.first("SELECT name, closed_at FROM tenants WHERE id = ?", [t.id])).toEqual(before);
+    } finally {
+      await setFreeze(c.env.sql, { on: false, by: "drill", reason: "drill over", now: c.clock.now });
+    }
+  });
+});

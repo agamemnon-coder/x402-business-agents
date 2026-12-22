@@ -11,7 +11,16 @@ import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES } from "../tenant.js";
 import { pruneFeedback } from "./feedback.js";
 import { dropOldSalts } from "./start.js";
-import { LAZY_TENANT_TABLES } from "../privacy.js";
+import { LAZY_TENANT_TABLES, legalHold } from "../privacy.js";
+
+/**
+ * Whether a test company's data must be kept (re-review, 22 Dec 2026): a legal hold stands on it (POST
+ * /v1/admin/tenants/{id}/legal-hold promises no one's data is erased while it stands), or the hold cannot be read (fail
+ * closed: kept). Asked just before every wipe, by the sweep and by "Delete now" (./pilotFive.ts).
+ */
+export async function keptByHold(sql: Sql, id: string): Promise<boolean> {
+  try { return (await legalHold(sql, id)) !== null; } catch { return true; }
+}
 
 /**
  * Tables beside the tenant tables that hold a test company's rows, deleted with it (each on its own: a database may not
@@ -63,9 +72,12 @@ export async function sweepTry(a: {
   settle?: (sql: Sql, now: Date) => Promise<unknown>;
 }): Promise<{ swept: string[]; salts_dropped: number; feedback_dropped: number }> {
   const { sql, blobs, now } = a;
-  const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
+  // A company under a legal hold is passed by (and asked again just before its wipe below): its data is kept until the
+  // hold is released, and the next sweep erases it then.
+  const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds) ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
   const swept: string[] = [];
   for (const { tenant_id: id } of due) {
+    if (await keptByHold(sql, id)) { logEvent("info", "try_sweep_legal_hold", { tenant: id }, now); continue; }
     if (a.engine) {
       try { await a.engine(id).wipe(); } catch (e) {
         logEvent("error", "try_sweep_wipe_failed", { tenant: id, error: e instanceof Error ? e.message : String(e) }, now);
@@ -74,6 +86,7 @@ export async function sweepTry(a: {
       }
     }
     try {
+      if (await keptByHold(sql, id)) { logEvent("info", "try_sweep_legal_hold", { tenant: id }, now); continue; }
       await wipeTryCompany({ sql, blobs, id, now });
       swept.push(id);
     } catch (e) {

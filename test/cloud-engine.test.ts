@@ -584,7 +584,8 @@ describe("erasing a person and purging a closed company reach the company's engi
       expect((await e.req("POST", "/v1/close", { key: t.key })).status).toBe(200);
       const purge = (await import("../cloud/src/privacy.js")).purgeExpired;
       expect(await purge(e.env.sql, e.env.blobs, new Date("2034-01-01T12:00:00Z"), e.env.engine)).toEqual([t.id]);
-      expect(await e.env.engine!(t.id).invoices()).toEqual([]);
+      // Purged: its engine never opens again (cloud/src/engine/openable.ts, 22 Dec 2026), so nothing of it can come back.
+      await expect(e.env.engine!(t.id).invoices()).rejects.toThrow(/was erased: its engine does not open again/);
     } finally { e.close(); }
   });
 });
