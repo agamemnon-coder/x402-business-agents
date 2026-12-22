@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
+import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { personName } from "../lib/personName.js";
@@ -174,7 +175,8 @@ export function textOfSource(db: DB, source: string | null): string {
   const q = (sql: string, ...a: unknown[]) => { try { return db.prepare(sql).all(...a) as Record<string, string | null>[]; } catch { return []; } };
   for (const r of q("SELECT reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "");
   // Round 7: a scan's transcription too (the text of its pages, as Purser read them), where one is kept.
-  for (const r of q("SELECT s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(r.transcription ?? "");
+  // Kept encrypted and it does not open: it throws, and the change is not verified (a contact named in it could not be seen).
+  for (const r of q("SELECT s.doc_sha256, s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(readTranscription(db, { doc_sha256: r.doc_sha256 ?? "", transcription: r.transcription ?? null }) ?? "");
   for (const r of q("SELECT extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source)) parts.push(r.extracted_json ?? "");
   for (const r of q("SELECT meta_json FROM ap_documents WHERE sha256 = ?", source)) parts.push(r.meta_json ?? "");
   return parts.join("\n");

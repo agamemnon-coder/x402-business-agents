@@ -286,7 +286,10 @@ person; nothing is guessed.
 - **Monthly invoices** (rent, a subscription) with the same total and a new number therefore wait once: a person clears
   the pair, with who and why, in `ap_duplicate_clearances` and the audit log (`ap.duplicate_cleared`). On the page this
   needs the code shown in the terminal that runs it; in the CLI (`not-duplicate <id> --by ... --note ...`) the person
-  types the invoice's total back. A match on the invoice number itself is never cleared this way.
+  types the invoice's total back. A match on the invoice number itself is never cleared this way. One clearing answers for
+  every earlier invoice that was shown with it (an undated monthly invoice meets each month), pair by pair, and never for
+  one that was not shown. An invoice held this way hides nothing: it is itself compared with the next copy, and once
+  cleared or checked again it is also compared with later invoices that are ready, wait for the CFO or are paid.
 - **Credit notes and reminders** are flagged when either the keyword rules or the model say so: a model that calls a
   "Gutschrift" or a reminder an invoice cannot make it payable. A minus after the amount (`1,850.00-`), `CR`, and every
   Unicode dash before it mark a credit; so do avoir, nota di credito, abono, refund and rimborso.

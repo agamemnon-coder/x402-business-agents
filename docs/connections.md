@@ -169,8 +169,14 @@ UBL or Peppol, or through the API), so there is no Moneybird file; the runner's 
 Moneybird's API. **ISO 20022:** `npm run iso20022` writes a pacs.008.001.08 message for one paid invoice; it validates
 against the official schema and is pacs.008-shaped, not a message a bank sent (`src/finance/iso20022.ts` says why).
 
+## Full export
+
+An owner downloads every record of the company in Settings, Your data. For a program: `GET /v1/export` answers it whole,
+and `POST /v1/export/staged` builds it as staged JSON parts with signed links ([cloud.md](cloud.md)).
+
 ## The read API's OpenAPI
 
 `/v1/openapi.read.json` is the read API alone: every GET a read-scoped key may call (invoices, documents, suppliers,
 payments, the transactions register, the ledger, its reports and the CSV exports), built from the route table, so it
-cannot disagree with the code. `/v1/openapi.json` is the whole API.
+cannot disagree with the code. `/v1/openapi.json` is the whole API. An owner makes the key in Purser Cloud (Settings, API
+keys, scope `read`) and the software sends it as `Authorization: Bearer <key>`.

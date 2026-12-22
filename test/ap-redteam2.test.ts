@@ -147,8 +147,8 @@ describe("round 2, 3: the same invoice under a lookalike number", () => {
     const inv = await fileWith(EN.replace("INVOICE BTX-2026-21", "INVOICE BTX-2026-99").replace("Invoice date: 2 November 2026", "Invoice date: 2 December 2026").replace("Payment reference: BTX-2026-21", "Payment reference: BTX-2026-99"));
     expect(inv.status).toBe("needs_review");
     expect(codes(inv)).toContain("possible_duplicate");
-    expect(() => clearPossibleDuplicate(db, deps, inv.id, { by: "the CFO", note: "monthly rent, a new invoice", actor: "treasury" })).toThrow(/person/);
-    const cleared = await clearPossibleDuplicate(db, deps, inv.id, { by: "the CFO", note: "monthly rent, a new invoice", actor: "human" });
+    expect(() => clearPossibleDuplicate(db, deps, inv.id, { by: "the CFO", note: "monthly rent, a new invoice", actor: "treasury", twins: ["AP-0001"] })).toThrow(/person/);
+    const cleared = await clearPossibleDuplicate(db, deps, inv.id, { by: "the CFO", note: "monthly rent, a new invoice", actor: "human", twins: ["AP-0001"] });
     expect(cleared.status).toBe("ready");
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.duplicate_cleared' AND subject = ?").get(inv.id)).toEqual({ n: 1 });
   });
@@ -156,7 +156,7 @@ describe("round 2, 3: the same invoice under a lookalike number", () => {
     await fileWith(EN);
     const inv = await fileWith(EN.replace("INVOICE BTX-2026-21", "INVOICE BTX-2026-021").replace("Payment reference: BTX-2026-21", "Payment reference: R-2"));
     expect(codes(inv)).toContain("possible_duplicate");
-    await expect(Promise.resolve().then(() => clearPossibleDuplicate(db, deps, inv.id, { by: "the CFO", note: "it is a different invoice", actor: "human" }))).rejects.toThrow(/number/);
+    await expect(Promise.resolve().then(() => clearPossibleDuplicate(db, deps, inv.id, { by: "the CFO", note: "it is a different invoice", actor: "human", twins: ["AP-0001"] }))).rejects.toThrow(/number/);
   });
 });
 
@@ -281,7 +281,9 @@ describe("round 2, 9: the page", () => {
     const body = { by: "the CFO", note: "monthly rent for December, a new invoice" };
     expect((await post(`/api/payables/invoices/${inv.id}/not-duplicate`, { ...body, code: "000000" })).status).toBe(403);
     expect((await post(`/api/payables/invoices/${inv.id}/not-duplicate-code`, {})).status).toBe(200);
-    const code = /(\d{6})/.exec(printed.join("\n"))?.[1] ?? "";
+    // The terminal shows which invoice it waits on, with the code: that pair is what the code clears.
+    expect(printed.join("\n")).toContain("AP-0001 from the same supplier");
+    const code = /is (\d{6})\./.exec(printed.join("\n"))?.[1] ?? "";
     const ok = await post(`/api/payables/invoices/${inv.id}/not-duplicate`, { ...body, code });
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { status: string }).status).toBe("ready");

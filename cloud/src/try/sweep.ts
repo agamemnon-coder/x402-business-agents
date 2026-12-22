@@ -7,6 +7,7 @@
 // A company whose engine will not wipe is logged and left for the next run; the others are swept all the same.
 import type { EngineApi } from "../engine/api.js";
 import { logEvent } from "../log.js";
+import { shredFileKeys } from "../sealedFiles.js";
 import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES } from "../tenant.js";
 import { pruneFeedback } from "./feedback.js";
@@ -28,7 +29,7 @@ export async function keptByHold(sql: Sql, id: string): Promise<"legal_hold" | "
  * with its trial (pruneReports deletes one whose own end passed first).
  */
 // 22 Dec 2026 (review a6246): the monthly report, its mail switch and the models seen go with a swept trial too.
-const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", "monthly_digests", "digest_settings", "agent_models_seen", ...LAZY_TENANT_TABLES];
+const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", "tenant_deks", "monthly_digests", "digest_settings", "agent_models_seen", ...LAZY_TENANT_TABLES];
 
 /**
  * One test company erased: its documents and archive out of the document store, its rows out of every tenant table and
@@ -37,6 +38,8 @@ const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_ch
  */
 export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; now: Date }): Promise<void> {
   const { sql, blobs, id, now } = a;
+  // The keys of its files first (../sealedFiles.ts): from here on no copy of one opens.
+  await shredFileKeys(sql, id);
   for (const key of await blobs.list(`t/${id}/`)) await blobs.delete(key);
   for (const key of await blobs.list(`exports/${id}/`)) await blobs.delete(key);
   await sql.batch([

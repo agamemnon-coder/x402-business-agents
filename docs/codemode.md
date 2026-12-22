@@ -93,6 +93,8 @@ this one.
 
 ## How to connect
 
+Status: built, not tested live. It is tested against a stand-in gateway; no live read is on record yet.
+
 Make a Claude connector token in Purser Cloud (Connections, Connect your AI: a signed-in owner), then add a remote MCP
 server at `https://<purser-cloud>/mcp/airwallex` with `Authorization: Bearer <token>`, or sign in by OAuth as for
 `/mcp`. The same tokens work at `/mcp` and `/mcp/airwallex`, nowhere else. The demo company's public token is refused

@@ -466,6 +466,10 @@ channel or a failed delivery is an alarm there too.
   opens with no sealing key this cloud has. Restore `OAUTH_TOKEN_KEY_PREVIOUS` if a rotation dropped it too early
   ("A leaked key, session or admin token", the sealing key); otherwise an owner sets the target, webhook or connection
   again.
+- **`sealing_key_mismatch`** (an `integrity.alarm`, once a day while it stands) or `sealed.key_missing` in a company's events:
+  this cloud's `OAUTH_TOKEN_KEY` (or `PURSER_DEK_PQ_KEY`) is not the one its data was sealed with. Nothing is lost: put the old
+  value back, or set it as `OAUTH_TOKEN_KEY_PREVIOUS` where a rotation forgot it. Do not try other values. Only where it is
+  lost for good: [key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone).
 
 New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
 second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
@@ -492,7 +496,7 @@ existing company: its engine would then be a new, empty object.
   3. Mail that arrived while R2 or D1 was down: the Worker's e-mail handler failed for it, and nothing half-stored is
      counted (the quota gives the count back when storing fails; the same message delivered again is queued once).
      Whether Cloudflare Email Routing then bounces the message or the sender's server retries it is **to verify**
-     against Cloudflare's documentation before go-live. Ask the company to check `GET /v1/status` for the mail queue
+     against Cloudflare's documentation before go-live. The same holds for mail refused because no usable sealing key is set. Ask the company to check `GET /v1/status` for the mail queue
      and ask senders to resend what is missing.
 - **If data is lost or wrong:** see "Restore" below.
 
@@ -519,7 +523,9 @@ existing company: its engine would then be a new, empty object.
 - **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
   at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
   open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
-  `sealed_value_unopenable`, and is not used).
+  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value it
+  cannot be rotated: leave it as it is
+  ([key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone)).
   1. Make a new key: `openssl rand -base64 32`.
   2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
      `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then
@@ -773,8 +779,10 @@ Two layers, different purposes.
   restore of the whole database **in place**, scripted since 5 December (`cloud/scripts/d1TimeTravel.ts`):
   1. `cd` to the repository root, with `CLOUDFLARE_API_TOKEN` set and `npm --prefix worker ci` done.
   2. Find the point: `npm run cloud:time-travel -- info --database purser-cloud --timestamp <ISO time before the mistake>`.
-  3. Restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud`
-     (or `--bookmark <b>`). It refuses a time in the future or outside the window (30 days on Workers Paid; pass
+  3. Restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud --keys-file <new file outside the repository>`
+     (or `--bookmark <b>`). It copies `tenant_deks`, `sealed_files` and `engine_file_keys` (the only keys to the companies' files,
+     wrapped) to that file first and puts them back after; if that failed it says so and gives the command (after a restore to
+     before migration 0045, apply the migrations first). Do not leave it at that: files stored since do not open without them. It refuses a time in the future or outside the window (30 days on Workers Paid; pass
      `--window-days 7` on Free) and a production database without `--confirm` repeating its name, and prints the
      bookmark that undoes it before it restores.
   4. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is

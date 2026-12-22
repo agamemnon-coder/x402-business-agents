@@ -15,7 +15,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import type { Asker } from "./read.js";
 import { SECOND_PREFIX, secondRead } from "./secondReader.js";
-import { ApReadingSchema, cleanText, ibanValid, type ApReading } from "./reading.js";
+import { ApReadingSchema, cleanText, ibanValid, type ApReading, realDate } from "./reading.js";
 
 /** The most pages of a scan sent to a model: an invoice has one or two; a longer scan goes to a person. */
 export const SCAN_MAX_PAGES = 3;
@@ -88,6 +88,8 @@ export function scanReading(r: ScanReading, pages: number): ScanReading {
     iban: r.iban.replace(/\s+/g, "").toUpperCase(), bic: r.bic.replace(/\s+/g, "").toUpperCase(), account_number: r.account_number.replace(/[\s-]/g, "").toUpperCase(),
     routing_type: r.routing_type.trim().toLowerCase(), routing_value: r.routing_value.replace(/[\s-]/g, ""), bank_country: r.bank_country.trim().toUpperCase(),
     vat_id: r.vat_id.replace(/\s+/g, "").toUpperCase(), gl_account: r.gl_account.trim(), boxes,
+    // An issue date that is no calendar date is no date (the due date is compared as written: src/ap/secondReader.ts).
+    issue_date: realDate(r.issue_date) ? r.issue_date : "",
     // Control characters out (lines kept); capped.
     transcription: (typeof r.transcription === "string" ? r.transcription : "").replace(/\r\n?/g, "\n").split("").map((ch) => { const n = ch.charCodeAt(0); return (n < 32 && n !== 10 && n !== 9) || n === 127 ? " " : ch; }).join("").slice(0, TRANSCRIPTION_MAX),
   };

@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { holdChallengeOf } from "../../cloud/src/holdActions.js";
 import { testKyb } from "./pilotKyb.js";
 import { seedCommittedSanctionsList } from "./sanctionsCloud.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
@@ -15,7 +16,8 @@ import type { EngineApi } from "../../cloud/src/engine/api.js";
 import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
-import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
+import { sealedFiles } from "../../cloud/src/sealedFiles.js";
+import { tenantKeySql, useTenantKeys } from "../../cloud/src/tenantKeys.js";
 import { randomToken, sha256Hex } from "../../cloud/src/crypto.js";
 import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
@@ -70,6 +72,8 @@ export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
   label: "a test company's own values (the test sets them; not Purser Cloud's defaults)",
   values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values),
 };
+/** The databases of the test clouds not closed yet. */
+const open: Sql[] = [];
 export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
@@ -77,7 +81,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   const sql: Sql & { close(): void } = d1 ? { ...d1Sql(d1), close: () => {} } : sqliteSql(":memory:");
   const clock = { now: new Date("2026-11-08T12:00:00Z") };
   const env: CloudEnv = {
-    sql, blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "s".repeat(48),
+    sql, blobs: sealedFiles(dirBlobs(join(dir, "blobs")), sql), sessionSecret: "s".repeat(48),
     // The Worker's static assets (cloud/public after npm run cloud:pdfjs): here the console's font from the repository.
     asset: async (path: string) => (path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2")) : new Response("not found", { status: 404 })),
     adminTokenSha256: createHash("sha256").update(ADMIN_TOKEN).digest("hex"), rpId: RP, origin: ORIGIN, now: () => clock.now,
@@ -89,6 +93,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   };
   // A company's own key (cloud/src/tenantKeys.ts): this database, no KMS reached unless a test says which (useTenantKeys).
   useTenantKeys(sql);
+  open.push(sql);
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
@@ -177,7 +182,13 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
       if (k.status !== 201) throw new Error(`owner key: ${JSON.stringify(k.json)}`);
       return { ...bare, key: k.json.api_key as string, session };
     },
-    close() { sql.close(); rmSync(dir, { recursive: true, force: true }); },
+    close() {
+      // The keys' database is one per isolate: a test's other cloud, still open, takes it back.
+      open.splice(open.indexOf(sql), 1);
+      if (open.length && tenantKeySql() === sql) useTenantKeys(open.at(-1)!);
+      sql.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
   };
 }
 
@@ -222,6 +233,18 @@ export async function stepUpHeaders(c: TestCloud, session: string, p: { pk: Retu
   const r = await c.req("POST", "/v1/auth/step-up", { key: session, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
   if (r.status !== 200) throw new Error(`step-up:${JSON.stringify(r.json)}`);
   return { "x-purser-step-up": r.json.step_up as string };
+}
+
+/** The person's passkey over one act's own one-time confirmation (cloud/src/holdActions.ts), as the page sends it with the act. */
+export async function boundProof(c: TestCloud, session: string, p: { pk: ReturnType<typeof softPasskey>; credential_id: string }, b: { action: string; target: string; text: string; other?: string }): Promise<{ challenge_id: string; credential_id: string; assertion: ReturnType<typeof cloudAssertion> }> {
+  const r = await c.req("POST", "/v1/engine/hold-actions/challenge", { key: session, body: b });
+  if (r.status !== 200) throw new Error(`confirmation: ${JSON.stringify(r.json)}`);
+  return { challenge_id: r.json.challenge_id as string, credential_id: p.credential_id, assertion: cloudAssertion(p, holdChallengeOf(r.json.statement_sha256 as string, r.json.nonce as string)) };
+}
+
+/** Sets the company's own bank account as Settings does: the passkey over exactly these three values. */
+export async function setOwnAccount(c: TestCloud, t: Pick<TestTenant, "session" | "ownerPasskey">, a: { name: string; iban: string; bic: string }) {
+  return c.req("POST", "/v1/engine/own-account", { key: t.session, body: { ...a, ...(await boundProof(c, t.session, t.ownerPasskey, { action: "own_account", target: "own-account", text: `${a.name}\n${a.iban}\n${a.bic}` })) } });
 }
 
 /** A fresh session with a person's cloud passkey. */

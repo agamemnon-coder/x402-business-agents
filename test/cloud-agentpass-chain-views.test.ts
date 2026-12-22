@@ -405,7 +405,7 @@ describe("the console's delegation chains (cloud/src/consoleDelegations.ts)", ()
     expect(textOf(viewer.box)).toContain("An owner or the CFO revokes a sub-passport.");
     const gone = await run([{ ...ds[1], status: "revoked" }, { ...ds[0], status: "expired" }], true, ps);
     expect(all(gone.box, (n) => n.tag === "button" && !n.hidden)).toHaveLength(0);
-    expect(all(gone.box, (n) => n.className === "pill bad").map(textOf)).toEqual(["revoked"]);
+    expect(all(gone.box, (n) => n.className === "pill warn").map(textOf)).toEqual(["revoked"]);
     expect(textOf(gone.box)).toContain("expired");
     const none = await run([], true, ps);
     expect(textOf(none.box)).toContain("No sub-passports yet.");

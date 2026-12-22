@@ -25,7 +25,8 @@ example, for Claude Code (`.mcp.json`):
   "env": { "KIT11_AGENT": "acme-research", "KIT11_DB": "data/rehearsal-3.sqlite" } } } }
 ```
 
-It also needs the Airwallex sandbox keys in its environment, like the runner.
+It also needs the Airwallex sandbox keys in its environment, like the runner. It ran on the Airwallex sandbox on 29 October
+([record](runs/2026-10-29-agent-api.md)).
 
 The outside agent gets five tools:
 

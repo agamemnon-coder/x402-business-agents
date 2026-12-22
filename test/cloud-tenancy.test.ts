@@ -122,7 +122,8 @@ describe("two companies", () => {
       "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
-      "GET /v1/engine/proposals/{id}/bank-file", "GET /v1/engine/proposals/{id}/dossier",
+      // 22 Dec 2026: the flagged bank statement lines an owner checked with the bank (test/cloud-own-bank.test.ts tries another company's).
+      "GET /v1/engine/proposals/{id}/bank-file", "POST /v1/engine/proposals/{id}/own-bank-check", "GET /v1/engine/proposals/{id}/dossier",
       // 12 Dec (P07-020): confirming or cancelling a lost laptop's TPM re-enrolment; the engine is the caller's own
       // company's, so another company's re-enrolment is not in it (test/cloud-tenancy-matrix.test.ts).
       "POST /v1/engine/notary/devices/reenrolments/{id}/confirm", "POST /v1/engine/notary/devices/reenrolments/{id}/cancel",

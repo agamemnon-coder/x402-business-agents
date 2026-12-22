@@ -135,7 +135,7 @@ From the call log only ([run record](runs/2026-11-12-real-customers.md)):
    (made with the app's credentials), and its secret.
 4. **Moneybird: an external OAuth application** at `moneybird.com/user/applications/new` with the redirect URI
    `https://<cloud origin>/v1/connect/moneybird/callback`.
-5. **Purser Cloud secrets** (`wrangler secret put`): `OAUTH_TOKEN_KEY` (32 random bytes, base64),
+5. **Purser Cloud secrets** (`wrangler secret put`): `OAUTH_TOKEN_KEY` (already set; do not set a new one),
    `AIRWALLEX_OAUTH_CLIENT_ID`, `AIRWALLEX_OAUTH_CLIENT_SECRET`, `AIRWALLEX_PARTNER_WEBHOOK_SECRET`,
    `MONEYBIRD_OAUTH_CLIENT_ID`, `MONEYBIRD_OAUTH_CLIENT_SECRET`; then the var `PURSER_OAUTH_CONNECT=on`.
 6. **Each company's runner:** `AIRWALLEX_OAUTH=on` (and optionally `AIRWALLEX_CONNECTED_ACCOUNT=acct_…` to pin the

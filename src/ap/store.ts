@@ -31,6 +31,7 @@ const shape = (r: Row, coding?: StoredCoding | null): ApInvoiceRow => {
   // row people and the API read is what it was.
   delete (rest as { period?: unknown }).period;
   delete (rest as { lines?: unknown }).lines;
+  delete (rest as { own_issue_date?: unknown }).own_issue_date;
   return { ...rest, reading: JSON.parse(reading_json) as ApReading, findings: JSON.parse(findings_json) as Finding[], ...(coding ? { coding } : {}) };
 };
 

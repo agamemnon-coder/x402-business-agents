@@ -243,15 +243,16 @@ function trailOf(i,entries){
   const s=i.status,fs=i.findings||[];
   // A rejection after the checks passed (it had a payment for the CFO) is the CFO's; otherwise the checks stopped it.
   const byCfo=s==='rejected'&&!!i.proposal_id,stop=s==='blocked'||(s==='rejected'&&!byCfo);
-  // Booked: the payment's own entry, once paid; the payable booked on receipt is said, not ticked.
-  const n=entries===null?null:entries.length,accrued=!!(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||'')),settled=!!(entries||[]).find((e)=>!/^ap-accrual\|/.test(e.source_key||''));
+  // Booked: the payment's own entry, once paid, ticks it. Before that the bill may already be in the books: since when.
+  const accrued=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||'')),settled=(entries||[]).find((e)=>!/^ap-accrual\|/.test(e.source_key||''));
+  const booked=s==='rejected'?null:i.paid_at&&settled||accrued,since=booked&&booked.posting_date;
   const st=(done,now)=>done?'done':now?'now':'todo';
   return [
     ['file-text',t('cs.inv.step.read'),'done',readIsAi(i.read_by)?t('cs.inv.by_claude'):t('cs.inv.by_code')],
     ['shield-check',t('cs.inv.step.checked'),stop?'stop':s==='needs_review'||s==='needs_vendor'?'now':'done',stop?statusWords(s,i.status_words):fs.length?t('cs.inv.findings',{n:fs.length}):t('cs.all_passed')],
-    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid',s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'?(i.proposal_id||t('cs.inv.signed')):''],
-    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,false),i.paid_at?day(i.paid_at):''],
-    ['receipt',t('cs.inv.step.booked'),st(!!i.paid_at&&settled,false),settled&&i.paid_at?t('cs.inv.entries',{n}):accrued?t('cs.inv.accrued'):'']]}
+    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid'||!!i.own_bank,s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'||i.own_bank?(i.proposal_id||t('cs.inv.signed')):''],
+    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,!!i.own_bank),i.paid_at?day(i.paid_at):i.own_bank?obState(i.own_bank):''],
+    ['receipt',t('cs.inv.step.booked'),st(!!i.paid_at&&!!settled,false),since?t('cs.inv.booked_since',{day:day(since)}):'']]}
 function trailBar(i,entries){
   const ol=el('ol','trail',trailOf(i,entries).map(([icon,label,state,sub])=>{const li=el('li',state,[el('span','tdot',ic(state==='done'?'check':state==='stop'?'octagon-x':icon)),el('b','',label),sub?el('span','sub',sub):null]);if(state==='now')li.setAttribute('aria-current','step');return li}));
   ol.setAttribute('aria-label',t('cs.inv.trail'));return el('section','card trailc',[ol])}
@@ -320,7 +321,7 @@ async function invoiceView(id){
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p)return;req=p;if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();
-  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
+  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
   // Another supplier's invoice with the same number and total: both side by side, before the payment (./consoleHolds.ts).
   const kept=holdSaid(),twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()}}):null;
   const fs=i.findings||[];const fl=el('ul','findings');
@@ -522,7 +523,7 @@ ol.trail li:first-child::before { display: none; }
 ol.trail .tdot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border); color: var(--faint); }
 ol.trail .tdot svg { width: 15px; height: 15px; }
 ol.trail li.done .tdot { background: var(--ok); border-color: var(--ok); color: var(--bg); }
-ol.trail li.now .tdot { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 14%, transparent); }
+ol.trail li.now .tdot { border-color: var(--text); color: var(--text); }
 ol.trail li.stop .tdot { border-color: var(--bad); background: var(--bad); color: var(--bg); }
 ol.trail li.todo b { color: var(--muted); font-weight: 600; }
 ol.trail .sub { font-size: 12.5px; }

@@ -40,7 +40,7 @@ const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp
   gemini:['gemini'],windsurf:['windsurf'],'awx-codemode':['airwallex'],sdks:['typescript','python'],'zapier-make':['zapier','make'],n8n:['n8n'],
   'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'exact-csv':['exact'],exact:['exact'],
   moneybird:['moneybird'],'bc-odoo':['microsoft','odoo'],'slack-teams':['slack','teams'],inbox:['gmail','microsoft'],'sign-in':['google','microsoft','apple'],
-  alerts:['whatsapp','slack','teams'],workplace:['google','microsoft']};
+  alerts:['slack','teams'],workplace:['google','microsoft']};
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
 const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
 const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download'};
@@ -86,7 +86,7 @@ function connectionsViewOf(cat,t,tk,el,o){
       el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
     return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
   // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
-  const product=([pid,name,ids])=>{
+  const product=([pid,own,ids])=>{const name=tk('cs.cx.p.'+pid,own);
     const ways=ids.map((id)=>items.find((it)=>it.x.id===id)).filter(Boolean);if(!ways.length)return null;
     const sts=ways.map(statusOf);
     // A file beside a live link: "File download works. Live link built, not tried live yet." Each way's own state, the weakest included.
@@ -111,13 +111,18 @@ function connectionsViewOf(cat,t,tk,el,o){
         el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
   kids.push(connSec);
   // Your bank says the bank this company's payments really run on (o.bank, the footer's own choice).
-  const groupNote={ai:t('cs.cx.ai_line'),bank:t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line')};
+  const own=o.own||null;
+  const groupNote={ai:t('cs.cx.ai_line'),bank:t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line')+(own&&own.set?' '+t('cs.cx.bank_line_own',{last4:own.last4}):'')};
+  // The company's own bank (o.own, its own row and not the catalogue's): the account its test files are made from, by its last four digits.
+  const ownRow=()=>{const short=own.set?t('cs.cx.own_set',{last4:own.last4}):t('cs.cx.own_none'),st=own.set?'file':'not_set';
+    return keep(el('li','cx-row cx-own',[tile('own-bank',null,'landmark','B'),el('div','cx-tx',[el('b','',t('cs.cx.own')),el('span','cx-short',short)]),el('span','cx-sts',[said(st)]),el('div','cx-act',[own.action||null])]),[t('cs.cx.own'),short,t('cs.cx.st.'+st),'iban sepa'])};
   const sections=[],folds=[];
   const group=(k,sub)=>{
     const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
     const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
     // Products and single rows, in one order: what works first, then the catalogue's.
     const all=[...prods.map((p)=>({li:p.li,rank:p.rank,i:p.i})),...here.map((it)=>({it,rank:CX_RANK[statusOf(it)],i:it.i}))].sort((a,b)=>a.rank-b.rank||a.i-b.i);
+    if(k==='bank'&&own)all.unshift({li:ownRow()});
     if(!all.length)return null;
     let list=all,later=[];
     if(k==='ai'){list=all.filter((e)=>e.it&&CX_AI_FIRST.includes(e.it.x.id)).sort((a,b)=>CX_AI_FIRST.indexOf(a.it.x.id)-CX_AI_FIRST.indexOf(b.it.x.id));later=all.filter((e)=>!list.includes(e))}

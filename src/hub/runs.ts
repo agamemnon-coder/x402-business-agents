@@ -180,7 +180,7 @@ export function proposalCheck(db: DB, p: ProposalLike): { check: Check; rule: st
         sameBill(mine, { no, party: { ...party(no), ...(vendor ? { vendor } : {}) }, original: original === undefined ? negotiatedOriginal(db, no) : original });
       const otherPayout = (db.prepare("SELECT invoice_no FROM transfers WHERE request_id <> ? AND status <> 'CANCELLED'").all(String(t.transfer_request_id ?? "")) as { invoice_no: string }[])
         .some((r) => same(r.invoice_no));
-      const otherProposal = (db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS invoice_no, json_extract(terms_json, '$.vendor') AS vendor, json_extract(terms_json, '$.negotiation.original_invoice_no') AS original FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment') AND proposal_id <> ? AND status IN ('EXECUTING', 'EXECUTED')").all(p.proposal_id) as { invoice_no: string | null; vendor: string | null; original: unknown }[])
+      const otherProposal = (db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS invoice_no, json_extract(terms_json, '$.vendor') AS vendor, json_extract(terms_json, '$.negotiation.original_invoice_no') AS original FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment', 'bank_file_payment') AND proposal_id <> ? AND status IN ('EXECUTING', 'EXECUTED')").all(p.proposal_id) as { invoice_no: string | null; vendor: string | null; original: unknown }[])
         .some((r) => same(r.invoice_no ?? "", r.vendor, typeof r.original === "string" ? r.original : null));
       if (otherPayout || otherProposal) return { check: "fail", rule: "duplicate_invoice" };
     }

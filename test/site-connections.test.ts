@@ -8,7 +8,7 @@ import { runAskTool } from "../cloud/src/ask/tools.js";
 import { MONEY_OUT_NEVER } from "../cloud/src/claude/mcp.js";
 import { testCloud } from "./support/cloud.js";
 import { CONNECTION_PRODUCTS } from "../cloud/src/connectionProducts.js";
-import { AI_EXAMPLE, BANK_FILE_DOC, bankFile, CONNECT_GROUPS, connectGroups, connectRows, rowStatus, connectsHtml, demoAnswer, HOME_GROUPS, inShort, moneybirdRun, connectionsPage, NO_ENDORSEMENT, STATE_WORDS, statusLine } from "../src/redesign/connectionsPage.js";
+import { AI_EXAMPLE, BANK_FILE_DOC, bankFile, CONNECT_GROUPS, connectGroups, connectRows, rowStatus, connectsHtml, demoAnswer, HOME_GROUPS, moneybirdRun, connectionsPage, NO_ENDORSEMENT, STATE_WORDS, statusLine } from "../src/redesign/connectionsPage.js";
 import { homePage } from "../src/redesign/home.js";
 import { FOOTER_COLUMNS } from "../src/ui/footerNav.js";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
@@ -58,7 +58,7 @@ describe("/connections", () => {
       expect({ id: c.id, there: at > 0 }).toEqual({ id: c.id, there: true }); if (!from) continue;
       const part = row.slice(at, row.indexOf("</div>", at));
       expect(part).toContain(`data-state="${from.kind}"`); expect(words(part).toLowerCase()).toContain(STATE_WORDS[from.kind]);
-      expect(part).toContain(esc(inShort(from.what))); expect(part).toContain(esc(from.needs)); expect(part).toContain(esc(from.doc));
+      expect(part).toContain(esc(from.what)); expect(part).toContain(esc(from.needs)); expect(part).toContain(esc(from.doc));
       if ("record" in from && from.record) expect(part).toContain(esc(from.record));
     }
   });
@@ -78,7 +78,7 @@ describe("/connections", () => {
       expect(inSight(rowOf(r.id))).toContain(said);
     }
     // The registry says whose sandbox it was: a card "through Airwallex's Airi" ran at Airwallex, never at Visa.
-    for (const id of ["airwallex", "visa-airi", "agent-api"]) { expect(rowStatus(every.find((r) => r.id === id)!)).toBe("Ran live in Airwallex's test system."); expect(all.find((c) => c.id === id)!.what + all.find((c) => c.id === id)!.name).toMatch(/Airwallex/); }
+    for (const id of ["airwallex", "visa-airi", "agent-api"]) { expect(rowStatus(every.find((r) => r.id === id)!)).toBe("Ran live in Airwallex's test system."); expect(["what", "name", "needs"].map((k) => all.find((c) => c.id === id)![k as "what"]).join(" ")).toMatch(/Airwallex/); }
     const said = (id: string) => rowStatus(every.find((r) => r.id === id)!);
     expect(said("xero")).toBe("File download works. Live link built, not tried live yet."); expect(said("exact")).toBe(said("xero"));
     expect(said("quickbooks")).toBe("File download works. Live link built, not tried live yet. It can't send bills yet.");

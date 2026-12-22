@@ -19,6 +19,7 @@ import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
 import { VENDOR_GL } from "../config/gl.js";
 import { itemLines, servicePeriods } from "./period.js";
+import { DocUnopenable, readTranscription, sealLedgerText, transcriptionAad } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
@@ -209,7 +210,7 @@ const envOf = (): Record<string, string | undefined> => (globalThis as { process
 
 /** What ingestDocument stores of an invoice, in the order it gives them. */
 const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
-  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines"] as const;
+  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines", "own_issue_date"] as const;
 
 export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: IngestOptions = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
@@ -250,6 +251,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
+    // Its own store keeps it once; where the kept copy no longer opens (22 Dec 2026), the same bytes sent again replace it.
+    docStoreOf(db)?.put(sha, bytes);
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
     if (inv && opts.readAgain && notReadYet(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
@@ -344,7 +347,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
   if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
-  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
+  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules = readFully ? ruleSignals(checkText) : { credit_note: false, reminder: false };
@@ -410,7 +413,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.slice(1).map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
-      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);
+      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
   // be checked against the same receipt: the second is checked after the first has drawn on it.
@@ -423,7 +426,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription);
+      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
   await checkpoint("ap.ingest:stored");
@@ -514,6 +517,8 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
         meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
       }, 1));
     } catch (e) {
+      // The place it is kept in has no key now (22 Dec 2026): not a refusal of the attachment, the whole e-mail is taken again later.
+      if (e instanceof DocUnopenable) throw e;
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
     }
   }
@@ -552,9 +557,14 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     let peppol: { findings: StructuredResult["findings"] } | null = null;
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false;
-    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
+    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch (e) {
+      // Kept encrypted and it does not open (22 Dec 2026): not checked on an empty text; it stays as it was, and paying it is refused (src/ap/pay.ts).
+      if (e instanceof DocUnopenable) { out.push(inv); continue; }
+      text = "";
+    }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
-    const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
+    const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; doc_sha256: string; transcription: string | null } | undefined);
+    try { if (scanned) scanned.transcription = readTranscription(db, scanned); } catch (e) { if (e instanceof DocUnopenable) { out.push(inv); continue; } throw e; }
     if (!text && !scanned) { out.push(inv); continue; }
     const wasBookable = bookable(inv);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
@@ -616,8 +626,12 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * audit log, then the invoice is checked again; every other check still applies. Only a person ("human") may do this,
  * and never for a match on the invoice number itself (a lookalike or re-punctuated number stays with the person who
  * rejects or pays it by hand). Throws before anything changes.
+ *
+ * `twins` (22 Dec 2026): the earlier (or later) invoices the person was shown beside this one. One clearing answers for
+ * all of them, each pair recorded; a pair this invoice waits on that was not shown is not cleared and holds it still,
+ * and a shown one it does not wait on refuses the whole clearing: what was on the screen is no longer what stands.
  */
-export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
+export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can say an invoice is not a duplicate; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -630,7 +644,11 @@ export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "si
   if (possible.length === 0) throw new Error(`${id} is not waiting as a possible duplicate`);
   if (possible.some((x) => !x.twin_of)) throw new Error(`${id} matches an earlier invoice by its number, written differently: a number match is never cleared this way; a person rejects it or pays it by hand`);
   const now = (deps.now ?? (() => new Date()))();
-  const twins = possible.map((x) => x.twin_of!);
+  const stand = [...new Set(possible.map((x) => x.twin_of!))];
+  const twins = [...new Set(by.twins)];
+  if (!twins.length) throw new Error(`say which invoices ${id} was compared with: it waits on ${stand.join(", ")}`);
+  const unknown = twins.filter((x) => !stand.includes(x));
+  if (unknown.length) throw new Error(`${id} does not wait on ${unknown.map((x) => x.slice(0, 40)).join(", ")}: it waits on ${stand.join(", ")}; look at it again`);
   db.transaction(() => {
     for (const twin of twins) {
       db.prepare("INSERT OR IGNORE INTO ap_duplicate_clearances (invoice_id, twin_id, cleared_by, note, cleared_at) VALUES (?, ?, ?, ?, ?)").run(id, twin, who, note, now.toISOString());

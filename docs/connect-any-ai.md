@@ -18,6 +18,8 @@ Moved from the [README](../README.md) on 15 November, to keep it short.
 
 Use your own AI assistant with a Purser company: Claude (claude.ai, the Claude apps, Claude Code), ChatGPT, Cursor, VS Code's agent mode, Gemini CLI, Windsurf, or any client that speaks MCP to a remote server. It reads the books and can propose an invoice's payment; **it can never approve or pay**: every payment still needs the CFO's passkey over the exact terms.
 
+**For developers:** one remote MCP server at `/mcp` with 15 read tools, resources and prompts, for Claude, ChatGPT, Microsoft Copilot, GitHub Copilot, Le Chat, Cursor, VS Code, Gemini CLI, Windsurf and any MCP client. A client signs in with OAuth 2.1 or sends a connector token.
+
 1. In Purser Cloud, Connections, Connect your AI: make a connector token (only an owner signed in with a passkey can).
 2. In your AI, add the remote MCP server `https://purser-try.max-31b.workers.dev/mcp` (in Claude Code: `/plugin marketplace add agamemnon-coder/x402-business-agents` and `/plugin install purser@purser`).
 3. Sign in with your token, or choose the demo company: its public, read-only token is `purser-demo-read-only` (made-up data from a simulated month, test money; it can propose nothing).

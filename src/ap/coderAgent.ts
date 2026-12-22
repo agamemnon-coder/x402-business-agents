@@ -18,6 +18,7 @@ import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import { COMPANY } from "../config/brand.js";
 import { COST_CENTRE_NAMES } from "../config/gl.js";
+import { DocUnopenable, readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { LEDGER_ACCOUNTS } from "../ledger/accounts.js";
 import { toCents } from "../lib/money.js";
@@ -254,8 +255,12 @@ async function documentText(db: DB, inv: ApInvoiceRow): Promise<string> {
   try {
     const text = doc?.text_chars ? (await fileText(readDoc(db, doc.path), db)).text : "";
     if (text) return text;
-  } catch { /* A PDF that cannot be opened has no text layer to read: the scan's transcription, if any, is used. */ }
-  return (db.prepare("SELECT transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { transcription: string | null } | undefined)?.transcription ?? "";
+  } catch (e) {
+    // Kept encrypted and it does not open: it is not coded on an empty text (ensureCoded books it with the engine's own coding).
+    if (e instanceof DocUnopenable) throw e;
+    /* A PDF that cannot be opened has no text layer to read: the scan's transcription, if any, is used. */
+  }
+  return readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { doc_sha256: string; transcription: string | null } | undefined) ?? "";
 }
 
 /** Whether a sink or the stored ledger already holds this invoice's accrual. */

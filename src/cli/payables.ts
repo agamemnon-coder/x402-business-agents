@@ -155,9 +155,11 @@ async function main(): Promise<void> {
   } else if (cmd === "not-duplicate") {
     const i = apInvoice(db, args[1] ?? "");
     if (!i) throw new Error(`no payables invoice ${args[1]}`);
-    for (const f of i.findings.filter((x) => x.code === "possible_duplicate")) console.log(`${i.id}: ${f.detail}`);
+    // Every earlier invoice it waits on, then one answer for the ones just shown and no other.
+    const pairs = i.findings.filter((x) => x.code === "possible_duplicate");
+    for (const f of pairs) console.log(`${i.id}: ${f.detail}`);
     await typedBack(`Type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to confirm it is a new invoice: `, i.total);
-    const next = await clearPossibleDuplicate(db, deps, i.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human" });
+    const next = await clearPossibleDuplicate(db, deps, i.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human", twins: pairs.flatMap((f) => (f.twin_of ? [f.twin_of] : [])) });
     console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
   } else if (cmd === "release-words") {
     const i = apInvoice(db, args[1] ?? "");

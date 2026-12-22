@@ -31,6 +31,7 @@ import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import type { NameCheck, PayeeNameVerifier } from "../airwallex/payeeName.js";
+import type { PayeeCheck } from "../lib/terms.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { VOP_KEY, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
 import { payeeCheckMaxAgeHours } from "./payeeCheck.js";
@@ -221,6 +222,19 @@ export function vopStanding(db: DB, name: string, ibanSha256: string): VopStandi
     no_match: lastConclusive(db, name, ibanSha256)?.result === "no_match",
     not_asked: missed ? { check_id: missed.check_id, checked_at: missed.checked_at } : null,
   };
+}
+
+/**
+ * The payee check signed into a bank file payment's terms (src/payouts/bankFile.ts), from the answers on record: a no match
+ * whenever it is the latest conclusive answer; a match or a close match that is still current at `until`; and otherwise
+ * not_checked, which claims nothing. Reads only: nobody is asked.
+ */
+export function payeeCheckOnRecord(db: DB, name: string, ibanSha256: string, now: Date, until: Date): PayeeCheck {
+  const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+  const no = lastConclusive(db, name, ibanSha256), last = lastAnswer(db, name, ibanSha256);
+  const row = no?.result === "no_match" ? no : current(db, last, null, until) && (last.result === "match" || last.result === "close_match") ? last : null;
+  if (!row) return { result: "not_checked", checked_at: iso(now), provider_ref: "none" };
+  return { result: row.result as "match" | "close_match" | "no_match", checked_at: iso(new Date(row.checked_at)), provider_ref: row.check_id };
 }
 
 /** Whether the answer on record is current for this account: there, younger than the policy allows, and not from before a change. */

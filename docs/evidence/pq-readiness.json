@@ -280,7 +280,7 @@
     {
       "id": "cbom:aes-256-gcm",
       "area": "symmetric",
-      "what": "AES-256-GCM: sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed",
+      "what": "AES-256-GCM: sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys; each company's files and its engine's documents, under t",
       "status": "symmetric",
       "basis": "Grover's search leaves about 128 bits:",
       "active": true,

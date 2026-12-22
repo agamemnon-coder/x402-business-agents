@@ -58,8 +58,10 @@ export async function filedBankPayout(db: DB, phone: FakeAuthenticator, now: Dat
 }
 
 /** A statement template filled in: {{NAME}} placeholders of test/fixtures/camt053/*.xml. */
-export type Fill = { MSG_ID?: string; ACCOUNT?: string; CCY?: string; AMOUNT?: string; STATUS?: string; REF?: string; E2E: string; CREDITOR_IBAN?: string };
+export type Fill = { MSG_ID?: string; ACCOUNT?: string; CCY?: string; AMOUNT?: string; STATUS?: string; REF?: string; E2E: string; CREDITOR_IBAN?: string; DAY?: string };
+/** Today, as a bank's statement gives a day: for a ledger whose file is made by the real clock (Purser Cloud's engine). */
+export const bankDay = (addDays = 0): string => new Date(Date.now() + addDays * 86_400_000).toISOString().slice(0, 10);
 export const fill = (template: string, f: Fill): string => {
-  const v: Required<Fill> = { MSG_ID: "STMT-MSG-0001", ACCOUNT: COMPANY_IBAN, CCY: "EUR", AMOUNT: "1850.00", STATUS: "BOOK", REF: "BANKREF-OUT-0001", CREDITOR_IBAN: SUPPLIER_IBAN, ...f };
+  const v: Required<Fill> = { MSG_ID: "STMT-MSG-0001", ACCOUNT: COMPANY_IBAN, CCY: "EUR", AMOUNT: "1850.00", STATUS: "BOOK", REF: "BANKREF-OUT-0001", CREDITOR_IBAN: SUPPLIER_IBAN, DAY: "2026-12-03", ...f };
   return template.replace(/\{\{([A-Z_0-9]+)\}\}/g, (whole, k: string) => (k in v ? v[k as keyof Fill] : whole));
 };

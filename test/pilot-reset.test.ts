@@ -74,6 +74,16 @@ describe("the sandbox reset", () => {
     expect(w.audits().length).toBe(before);
   }, 60_000);
 
+  it("is refused after a file for the company's own bank, also once its bank booked it: the file has left Purser (22 Dec 2026)", async () => {
+    const w = await sandbox();
+    w.db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES ('FILE-1', 'Bergtex Textil GmbH', '100.00', 'EUR', '2027-01-01', 'x', 'COBADEFFXXX', 'y', 'APPROVED')").run();
+    w.db.prepare("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES (NULL, 'req-file-1', 'FILE-1', '100.00', 'EUR', 'SEPA_FILE', '0.00', 'FILED', ?, '2026-12-10T10:00:00Z')").run("a".repeat(64));
+    // A booked statement line changes no payout row (src/payouts/statementRecon.ts): it stays FILED, and so does the refusal.
+    const out = await w.host.sandboxReset("u_owner");
+    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/payout\(s\) not settled \(FILED\)/) as string });
+    expect(w.transfers()).toEqual([{ request_id: "req-file-1", status: "FILED" }]);
+  }, 60_000);
+
   it("is refused while a payment waits for the CFO or is approved and not yet paid", async () => {
     const w = await sandbox();
     const up = await w.host.uploadSample("clean");

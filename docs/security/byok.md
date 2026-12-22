@@ -88,8 +88,11 @@ Cloud Audit Logs, with the tenant id in the context) and end all use at once.
 
 It does **not** make Purser blind while access is granted: the Worker unwraps a data key to use a secret (to call a
 bank, to sign a webhook), so code running in Purser's Worker at that moment sees the secret. BYOK is not end-to-end
-encryption. It covers the sealed secrets listed above, not the bookkeeping rows in D1, the documents in R2 or the
-engine's Durable Object storage (those stay encrypted at rest by Cloudflare, under Cloudflare's keys). OAuth PKCE
+encryption. It covers the sealed secrets listed above and, since 22 December, the company's files: documents, received
+mail, the archive, staged exports and the documents its engine keeps (each file's key is wrapped again under the company's
+key, up to 100 at once and the rest by the daily job; from then on one under Purser's key is refused). An engine works with
+the key it fetched for a minute under BYOK; under HYOK it asks for every action and forgets it after. It does not cover the
+bookkeeping rows in D1 or the engine's ledger (those stay encrypted at rest by Cloudflare, under Cloudflare's keys). OAuth PKCE
 verifiers already in flight when a company is enforced (ten minutes at most) stay under Purser's key and are refused:
 the owner starts that connection again.
 
