@@ -153,7 +153,7 @@ const draw=(cv,over,P,TOUR,LAND_RLE)=>{
   x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,w,h);const S=q=>{const v=V.map(a=>a[0]*q[0]+a[1]*q[1]+a[2]*q[2]);return[w*cx+v[0]*R/k,h*cy-v[1]*R/k,v[2]]},pInk=dark?'#eef4f6':'#0b1c2c',pBg=dark?'#07121d':'#ffffff';
   const say=still?null:P[now];
   if(now>0){const[a,b,z]=S(pts[now]);if(z>.03){// the payment lands: a small seal opens round the place
-   if(land>0){const q=1-(1-Math.min(1,land*1.5))**3,out=land>.8?1-(land-.8)/.2:1;x.save();x.translate(a,b);x.globalAlpha=q*out*.9;x.beginPath();x.arc(0,0,46*u*q,0,7);x.fillStyle=dark?'#07121d':'#fbfdfd';x.fill();x.globalAlpha=q*out;const g=x.createConicGradient(t,0,0);(dark?['#3fd0bf','#7d95ff','#b184ff','#ff6fb0','#3fd0bf']:['#007f78','#1f3fd6','#7429cf','#cc1f73','#007f78']).forEach((c,i)=>g.addColorStop(i/4,c));x.strokeStyle=g;x.lineWidth=1.15*u;const RR=46*u*q;for(let j=0;j<7;j++){x.beginPath();for(let s=0;s<=160;s++){const an=s/160*Math.PI*2,rr=RR*(.70+.26*Math.sin(8*an+j/7*Math.PI*2)*Math.cos(j/7*Math.PI+an));s?x.lineTo(rr*Math.cos(an),rr*Math.sin(an)):x.moveTo(rr,0)}x.stroke()}x.restore()}}}
+   if(land>0){const q=1-(1-Math.min(1,land*1.5))**3,out=land>.8?1-(land-.8)/.2:1;x.save();x.translate(a,b);x.globalAlpha=q*out*.9;x.beginPath();x.arc(0,0,46*u*q,0,7);x.fillStyle=dark?'#07121d':'#fbfdfd';x.fill();x.globalAlpha=q*out;const inks=dark?['#3fd0bf','#7d95ff','#b184ff','#ff6fb0','#3fd0bf']:['#007f78','#1f3fd6','#7429cf','#cc1f73','#007f78'],g=x.createConicGradient?x.createConicGradient(t,0,0):inks[0];if(g.addColorStop)inks.forEach((c,i)=>g.addColorStop(i/4,c));x.strokeStyle=g;x.lineWidth=1.15*u;const RR=46*u*q;for(let j=0;j<7;j++){x.beginPath();for(let s=0;s<=160;s++){const an=s/160*Math.PI*2,rr=RR*(.70+.26*Math.sin(8*an+j/7*Math.PI*2)*Math.cos(j/7*Math.PI+an));s?x.lineTo(rr*Math.cos(an),rr*Math.sin(an)):x.moveTo(rr,0)}x.stroke()}x.restore()}}}
   P.forEach((p,i)=>{const[a,b,z]=S(pts[i]);if(z<.03)return;x.globalAlpha=Math.min(1,z*6);const big=i==0||i==now&&land>0;x.beginPath();x.arc(a,b,(big?5:2.5)*u,0,7);x.fillStyle=pInk;x.fill();x.lineWidth=(big?2.4:1.3)*u;x.strokeStyle=pBg;x.stroke()});x.globalAlpha=1;
   return now
  }
@@ -169,10 +169,10 @@ const place = () => (small.matches ? { cx: .5, cy: .5, r: .46 } : { cx: .69, cy:
 const quiet = () => calm.matches || saver || weak;
 /** The picture, where nothing can draw it: no WebGL2, or the drawing's memory was taken away. */
 const picture = () => { if (!img) { img = document.createElement("img"); img.alt = ""; img.width = 1600; img.height = 1000; pic.append(img); } img.src = D.still[dark() ? "dark" : "light"]; cv.hidden = true; over.style.opacity = "0"; stop.hidden = true; now.hidden = true; };
-const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; } };
+const paint = (still) => { let i; try { i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); } catch (e) { frame = null; dead = true; cancelAnimationFrame(id); id = 0; picture(); return; } if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; } };
 const step = (at) => {
   id = 0; if (!frame || paused || held || !seen || document.hidden) return;
-  const ms = last ? at - last : 16; last = at; t += Math.min(ms, 250) / 1000; paint(false);
+  const ms = last ? at - last : 16; last = at; t += Math.min(ms, 250) / 1000; paint(false); if (!frame) return;
   // Frames that keep taking over 20 ms: fewer pixels, not a slower page.
   // Still far too slow at the fewest (no graphics card at all): one still frame, as for less motion.
   slow = ms > 20 ? slow + Math.min(4, ms / 20) : Math.max(0, slow - 1); if (slow > 14) { slow = 0; if (ratio > 1) ratio = Math.max(1, ratio * .75); else if (ms > 150) { weak = true; go(); return; } }

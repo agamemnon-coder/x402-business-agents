@@ -53,3 +53,43 @@ describe("what it loads", () => {
     }
   });
 });
+
+// Review of 22 Dec 2026, finding 35: a browser with WebGL2 but no conic gradient (Safari before 16.1) threw in the first
+// frame that drew the seal, and the globe stood still with its button still saying it moved.
+describe("in a browser that cannot draw all of it", () => {
+  /** The script over a page of stand-ins: `ctx` is the 2D context's own methods; frames run by hand. */
+  async function run(ctx: Record<string, unknown>) {
+    const node = () => ({ hidden: false, style: {} as Record<string, string>, clientWidth: 800, clientHeight: 600, width: 0, height: 0, firstChild: { textContent: "" }, lastChild: { textContent: "" }, textContent: "", addEventListener: () => {}, append: () => {}, remove: () => {}, src: "" });
+    const gl = new Proxy({}, { get: (_t, k) => (typeof k === "string" && /^[A-Z_0-9]+$/.test(k) ? 1 : k === "getShaderInfoLog" ? () => "" : () => 1) });
+    const canvas2d = new Proxy(ctx, { get: (t, k) => (k in t ? t[k as string] : k === "createConicGradient" ? undefined : () => {}), set: () => true });
+    const els: Record<string, ReturnType<typeof node> & { getContext?: () => unknown }> = Object.fromEntries(["g-pic", "g-gl", "g-ov", "g-now", "g-stop"].map((i) => [i, node()]));
+    els["g-gl"]!.getContext = () => gl; els["g-ov"]!.getContext = () => canvas2d;
+    const imgs: { src: string }[] = [], frames: ((at: number) => void)[] = [];
+    const doc = { getElementById: (i: string) => els[i], documentElement: { dataset: {} }, createElement: () => { const n = node(); imgs.push(n); return n; }, addEventListener: () => {}, hidden: false };
+    class Seen { constructor(private readonly on: (l: { isIntersecting: boolean }[]) => void) {} observe() { queueMicrotask(() => this.on([{ isIntersecting: true }])); } }
+    const row = "k0", land = Array.from({ length: 360 }, () => row).join("|");
+    new Function("document", "IntersectionObserver", "MutationObserver", "matchMedia", "navigator", "devicePixelRatio", "fetch", "requestAnimationFrame", "cancelAnimationFrame", "addEventListener", globeJs())(
+      doc, Seen, class { observe() {} }, () => ({ matches: false, addEventListener: () => {} }), {}, 1, async () => ({ ok: true, text: async () => land }), (f: (at: number) => void) => frames.push(f), () => {}, () => {});
+    await new Promise((r) => setTimeout(r, 20));
+    let ran = 0;
+    for (let at = 1; ran < 400 && frames.length; ran++, at += 17) frames.shift()!(at);
+    return { els, imgs, ran };
+  }
+
+  it("without a conic gradient it keeps moving, the seal in one ink", async () => {
+    const inks: unknown[] = [];
+    const { els, imgs, ran } = await run({ stroke: () => inks.push(1) });
+    expect(ran).toBe(400); // more than one whole step of 3.4 s: the seal was drawn
+    expect(inks.length).toBeGreaterThan(400);
+    expect(imgs).toHaveLength(0);
+    expect(els["g-stop"]!.hidden).toBe(false);
+  });
+
+  it("when a frame throws it shows the still picture and takes its button away", async () => {
+    const { els, imgs, ran } = await run({ clearRect: () => { throw new TypeError("not a function"); } });
+    expect(ran).toBe(1);
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0]!.src).toMatch(/\.webp/);
+    expect([els["g-stop"]!.hidden, els["g-now"]!.hidden, els["g-gl"]!.hidden]).toEqual([true, true, true]);
+  });
+});
