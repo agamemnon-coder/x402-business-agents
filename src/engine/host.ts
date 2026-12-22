@@ -1209,7 +1209,8 @@ export class EngineHost {
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }> {
     return this.act(async () => {
       const out = cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now());
-      if (out.ok) await this.tell();
+      // Its invoice is ready again at once (syncPayments), not at the next payment or the hourly sync; and the read model is told.
+      if (out.ok) await this.settle(null);
       return out;
     });
   }
