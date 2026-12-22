@@ -16,6 +16,7 @@
 import Database from "better-sqlite3";
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { oneNameOnly } from "../db/fileId.js";
 import { parsePublicKeyFile, parseSecretKeyFile } from "../crypto/pqenc/keys.js";
 import { PqEncError } from "../crypto/pqenc/suites.js";
 import { DEFAULT_LEDGER } from "../db/open.js";
@@ -50,7 +51,8 @@ function recipient(flags: Map<string, string>, env: Env) {
 
 /** A consistent snapshot of the ledger, in memory (SQLite's serialise through a read-only connection). */
 function snapshot(path: string): Uint8Array {
-  if (!existsSync(path)) throw new Refusal(`the ledger ${path} does not exist`);
+  if (!existsSync(path)) throw new Refusal(`no backup was made: the ledger ${path} does not exist`);
+  try { oneNameOnly(path); } catch (e) { throw new Refusal(`no backup was made: ${(e as Error).message}`); }
   const db = new Database(path, { readonly: true, fileMustExist: true });
   try { return new Uint8Array(db.serialize()); } finally { db.close(); }
 }

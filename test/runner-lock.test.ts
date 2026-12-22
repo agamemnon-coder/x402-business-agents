@@ -2,9 +2,10 @@
 // wrapper; the runner of another world kept running until 11:03). A fake process table here: the lock refuses a second
 // runner, joins the runner `up` starts, clears a stale lock, and the stop signals only the locked world's process group,
 // only when every process in it is that run's, then checks with "ps" before it removes the lock.
-import { existsSync, mkdtempSync, symlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import type { Proc, ProcessTable } from "../src/ops/processes.js";
@@ -341,5 +342,92 @@ describe("npm run stop -- <world>: exactly that world, verified", () => {
     expect(r.ok).toBe(false);
     expect(existsSync(join(dir, "typo.sqlite"))).toBe(false);
     expect(t.signals).toEqual([]);
+  });
+});
+
+// A second name (a hard link) is exactly when the runner must stop: the ledger is not opened then (each name has a
+// write-ahead file of its own), so the run is found in the process table by the file itself, whatever the path.
+describe.skipIf(process.platform === "win32")("npm run stop on a ledger with two names", () => {
+  /** World A's run on its ledger, which then gets a second name; world B beside it. `written`: every file there, by its bytes. */
+  function linked() {
+    const a = ledger("world-a");
+    const b = ledger("world-b");
+    const t = new FakeTable();
+    for (const [pid, pgid, token, db] of [[100, 100, "run-a", a.path], [101, 100, "run-a", a.path], [200, 200, "run-b", b.path]] as const) t.add({ pid, pgid, token, db });
+    expect(acquireRunnerLock(a.db, a.path, me(100, 100, "run-a", "up"), t, "box").ok).toBe(true);
+    const second = join(dirname(a.path), "second.sqlite");
+    linkSync(a.path, second);
+    const folder = dirname(a.path);
+    const written = () => readdirSync(folder).sort().map((f) => `${f} ${createHash("sha256").update(readFileSync(join(folder, f))).digest("hex")}`);
+    return { a, t, second, written };
+  }
+
+  it("stops a live run under either name, writes nothing to the ledger, leaves the lock and says the second name must go", async () => {
+    for (const name of ["first", "second"] as const) {
+      const w = linked();
+      const before = w.written();
+      const r = await stopWorld(name === "first" ? w.a.path : w.second, deps(w.t));
+      expect(r, r.message).toMatchObject({ ok: true, signalled: [{ pgid: 100, signal: "SIGTERM" }] });
+      expect(r.message).toMatch(/stopped: process group 100 is gone \(checked with ps\)/);
+      expect(r.message).toMatch(/2 names \(hard links\).*lock was left.*[Rr]emove the second name/);
+      expect(w.t.procs.map((p) => p.pid)).toEqual([200]);
+      expect(w.written()).toEqual(before);
+      expect(lockOf(w.a.db)).toMatchObject({ pgid: 100, token: "run-a" });
+    }
+  });
+
+  it("one that ignores SIGTERM gets SIGKILL, the same group only; one ps still sees is not called stopped", async () => {
+    const w = linked();
+    w.t.procs.find((p) => p.pid === 101)!.ignoresTerm = true;
+    expect(await stopWorld(w.second, deps(w.t))).toMatchObject({ ok: true, signalled: [{ pgid: 100, signal: "SIGTERM" }, { pgid: 100, signal: "SIGKILL" }] });
+    const x = linked();
+    x.t.psExtra = [103];
+    expect(await stopWorld(x.second, deps(x.t))).toMatchObject({ ok: false, message: expect.stringMatching(/still has 103/) });
+  });
+
+  it("a group that also holds a process of something else, or one that cannot be read, is still refused", async () => {
+    for (const odd of [{ token: null, cmd: "bash -c something else" }, { token: null, envReadable: false }, { token: "run-x" }]) {
+      const w = linked();
+      w.t.add({ pid: 150, pgid: 100, ...odd });
+      const before = w.written();
+      const r = await stopWorld(w.second, deps(w.t));
+      expect(r).toMatchObject({ ok: false, signalled: [], message: expect.stringMatching(/150 .*Nothing signalled.*[Rr]emove the second name/s) });
+      expect(w.t.signals).toEqual([]);
+      expect(w.written()).toEqual(before);
+    }
+  });
+
+  it("no run found is not \"nothing to stop\": it says it could not tell", async () => {
+    const w = linked();
+    w.t.procs = w.t.procs.filter((p) => p.pgid !== 100);
+    const before = w.written();
+    const r = await stopWorld(w.a.path, deps(w.t));
+    expect(r).toMatchObject({ ok: false, signalled: [], message: expect.stringMatching(/no run .*was found.*2 names \(hard links\).*[Rr]emove the second name/s) });
+    expect(r.message).not.toMatch(/nothing to stop|was not running/);
+    // A process without a run token (a script by hand) is named, never signalled.
+    w.t.add({ pid: 700, pgid: 700, token: null, db: w.second });
+    expect(await stopWorld(w.a.path, deps(w.t))).toMatchObject({ ok: false, signalled: [], message: expect.stringMatching(/700/) });
+    expect(w.t.signals).toEqual([]);
+    expect(w.written()).toEqual(before);
+  });
+
+  it("two runs, one run in two groups, or the stop command's own group: nothing is signalled", async () => {
+    for (const more of [{ pid: 300, pgid: 300, token: "run-c" }, { pid: 300, pgid: 300, token: "run-a" }, { pid: 300, pgid: 100, token: "run-c" }]) {
+      const w = linked();
+      w.t.add({ ...more, db: w.second });
+      expect(await stopWorld(w.a.path, deps(w.t))).toMatchObject({ ok: false, signalled: [], message: expect.stringMatching(/300/) });
+      expect(w.t.signals).toEqual([]);
+    }
+    const w = linked();
+    expect(await stopWorld(w.a.path, deps(w.t, { ownPgid: 100 }))).toMatchObject({ ok: false, signalled: [] });
+    expect(w.t.signals).toEqual([]);
+  });
+
+  it("another process on either name after the run stopped is named, never signalled", async () => {
+    const w = linked();
+    w.t.add({ pid: 800, pgid: 800, token: null, db: w.second, cmd: "node src/cli/agent.ts support" });
+    const r = await stopWorld(w.a.path, deps(w.t));
+    expect(r).toMatchObject({ ok: false, signalled: [{ pgid: 100, signal: "SIGTERM" }], message: expect.stringMatching(/run stopped.*800/) });
+    expect(w.t.procs.map((p) => p.pid)).toEqual([200, 800]);
   });
 });

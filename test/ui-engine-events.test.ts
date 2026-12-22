@@ -60,7 +60,7 @@ describe("a line for every event", () => {
   });
 
   it("the catalogue holds no line for an event that is not on the list", () => {
-    const lines = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.eng.ev.")).map((k) => k.slice("cs.eng.ev.".length).replace(/_(plain|why)$/, ""));
+    const lines = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.eng.ev.")).map((k) => k.slice("cs.eng.ev.".length).replace(/_(plain|why|reread)$/, ""));
     expect(lines.length).toBeGreaterThan(70);
     expect(lines.filter((n) => !NAMES.includes(n))).toEqual([]);
   });

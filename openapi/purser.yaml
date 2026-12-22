@@ -7887,7 +7887,7 @@ paths:
       operationId: postV1PilotDelete
       tags:
         - Hands-on demo
-      summary: "Delete the trial now: { confirm: \"delete\" }. Its engine, documents, rows and shared report are erased; its sessions answer 410 from then on. Answers { deleted: true }; under a legal hold the trial is closed and nothing is erased: { deleted: false, closed: true, kept: \"legal_hold\", message }."
+      summary: "Delete the trial now: { confirm: \"delete\" }. Its engine, documents, rows and shared report are erased; its sessions answer 410 from then on. Answers { deleted: true }; under a legal hold the trial is closed, its report link revoked and nothing erased: { deleted: false, closed: true, kept: \"legal_hold\" (or \"hold_unreadable\" when the hold could not be checked), message }."
       security:
         - bearer:
             - admin

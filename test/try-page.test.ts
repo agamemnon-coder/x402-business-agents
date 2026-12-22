@@ -279,7 +279,7 @@ describe("the copy", () => {
     // 14 Nov (owner): holds and refusals say why first ("work 3" to "work 6", "pay 8" the refusal's proof unfolded).
     // 12 Nov (one-tap pay): screen 4 comes after paid; its paid-once and failed states are pinned at their own counts.
     // Jury review, 13 Nov: the start screen's four states carry the line on what the visit is (START.what).
-    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "approve 18", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18"]);
+    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "approve 18", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18", "work 19", "work 20", "work 21"]);
     // Round 2 (14 Nov, jury): "Ready to pay" lists the checks that passed and who signs; Approve shows the hash's start.
   });
 
@@ -620,7 +620,8 @@ describe("signing and paying, in the page's own script", () => {
     // The credential goes to approve and to pay only (the new passkey's registration goes to finish), and, round 7, the
     // demo passkey's signature over one rejection's own challenge to that rejection (passkey_needed).
     const sends = [...script.matchAll(/credential:([A-Za-z.()]+)/g)].map((m) => m[1]);
-    expect(sends.sort()).toEqual(["cred", "credential", "n.registration", "registrationOf(made)", "signed", "signedOf(c)"].sort()); // credential: payBody's own, with the kept one; cred: the passkey's signature on a rejection; 21 Dec 2026: the second key's registration (to pq/finish) and the approval signed with both (cloud/src/pqHybridUi.ts)
+    // (registrationOf(made) twice: the approval's own new passkey, and round 7's made from the work screen.)
+    expect(sends.sort()).toEqual(["cred", "credential", "n.registration", "registrationOf(made)", "registrationOf(made)", "signed", "signedOf(c)"].sort()); // credential: payBody's own, with the kept one; cred: the passkey's signature on a rejection; 21 Dec 2026: the second key's registration (to pq/finish) and the approval signed with both (cloud/src/pqHybridUi.ts)
     expect(script).toMatch(/'\/reject',\{credential:cred\}/);
     expect(script).toMatch(/'\/approve',withPq\(\{terms_sha256:[^,]+,credential:signed\}\)/);
   });

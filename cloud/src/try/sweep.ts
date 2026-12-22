@@ -64,7 +64,11 @@ export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; no
  * revoked, its report kept). The holds unreadable: the whole delete fails and nothing is deleted (fail closed).
  */
 async function pruneReports(sql: Sql, now: Date): Promise<number> {
-  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes; } catch { return 0; }
+  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes; } catch (e) {
+    // Logged without an id of a person or a report's content: the store's own words only, cut short.
+    logEvent("error", "try_report_prune_failed", { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+    return 0;
+  }
 }
 
 export const SWEEP_BATCH = 50;

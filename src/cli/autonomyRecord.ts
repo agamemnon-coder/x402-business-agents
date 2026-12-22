@@ -10,6 +10,7 @@ import Database from "better-sqlite3";
 import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { oneNameOnly } from "../db/fileId.js";
 import { agentChat } from "../dashboard/agentStats.js";
 import { agentTraces } from "../dashboard/trace.js";
 import { openDb } from "../db/open.js";
@@ -26,6 +27,7 @@ const [ledger, run] = args;
 if (!ledger || !run) { console.error('usage: npm run autonomy-record -- <ledger copy> "<run name>" [--out <file>] [--kind "<kind>"]'); process.exit(2); }
 
 // Read-only: the source ledger is only read; the dashboard code (which migrates a ledger it opens) gets a throwaway copy.
+oneNameOnly(ledger);
 const source = new Database(ledger, { readonly: true, fileMustExist: true });
 const dir = mkdtempSync(join(tmpdir(), "autonomy-record-"));
 const copy = join(dir, "ledger.sqlite");

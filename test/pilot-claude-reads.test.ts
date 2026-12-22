@@ -156,7 +156,7 @@ describe("the 101st invoice at the engine", () => {
     const kept = new Map<string, Buffer>();
     return { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
   }
-  const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", spend: async () => {}, release: async () => {} };
+  const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", sendable: async () => undefined, spend: async () => {}, release: async () => {} };
 
   it("is filed and checked by the parser, with claude.capped pilot_allowance; Claude is not asked and nothing is paid", async () => {
     const sql = await fresh();

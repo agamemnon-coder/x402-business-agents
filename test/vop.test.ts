@@ -62,13 +62,18 @@ describe("Verification of Payee before a first payment", () => {
     expect(vopHold(db, row(db, proposal(db)), NOW)).toMatch(/no match \(V-0001\): the payee's bank says …0101 is not "Bergtex Textil GmbH"'s/);
   });
 
-  it("not possible is held by default, and passes only when the policy says allow", async () => {
+  it("not possible is held by default; \"allow\" passes only the bank's own \"cannot verify\" (CANNOT_VERIFY)", async () => {
     const db = company();
     await ask(db, new FakeVop({ [IBAN]: { holder: VENDOR, reachable: false } }));
     const p = row(db, proposal(db));
-    expect(vopHold(db, p, NOW)).toMatch(/verification check not possible \(V-0001, RESPONDER_UNAVAILABLE\)/);
+    expect(vopHold(db, p, NOW)).toMatch(/no usable answer from the payee's bank \(V-0001, RESPONDER_UNAVAILABLE\)/);
+    // Any other not possible holds whatever the policy says.
     set(db, VOP_NOT_POSSIBLE_KEY, "allow");
+    expect(vopHold(db, p, NOW)).toMatch(/no usable answer from the payee's bank/);
+    await ask(db, new FakeVop({}, { result: "not_possible", reason: "CANNOT_VERIFY", providerRef: "r-cv" }));
     expect(vopHold(db, p, NOW)).toBeNull();
+    set(db, VOP_NOT_POSSIBLE_KEY, "hold");
+    expect(vopHold(db, p, NOW)).toMatch(/verification check not possible \(V-0002, CANNOT_VERIFY\) for …0101; the policy holds it/);
   });
 
   it("an answer Purser cannot read counts as not possible, never as a match", async () => {
@@ -77,7 +82,10 @@ describe("Verification of Payee before a first payment", () => {
     expect(c).toMatchObject({ result: "not_possible", reason: "UNREADABLE_ANSWER" });
     const close = await ask(db, new FakeVop({}, { result: "close_match", providerRef: "r1" }));
     expect(close.result).toBe("not_possible");
-    expect(vopHold(db, row(db, proposal(db)), NOW)).toMatch(/not possible/);
+    expect(vopHold(db, row(db, proposal(db)), NOW)).toMatch(/no usable answer from the payee's bank \(V-0002/);
+    // Held under "allow" too: an unreadable answer is no "cannot verify".
+    set(db, VOP_NOT_POSSIBLE_KEY, "allow");
+    expect(vopHold(db, row(db, proposal(db)), NOW)).toMatch(/no usable answer/);
   });
 
   it("a check of another account than the beneficiary on file is refused, and asks nothing", async () => {
@@ -122,8 +130,16 @@ describe("the policy and the providers", () => {
     expect(vopFromAirwallex({ code: "VERIFIED", match: "PARTIAL_MATCH", resolvedName: "Bergtex KG", resolvedBank: null }, "r")).toMatchObject({ result: "close_match", matchedName: "Bergtex KG" });
     expect(vopFromAirwallex({ code: "VERIFIED", match: "NOT_MATCHED", resolvedName: null, resolvedBank: null }, "r").result).toBe("no_match");
     expect(vopFromAirwallex({ code: "INVALID", match: null, resolvedName: null, resolvedBank: null }, "r").result).toBe("no_match");
-    expect(vopFromAirwallex({ code: "EXTERNAL_SERVICE_UNAVAILABLE", match: null, resolvedName: null, resolvedBank: null }, "r").result).toBe("not_possible");
+    // Each other answer is not possible with its reason named; only CANNOT_VERIFY is the bank's own "cannot verify"
+    // ("allow" passes it), and EXTERNAL_SERVICE_UNAVAILABLE is no answer (asked again).
+    const np = (c: Parameters<typeof vopFromAirwallex>[0]) => { const a = vopFromAirwallex(c, "r"); return [a.result, a.reason]; };
+    expect(np({ code: "CANNOT_VERIFY", match: null, resolvedName: null, resolvedBank: null })).toEqual(["not_possible", "CANNOT_VERIFY"]);
+    expect(np({ code: "EXTERNAL_SERVICE_UNAVAILABLE", match: null, resolvedName: null, resolvedBank: null })).toEqual(["not_possible", "EXTERNAL_SERVICE_UNAVAILABLE"]);
+    expect(np({ code: "VERIFIED", match: "FULL_MATCH_INCORRECT_TYPE", resolvedName: "Bergtex Textil GmbH", resolvedBank: null })).toEqual(["not_possible", "FULL_MATCH_INCORRECT_TYPE"]);
+    expect(np({ code: "VERIFIED", match: "PARTIAL_MATCH_INCORRECT_TYPE", resolvedName: "Bergtex", resolvedBank: null })).toEqual(["not_possible", "PARTIAL_MATCH_INCORRECT_TYPE"]);
+    expect(np({ code: "VERIFIED", match: null, resolvedName: null, resolvedBank: null })).toEqual(["not_possible", "NO_NAME_RESULT"]);
+    expect(np({ code: "weird code!", match: null, resolvedName: null, resolvedBank: null })).toEqual(["not_possible", "UNKNOWN_ANSWER"]);
     // A partial match with no name returned is not a close match the CFO can read.
-    expect(vopFromAirwallex({ code: "VERIFIED", match: "PARTIAL_MATCH", resolvedName: null, resolvedBank: null }, "r").result).toBe("not_possible");
+    expect(np({ code: "VERIFIED", match: "PARTIAL_MATCH", resolvedName: null, resolvedBank: null })).toEqual(["not_possible", "PARTIAL_MATCH_NO_NAME"]);
   });
 });

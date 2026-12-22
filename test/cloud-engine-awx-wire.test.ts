@@ -9,7 +9,7 @@ import { memoryActStore } from "../src/engine/awxActions.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import type { FakeAirwallex } from "../src/redteam/airwallex.js";
 
-const open: ActGuard = { blocked: async () => null, spend: async () => undefined, release: async () => undefined };
+const open: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async () => undefined, release: async () => undefined };
 
 describe("a deployment without the Airwallex gateway", () => {
   it("a step that moves no money goes to the simulated bank, with the gateway's refusal in the note at the given time", async () => {

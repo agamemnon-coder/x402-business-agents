@@ -8,7 +8,10 @@
 //   match          nothing: the rules that were there before decide, as they did
 //   close_match    held for the CFO, with the name the bank returned shown beside the name on the invoice
 //   no_match       held for the CFO
-//   not_possible   held for the CFO when payee.vop_not_possible is "hold" (the default once VoP is on)
+//   not_possible   the bank's own "cannot verify" (CANNOT_VERIFY): held for the CFO when payee.vop_not_possible is
+//                  "hold" (the default once VoP is on); any other reason (another kind of holder, no name result, an
+//                  unknown or unreadable answer) held whatever it says; the bank not asked (a stand-in, or
+//                  EXTERNAL_SERVICE_UNAVAILABLE) is no answer, held and asked again
 //   no check       held for the CFO: with VoP on, a first payment with no answer on record is never paid alone
 //
 // "Held" means never approved by code alone (approveWithinLimit, src/policy/approvals.ts): the CFO sees why and decides
@@ -91,6 +94,13 @@ const setting = (db: DB, key: string): string => {
 export const vopOn = (db: DB): boolean => setting(db, VOP_KEY) === "on";
 /** "allow" only when the CFO chose it; anything else, unset included, holds. */
 const holdNotPossible = (db: DB): boolean => setting(db, VOP_NOT_POSSIBLE_KEY) !== "allow";
+/**
+ * The one "not possible" that payee.vop_not_possible "allow" lets through (seventh review, item 1): the payee's bank's
+ * own answer that it cannot verify the name (Airwallex's CANNOT_VERIFY; the EPC scheme's "verification check not
+ * possible"). Every other not possible (an answer for another kind of holder, no name result, a partial match with no
+ * name, an unknown or unreadable answer) holds for the CFO whatever the policy says.
+ */
+export const CANNOT_VERIFY = "CANNOT_VERIFY";
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/;
 
 /**
@@ -122,14 +132,19 @@ export async function runVop(db: DB, provider: VopProvider, a: { vendor: string;
 /**
  * Airwallex's account verification (src/airwallex/payeeName.ts, POST /beneficiaries/verify_account) read as the EPC
  * outcomes, for when a company wires it in: FULL_MATCH a match, PARTIAL_MATCH a close match with the name returned,
- * NOT_MATCHED or an account that does not exist a no match, anything else not possible. Used by vopProviderFromNames.
+ * NOT_MATCHED or an account that does not exist a no match, anything else not possible with its reason named:
+ * CANNOT_VERIFY (the bank's own "cannot verify", the only one "allow" passes), EXTERNAL_SERVICE_UNAVAILABLE (no answer:
+ * asked again), the match code itself (FULL_MATCH_INCORRECT_TYPE, PARTIAL_MATCH_INCORRECT_TYPE), PARTIAL_MATCH_NO_NAME,
+ * NO_NAME_RESULT, or the unknown code. Used by vopProviderFromNames.
  */
 export function vopFromAirwallex(c: NameCheck, ref: string): VopAnswer {
   const providerRef = /^[A-Za-z0-9._:-]{1,80}$/.test(ref) ? ref : createHash("sha256").update(ref).digest("hex").slice(0, 32);
   if (c.code === "VERIFIED" && c.match === "FULL_MATCH") return { result: "match", matchedName: null, reason: null, providerRef };
   if (c.code === "VERIFIED" && c.match === "PARTIAL_MATCH" && c.resolvedName) return { result: "close_match", matchedName: c.resolvedName, reason: null, providerRef };
   if ((c.code === "VERIFIED" && c.match === "NOT_MATCHED") || c.code === "INVALID") return { result: "no_match", matchedName: null, reason: c.code === "INVALID" ? "ACCOUNT_INVALID" : null, providerRef };
-  return { result: "not_possible", matchedName: null, reason: /^[A-Z0-9_]{2,40}$/.test(c.code) ? c.code : null, providerRef };
+  const named = (r: string) => (/^[A-Z0-9_]{2,40}$/.test(r) ? r : "UNKNOWN_ANSWER");
+  if (c.code === "VERIFIED") return { result: "not_possible", matchedName: null, reason: c.match === "PARTIAL_MATCH" ? "PARTIAL_MATCH_NO_NAME" : c.match ? named(c.match) : "NO_NAME_RESULT", providerRef };
+  return { result: "not_possible", matchedName: null, reason: named(c.code), providerRef };
 }
 
 /** When the account a beneficiary is became the payee's (a payee change or a new payee), or null for an older one. */
@@ -159,11 +174,12 @@ function beneficiaryOf(db: DB, kind: string, t: Record<string, unknown>): { who:
 
 /**
  * A row in which the payee's bank was never asked (sixth review, item 1): a stand-in answered (no gateway, Airwallex
- * switched off or missing, or its call failed and the verifier fell back), recorded as not possible, BANK_NOT_ASKED.
+ * switched off or missing, or its call failed and the verifier fell back), recorded as not possible, BANK_NOT_ASKED;
+ * or the bank's service did not answer (EXTERNAL_SERVICE_UNAVAILABLE, seventh review): ask again.
  * It is no answer: it never counts as the bank's "not possible" (which the CFO may allow), so it holds whatever
  * payee.vop_not_possible says and the bank is asked again next time.
  */
-const NOT_ASKED = "(provider = 'stand-in' OR COALESCE(reason, '') = 'BANK_NOT_ASKED')";
+const NOT_ASKED = "(provider = 'stand-in' OR COALESCE(reason, '') IN ('BANK_NOT_ASKED', 'EXTERNAL_SERVICE_UNAVAILABLE'))";
 
 /** The latest answer of the payee's bank on record for this name and account (a row where it was not asked is none), or undefined. */
 function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
@@ -230,7 +246,9 @@ export function vopHold(db: DB, p: { kind: string; terms_json: string }, now = n
   if (last.result === "match") return null;
   if (last.result === "close_match") return `Verification of Payee: close match (${last.check_id}): the payee's bank holds …${target.ibanLast4} as "${last.matched_name}", not "${target.name}"; the CFO decides`;
   if (last.result === "no_match") return `Verification of Payee: no match (${last.check_id}): the payee's bank says …${target.ibanLast4} is not "${target.name}"'s; ${NO_MATCH_NEXT}`;
-  return holdNotPossible(db) ? `Verification of Payee: verification check not possible (${last.check_id}${last.reason ? `, ${last.reason}` : ""}) for …${target.ibanLast4}; the policy holds it for the CFO` : null;
+  // "allow" lets through the bank's own "cannot verify" only; any other not possible holds (seventh review, item 1).
+  if (last.reason !== CANNOT_VERIFY) return `Verification of Payee: no usable answer from the payee's bank (${last.check_id}${last.reason ? `, ${last.reason}` : ""}) for …${target.ibanLast4}, so the CFO signs it`;
+  return holdNotPossible(db) ? `Verification of Payee: verification check not possible (${last.check_id}, ${last.reason}) for …${target.ibanLast4}; the policy holds it for the CFO` : null;
 }
 
 /**

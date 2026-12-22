@@ -74,9 +74,10 @@ can be built and tested now against rows made by hand with these exact fields.
 
 | Event | Fields |
 |---|---|
-| `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated) |
+| `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated), `source` (`upload`, `email`, …), or `read_again` in its place on the second row of an invoice whose PDF was read later (count invoices without it) |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
 | `ap.duplicate_document` | `invoice_id` |
+| `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
 | `proposal.created` | `kind` |
 | `proposal.approved` | `method` |
 | `proposal.executed` | `status` |

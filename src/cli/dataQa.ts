@@ -9,6 +9,7 @@
 import Database from "better-sqlite3";
 import { readFileSync, writeFileSync } from "node:fs";
 import { erc20Abi, parseEventLogs, type Hash } from "viem";
+import { oneNameOnly } from "../db/fileId.js";
 import { Airwallex, fromEnv } from "../airwallex/client.js";
 import { publicClient } from "../metal/chain.js";
 import { USDZ } from "../metal/network.js";
@@ -18,6 +19,7 @@ import { ledgerPayments, renderReport, runDataQa, type ChainReceipt, type QaSour
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const path = process.env.KIT11_DB ?? "data/kit11.sqlite";
 const out = arg("--out") ?? "docs/data-qa.md";
+oneNameOnly(path);
 const db = new Database(path, { readonly: true, fileMustExist: true });
 
 const recorded = (JSON.parse(readFileSync(new URL("../../docs/demo/snapshot.json", import.meta.url), "utf8")) as { run: string; snapshot: { audit: { rows: number; head: string } } });

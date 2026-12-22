@@ -2,11 +2,13 @@
 // (Thursday's run must have none), and says so when the ledger was recorded before origins existed. Read-only.
 
 import Database from "better-sqlite3";
+import { oneNameOnly } from "../db/fileId.js";
 import type { DB } from "../db/open.js";
 import { originsCheck } from "../provenance/check.js";
 
 const path = process.argv[2];
 if (!path) { console.error("usage: npm run origins -- <ledger>"); process.exit(2); }
+oneNameOnly(path);
 const db = new Database(path, { readonly: true, fileMustExist: true }) as unknown as DB;
 const c = originsCheck(db);
 if (!c.recorded) {

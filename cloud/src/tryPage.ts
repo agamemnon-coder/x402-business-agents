@@ -1297,15 +1297,27 @@ function drawResult(box,r,ms){
       });
       if(reject)reject.addEventListener('click',async()=>{
         reject.disabled=true;if(clear)clear.disabled=true;said.replaceChildren();
-        let r2=await api('POST','/v1/engine/invoices/'+id+'/reject');
-        // Round 7: this rejection sets another supplier's invoice free, so the demo passkey (Face ID) confirms it.
+        const r2=await api('POST','/v1/engine/invoices/'+id+'/reject');
+        if(S.screen!=='work')return;
+        // Round 7: this rejection sets another supplier's invoice free. The words come first (what is set free); the
+        // demo passkey confirms it on a tap of its own (Safari wants a fresh tap for the prompt); with no passkey yet,
+        // one is made first, on its own tap.
         if(r2.status===409&&r2.json&&r2.json.code==='passkey_needed'&&typeof r2.json.challenge==='string'){
           said.replaceChildren(note(words(r2.json,C.work.failed)));
-          const st=await api('GET','/v1/engine');const pk=st.json&&st.json.passkey&&st.json.passkey.credential_id;
-          let cred=null;try{if(pk)cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}
-          if(cred)r2=await api('POST','/v1/engine/invoices/'+id+'/reject',{credential:cred});
+          const st=await api('GET','/v1/engine');let pk=st.json&&st.json.passkey&&st.json.passkey.credential_id;
+          const confirm=btn(C.work.confirmReject,true);const make=pk?null:btn(C.work.makePasskey,true);
+          // Only one of the two is shown: the passkey to make, then (it made) the confirmation in its place.
+          if(make){said.append(note(C.work.noPasskeyYet));make.addEventListener('click',async()=>{make.disabled=true;try{pk=await makeDemoPasskey()}catch(e){pk=null}if(pk){make.replaceWith(confirm);confirm.focus()}else{make.disabled=false;said.append(note(C.work.confirmCancelled))}});}
+          confirm.addEventListener('click',async()=>{
+            confirm.disabled=true;let cred=null;const kept=S.pq;try{cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}S.pq=kept; // a payment's own second signature stays the payment's
+            if(!cred){confirm.disabled=false;said.append(note(C.work.confirmCancelled));return}
+            const r3=await api('POST','/v1/engine/invoices/'+id+'/reject',{credential:cred});
+            if(S.screen!=='work')return;
+            if(r3.status===200){if(clear)clear.remove();reject.remove();overrideNote.remove();another.className='btn primary big';said.replaceChildren(el('p','big',C.work.rejected));another.focus();return}
+            reject.disabled=false;if(clear)clear.disabled=false;said.replaceChildren(note(words(r3.json,C.work.failed)));
+          });
+          said.append(el('div','acts',[make||confirm]));(make||confirm).focus();return;
         }
-        if(S.screen!=='work')return;
         if(r2.status===200){
           // Rejected: nothing is paid; the way on is another invoice, now the main button.
           if(clear)clear.remove();reject.remove();overrideNote.remove();another.className='btn primary big';
@@ -1482,6 +1494,20 @@ async function signTerms(challenge,credentialId,signal){
   return b.credential;
 }
 __PQ__
+// Round 7: the demo company's passkey made from the work screen (a Reject that sets another invoice free asks for it),
+// as the approval's own makes it; answers its credential id, or null.
+async function makeDemoPasskey(){
+  const s=await api('POST','/v1/engine/passkey/start');if(s.status!==200||!s.json.user)return null;
+  const made=await withTimeout((signal)=>navigator.credentials.create({signal,publicKey:{rp:{id:s.json.rp.id,name:s.json.rp.name},user:{id:new TextEncoder().encode(s.json.user.id),name:s.json.user.name,displayName:s.json.user.displayName},
+    challenge:fromB64u(s.json.challenge),pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
+    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()}}));
+  const f=await api('POST','/v1/engine/passkey/finish',{code:s.json.code,credential:registrationOf(made)});
+  if(f.status!==200)return null;
+  // 22 Dec 2026: and its second key where the passkey can hold one, as the approval's own; else the passkey signs alone.
+  if(prfReported(made))try{await pqEnrol()}catch(e){}
+  if(typeof f.json.credential_id==='string'&&f.json.credential_id)return f.json.credential_id;
+  const st=await api('GET','/v1/engine');return (st.json&&st.json.passkey&&st.json.passkey.credential_id)||null;
+}
 // The one pay request (screen 3's pay as signed, screen 4's fields): POST .../pay with payBody's {terms, credential}.
 const payCall=(pid,body)=>api('POST','/v1/engine/proposals/'+encodeURIComponent(pid)+'/pay',withPq(body));
 const withPq=(b)=>S.pq?Object.assign({},b,{pq:S.pq}):b;
