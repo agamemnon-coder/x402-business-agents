@@ -63,6 +63,11 @@ describe("an answer from the pages", () => {
     const s = setup(), [a] = (await ask(s, "Wat gebeurt er na afloop van de pilot?")).answers;
     expect(a!.page!.url).toMatch(/^https:\/\//); expect(a!.other_language).toBe(true); expect(a!.draft).toMatch(/^Goedendag,/);
   });
+  it("looks in the Dutch pages by the question's own words: 'de' and 'van' choose no page, and a rare word does", async () => {
+    const url = async (q: string) => { const [a] = (await ask(setup(), q)).answers; return a!.page === null ? null : { quote: a!.quote, other: a!.other_language }; };
+    expect(await url("Waar kan ik een klacht indienen?")).toEqual({ quote: expect.stringContaining("Autoriteit Persoonsgegevens"), other: false });
+    expect((await url("Wat gebeurt er na afloop van de pilot?"))?.quote ?? "").not.toMatch(/De proef|Claude/);
+  });
   it.each(["What is the best recipe for apple pie?", "Do you sell umbrellas in Rotterdam?", "Verkopen jullie ook paraplu's?"])("gives none when no page says it: %s", async (q) => {
     expect((await ask(setup(), q)).answers).toEqual([expect.objectContaining({ question: q, page: null, draft: "" })]);
   });
