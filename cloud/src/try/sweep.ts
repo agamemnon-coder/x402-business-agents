@@ -27,7 +27,8 @@ export async function keptByHold(sql: Sql, id: string): Promise<"legal_hold" | "
  * have one yet). The pilot in 5 minutes' (./pilotFive.ts) rows too, its shared report included: a report's link ends
  * with its trial (pruneReports deletes one whose own end passed first).
  */
-const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", ...LAZY_TENANT_TABLES];
+// 22 Dec 2026 (review a6246): the monthly report, its mail switch and the models seen go with a swept trial too.
+const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", "monthly_digests", "digest_settings", "agent_models_seen", ...LAZY_TENANT_TABLES];
 
 /**
  * One test company erased: its documents and archive out of the document store, its rows out of every tenant table and
