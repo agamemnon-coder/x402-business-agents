@@ -37,7 +37,21 @@ usually paid. Bank files and invoice payments to the same payee on file are one 
 **Never twice.** A second request returns the stored file, the same bytes. The file is also a pure function of what was
 signed (`pain001`): `MsgId` and `PmtInfId` are derived from the terms hash, `EndToEndId` is its first 35 characters,
 `CreDtTm` is the approval's time, and the full hash is in the remittance (`Ustrd`), so one approval cannot yield two
-different files, even rebuilt from a restored ledger. `FILED` means written and handed out, not paid.
+different files. `FILED` means written and handed out, not paid.
+
+**Never twice from a restored ledger, in Purser Cloud** (22 December 2026, `src/payouts/outside.ts`). A ledger brought back
+to an earlier copy has forgotten what it paid, and no bank refuses a second file. So before a bill is planned from the
+own bank, and again before its file is made, Purser asks what a restore does not take back:
+
+- the files made before, kept in D1 (`filed_payouts`: the company, the request id, the bill's id, the terms' SHA-256
+  and two times; no account number, no amount). The row is written before the file is made, and the file is handed out
+  only once the row says it was made. The usual route asks it too, before it plans and before it pays.
+- Airwallex, by the bill's request id and its next three attempts, when the payee on file is one Airwallex holds; and,
+  whoever holds the payee, Purser's own record of what this company sent to Airwallex.
+
+A hit means no plan, no file and no payment, and a person looks. So does no answer. A company whose payees are all at the
+stand-in bank never waits for Airwallex. Not covered: D1 itself restored to before the file, and the runner on a company's
+own machine, which keeps no such register ([backup-and-restore.md](../ops/backup-and-restore.md)).
 
 The file validates against the official schema, `test/fixtures/iso20022/pain.001.001.09.xsd` (ISO 20022, as generated
 by ISO's Standards Editor; see that folder's README), checked with `xmllint` in `test/bank-file.test.ts`.
@@ -96,8 +110,11 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 - **A company without Airwallex cannot add a supplier for real yet.** Paying from the own bank needs a payee on file, and
   adding one runs through the Airwallex sandbox or its stand-in, so a new supplier waits there.
 - A statement that shows the money came back leaves the bill blocked for a second payment: a person asks the bank. A
-  sandbox company cannot be reset while a file it made waits.
-- The pilot's cap per payment holds for a bank file; the caps per day and month do not count them yet.
+  sandbox company that made a file is not reset, also after the bank booked it: the file has left Purser, and a reset
+  would forget it.
+- The pilot's cap per payment holds for a bank file. The caps per day and month guard the shared Airwallex test balance
+  and do not count files. **They must count files before the first real IBAN is allowed**: until then this route takes
+  test IBANs only.
 - No EBICS, no bank API, no upload: the company sends the file. Purser does not see the bank's balance (the bank
   refuses an uncovered file) and learns whether the bank executed it only from a camt.053 statement the company
   imports ([camt053.md](camt053.md)).
@@ -107,7 +124,8 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 - Tests: `test/bank-file.test.ts` (one cent changed, unsigned, expired, no_match, a bill already paid, twice the same
   file, a resume after a crash, the engine's dispatch, the schema), `test/bank-file-policy.test.ts` (the second key,
   two people, the velocity stop, a pause, a revoked agent, the entity refusal, one payee history),
-  `test/cloud-bank-file.test.ts` (the read route), `test/cloud-own-bank.test.ts` (the portal's flow and its refusals: no
+  `test/cloud-bank-file.test.ts` (the read route), `test/cloud-own-bank-restore.test.ts` (a restored ledger, both ways
+  round, D1 silent, Airwallex silent), `test/cloud-own-bank.test.ts` (the portal's flow and its refusals: no
   account, a real account number, one cent changed, not the approver, a second file, another company, a wrong amount on
   the statement), `test/cloud-own-bank-page.test.ts` (no page calls a file paid), `test/browser/own-bank.check.ts` (the
   five steps in a browser).

@@ -27,7 +27,9 @@ import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
 import { payeeCheckOnRecord } from "../policy/vop.js";
 import { BANK_FILE_BIC, bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, sepaText, type BankFileTerms } from "./bankFile.js";
+import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
+import { planRequestId } from "./requestId.js";
 import { RECON_FLAGS, type ReconOutcome } from "./statementRecon.js";
 
 /** The audit row of a change of the company's own account. */
@@ -116,8 +118,16 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   }
   const ben = db.prepare("SELECT name, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(beneficiaryId) as { name: string; iban_sha256: string; bic: string };
   if (!BANK_FILE_BIC.test(ben.bic)) return no(`${ben.name} has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added. Pay this bill on Purser's usual route`);
-  const closed = await closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  // A payout of this bill the bank may still hold: one this ledger closed, asked where the payee is held; then what a
+  // restored ledger no longer knows of, a file made before or a payment Airwallex holds (./outside.ts).
+  const outside = outsideOf(rail);
+  const ask = () => closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  const closed = await (outside?.payeeAtAirwallex(beneficiaryId) ? outside.atAirwallex(ask) : ask());
   if (closed) return no(closed);
+  const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });
+  if (!rid.ok) return no(rid.reason);
+  const before = await ownBankRefusal(outside, { requestId: rid.requestId, beneficiaryId });
+  if (before) return no(before);
 
   const sha = ibanSha(iban), doc = sha256Hex(documentText), read = JSON.stringify({ ...inv, iban });
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")

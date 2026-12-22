@@ -13,6 +13,7 @@ import { AirwallexPayeeNameRest, type PayeeNameVerifier } from "../../../src/air
 import { RoutedRail, type ActGuard, type Rails3 } from "../../../src/airwallex/routedRail.js";
 import { ActVerifier, type ActStore } from "../../../src/engine/awxActions.js";
 import type { Rails } from "../../../src/executors/index.js";
+import type { FiledRegister } from "./filedPayouts.js";
 import type { FakeAirwallex } from "../../../src/redteam/airwallex.js";
 
 /** A port for a deployment without the gateway: every call refused (the guard stops them before they get here). */
@@ -37,13 +38,20 @@ export function companyStop(db: DB, closed: () => Promise<string | null>, now: (
  * console can be walked on this machine with no network. Never set by the Worker.
  * `stop`: asked immediately before every create that moves money, at either bank (the company's emergency stop,
  * src/policy/emergencyStop.ts railStop, and whether the company is still open: companyStop below); a reason stops it, nothing sent.
+ * `filed`: the files made for the company's own bank, kept outside its engine (./filedPayouts.ts); both routes ask it.
  */
-export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string) => string | null | Promise<string | null> }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
+export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string) => string | null | Promise<string | null>; filed: FiledRegister }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
   const now = o.now ?? (() => new Date());
   const api = gatewayApi(o.port ?? noGateway) as unknown as Airwallex;
   const rest = o.standIn?.rail ?? new AirwallexRest(api);
   const routed = new RoutedRail(rest, o.bank as unknown as ConstructorParameters<typeof RoutedRail>[1], o.store, o.guard, new AirwallexBatchRest(api),
     (what, why) => o.store.note({ at: now().toISOString(), ref: "", what, bank: "simulated", label: `${what} on the simulated bank: ${why}` }), o.stop);
+  routed.outside = {
+    ...o.filed,
+    payeeAtAirwallex: (id) => routed.bankOfId("ben", id) === "airwallex",
+    atAirwallex: (fn) => routed.within("airwallex", fn),
+    findAtAirwallex: (id) => routed.findAtAirwallex(id),
+  };
   const rails = { rail: routed, sim: routed, get batches() { return routed.batches; } } as Rails;
   const awxVerifier = o.standIn?.payees ?? (o.port ? new AirwallexPayeeNameRest(api) : null);
   const verifier = () => new ActVerifier(awxVerifier, o.guard, (why) => o.store.note({ at: now().toISOString(), ref: "", what: "bank check", bank: "simulated", label: `the payee's bank was not asked through Airwallex (${why}); the stand-in answered, labelled` }));

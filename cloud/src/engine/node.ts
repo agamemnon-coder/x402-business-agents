@@ -25,6 +25,7 @@ import type { Rails3 } from "../../../src/airwallex/routedRail.js";
 import type { PayeeNameVerifier } from "../../../src/airwallex/payeeName.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
+import { filedRegister } from "./filedPayouts.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
@@ -67,6 +68,8 @@ export interface NodeEngineEnv {
   onLedger?: (tenantId: string, db: DB) => void;
   /** Tests only: the ledger a company's engine opens on (a restored copy), instead of a fresh one in memory. */
   ledgerFor?: (tenantId: string) => DB | null;
+  /** Tests only, with ledgerFor: the documents that copy reads, instead of none. */
+  docsFor?: (tenantId: string) => DocStore;
   /**
    * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
    * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
@@ -98,7 +101,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
   const company = await openableCompany(env.sql, tenantId, env.now ? env.now() : new Date());
   const db = env.ledgerFor?.(tenantId) ?? openDb(":memory:");
-  useDocStore(db, memoryDocs());
+  useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
   const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()));
@@ -111,7 +114,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const guard = cloudGuard({ sql: env.sql, tenantId, gateway: !!env.awxGateway || !!env.awxStandIn, cacheMs: 0 });
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts),
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
-  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, () => closedWords(env.sql, tenantId)) });
+  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, () => closedWords(env.sql, tenantId)), filed: filedRegister(env.sql, tenantId) });
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};

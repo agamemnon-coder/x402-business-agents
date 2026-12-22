@@ -14,6 +14,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
+import { filedRefusal, outsideOf } from "../payouts/outside.js";
 import { planRequestId } from "../payouts/requestId.js";
 import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
@@ -355,7 +356,9 @@ export async function proposeInvoicePayment(
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: rid.reason }, now);
     return { kind: "escalated", reason: rid.reason };
   }
-  const still = await closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  // A file made for the company's own bank under this id that a restored ledger forgot (src/payouts/outside.ts), then a
+  // payout this ledger closed that Airwallex may hold after all.
+  const still = await filedRefusal(outsideOf(rail), rid.requestId) ?? await closedPayoutRefusal(db, rail, inv.invoice_no, now);
   if (still) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: still }, now);
     return { kind: "escalated", reason: still };
