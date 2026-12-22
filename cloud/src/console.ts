@@ -909,11 +909,14 @@ function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine();if(ENG_ON)mai
 // 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice that comes in by e-mail pops up on
 // whatever page is open, a card with its amount that opens it. A quiet look at the engine's events every 20 s while the
 // page is visible and signed in; the first look only notes where the events stand, so nothing old pops up.
-const MAILW={seq:null,timer:null};
+// 22 Dec 2026: only once this session's engine answered (engineStatus), not on ENG_ON, which a view assumes while it opens:
+// a guest of the demo company has no engine, and the look got a 404. Another company starts from the beginning; a renewed session of the same one goes on.
+const MAILW={of:null,seq:null,timer:null};
 function mailWatch(){if(MAILW.timer)return;
-  const look=async()=>{let seq=MAILW.seq??0;const fresh=[];
+  const look=async()=>{const token=S.token;if(!await engineStatus()||!S||S.token!==token)return;const of=S.slug||token;if(MAILW.of!==of){MAILW.of=of;MAILW.seq=null}
+    let seq=MAILW.seq??0;const fresh=[];
     for(let i=0;i<20;i++){const r=await api('/v1/engine/events?after='+seq+'&limit=200',{bg:true});const items=r.items||[];const next=Number(r.next)||0;fresh.push(...items);const moved=next>seq;if(moved)seq=next;if(items.length<200||!moved)break}
-    const first=MAILW.seq===null;MAILW.seq=seq;if(first)return;
+    if(!S||S.token!==token)return;const first=MAILW.seq===null;MAILW.seq=seq;if(first)return;
     for(const e of fresh)if(e.event==='ap.received'&&e.fields&&e.fields.source==='email'&&/^AP-\d{1,8}$/.test(String(e.subject||'')))mailPop(e)};
   const tick=async()=>{MAILW.timer=setTimeout(tick,20000);if(!S||!ENG_ON||document.visibilityState==='hidden')return;try{await look()}catch(e){/* asked again on the next tick */}};
   MAILW.timer=setTimeout(tick,1500)}
