@@ -42,6 +42,29 @@ different files, even rebuilt from a restored ledger. `FILED` means written and 
 The file validates against the official schema, `test/fixtures/iso20022/pain.001.001.09.xsd` (ISO 20022, as generated
 by ISO's Standards Editor; see that folder's README), checked with `xmllint` in `test/bank-file.test.ts`.
 
+## Paying a bill from your own bank, in the portal (22 December 2026)
+
+For a company with a normal bank and no Airwallex account. The portal adds the choice and the words; the terms, the
+passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` plans, `executeBankFile` files).
+
+1. **The company's own account.** Settings, "Your own bank account": an owner sets its name, IBAN and BIC with a fresh
+   passkey assertion (`POST /v1/engine/own-account`; a key, an agent and a model are refused). A published test IBAN only: a
+   real account number is refused and not saved. The page, the audit row (`bank_file.account_set`) and the notice to every
+   owner show the last four digits. A payment already proposed keeps the account it was signed with.
+2. **The choice.** On a bill that is ready, "Pay from your own bank" (`POST /v1/engine/invoices/{id}/pay` with
+   `{ "from": "own_bank" }`) proposes a `bank_file_payment`. The payee check is `not_checked`, since no provider is
+   connected, and the page says "Not checked with their bank".
+3. **The signature.** The same payment page, passkey, limits and cancel window as any payment. With a cancel window the file is
+   made when the window has passed, not before.
+4. **The file.** Only the approver downloads it (`TEST-<message id>.xml`). The bill reads "File ready, not paid yet". The page
+   calls it a test file and says not to upload it to a real bank during the pilot.
+5. **The statement.** An owner or the approver adds a camt.053 file. A line that matches what was signed reads "Your bank
+   booked it on <date>"; one with another amount, currency or account asks a person to look, and nothing else changes.
+
+Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
+asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that
+already has a payment on any route; a currency other than the euro.
+
 ## Reading it in Purser Cloud
 
 `GET /v1/engine/proposals/{id}/bank-file` (approve scope: the file holds both full IBANs, so a read-only key gets 403)
@@ -68,6 +91,13 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 
 ## Limits
 
+- **The books do not follow the statement yet.** A booked line is shown on the bill and in its history, but the invoice's
+  own status, the ledger, the pilot's cash forecast and the open total still count the bill as open. The page says so.
+- **A company without Airwallex cannot add a supplier for real yet.** Paying from the own bank needs a payee on file, and
+  adding one runs through the Airwallex sandbox or its stand-in, so a new supplier waits there.
+- A statement that shows the money came back leaves the bill blocked for a second payment: a person asks the bank. A
+  sandbox company cannot be reset while a file it made waits.
+- The pilot's cap per payment holds for a bank file; the caps per day and month do not count them yet.
 - No EBICS, no bank API, no upload: the company sends the file. Purser does not see the bank's balance (the bank
   refuses an uncovered file) and learns whether the bank executed it only from a camt.053 statement the company
   imports ([camt053.md](camt053.md)).
@@ -77,4 +107,7 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 - Tests: `test/bank-file.test.ts` (one cent changed, unsigned, expired, no_match, a bill already paid, twice the same
   file, a resume after a crash, the engine's dispatch, the schema), `test/bank-file-policy.test.ts` (the second key,
   two people, the velocity stop, a pause, a revoked agent, the entity refusal, one payee history),
-  `test/cloud-bank-file.test.ts` (the read route).
+  `test/cloud-bank-file.test.ts` (the read route), `test/cloud-own-bank.test.ts` (the portal's flow and its refusals: no
+  account, a real account number, one cent changed, not the approver, a second file, another company, a wrong amount on
+  the statement), `test/cloud-own-bank-page.test.ts` (no page calls a file paid), `test/browser/own-bank.check.ts` (the
+  five steps in a browser).

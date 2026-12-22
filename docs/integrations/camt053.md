@@ -87,6 +87,8 @@ read for meaning.
 - No live bank connection: no EBICS, no bank API; the company downloads the statement from its bank.
 - camt.053 only: not camt.052 (intraday) or camt.054 (notifications). No camt.053 XSD is vendored, so a statement is not
   validated against the schema; only the fields above are read.
+- In the portal a bill paid from the company's own bank reads "Your bank booked it on <date>" from these records, never
+  "Paid" ([bank-file.md](bank-file.md)).
 - It records what the bank booked; it does not change the payout's status (`FILED` stays `FILED`), take a payment back in
   the books or tell the ERP. Those are for a person, from the flags and the report.
 - Amounts in currencies with other than two decimals are refused when they carry more than two.
