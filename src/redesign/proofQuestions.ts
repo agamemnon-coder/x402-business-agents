@@ -262,7 +262,7 @@ section.pq .pq-b { padding: 12px 0 4px; }
 section.pq .pq-bh h3 { font-size: 14px; font-weight: 600; color: var(--muted); }
 section.pq ul.ew-ts { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 section.pq li.ew-t a { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "v f" "v l" "b b" "k k"; align-content: start; column-gap: 12px; row-gap: 2px; padding: 14px 14px 10px; border: 1px solid var(--border); border-radius: 16px;
-  background: var(--card); transition: border-color .2s, transform .2s; }
+  background: var(--card); transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 section.pq li.ew-t a:hover, section.pq li.ew-t a:focus-visible { border-color: var(--pc); }
 section.pq .ew-v { grid-area: v; align-self: start; color: var(--pc); }
 section.pq .ew-f { grid-area: f; font-size: 24px; align-self: end; }
@@ -282,7 +282,7 @@ section.pq .ew-v.bar .ar, section.pq .ew-v.pair .ar { fill: var(--pc); stroke: n
 section.pq { --amb: #a15c00; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) section.pq { --amb: #ffb547; } } :root[data-theme="dark"] section.pq { --amb: #ffb547; }
 section.pq .ew-v.drop .wa { fill: var(--amb); } section.pq .ew-v.drop .ar { fill: var(--ok); } section.pq .ew-f .ew-was { color: var(--amb); } section.pq .ew-f .ew-now { color: var(--ok); }
 section.pq .ew-v.pair .nb { fill: color-mix(in srgb, var(--faint) 55%, transparent); }
-html.pq-anim section.pq .ew-v.ring .ar { transition: stroke-dashoffset 1.1s cubic-bezier(.3,.7,.2,1); }
+html.pq-anim section.pq .ew-v.ring .ar { transition: stroke-dashoffset 1.1s var(--ease); }
 html.pq-anim section.pq:not(.in) .ew-v.ring .ar { stroke-dashoffset: ${Math.round(2 * Math.PI * 15 * 100) / 100}; }
 html.pq-anim section.pq .ew-v.bar .ar, html.pq-anim section.pq .ew-v.pair rect { transform-box: fill-box; transform-origin: left center; transition: transform 1s cubic-bezier(.3,.7,.2,1); }
 html.pq-anim section.pq:not(.in) .ew-v.bar .ar, html.pq-anim section.pq:not(.in) .ew-v.pair rect { transform: scaleX(0); }
@@ -296,7 +296,7 @@ html.pq-anim section.pq:not(.in) .ew-v.bar .ar, html.pq-anim section.pq:not(.in)
 }
 @media (min-width: 2000px) { section.pq ul.ew-ts { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } section.pq .ew-f { font-size: 28px; } section.pq .ew-l { font-size: 14px; } }
 /* Charts answer the pointer everywhere (Max, 21 Nov: no dead zones): the bar under it stands out, its <title> tells its number. */
-section.pq .pchart svg .pc-m { cursor: help; transition: opacity .15s; }
+section.pq .pchart svg .pc-m { cursor: help; transition: opacity var(--dur) var(--ease); }
 section.pq .pchart svg:hover .pc-m { opacity: .5; } section.pq .pchart svg .pc-m:hover { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { section.pq *, .pq-nav * { animation: none !important; transition: none !important; } }
 `;

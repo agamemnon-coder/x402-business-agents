@@ -492,7 +492,7 @@ const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the p
     const fresh = () => { colours = null; it.loop.go(); };
     it.up = () => {
       if (!cv) { const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); const gl = c.getContext("webgl2", { antialias: false, premultipliedAlpha: true, depth: false, alpha: true, failIfMajorPerformanceCaveat: true }); if (!gl) return false; cv = c; box.append(cv); D = Plate.make(cv, gl, kit.program, SHADERS, QUILL); }
-      if (!D.ready()) return null; // the graphics card's driver is at work: the still stands there meanwhile
+      if (!D.ready()) return 0; // the graphics card's driver is at work: the still stands there meanwhile, and the page asks again soon
       kit.guard(it, cv); terms = ""; hole = 0; place(); told(says.now, true); says.told = told; return true;
     };
     it.down = () => { says.told = null; reached(); live = false; delete root.dataset.live; if (cv) kit.drop(cv, D && D.gl); cv = D = null; };

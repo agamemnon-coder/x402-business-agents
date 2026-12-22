@@ -101,7 +101,7 @@ export const ONE_INVOICE_CSS = `
 /* Each mark comes with its own step, and goes back when you scroll back: nothing runs by itself. */
 @supports (timeline-scope: --a) and (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) and (min-width: 821px) and (min-height: 700px) {
   ${MARKS.map((n) => `.oi li:nth-child(${n}) { view-timeline-name: --oi-${n}; }`).join(" ")}
-  .oi-m1 rect { animation: oi-read linear both; } .oi-m2 { animation: oi-press linear both; } .oi-m3 { animation: oi-stick linear both; } .oi-m4 { animation: oi-lay linear both; } .oi-m5 { stroke-dasharray: 40 400; animation: oi-frame linear both; }
+  .oi-m1 rect { animation: oi-read var(--ease-2) both; } .oi-m2 { animation: oi-press var(--ease-2) both; } .oi-m3 { animation: oi-stick var(--ease-2) both; } .oi-m4 { animation: oi-lay var(--ease-2) both; } .oi-m5 { stroke-dasharray: 40 400; animation: oi-frame var(--ease-2) both; }
   .oi-m1 rect { animation-timeline: --oi-1; animation-range: cover 26% cover 44%; } .oi-m1 rect:nth-child(2) { animation-range: cover 31% cover 49%; } .oi-m1 rect:nth-child(3) { animation-range: cover 36% cover 54%; } ${[2, 3, 4, 5].map((n) => `.oi-m${n} { animation-timeline: --oi-${n}; animation-range: cover 36% cover 54%; }`).join(" ")}
 } }
 @keyframes oi-read { from { transform: scaleX(0); } } @keyframes oi-press { from { opacity: 0; transform: scale(1.7); } } @keyframes oi-stick { from { opacity: 0; transform: translate3d(70px, -6px, 90px) rotateZ(8deg); } } @keyframes oi-lay { from { opacity: 0; transform: translate3d(-50px, 60px, 130px) rotateZ(-11deg); } } @keyframes oi-frame { from { opacity: 0; } }

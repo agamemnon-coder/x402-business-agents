@@ -271,7 +271,7 @@ export const FLOW_CSS = `
 /* The strip: eight pills in one rounded bar; the chosen one filled. */
 .ps-tabs { display: flex; gap: 4px; padding: 6px; margin: 0 0 14px; border: 1px solid var(--border); border-radius: 18px; background: color-mix(in srgb, var(--surface) 80%, transparent); overflow-x: auto; scrollbar-width: none; counter-reset: pst; }
 .ps-tabs::-webkit-scrollbar { display: none; }
-.ps-tabs a { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px 0 8px; border-radius: 12px; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background .2s, color .2s; }
+.ps-tabs a { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px 0 8px; border-radius: 12px; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .ps-tabs a:hover { background: var(--sunken); }
 .ps-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ps-tabs .ps-n::before { counter-increment: pst; content: counter(pst); }
@@ -283,12 +283,12 @@ export const FLOW_CSS = `
 ol.ps-list { position: relative; list-style: none; margin: 0; padding: 10px 12px 10px 40px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); counter-reset: psl; display: grid; gap: 6px; }
 ol.ps-list::before { content: ""; position: absolute; left: 21px; top: 34px; bottom: 34px; width: 2px; border-radius: 2px; background: var(--line); }
 .ps-row { position: relative; }
-.ps-row > a.ps-sel { display: grid; grid-template-columns: 14.5em minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 56px; padding: 8px 128px 8px 14px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--sunken) 40%, var(--surface)); color: inherit; text-decoration: none; transition: border-color .2s, background .2s; }
+.ps-row > a.ps-sel { display: grid; grid-template-columns: 14.5em minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 56px; padding: 8px 128px 8px 14px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--sunken) 40%, var(--surface)); color: inherit; text-decoration: none; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .ps-row > a.ps-sel:hover { border-color: color-mix(in srgb, var(--pc) 45%, var(--border)); }
 .ps-row > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ps-row.on > a.ps-sel { border-color: var(--track); background: var(--card); }
-.ps-dot { position: absolute; left: -24px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--surface); border: 2px solid color-mix(in srgb, var(--muted) 70%, transparent); transition: all .3s; }
-.ps-row.on .ps-dot { left: -26px; width: 16px; height: 16px; margin-top: -8px; background: var(--muted); border-color: var(--track); }
+.ps-dot { position: absolute; left: -24px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--surface); border: 2px solid color-mix(in srgb, var(--muted) 70%, transparent); transition: transform var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease); }
+.ps-row.on .ps-dot { transform: scale(1.34); background: var(--muted); border-color: var(--track); }
 .ps-t { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .ps-list .ps-n { background: transparent; width: auto; height: auto; color: var(--muted); font-size: 16px; }
 .ps-list .ps-n::before { counter-increment: psl; content: counter(psl) "."; }
@@ -327,7 +327,7 @@ details.pp-more > summary::-webkit-details-marker, details.pp-lim > summary::-we
 details.pp-more > summary::after, details.pp-lim > summary::after { content: "▾"; font-size: 14px; } details.pp-more[open] > summary::after, details.pp-lim[open] > summary::after { content: "▴"; }
 details.pp-lim > .pf-lim { margin-top: 8px; }
 .pp-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
-.pp-b { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--sunken) 50%, var(--surface)); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; transition: border-color .2s, transform .2s; }
+.pp-b { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--sunken) 50%, var(--surface)); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .pp-b svg { color: var(--muted); flex: none; } .pp-b span:first-of-type { flex: 1; }
 .pp-b:hover, .pp-b:focus-visible { border-color: var(--track); }
 .pstage .pf-ref { margin: 0; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; border: 1px dashed var(--bad); background: var(--bad-soft); color: var(--bad); font-size: 14px; font-weight: 600; }
@@ -348,7 +348,7 @@ details.pp-lim > .pf-lim { margin-top: 8px; }
 }
 @media (max-width: 560px) {
   ol.ps-list { padding: 8px 8px 8px 30px; border-radius: 16px; } ol.ps-list::before { left: 15px; }
-  .ps-dot { left: -21px; } .ps-row.on .ps-dot { left: -23px; }
+  .ps-dot { left: -21px; }
   .ps-row > a.ps-sel { padding: 8px 104px 8px 10px; gap: 2px 10px; } .ps-t { font-size: 16px; } .ps-line { font-size: 14px; } .ps-chip { font-size: 16px; padding: 3px 9px; }
   .ps-panel { padding: 16px 14px; border-radius: 18px; } .pp-btns { gap: 8px; } .pp-b { padding: 0 10px; gap: 8px; font-size: 14px; }
   .pp-ic { width: 46px; height: 46px; } .pp-h h3 { font-size: 18px; }

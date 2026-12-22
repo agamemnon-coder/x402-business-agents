@@ -109,7 +109,7 @@ ul.bl-pay .ok { display: inline-flex; gap: 4px; align-items: center; color: var(
 .lgd-bars { display: grid; gap: 6px; }
 .lgd-bars .row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
 .lgd-bars svg { display: block; width: 100%; height: 18px; border-radius: 6px; background: var(--sunken); }
-.lgd-bars rect { stroke: var(--surface); stroke-width: 2px; vector-effect: non-scaling-stroke; transition: fill .35s ease; }
+.lgd-bars rect { stroke: var(--surface); stroke-width: 2px; vector-effect: non-scaling-stroke; transition: fill var(--dur-2) var(--ease); }
 .lgd-bars rect.a { fill: var(--track); } .lgd-bars rect.a.a2 { fill: var(--track); } .lgd-bars rect.a.a3 { fill: var(--track); }
 .lgd-bars rect.l { fill: color-mix(in srgb, var(--awx, #ff4f42) 60%, var(--surface)); } .lgd-bars rect.e { fill: color-mix(in srgb, var(--ok) 60%, var(--surface)); }
 .lgd-bars rect.hot { fill: var(--bad); }
@@ -123,7 +123,7 @@ ul.bl-pay .ok { display: inline-flex; gap: 4px; align-items: center; color: var(
 .lgd-ctl button.go { background: var(--muted); border-color: var(--track); color: var(--btn-ink); } /* white on the dark accent read 1.86:1 (axe, 30 Nov) */
 .lgd button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 ul.lgd-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-ul.lgd-checks li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 16px; transition: background-color .3s ease, color .3s ease; }
+ul.lgd-checks li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 16px; transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease); }
 ul.lgd-checks li .x { margin-left: auto; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 ul.lgd-checks li.no { background: var(--bad-soft); color: var(--bad); }
 ul.lgd-checks li .i2, ul.lgd-checks li .w2 { display: none; } ul.lgd-checks li.no .i1, ul.lgd-checks li.no .w1 { display: none; } ul.lgd-checks li.no .i2 { display: inline-flex; } ul.lgd-checks li.no .w2 { display: inline; }
