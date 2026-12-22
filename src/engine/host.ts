@@ -122,7 +122,7 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
@@ -1463,7 +1463,7 @@ export class EngineHost {
       try {
         const change = changeOfAccount(db, row);
         const c = addFoundPhone(db, change, { value: a.value, where: a.where, ...(a.printed ? { printed: true } : {}) }, "human", this.now(), a.by);
-        return { ok: true as const, contact: contactView(c, change), unreachable: [...unreachableFor(db, row.vendor, row.account_sha256)].sort() };
+        return { ok: true as const, contact: contactView(c, change, db), unreachable: [...unreachableFor(db, row.vendor, row.account_sha256)].sort() };
       } catch (e) {
         if (e instanceof PrintedOnBill) return { ok: false as const, code: e.code, reason: e.message, printed_on: e.printed_on };
         return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) };
@@ -1516,6 +1516,8 @@ export class EngineHost {
       const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
       if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call-back is recorded with your own passkey" };
       let s: ReturnType<typeof statementToSign>;
+      const finder = a.outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? finderRefusal(db, callbackTask(db, a.task_id), allow[0]!, now.toISOString()) : null;
+      if (finder) return { ok: false as const, code: "refused" as const, reason: finder };
       try { s = statementToSign(db, a.task_id, a.outcome as CallbackOutcome, now); } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
       return { ok: true as const, task, outcome: a.outcome, recorded_at: s.statement.recorded_at!, statement: s.statement, outcome_sha256: s.outcome_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
     });

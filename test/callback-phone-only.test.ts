@@ -413,7 +413,8 @@ describe("a new supplier's number that is on its own bill (the review of 22 Dec,
   const change = (o: { newSupplier: boolean; digits?: string } = { newSupplier: true }) => ({ vendor: VENDOR, accountSha256: ibanSha(NEW), accountLast4: NEW.slice(-4), changeRef: "N-0001", requestedAt: at(2).toISOString(), source: "AP-0009", arrivedWith: "", newSupplier: o.newSupplier, printed: [{ id: "AP-0009", at: at(0).toISOString(), digits: o.digits ?? "4971215550199", addresses: "" }] });
   it.each(["the invoice", "on their bill", "their e-mail", "email footer", "op de factuur", "uit de mail erbij", "de nota", "de rekening die ze stuurden", "auf der Rechnung", "in der E-Mail", "sur la facture", "dans leur courriel", "their last invoice", "een eerdere factuur"])("found on %j: refused", (where) => {
     const db = openDb(":memory:");
-    for (const newSupplier of [true, false]) expect(() => addFoundPhone(db, change({ newSupplier }), { value: PHONE, where, printed: true } as never, "human", at(3))).toThrow();
+    // An earlier bill is no place for a new supplier (there is none); for one on file before, it is.
+    for (const newSupplier of where === "een eerdere factuur" ? [true] : [true, false]) expect(() => addFoundPhone(db, change({ newSupplier }), { value: PHONE, where, printed: true } as never, "human", at(3))).toThrow();
     expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'supplier_contacts'").get() ? db.prepare("SELECT COUNT(*) AS n FROM supplier_contacts").get() : { n: 0 }).toEqual({ n: 0 });
   });
 
@@ -436,8 +437,86 @@ describe("a new supplier's number that is on its own bill (the review of 22 Dec,
     expect(row("callback.restarted")).toMatchObject({ payload_json: expect.stringContaining('"printed_on":"AP-0009"') as unknown });
     openCallbackTask(db, { ...change(), found: { askedAt: at(2).toISOString(), contacts: [k.contact_id] } }, "human", at(4), k.contact_id);
     expect(row("callback.opened")).toMatchObject({ payload_json: expect.stringContaining('"printed_on":"AP-0009"') as unknown });
-    // For a supplier already on file it is refused, said or not.
-    expect(() => addFoundPhone(db, change({ newSupplier: false }), { value: PHONE, where, printed: true } as never, "human", at(5))).toThrow(/printed on AP-0009/);
+  });
+});
+
+describe("a changed supplier's own number that is printed on the new bill too (the review of 22 Dec, must-fix 3)", () => {
+  const WHERE = "an earlier paid invoice of 2024";
+  const change = (db: DB) => changeOfAccount(db, accountById(db, callbackQueue(db).waiting[0]!.account_id)!);
+  const person = (db: DB, k: FakeAuthenticator, id: string) => {
+    db.exec("CREATE TABLE IF NOT EXISTS engine_passkey_people (credential_id TEXT PRIMARY KEY, person TEXT NOT NULL)");
+    db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, ?)").run(k.credentialId, id);
+  };
+  /** The supplier's bill with the new account prints the number it always had; nobody put one on file before. */
+  const stuck = async () => {
+    const db = openDb(":memory:"), { ben } = await changed(db), id = pay(db, ben);
+    scanOf(db, { id: "AP-0031", when: at(0), says: `Our bank details changed. Call ${KNOWN_PHONE}` });
+    const max = testPasskey(db, "max", at(2));
+    person(db, max, "u_owner");
+    return { db, id, max };
+  };
+  const put = (db: DB, o: { where?: string; printed?: boolean } = { printed: true }) => addFoundPhone(db, change(db), { value: KNOWN_PHONE, where: o.where ?? WHERE, ...(o.printed ? { printed: true } : {}) }, "human", at(3), "u_owner");
+  const audited = (db: DB, event: string) => JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq DESC LIMIT 1").get(event) as { payload_json: string }).payload_json) as Record<string, unknown>;
+
+  it("is asked twice, never taken from this bill or a mail, and on record; in a firm of one the owner's own call then pays it", async () => {
+    const { db, id, max } = await stuck();
+    let e: unknown;
+    try { put(db, {}); } catch (x) { e = x; }
+    expect(e).toMatchObject({ code: "printed_on_bill", printed_on: "AP-0031" });
+    for (const where of ["the invoice", "their new bill", "an old e-mail", "op de factuur"]) expect(() => put(db, { where, printed: true })).toThrow(/fraudster|printed on/);
+    expect(callbackQueue(db).waiting[0]).toMatchObject({ contact: null });
+    const k = put(db);
+    expect(audited(db, "callback.restarted")).toMatchObject({ printed_on: "AP-0031", by: "u_owner" });
+    expect(callbackQueue(db).waiting[0]!.contact).toMatchObject({ contact_id: k.contact_id, printed_on: "AP-0031" });
+    expect(callbackQueue(db).waiting[0]!.contact!.other_person).toBeUndefined();
+    const t = openCallbackTask(db, change(db), "human", at(4), undefined, "u_owner");
+    expect(audited(db, "callback.opened")).toMatchObject({ printed_on: "AP-0031" });
+    expect(() => beginExecution(db, id, () => {}, at(4))).toThrow(/call-back/);
+    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max), "human", at(5));
+    // Someone who joins later takes nothing away from it.
+    person(db, testPasskey(db, "olga", at(6)), "u_olga");
+    beginExecution(db, id, () => {}, at(7));
+    expect(status(db, id)).toBe("EXECUTING");
+  });
+
+  it("where someone else could call, the yes is never that of the person who put the number on file: not when it is recorded, not at the payment", async () => {
+    const { db, id, max } = await stuck();
+    const olga = testPasskey(db, "olga", at(2));
+    person(db, olga, "u_olga");
+    const k = put(db);
+    expect(callbackQueue(db).waiting[0]!.contact).toMatchObject({ other_person: true });
+    const t = openCallbackTask(db, change(db), "human", at(4), undefined, "u_owner");
+    const own = signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max);
+    expect(() => recordCallbackOutcome(db, own, "human", at(5))).toThrow(/someone else/);
+    expect(callbackTask(db, t.task_id).status).toBe("OPEN");
+    // The same yes written into the record past Purser: the guard reads whose key it is.
+    db.prepare("UPDATE callback_tasks SET status = 'CONFIRMED', outcome = 'CONFIRMED_ON_KNOWN_CONTACT', recorded_at = ?, outcome_sha256 = ?, credential_id = ?, person = 'max', assertion_sha256 = ?, assertion_json = ? WHERE task_id = ?")
+      .run(own.recordedAt, callbackStatement(callbackTask(db, t.task_id), k, "CONFIRMED_ON_KNOWN_CONTACT", own.recordedAt).outcome_sha256, own.response.id, assertionSha256(own.response as never), JSON.stringify(own.response), t.task_id);
+    expect(() => beginExecution(db, id, () => {}, at(6))).toThrow(/someone else/);
+    db.prepare("UPDATE callback_tasks SET status = 'OPEN', outcome = NULL, recorded_at = NULL, outcome_sha256 = NULL, credential_id = NULL, person = NULL, assertion_sha256 = NULL, assertion_json = NULL WHERE task_id = ?").run(t.task_id);
+    // The one who put it on file may still say it was no: that only holds.
+    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", olga, at(8)), "human", at(8));
+    beginExecution(db, id, () => {}, at(9));
+    expect(status(db, id)).toBe("EXECUTING");
+  });
+
+  it("a number no bill prints needs no second person", async () => {
+    const { db, id, max } = await stuck();
+    person(db, testPasskey(db, "olga", at(2)), "u_olga");
+    const k = addFoundPhone(db, change(db), { value: "+49 7121 555 0177", where: WHERE }, "human", at(3), "u_owner");
+    const t = openCallbackTask(db, change(db), "human", at(4));
+    recordCallbackOutcome(db, signedBy(db, t.task_id, k, "CONFIRMED_ON_KNOWN_CONTACT", max), "human", at(5));
+    beginExecution(db, id, () => {}, at(6));
+    expect(status(db, id)).toBe("EXECUTING");
+  });
+
+  it("a bill with more numbers than Purser can check is asked about in the same way", async () => {
+    const { db } = await stuck();
+    db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = 'doc-AP-0031'").run(JSON.stringify(printedMeta(["1234567890".repeat(100_000)])));
+    const other = { value: "+49 7121 555 0177", where: "the company register" };
+    expect(() => addFoundPhone(db, change(db), other, "human", at(3))).toThrow(/more numbers than Purser can check/);
+    expect(addFoundPhone(db, change(db), { ...other, printed: true }, "human", at(3)).kind).toBe("phone");
+    expect(callbackQueue(db).waiting[0]!.contact).toMatchObject({ value: other.value, printed_on: "AP-0031" });
   });
 });
 

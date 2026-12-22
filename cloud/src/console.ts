@@ -1571,7 +1571,7 @@ async function archiveView(){
 const CB_WORK=['ap','approve','admin'];
 const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
-const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null]):null;
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){
   title(t('cs.cb.title'));
   if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
@@ -1584,7 +1584,7 @@ async function callbacksView(_q,flash){
   // Waiting: the accounts a change made with no call-back open or confirmed; the contact a call-back would use.
   const waiting=el('section','card panel',[el('h2','',t('cs.cb.waiting_h'))]);
   // No number from before the change: an owner puts one on file that they found themselves, with where. The engine
-  // refuses one the bill or its mail prints.
+  // asks again about one the bill or its mail prints, and refuses the bill or a mail as the place.
   const owner=scopes.includes('admin')&&m.kind==='session';
   const found=(w)=>{if(!owner)return el('p','sub',t('cs.cb.find_owner'));
     const value=el('input','field');value.type='tel';value.maxLength=40;value.autocomplete='off';const where=el('input','field');where.maxLength=120;where.autocomplete='off';
@@ -1592,7 +1592,7 @@ async function callbacksView(_q,flash){
     const send=async(printed)=>{put.disabled=true;ask.replaceChildren();
       try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:Object.assign({value:value.value.trim(),where:where.value.trim()},printed?{printed:true}:{})});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
       catch(e){put.disabled=false;
-        // A new supplier's number that its own bill prints: said first, and taken only when the owner says it again.
+        // A number that the supplier's own bill prints: said first, and taken only when the owner says it again.
         if(e&&e.code==='printed_on_bill'){const yes=btn(t('cs.cb.found_elsewhere'),'','check');yes.onclick=()=>send(true);ask.replaceChildren(note(t('cs.cb.printed_ask',{id:(e.body&&e.body.printed_on)||''}),'warn'),el('div','row2',[yes]));return}
         fail(e)}};
     put.onclick=()=>send(false);

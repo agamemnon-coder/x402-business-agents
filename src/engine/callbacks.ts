@@ -10,12 +10,12 @@ import { createHash } from "node:crypto";
 import type { DB } from "../db/open.js";
 import { ensurePayeeCoolingTables, type CoolingRow } from "../policy/payeeCooling.js";
 import {
-  CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, changeToVerify, ensureCallbackTables, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
+  CALLBACK_OUTCOMES, callbackOn, changeOfPayeeChange, changeToVerify, ensureCallbackTables, finderWithOthers, outcomesFor, phoneFor, printedOn, recordedDenial, standingConfirmation, unreachableFor,
   type CallbackOutcome, type CallbackTask, type ChangeToVerify, type ContactRow,
 } from "../policy/callbackVerify.js";
 
 /** A contact as the person sees it: the value is the company's own master data, shown to the person who calls. */
-export interface ContactView { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; source: string; source_ref: string | null; added_at: string; status: string; /** The bill of this account that prints this contact too, when it was put on file after that bill came: a thief's bill prints the thief's number. */ printed_on?: string }
+export interface ContactView { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; source: string; source_ref: string | null; added_at: string; status: string; /** The bill of this account that prints this contact too, when it was put on file after that bill came: a thief's bill prints the thief's number. */ printed_on?: string; /** Then, for a supplier already on file: the yes is someone else's than that of the person who put it there (there is someone else). */ other_person?: true }
 /** An open or closed call-back task with what the person needs: whom to call, on which contact, for which account. */
 export interface CallbackTaskView {
   task_id: string; vendor: string; account: string; account_last4: string; change_ref: string; requested_at: string; opened_at: string;
@@ -48,12 +48,13 @@ const FIND_A_NUMBER = "find one yourself (an old contract, an earlier paid invoi
 const ACCOUNT_ID = /^C-\d{4,9}$/;
 export const isAccountId = (s: string): boolean => ACCOUNT_ID.test(s);
 
-/** `change`: the change it is called for, so the person is told when that change's own bill prints the number too. */
-export const contactView = (c: ContactRow, change?: ChangeToVerify): ContactView => {
+/** `change`: the change it is called for (in `db`), so the person is told when that change's own bill prints the number too, and who may then confirm it. */
+export const contactView = (c: ContactRow, change?: ChangeToVerify, db?: DB): ContactView => {
   const on = change && c.vendor === change.vendor ? printedOn(c, change) : null;
-  return { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status, ...(on ? { printed_on: on } : {}) };
+  const other = on && change && db && finderWithOthers(db, { vendor: c.vendor, account_sha256: change.accountSha256, contact_id: c.contact_id }) !== null;
+  return { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status, ...(on ? { printed_on: on } : {}), ...(other ? { other_person: true as const } : {}) };
 };
-const view = (c: ContactRow | undefined, change?: ChangeToVerify): ContactView | null => c ? contactView(c, change) : null;
+const view = (c: ContactRow | undefined, change?: ChangeToVerify, db?: DB): ContactView | null => c ? contactView(c, change, db) : null;
 
 /** An IBAN as the CFO sees it in the terms (src/payouts/routes.ts maskAccount): enough to recognise, not to reuse. */
 export function maskedAccount(iban: string | null | undefined, last4: string): string {
@@ -94,7 +95,7 @@ function taskView(db: DB, t: CallbackTask, changes: Map<string, Change>): Callba
   const c = db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(t.contact_id) as ContactRow | undefined;
   return {
     task_id: t.task_id, vendor: t.vendor, account: change?.account ?? maskedAccount(null, t.account_last4), account_last4: t.account_last4,
-    change_ref: t.change_ref, requested_at: t.requested_at, opened_at: t.opened_at, status: t.status, outcome: t.outcome, recorded_at: t.recorded_at, person: t.person, contact: view(c, change), outcomes: outcomesFor(c?.kind),
+    change_ref: t.change_ref, requested_at: t.requested_at, opened_at: t.opened_at, status: t.status, outcome: t.outcome, recorded_at: t.recorded_at, person: t.person, contact: view(c, change, db), outcomes: outcomesFor(c?.kind),
   };
 }
 
@@ -122,7 +123,7 @@ export function callbackQueue(db: DB): CallbackQueue {
     const no = chosen ? null : `${row.vendor} ${unreachable.length ? "could not be reached on the number on file" : `has no phone number on file from before ${change.changeRef}`}: ${FIND_A_NUMBER}`;
     waiting.push({
       account_id: row.cooling_id, vendor: row.vendor, account: change.account, account_last4: row.account_last4, reason: row.reason, change_ref: change.changeRef, requested_at: change.requestedAt,
-      contact: view(chosen, change), no_contact: no, denied: denied ? `${denied.task_id}: ${denied.outcome}` : null,
+      contact: view(chosen, change, db), no_contact: no, denied: denied ? `${denied.task_id}: ${denied.outcome}` : null,
       ...(unreachable.length ? { unreachable } : {}),
       ...(mine.some((t) => t.status === "CONFIRMED" && kindOf(t) === "email") ? { by_email: true as const } : {}),
     });
