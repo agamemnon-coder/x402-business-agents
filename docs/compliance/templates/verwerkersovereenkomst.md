@@ -170,8 +170,8 @@ Zoals gebouwd in deze repository en getest; niet geaudit. Gelijk aan bijlage II 
 ondernemingen (iedere rij draagt de `tenant_id` van de onderneming), toegang met passkeys, sleutels met beperkte
 reikwijdte en rollen, goedkeuring boven de limieten alleen met een passkey-handtekening over de SHA-256 van de exacte
 voorwaarden, gehashte ketens voor het auditlogboek en het grootboek, geheimen alleen verzegeld of als hash bewaard,
-de database in West-Europa en documenten in de EU-jurisdictie, dataminimalisatie, exports achter ondertekende links
-van 15 minuten, en een incidentprocedure.
+dataminimalisatie, exports achter ondertekende links van 15 minuten, en een incidentprocedure. Plaats: de database, met
+de documenten erin, in de EU-jurisdictie; engines van vóór 30 november 2026 en de logs staan niet vast in een regio.
 
 ## Bijlage III: subverwerkers
 

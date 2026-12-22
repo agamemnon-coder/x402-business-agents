@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { ensureSchema } from "../cloud/src/app.js";
+import { sealedData } from "../cloud/src/yourData.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
 import { companyClaudeOff, pilotSwitches } from "../cloud/src/pilotReads.js";
@@ -91,6 +92,30 @@ describe("where the data is (findings 10 and 38)", () => {
     // A demo database made in the jurisdiction makes the page's caution untrue: the build says so.
     expect(() => residency(cloud, demo.replace("--location weur", "--location weur --jurisdiction eu"))).toThrow(/jurisdiction/);
   });
+  it("tells whoever makes the databases again the same: the product's in the jurisdiction, the demo's with a hint only", () => {
+    const doc = read("docs/cloud.md");
+    expect(doc).toMatch(/wrangler d1 create purser-cloud --jurisdiction eu/);
+    expect(doc).not.toMatch(/d1 create purser-cloud --location/);
+    expect(doc).toMatch(/d1 create purser-try --location weur/);
+    expect(doc).not.toMatch(/\*\*The database\*\* \(EU\)/);
+    // The DPIA's drawing: the trial's invoices are not in the product's database.
+    const drawing = /```mermaid([\s\S]*?)```/.exec(read("docs/compliance/dpia-purser-cloud.md"))![1]!;
+    expect(drawing).toContain("the demo's and the trial's<br/>rows and invoices; western<br/>Europe asked for, no guarantee");
+  });
+  it("a company's engine: in the EU when made since 30 November, older ones and the logs not pinned, the same in every place", () => {
+    expect(cloud).not.toMatch(/"ENGINE_JURISDICTION"/);
+    const z = Object.fromEntries(residency().map((r) => [r.id, r]));
+    expect(z.engine_eu).toMatchObject({ zone: "eu", what: "Its engine, since 30 November", where: "EU jurisdiction" });
+    expect(z.engine).toMatchObject({ zone: "open", what: "Older engines, and logs" });
+    for (const s of [TRUST_ANSWERS.find((a) => a.id === "where")!.a, faqs().find((f) => f.id === "data")!.a]) {
+      expect(s).toContain("since 30 November"); expect(s).toContain("older engines and the logs are not pinned to a region yet");
+    }
+    // The Dutch processing agreement is signed too, and says what the English one says.
+    expect(flat(read("docs/compliance/templates/verwerkersovereenkomst.md"))).toContain("de database, met de documenten erin, in de EU-jurisdictie; engines van vóór 30 november 2026 en de logs staan niet vast in een regio");
+    expect(flat(read("docs/compliance/templates/dpa.md"))).toContain("Durable Objects made before 30 November 2026, and logs, not pinned");
+    expect(() => residency(cloud.replace('"ENGINE_CLAUDE"', '"ENGINE_JURISDICTION": "global", "ENGINE_CLAUDE"'))).toThrow(/engine/);
+    expect(saying(/each company's engine and its logs are not pinned|Durable Objects and Cloudflare's logs are not pinned/)).toEqual([]);
+  });
   it("names no R2 bucket as a place documents are in, while none is bound", () => {
     for (const c of [cloud, demo]) expect(c).not.toMatch(/"r2_buckets"/);
     expect(TRUST_ANSWERS.find((a) => a.id === "where")!.a).toContain("keeps a company's books and documents in one database under EU jurisdiction (Cloudflare D1)");
@@ -128,6 +153,8 @@ describe("where Purser Cloud runs (finding 12)", () => {
     expect(statusFile().live.map((l) => l.url)).toContain(LOGIN_URL);
     expect(statusFile().built_not_live).toEqual(["a live bank rail with real money"]);
     for (const f of ["vendor-questionnaire.md", "ai-technical-documentation.md", "templates/dpa.md"]) expect(flat(read(`docs/compliance/${f}`)), f).toMatch(/runs at app\.purseragent\.com for pilots, on test money, with no real-money rail/);
+    // The demo is a public test preview; Purser Cloud is not only that.
+    expect(saying(/Purser Cloud is a (public )?test preview|runs only as a test preview|audit log; a public test preview/)).toEqual([]);
     // docs/claims.md keeps what the console said until 12 November, as a quotation.
     expect(saying(/private console preview|(?<!the console read "a )private preview|configured, not live|private \(behind an access key\)|hosted preview behind an access key|product console is a private preview/)).toEqual([]);
   });
@@ -137,7 +164,7 @@ describe("the passkey's private key (finding 13)", () => {
   it("is never said to stay on one device: a synced passkey is accepted unless the company says otherwise", () => {
     expect(MESSAGES.en["cs.eng.why_3"]).toMatch(/Purser never gets your passkey's private key.*may copy it to your other devices/);
     expect(MESSAGES.nl["cs.eng.why_3"]).toMatch(/Purser krijgt nooit de privésleutel van je passkey.*naar je andere apparaten/);
-    expect(saying(/passkey never leaves (your|the|this)|passkey is made on this device and never leaves it|private key (never leaves|stays on) the phone|private key, which never leaves their device|passkey stays on your phone|passkey verlaat je telefoon/i)).toEqual([]);
+    expect(saying(/passkey never leaves (your|the|this)|passkey is made on this device and never leaves it|private key (never leaves|stays on) the phone|private key, which never leaves their device|passkey stays on your phone|passkey verlaat je telefoon|private key stays in the phone/i)).toEqual([]);
   });
 });
 
@@ -177,6 +204,9 @@ describe("post-quantum, as far as it is true (findings 36, 37, 39)", () => {
     expect(page).toContain("workers.dev hosts");
     expect(page).toContain("purseragent.com is not measured yet");
     expect(page).not.toMatch(/(both|2 of 2) public hosts/i);
+    // The proof index is made from /proof (npm run proof:index): it says what that page says.
+    expect(read("docs/evidence/proof-index.md")).toContain("workers.dev hosts negotiated post-quantum hybrid TLS (X25519MLKEM768): purseragent.com is not measured yet");
+    expect(read("docs/evidence/proof-index.md")).not.toMatch(/public hosts negotiated/);
     expect(read("llms.txt")).toMatch(/Both workers\.dev hosts negotiated post-quantum hybrid TLS[^\n]*purseragent\.com is not measured yet/);
   });
 });
@@ -200,6 +230,9 @@ describe("signing in (finding 42)", () => {
     expect(a).not.toMatch(/every sign-in/);
     expect(a).toMatch(/^A passkey for every approval\. You sign in with a passkey, or with Google, Microsoft, GitHub or Apple to read only\./);
     expect(saying(/people sign in with a passkey \(WebAuthn\), programs|sign(s)? people in with passkeys \(WebAuthn\) only|company people sign in and approve with passkeys only|Passkeys only \(WebAuthn/)).toEqual([]);
+    // Whoever lists the providers lists all four, and that they read only.
+    expect(flat(read("docs/compliance/vendor-questionnaire.md"))).toContain("optional sign-in with Google, Microsoft, GitHub or Apple, to read only");
+    for (const f of ["docs/cloud.md", "docs/security/person-stop.md", "docs/compliance/dpia-purser-cloud.md", "src/ui/i18n.ts"]) expect(flat(read(f)), f).not.toMatch(/Google(, |\/)Microsoft(,| or|\/) ?Apple/);
     expect(read("cloud/src/oidc.ts")).toMatch(/google[\s\S]{0,400}microsoft[\s\S]{0,400}github[\s\S]{0,400}apple/);
   });
 });
@@ -214,6 +247,13 @@ describe("what stays, and for how long (findings 46, 47)", () => {
     }
     expect(flat(read("docs/privacy/owner-checklist.md"))).toMatch(/30-day expiry rule on the off-site backup store/);
     expect(TRIAL_PRIVACY_LINES.join(" ")).toContain("off-site");
+    expect(DUTCH_SUMMARY.join(" ")).toMatch(/nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum/);
+  });
+  it("does not say a copy never opens again: the off-site copy of the database holds the wrapped keys too", () => {
+    expect(read(".github/workflows/offsite-backup.yml")).toMatch(/d1 export "\$DATABASE"/); // the whole database, tenant_deks and sealed_files in it
+    expect(sealedData()[0]!.purge).toMatch(/30 days are over; the nightly sealed copy at a second place, once switched on, holds those keys too and has no end date yet$/);
+    expect(sealedData(true)[0]!.purge).toMatch(/voorbij zijn; de nachtelijke versleutelde kopie op een tweede plek, zodra die aan staat, bevat die sleutels ook en heeft nog geen einddatum$/);
+    expect(flat(read("docs/privacy/data-inventory.md"))).toMatch(/backups' 30 days are over; the nightly off-site copy, once switched on, holds those keys too and has no end date yet/);
   });
   it("the books after an erasure: the retention rule's own words, never a flat seven years", () => {
     const rule = "while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive";
@@ -222,6 +262,7 @@ describe("what stays, and for how long (findings 46, 47)", () => {
     expect(MESSAGES.en["cs.erase_prompt"]).toContain("30 days after it leaves");
     expect(MESSAGES.nl["cs.erase_prompt"]).toContain("30 dagen na het vertrek");
     expect(saying(/kept for 7 years|stays for 7 years|blijft 7 jaar bewaard|kept seven years under Article|law keeps them seven years|(seven|7) years?[^.;|]{0,40}then purged|purged seven years after|7-year retention/)).toEqual([]);
+    expect(saying(/Seven years while the company uses Purser/)).toEqual([]);
     for (const f of ["docs/controls.md", "docs/security/data-classification.md", "docs/security/asvs-l2.md"]) expect(flat(read(f)), f).toMatch(/30 days after it leaves, or seven years only if it asks for an archive/);
     for (const f of ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"]) expect(read(f), f).not.toMatch(/7-year/);
   });

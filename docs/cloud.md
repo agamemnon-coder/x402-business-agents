@@ -4,9 +4,9 @@
 
 # Purser Cloud
 
-**One JSON API and console for a company's invoices, suppliers, payments, ledger and audit log; a public test preview on test money.**
+**One JSON API and console for a company's invoices, suppliers, payments, ledger and audit log; for pilots, on test money, with no real-money rail.**
 
-[![Purser Cloud: public test preview](https://img.shields.io/badge/Purser_Cloud-public_test_preview-007f78?style=flat-square&labelColor=0b1c2c)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Runs on: Cloudflare Workers, D1, Durable Objects](https://img.shields.io/badge/runs_on-Workers_%C2%B7_D1_%C2%B7_Durable_Objects-007f78?style=flat-square&labelColor=0b1c2c)](#how-it-fits)&nbsp;[![API: OpenAPI at /v1/openapi.json](https://img.shields.io/badge/API-OpenAPI_%2Fv1%2Fopenapi.json-007f78?style=flat-square&labelColor=0b1c2c)](#the-api)&nbsp;[![Sign-in: passkeys, no passwords](https://img.shields.io/badge/sign--in-passkeys%2C_no_passwords-007f78?style=flat-square&labelColor=0b1c2c)](#the-console)&nbsp;[![Real money: not ready](https://img.shields.io/badge/real_money-not_ready-46596a?style=flat-square&labelColor=0b1c2c)](go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#not-done-yet)
+[![Purser Cloud: for pilots, on test money](https://img.shields.io/badge/Purser_Cloud-for_pilots%2C_on_test_money-007f78?style=flat-square&labelColor=0b1c2c)](https://app.purseragent.com)&nbsp;[![Runs on: Cloudflare Workers, D1, Durable Objects](https://img.shields.io/badge/runs_on-Workers_%C2%B7_D1_%C2%B7_Durable_Objects-007f78?style=flat-square&labelColor=0b1c2c)](#how-it-fits)&nbsp;[![API: OpenAPI at /v1/openapi.json](https://img.shields.io/badge/API-OpenAPI_%2Fv1%2Fopenapi.json-007f78?style=flat-square&labelColor=0b1c2c)](#the-api)&nbsp;[![Sign-in: passkeys, no passwords](https://img.shields.io/badge/sign--in-passkeys%2C_no_passwords-007f78?style=flat-square&labelColor=0b1c2c)](#the-console)&nbsp;[![Real money: not ready](https://img.shields.io/badge/real_money-not_ready-46596a?style=flat-square&labelColor=0b1c2c)](go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#not-done-yet)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)
 
@@ -187,7 +187,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/pilot/program/claude` | read | A pilot company only; a signed-in owner or CFO: `{ claude }` (`on` or `off`): the company's own say over Claude. Off: no invoice text goes to Anthropic; Purser's parser and checks read every invoice, each marked as read by the parser with the reason. |
 | `GET /v1/company/pages` | read | Which pages the console's menu shows (12 Dec 2026, `cloud/src/consolePages.ts`): `{ non_ap, chosen, pages }`. `non_ap`: the pages outside accounts payable (Receivables, Agents, Tokenisation), hidden by default for a pilot company and shown for every other; `chosen`: an owner set it. Only the menu: every route stays. Also in `GET /v1/me` as `pages`. |
 | `POST /v1/company/pages` | admin | Show or hide the pages outside accounts payable in the console's menu: `{ non_ap: boolean }`. Their routes stay, and a link to one still opens it; the change is a security event (`console.pages_set`). |
-| `GET /v1/sessions` | read | The signed-in person's active sessions (passkey and Google, Microsoft or Apple sign-ins): when each began, until when, the browser and the network it came from; the current one marked. Never a token. A key gets 403. |
+| `GET /v1/sessions` | read | The signed-in person's active sessions (passkey and Google, Microsoft, GitHub or Apple sign-ins): when each began, until when, the browser and the network it came from; the current one marked. Never a token. A key gets 403. |
 | `DELETE /v1/sessions/{id}` | read | End one of the signed-in person's sessions: its token stops at once, the others keep working. A security event (access.change). |
 | `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); `frozen` (`{ since }` while the platform freeze stands, else null; never who set it or why: the console shows it as one line and turns its writing buttons off); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these). |
 | `GET /v1/search` | read | Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only. |
@@ -199,7 +199,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/auth/oidc/apple/callback` | anyone | Apple's `form_post` redirect: forwards the code and state to the console's fragment. Stores nothing. |
 | `POST /v1/auth/oidc/{provider}/finish` | anyone | Finish the sign-in `{ code, state, browser_secret }`: a read-only session for the person the account is linked to, idle and absolute ends as a passkey session's (`expires_in`, `absolute_expires_in`). |
 | `GET /v1/me/identities` | read | The signed-in person's own linked sign-in accounts and the providers this cloud offers. Sessions only. |
-| `POST /v1/me/identities/{provider}/start` | read | Link your own Google, Microsoft or Apple account: signed in with your passkey, checked in the last five minutes. Sessions only. |
+| `POST /v1/me/identities/{provider}/start` | read | Link your own Google, Microsoft, GitHub or Apple account: signed in with your passkey, checked in the last five minutes. Sessions only. |
 | `POST /v1/me/identities/{provider}/finish` | read | Finish linking `{ code, state, browser_secret }`, for the person who started it. |
 | `DELETE /v1/me/identities/{provider}` | read | Unlink your own sign-in account. |
 | `POST /v1/me/language` | read | The signed-in person's own language for the pages: `{ "language": "nl" \| "en" \| null }` (null follows the company's). Sessions only. |
@@ -428,7 +428,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/engine/proposals/{id}/cancel` | approve | A session only, never a key. Cancels an approved payment before it is paid (a batch with its lines): `{ cancelled }`; closed for good, `proposal.cancelled` in the audit log, every owner told. 409 when it is not an approved payment that waits. |
 | `POST /v1/engine/proposals/{id}/release` | approve | A session only, never a key, with a fresh passkey check (`x-purser-step-up`; it proves who asks, it approves no terms). Releases an approved payment held because the confirmation of what was signed reached no alert target (security review, 30 Nov): it is then paid when its cancel window ends, at once when that has passed. `{ released, status, settled }`; `payment.hold_released` in the audit log, every owner told. 409 when it is not held, or while a channel is still being told (ten minutes at most); 403 `pilot_ended` after a pilot's last day. |
 | `POST /v1/engine/emergency-stop` | approve | A session only, never a key (the CFO, or an owner of a company with no CFO). `{ on: true }` pulls the emergency stop, `{ on: false }` lifts it: `{ proposal }`, a policy change the CFO approves with the passkey; nothing changes before that. On, nothing of the company is paid: proposals already filed stay, every executor refuses before each create at the bank, the agent pays nothing alone, no card is issued, unfrozen, raised or tested. `GET /v1/engine` says `emergency_stop: { on, since, proposal_id }`; both changes are `policy.changed` in the audit log and told to every owner. 409 when it already stands as asked. |
-| `POST /v1/engine/payment-stop` | read | Since 22 December: a session only, never a key, and not a sign-in at Google, Microsoft or Apple ([person-stop.md](security/person-stop.md)). `{ on: true }`: an owner, or whoever may approve, stops every payment at once, also before anyone has a signing key; answers `{ stop, already, sent, files, waiting }`, where `sent` is what the bank already has and is not called back. A second stop while one stands is the same stop. `{ on: false }`: whoever may approve asks to start again; answers `{ proposal }`, a policy change that names exactly this stop, and nothing changes until it is approved with the passkey. 409 `no_approval_key` when nobody has a signing key yet. `GET /v1/engine` says `person_stop` while one stands. |
+| `POST /v1/engine/payment-stop` | read | Since 22 December: a session only, never a key, and not a sign-in at Google, Microsoft, GitHub or Apple ([person-stop.md](security/person-stop.md)). `{ on: true }`: an owner, or whoever may approve, stops every payment at once, also before anyone has a signing key; answers `{ stop, already, sent, files, waiting }`, where `sent` is what the bank already has and is not called back. A second stop while one stands is the same stop. `{ on: false }`: whoever may approve asks to start again; answers `{ proposal }`, a policy change that names exactly this stop, and nothing changes until it is approved with the passkey. 409 `no_approval_key` when nobody has a signing key yet. `GET /v1/engine` says `person_stop` while one stands. |
 | `POST /v1/engine/proposals/{id}/approve` | approve | A session only (the CFO, or an owner of a company with no CFO). `{ terms_sha256, credential, pq? }`: the passkey's signature over the proposal's challenge, and, once the company bound a post-quantum leg, that leg's signature over the same (`pq`; either alone is refused). Answers `{ status, message, settled }`; only `approved` pays, on the stand-in bank. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken or stored: 409 `copy_held`. A key still in its cooling-off is refused: 403 `cooling_off` with `cooling_until`, nothing paid, told to the owners. For a test company of the hands-on demo the approval is stored and the payment held (`{ status: "approved", message, settled: null, held: true }`): it is paid through `POST /v1/engine/proposals/{id}/pay`. A `terms_sha256` other than the proposal's is refused before the signature is read. 404 for a proposal the company's engine does not hold. |
 | `POST /v1/engine/proposals/{id}/retry` | admin | Try again: a payment that was approved but whose execution failed (the stand-in bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, which looks a payout written before the failure up by its request id and never pays twice. A payment to a supplier on its local route (`supplier_payment`) runs again only while it is APPROVED and the executor refused it before it began (held for its call-back, say) or its window is over, every check asked again; one FAILED or EXECUTING is not (its open payout is the hourly reconciliation's and a person's). An approved payment whose run never began at all (the bank could not be read) runs too (22 Dec 2026). With the body `{ never_left: true }`, which the payment's page sends, it is refused while a payout of it may be at the bank: after an answer that never came, nothing is sent again from the page. One whose time to pay passed, or that failed before anything was sent and whose invoice is free again, answers 409: it needs a new signature. Never run here: a payment in its cancel window or held for its confirmation, a line of a signed batch, an approval held for its Pay step. Answers `{ status: "retried", message, settled }`; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused); 404 for a proposal the company's engine does not hold. |
 | `GET /v1/engine/airwallex` | read | Which bank each invoice was planned and paid at (the Airwallex sandbox or the simulated bank, test money either way), with Airwallex's ids: the payee's beneficiary id, the payee's bank check, the quote and conversion for a shortfall, the transfer (id, request_id, status, signed hash), a batch; the caps used today; the labels of every fallback. |
@@ -727,13 +727,13 @@ at once all read the final total and every one was refused; it now counts and re
 
 Nothing here needs to be in git; every secret goes through `wrangler secret put`.
 
-1. **Stores, in the EU:**
+1. **The database, in the EU jurisdiction** (created on 10 December 2026; this is how to make it again). `--jurisdiction eu`
+   is what /privacy, /trust and the data processing agreement promise; it can only be set when the database is made, and
+   `--location` is a hint, not a guarantee:
    ```bash
-   npx wrangler d1 create purser-cloud --location weur
+   npx wrangler d1 create purser-cloud --jurisdiction eu
    ```
-   ```bash
-   npx wrangler r2 bucket create purser-cloud-docs --jurisdiction eu
-   ```
+   The documents are in this same database. There is no R2 bucket today; one made later needs `--jurisdiction eu` too.
    Paste the D1 `database_id` into `cloud/wrangler.jsonc`, then apply the schema:
    ```bash
    npx wrangler d1 migrations apply purser-cloud --remote -c cloud/wrangler.jsonc
@@ -766,7 +766,7 @@ Nothing here needs to be in git; every secret goes through `wrangler secret put`
 `purser-cloud` and never its stores. It has no R2 bucket, so documents and the archive are kept in its D1 database.
 From the repository root, after `npm ci` and `npm ci --prefix worker`, with wrangler logged in to the account:
 
-1. **The database** (EU), then paste its `database_id` into `cloud/wrangler.try.jsonc`:
+1. **The database** (western Europe asked for: a hint, no guarantee), then paste its `database_id` into `cloud/wrangler.try.jsonc`:
    ```bash
    worker/node_modules/.bin/wrangler d1 create purser-try --location weur
    ```
@@ -996,7 +996,7 @@ What the code does not do yet, and must be in place before a company's real data
 ## Not done yet
 
 > [!WARNING]
-> **Not ready for real money.** Purser Cloud is a test preview on test money; what is missing before real money is in
+> **Not ready for real money.** Purser Cloud runs for pilots, on test money; what is missing before real money is in
 > [go-live.md](go-live.md).
 
 - No real money: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.

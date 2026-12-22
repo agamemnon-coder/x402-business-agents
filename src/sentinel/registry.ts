@@ -331,7 +331,7 @@ export const REGISTRY: readonly RegistryLayer[] = [
   },
   {
     id: "go-live", name: "Production go-live", defence: "runtime", weight: 5,
-    defends: "Purser Cloud in production: its own domain and database, the go-live items done. Today it runs only as a test preview, test money only.",
+    defends: "Purser Cloud in production: its own domain and database, the go-live items done. Today it runs at app.purseragent.com for pilots, on test money, with no real-money rail.",
     design: [
       { kind: "doc", path: "docs/go-live.md" },
       { kind: "code", path: "cloud/wrangler.jsonc" },

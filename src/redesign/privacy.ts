@@ -146,6 +146,8 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
   // same database; a bucket, when one is bound again, must be in the EU jurisdiction too.
   must(cloud.includes("--jurisdiction eu"), "cloud/wrangler.jsonc no longer creates its D1 database in the EU jurisdiction (--jurisdiction eu)");
   must(!/"r2_buckets"/.test(cloud) || /"jurisdiction":\s*"eu"/.test(cloud), "cloud/wrangler.jsonc binds a documents bucket outside the EU jurisdiction");
+  // cloud/src/engine/placement.ts: a new company's engine is made in the EU jurisdiction unless this var says otherwise.
+  must(!/"ENGINE_JURISDICTION"/.test(cloud), "cloud/wrangler.jsonc sets where a new company's engine is made: read it before saying the EU");
   must(demo.includes("--location weur"), "the demo's D1 database is no longer created in western Europe (--location weur)");
   // 22 Dec 2026: a location hint is no promise. A demo database made in the EU jurisdiction would make the page's caution untrue.
   must(!demo.includes("--jurisdiction eu"), "the demo's database is in the EU jurisdiction now: say so on the page");
@@ -153,10 +155,11 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
   return [
     { id: "db", icon: "database", what: "A company's database", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
     { id: "docs", icon: "folder", what: "Its documents", where: "In the same database", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "engine_eu", icon: "settings-2", what: "Its engine, since 30 November", where: "EU jurisdiction", zone: "eu", src: "cloud/src/engine/placement.ts" },
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
     // 22 Dec 2026: the demo and the trial share a database made with a location hint only (cloud/wrangler.try.jsonc).
     { id: "try", icon: "play", what: "The demo and the trial", where: "Western Europe asked for, not guaranteed", zone: "open", src: "cloud/wrangler.try.jsonc" },
-    { id: "engine", icon: "settings-2", what: "Each company's engine, logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
+    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
     // 22 Dec 2026: Claude is on for a pilot and preselected in the trial, until the company says no (cloud/src/pilotReads.ts
     // companyClaudeOff); the page had it opt-in. The alerts are opt-in.
     { id: "ai", icon: "sparkles", what: "Claude", where: "United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser", zone: "out", src: INVENTORY_DOC },
@@ -271,7 +274,7 @@ export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
   "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
-  `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
+  `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
   "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
