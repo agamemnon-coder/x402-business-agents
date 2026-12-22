@@ -263,6 +263,7 @@ const EVENTS: Record<string, Pick> = {
   "bank_statement.duplicate_booking": copy("proposal_id", "booking_date"),
   "bank_statement.iban_mismatch": copy("proposal_id", "booking_date"),
   "bank_statement.return_reversed": copy("proposal_id", "booking_date"),
+  "bank_statement.booked_before_file": copy("proposal_id", "booking_date"),
   "bank_statement.conflicting_restatement": copy("proposal_id", "booking_date"),
   "bank_statement.imported": copy("lines"),
   "bank_statement.check_cleared": copy("proposal_id"),

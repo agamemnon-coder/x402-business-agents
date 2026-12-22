@@ -27,7 +27,7 @@
         <Amt Ccy="{{CCY}}">{{AMOUNT}}</Amt>
         <CdtDbtInd>DBIT</CdtDbtInd>
         <Sts><Cd>{{STATUS}}</Cd></Sts>
-        <BookgDt><Dt>2026-12-03</Dt></BookgDt>
+        <BookgDt><Dt>{{DAY}}</Dt></BookgDt>
         <ValDt><Dt>2026-12-03</Dt></ValDt>
         <AcctSvcrRef>{{REF}}</AcctSvcrRef>
         <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>ICDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
@@ -53,7 +53,7 @@
         <Amt Ccy="EUR">420.00</Amt>
         <CdtDbtInd>CRDT</CdtDbtInd>
         <Sts><Cd>BOOK</Cd></Sts>
-        <BookgDt><Dt>2026-12-03</Dt></BookgDt>
+        <BookgDt><Dt>{{DAY}}</Dt></BookgDt>
         <AcctSvcrRef>BANKREF-IN-0001</AcctSvcrRef>
         <NtryDtls>
           <TxDtls>

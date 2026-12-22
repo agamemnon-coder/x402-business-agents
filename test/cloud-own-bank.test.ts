@@ -15,7 +15,7 @@ import type { DB } from "../src/db/open.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
 import { planFromOwnBank } from "../src/payouts/ownBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { fill, STRANGER_IBAN } from "./support/bankFileLedger.js";
+import { bankDay, fill, STRANGER_IBAN } from "./support/bankFileLedger.js";
 import { addPerson, boundProof, ORIGIN, RP, setOwnAccount, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // A published example IBAN that is no supplier's in the samples (NL91ABNA0417164300 is one of theirs).
@@ -51,10 +51,10 @@ const statement = (xml: string, t: TestTenant = A) => c.fetch(`${ORIGIN}/v1/engi
 /** One setting of the company's policy, or its default again. */
 const policy = (key: string, value: string | null) => { db().prepare("DELETE FROM settings WHERE key = ?").run(key); if (value !== null) db().prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, '')").run(key, value); };
 /** The bank's own line for this file, as it would come back: its end-to-end id, amount and the supplier's account. */
-const lineOf = (pid: string, over: { AMOUNT?: string; STATUS?: string; MSG_ID?: string; ACCOUNT?: string; REF?: string } = {}) => {
+const lineOf = (pid: string, over: { AMOUNT?: string; STATUS?: string; MSG_ID?: string; ACCOUNT?: string; REF?: string; DAY?: string } = {}) => {
   const f = db().prepare("SELECT terms_sha256, request_id FROM bank_files WHERE proposal_id = ?").get(pid) as { terms_sha256: string; request_id: string };
   const inv = JSON.parse((db().prepare("SELECT i.extracted_json AS j FROM invoices i JOIN proposals p ON json_extract(p.terms_json, '$.invoice_no') = i.invoice_no WHERE p.proposal_id = ?").get(pid) as { j: string }).j) as { iban: string; amount: string };
-  return fill(DEBIT, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN_IBAN, AMOUNT: inv.amount, CREDITOR_IBAN: inv.iban, MSG_ID: `STMT-${pid}`, REF: `REF-${pid}`, ...over });
+  return fill(DEBIT, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN_IBAN, AMOUNT: inv.amount, CREDITOR_IBAN: inv.iban, MSG_ID: `STMT-${pid}`, REF: `REF-${pid}`, DAY: bankDay(), ...over });
 };
 
 beforeAll(async () => {
@@ -321,6 +321,18 @@ describe("a bill paid from the company's own bank", () => {
     expect((await invoice(i.id)).own_bank).toMatchObject({ state: "check" });
   });
 
+  it("a line of the same amount, account and reference from before the file was made books nothing: check it first", async () => {
+    const { inv: early, p: e } = await planned();
+    expect((await sign(e)).status).toBe(200);
+    expect((await statement(lineOf(e.id, { DAY: bankDay(-19) }))).status).toBe(200);
+    const i = await invoice(early.id);
+    expect(i.own_bank).toMatchObject({ state: "check", flag: "booked_before_file", on: bankDay(-19) });
+    expect(i.status).not.toBe("paid");
+    // The bill may be paid already: its file is not handed out until an owner has looked.
+    const file = await get(`/v1/engine/proposals/${e.id}/bank-file`);
+    expect([file.status, String(file.json.error)]).toEqual([409, expect.stringMatching(/until an owner has checked it/)]);
+  });
+
   it("a statement of another account is refused, and a pending line is not booked", async () => {
     expect((await statement(lineOf(p.id, { ACCOUNT: STRANGER_IBAN, MSG_ID: "STMT-OTHER" }))).status).toBe(400);
     expect((await invoice(inv.id)).own_bank).toMatchObject({ state: "filed" });
@@ -332,7 +344,7 @@ describe("a bill paid from the company's own bank", () => {
     const status = (await invoice(inv.id)).status;
     expect((await statement(lineOf(p.id, { MSG_ID: "STMT-BOOK" }))).status).toBe(200);
     const i = await invoice(inv.id);
-    expect(i.own_bank).toMatchObject({ state: "booked", on: "2026-12-03" });
+    expect(i.own_bank).toMatchObject({ state: "booked", on: bankDay() });
     expect(i.status).toBe(status);
     // Booked: the file is history, and a second upload is not invited.
     expect((await get(`/v1/engine/proposals/${p.id}/bank-file`)).json.error).toMatch(/^your bank's statement already shows this payment/);

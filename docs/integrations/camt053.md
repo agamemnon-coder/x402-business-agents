@@ -52,6 +52,7 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 | `duplicate_booking` | the same EndToEndId booked a second time in the same direction under another bank entry, whatever the amount: flagged loudly (`!! DUPLICATE BOOKING` in the report, `bank_statement.duplicate_booking` in the audit log). A debit reversing a return is not a second booking |
 | `return_reversed` | a debit with `RvslInd` true under a payout's EndToEndId: it reverses an earlier credit, so a return may be cancelled and the payout may stand. Never read as "not paid": a person checks with the bank, and nothing is paid again |
 | `conflicting_restatement` | a later statement restates an entry already recorded (the same `AcctSvcrRef` and status) with other content (amount, currency, EndToEndId, counterparty, date or return reason): the first record stands, unchanged; the restatement is recorded beside it as this flag |
+| `booked_before_file` | the four match, but the line is dated before the payment's file was made (22 December 2026): it cannot be that payment. It may be an earlier payment of the same bill, so the bill asks for a check and its file is not handed out until an owner has looked. The bank gives a day, not a time, in its own zone: the file's own day counts as possible (an hour's margin for SEPA banks west of UTC). A line with no day counts by the statement's own |
 
 Credits that neither carry `RtrInf` nor reverse a debit (money in from customers) are not payouts: counted, not
 recorded. Every outcome is written
@@ -95,7 +96,7 @@ read for meaning.
 - Tests: `test/camt053.test.ts` (booked, pending then booked, a return with its reason, one cent more and less, another
   IBAN and currency, an unknown EndToEndId, a duplicate booking across and within statements, the same statement twice,
   another company's payout never matched, a credit reversal after the booking, a debit reversal (return_reversed), a
-  conflicting restatement, the importer on every audit row, a reference twice across statement blocks, a concurrent
+  conflicting restatement, a line dated before the file (and one of the same day), the importer on every audit row, a reference twice across statement blocks, a concurrent
   import, a write the ledger refuses, DOCTYPE/XXE, oversize, bad amounts and sums), `test/cloud-bank-statements.test.ts`
   (the route's roles, body type and cap, the engine's refusals, a successful import booked and attributed, another
   company's key reaching only its own ledger).

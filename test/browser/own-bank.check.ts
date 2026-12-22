@@ -12,7 +12,7 @@ import { bankFileIds } from "../../src/payouts/bankFile.js";
 import type { DB } from "../../src/db/open.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { addPerson, ORIGIN, RP, testCloud } from "../support/cloud.js";
-import { fill } from "../support/bankFileLedger.js";
+import { bankDay, fill } from "../support/bankFileLedger.js";
 import { smallTaps } from "./tapTargets.js";
 
 const shots = process.argv[2] ?? "";
@@ -41,7 +41,7 @@ const DEBIT = readFileSync(new URL("../fixtures/camt053/statement-debit.xml", im
 const statement = (id: string, over: { AMOUNT?: string } = {}): string => {
   const f = ledger.prepare("SELECT b.terms_sha256, b.request_id, i.extracted_json AS read FROM bank_files b JOIN proposals p ON p.proposal_id = b.proposal_id JOIN invoices i ON i.invoice_no = json_extract(p.terms_json, '$.invoice_no') JOIN ap_invoices a ON a.proposal_id = b.proposal_id WHERE a.id = ?").get(id) as { terms_sha256: string; request_id: string; read: string };
   const read = JSON.parse(f.read) as { iban: string; amount: string };
-  return fill(DEBIT, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN, AMOUNT: read.amount, CREDITOR_IBAN: read.iban, MSG_ID: `STMT-${id}`, REF: `REF-${id}`, ...over });
+  return fill(DEBIT, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN, AMOUNT: read.amount, CREDITOR_IBAN: read.iban, MSG_ID: `STMT-${id}`, REF: `REF-${id}`, DAY: bankDay(), ...over });
 };
 
 const asset = c.env.asset!;

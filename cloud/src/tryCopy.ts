@@ -1397,6 +1397,7 @@ export const LIVE = {
     "bank_statement.duplicate_booking": "The bank statement shows the same payment twice. A person checks it.",
     "bank_statement.iban_mismatch": "The bank statement names another account than was signed. A person checks it.",
     "bank_statement.return_reversed": "The bank sent the money back and then took that back. A person checks it.",
+    "bank_statement.booked_before_file": "The bank statement shows this bill paid before its payment file was made. A person checks whether it was paid already.",
     "bank_statement.conflicting_restatement": "Two bank statements say different things about one payment. A person checks it.",
     "bank_file.downloaded": "The test file for your own bank was downloaded.",
     "bank_statement.imported": "A bank statement was added and read.",
