@@ -808,7 +808,7 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""]));
   ok(await p.locator("#pay > dl.facts dt").count() === Math.min(4, proposal.facts.length), "engine pass: the first four facts are in view, the rest in a fold, as on the phone page");
   ok(JSON.stringify(shown) === JSON.stringify(proposal.facts) && shown.length > 0, `engine pass: the proposal shows the engine's facts as it gives them (${shown.length} facts, the first ${JSON.stringify(shown[0])})`);
-  ok((await p.textContent("#pay .note-info"))?.trim() === tr("en", "cs.eng.stand_in"), "engine pass: beside the facts, the line that it runs on the stand-in bank with test money and nothing is sent to Airwallex");
+  ok((await p.textContent("#pay-bank"))?.trim() === tr("en", "cs.eng.stand_in"), "engine pass: under the button, the line that it runs on the stand-in bank with test money and nothing is sent to Airwallex");
   ok((await p.textContent("#pay p.fine"))?.trim() === "The passkey signs exactly these terms. If one of them changes, the approval fails.", "engine pass: one sentence says the passkey signs exactly these terms");
   ok(!(await p.isVisible("#pay details dd.mono")), "engine pass: the terms' fingerprint is folded away at first");
   await p.click("#pay details:has(dl.facts) summary");

@@ -69,7 +69,7 @@ function payState(i,p,twin){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].in
 function detailTop(i,p,twin){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status);
   const h=el('h1','',pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
-  return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')}),i.id].join(', ')+'.'+(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):''))])])}
+  return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
 function happenedOf(i,evs,x){
   const p=x&&x.proposal,why=i.rationale,out=[],add=(at,b,s,bad)=>out.push({at,b,s:s||'',bad:!!bad});

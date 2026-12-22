@@ -22,6 +22,7 @@ import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "js
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
+import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
 import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
 
@@ -257,6 +258,8 @@ const SENTENCES: Readonly<Record<string, string>> = {
 export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   const out: Record<string, string> = { ...SENTENCES };
   const add = (en: string | undefined, nl: string | undefined) => { if (en && nl && en !== nl) out[en] = nl; };
+  add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
+  add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: aanmelden met een account kan weer als het voorbij is");
   for (const r of ROSTER) {
     const nl = ROSTER_NL[r.id];
     add(r.name, AGENT_NAMES_NL[r.id]);
