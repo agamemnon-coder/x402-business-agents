@@ -70,6 +70,71 @@ export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date,
   }
 }
 
+// Standing findings (22 Dec 2026): the same integrity finding of the same company, found again on every engine start
+// (ten smoke-test companies whose records a replaced checkpoint key had signed: about 1,000 alarms a day since 5 Dec),
+// drowned any real alarm. One finding is the company, its kind ("what") and every detail that names it (the checkpoint
+// n and id, the key log's head): recorded and raised when it first appears, then at most once a day while it stands.
+// Never quieter than that: a new company, a new kind or any changed detail is a new finding and alarms at once; the
+// engine refuses exactly as before (the caller decides that, not this); a database that does not answer is told, as a
+// fresh alarm, never skipped. Each start that finds it again is counted (seen) and logged; the health stays false while
+// it stands; the platform admin's log marks a daily repeat as standing, apart from new ones.
+export const SECURITY_FINDINGS_SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS security_findings (tenant_id TEXT NOT NULL, what TEXT NOT NULL, fingerprint TEXT NOT NULL, first_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, last_raised_at TEXT, seen INTEGER NOT NULL DEFAULT 0, raised INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, what, fingerprint))",
+  "CREATE INDEX IF NOT EXISTS security_findings_by_seen ON security_findings (last_seen_at)",
+];
+const findingsTable = oncePerDb(SECURITY_FINDINGS_SCHEMA);
+/** A standing finding is raised again once this long has passed since it was last raised. */
+export const STANDING_REPEAT_MS = 24 * 3_600_000;
+
+export interface Finding {
+  tenant: string;
+  /** Its kind: the event detail's "what" (audit_anchor_unsigned, keylog_bad_head, ...). */
+  what: string;
+  /** Everything that names this finding: any change in it is a new finding (n, checkpoint id, the key log's head). */
+  key: Record<string, string | number | null>;
+  event: SecurityEvent;
+}
+
+/** One finding: raised (with its event and alarm) the first time and once a day after; counted and logged otherwise. Never throws. */
+export async function recordFinding(sql: Sql, f: Finding, now: Date, rules: AlarmRule[] = DEFAULT_ALARM_RULES): Promise<{ raised: boolean; standing: boolean }> {
+  const iso = now.toISOString();
+  let claimed: { first_at: string; seen: number; raised: number } | null;
+  try {
+    // SHA-256 of every detail that names it, whole (a stored head is long): one byte changed is another finding.
+    const canon = JSON.stringify(Object.keys(f.key).sort().map((k) => [k, f.key[k] ?? null]));
+    const fingerprint = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canon)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await findingsTable(sql);
+    await sql.run(`INSERT INTO security_findings (tenant_id, what, fingerprint, first_at, last_seen_at, last_raised_at, seen, raised) VALUES (?, ?, ?, ?, ?, NULL, 1, 0)
+      ON CONFLICT(tenant_id, what, fingerprint) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen = security_findings.seen + 1`, [f.tenant, f.what, fingerprint, iso, iso]);
+    // The raise is claimed in one conditional write: of two starts at the same moment, one raises.
+    const cutoff = new Date(now.getTime() - STANDING_REPEAT_MS).toISOString();
+    const won = (await sql.run("UPDATE security_findings SET last_raised_at = ?, raised = raised + 1 WHERE tenant_id = ? AND what = ? AND fingerprint = ? AND (last_raised_at IS NULL OR last_raised_at <= ?)",
+      [iso, f.tenant, f.what, fingerprint, cutoff])).changes === 1;
+    const row = await sql.first<{ first_at: string; seen: number; raised: number }>("SELECT first_at, seen, raised FROM security_findings WHERE tenant_id = ? AND what = ? AND fingerprint = ?", [f.tenant, f.what, fingerprint]);
+    if (!row) throw new Error("the finding was not kept");
+    if (!won) {
+      logEvent("warn", "security.finding_standing", { tenant: f.tenant, what: f.what, since: row.first_at, seen: row.seen }, now);
+      return { raised: false, standing: true };
+    }
+    claimed = row;
+  } catch (x) {
+    // The database did not answer: told as a fresh alarm, never skipped.
+    logEvent("error", "security_finding_unchecked", { tenant: f.tenant, what: f.what, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
+    claimed = null;
+  }
+  const standing = !!claimed && claimed.raised > 1;
+  const detail = { ...(f.event.detail ?? {}), standing, ...(claimed ? { first_at: claimed.first_at, seen: claimed.seen } : {}) };
+  await recordSecurityEvent(sql, { ...f.event, detail }, now, rules);
+  return { raised: true, standing };
+}
+
+/** The findings found again in the last `hours`: they stand, and the health says so. */
+export async function standingFindings(sql: Sql, now: Date, hours = 24): Promise<{ tenant_id: string; what: string; first_at: string; last_seen_at: string; last_raised_at: string | null; seen: number; raised: number }[]> {
+  await findingsTable(sql);
+  const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
+  return sql.all("SELECT tenant_id, what, first_at, last_seen_at, last_raised_at, seen, raised FROM security_findings WHERE last_seen_at > ? ORDER BY first_at", [since]);
+}
+
 /** Alarms raised in the last `hours`, in all and per rule: for /v1/health (counts only). */
 export async function securityAlarms(sql: Sql, now: Date, hours = 24): Promise<{ last_24h: number; rules: Record<string, number> }> {
   await securityLogTable(sql);
@@ -81,7 +146,7 @@ export async function securityAlarms(sql: Sql, now: Date, hours = 24): Promise<{
 }
 
 /** The log for the platform admin, newest first: by kind and since a time, at most 500 rows. */
-export async function readSecurityLog(sql: Sql, q: { kind?: string | null; since?: string | null; limit?: number }): Promise<{ items: Record<string, unknown>[] }> {
+export async function readSecurityLog(sql: Sql, q: { kind?: string | null; since?: string | null; limit?: number }, now: Date = new Date()): Promise<{ items: Record<string, unknown>[]; standing: Awaited<ReturnType<typeof standingFindings>> }> {
   await securityLogTable(sql);
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -90,7 +155,11 @@ export async function readSecurityLog(sql: Sql, q: { kind?: string | null; since
   const rows = await sql.all<{ seq: number; at: string; kind: string; tenant_id: string | null; actor: string | null; ip: string; route: string | null; status: number | null; detail_json: string }>(
     `SELECT seq, at, kind, tenant_id, actor, ip, route, status, detail_json FROM security_log${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY seq DESC LIMIT ?`,
     [...params, Math.min(500, Math.max(1, q.limit ?? 100))]);
-  return { items: rows.map(({ detail_json, ...r }) => ({ ...r, detail: JSON.parse(detail_json) as unknown })) };
+  // A standing finding's daily repeat is marked, and the findings that stand are listed on their own: a new one shows in one look.
+  return {
+    items: rows.map(({ detail_json, ...r }) => { const detail = JSON.parse(detail_json) as Record<string, unknown>; return { ...r, standing: detail.standing === true, detail }; }),
+    standing: await standingFindings(sql, now, 24 * 7),
+  };
 }
 
 /** Rows past their year go (the daily job). The trigger refuses any younger one, whatever asks. */
