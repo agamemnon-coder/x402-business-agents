@@ -1,11 +1,13 @@
 // Every tool that opens a ledger file by itself, not through openDb, refuses one with a second name (a hard link) too
 // (src/db/fileId.ts oneNameOnly): it would not see what is in the other name's write-ahead file, or would lose it.
-import { mkdtempSync, linkSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, linkSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/open.js";
 import { run as ledgerBackup } from "../src/cli/ledgerBackup.js";
+import { run as offsiteBackup } from "../src/cli/offsiteBackup.js";
+import { generateRecipient, publicKeyFile } from "../src/crypto/pqenc/keys.js";
 import { stopWorld } from "../src/ops/stopWorld.js";
 import { openRunLedger } from "../src/tokenize/ledger.js";
 import { planRun } from "../src/tokenize/plan.js";
@@ -35,7 +37,7 @@ describe("a ledger file with a second name", () => {
     expect(open, "call oneNameOnly(path) before it opens the file, or review it here").toEqual([]);
   });
 
-  it("stop, the backup and the tokenization's ledgers refuse it, and nothing is signalled or written", async () => {
+  it("the backups and the tokenization's ledgers refuse it, and a stop that finds no run says so: nothing is signalled or written", async () => {
     const dir = mkdtempSync(join(tmpdir(), "purser-names-"));
     try {
       const path = join(dir, "l.sqlite");
@@ -54,7 +56,14 @@ describe("a ledger file with a second name", () => {
         expect(await ledgerBackup(["keygen", "--out", key], say, say, {})).toBe(0);
         expect(await ledgerBackup(["seal", "--db", path, "--out", join(dir, "x.sealed")], say, say, { PURSER_LEDGER_KEY_FILE: key })).toBe(1);
         expect(said.at(-1)).toMatch(why);
-      } finally { rmSync(key, { force: true }); }
+        expect(said.at(-1)).toMatch(/refused: no backup was made/);
+        writeFileSync(`${key}-far.pub`, publicKeyFile(generateRecipient()));
+        const far = join(dir, "..", `${dir.split("/").pop()}-far`);
+        expect(await offsiteBackup(["ledger", "--to", `${key}-far.pub`, "--db", path, "--dest", `dir:${far}`], say, say, {}), said.at(-1)).toBe(1);
+        expect(said.at(-1)).toMatch(why);
+        expect(said.at(-1)).toMatch(/refused: no backup was made/);
+        expect(existsSync(far)).toBe(false);
+      } finally { for (const x of ["", "-far.pub"]) rmSync(`${key}${x}`, { force: true }); }
       expect(() => openRunLedger(path)).toThrow(why);
       expect(() => planRun({ sourceDb: path } as never)).toThrow(why);
       expect(readdirSync(dir).sort()).toEqual(before);

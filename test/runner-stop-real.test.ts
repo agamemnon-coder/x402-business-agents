@@ -3,7 +3,7 @@
 // `stop` of world A ends A's whole group, checked with ps, and removes A's lock, while world B runs on untouched.
 // Cleanup only ever signals the groups named in the test's own locks.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, rmSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
@@ -60,7 +60,7 @@ function runner(path: string, detached = false): { p: ChildProcess; ready: Promi
 
 afterAll(() => {
   // Only the process groups this test's own locks name, and only if still there.
-  for (const name of ["world-a", "world-b", "world-c", "world-d"]) {
+  for (const name of ["world-a", "world-b", "world-c", "world-d", "world-e"]) {
     const path = join(dir, `${name}.sqlite`);
     const l = existsSync(path) ? lockAt(path) : null;
     if (l && l.pgid > 1 && osProcesses.list().some((p) => p.pgid === l.pgid && p.token === l.token)) try { process.kill(-l.pgid, "SIGKILL"); } catch { /* gone */ }
@@ -140,5 +140,21 @@ describe.runIf(linux)("stop with real processes", () => {
     // of 55ef2f78, 4 Dec, and passes here; this shows why the next time).
     expect(r, r.message).toMatchObject({ ok: true });
     await next.exit;
+  }, 60_000);
+
+  it("a run whose ledger got a second name is stopped under that name", async () => {
+    const e = ledger("world-e");
+    const re = runner(e);
+    await re.ready;
+    const l = lockAt(e)!;
+    const second = join(dir, "second.sqlite");
+    linkSync(e, second);
+    try {
+      const r = await stopWorld(second, { table: osProcesses, host: hostname(), ownPgid: ownPgid(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: () => Date.now(), log: () => undefined, graceMs: 10_000 });
+      expect(r, r.message).toMatchObject({ ok: true, signalled: [{ pgid: l.pgid, signal: "SIGTERM" }] });
+      expect(osProcesses.psGroup(l.pgid)).toEqual([]);
+      expect(existsSync(`${second}-wal`)).toBe(false);
+      await re.exit;
+    } finally { rmSync(second, { force: true }); }
   }, 60_000);
 });
