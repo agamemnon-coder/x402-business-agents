@@ -7,6 +7,7 @@
 // What could not be read is "unknown", never good. No secret's value is read here, only whether a name is set.
 import { z } from "zod";
 import { type Act, type Check, type CheckState, type Item, type WatchReport, type Words } from "./api.js";
+import type { Doors } from "./setup.js";
 import { DAY_MS, dayWords, hourWords } from "./when.js";
 import { REPO_URL } from "./deadlines.js";
 import { SANCTIONS_MAX_AGE_DEFAULT } from "../compliance/sanctions/rule.js";
@@ -17,7 +18,7 @@ export type SiteName = "portal" | "demo" | "site";
 export interface SiteAnswer { name: SiteName; url: string; answer: { status: number; body: string } | null }
 export interface MainCommit { sha: string; at: string }
 export interface FailedRun { name: string; at: string; url: string }
-export interface Settings { missing: { name: string; for: Words }[]; off: { name: string; for: Words }[] }
+export interface Settings { missing: { name: string; for: Words }[]; off: { name: string; for: Words }[]; doors?: Doors }
 export interface WatchInput {
   now: number;
   sites: readonly SiteAnswer[];

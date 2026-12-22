@@ -20,6 +20,7 @@ import { z } from "zod";
 import { PILOT_INVOICE_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH, PILOT_TEST_NOTICE_PATH } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
+import type { Doors } from "../../src/company/setup.js";
 import { CRM_FILE_PATH, CRM_PATH, SIGNED_IN_HEADER } from "../../src/company/crm.js";
 
 export const INBOX_SESSION_COOKIE = "__Host-purser-inbox";
@@ -162,6 +163,8 @@ export async function inboxSessionRequest(req: Request, env: Env, now: number): 
 
 /** The addresses that may open the inbox; null while PILOT_OWNER_EMAILS is unset. */
 const ownerList = (env: Env): string[] | null => (env.PILOT_OWNER_EMAILS === undefined ? null : str(env.PILOT_OWNER_EMAILS).toLowerCase().split(",").map((e) => e.trim()).filter(Boolean));
+/** Who can open the desk as it is set up, for its own set-up card: which settings are usable, never a value. */
+export const inboxDoors = (env: Env): Doors => ({ access: accessConfig(env) !== null, owners: ownerList(env) !== null, key: str(env.PILOT_INBOX_KEY).length >= INBOX_KEY_MIN });
 /** Whether this Access login is the owner's: every one Access lets through while PILOT_OWNER_EMAILS is unset. */
 export function ownerEmail(email: string, env: Env): boolean {
   return ownerList(env)?.includes(email.trim().toLowerCase()) ?? true;

@@ -12,6 +12,8 @@ import { INBOX_KEY_MIN, PilotDesk } from "../worker/src/pilotDesk.js";
 import { inboxSessionRequest, mintSession } from "../worker/src/inboxSession.js";
 import { COMPANY_PATH, CompanyAction, type CompanyState, type Deadline, type Item, type Words } from "../src/company/api.js";
 import { addMonths, dateIn, DEADLINES_FILE, deadlinesFrom, dueItems, ends, periodDays, type DeadlineSources } from "../src/company/deadlines.js";
+import { setupRows } from "../src/company/setup.js";
+import { inboxDoors } from "../worker/src/inboxSession.js";
 import { inOrder, laterUntil, today, TODAY_MAX } from "../src/company/today.js";
 import { listMissing, watch, watchSilent, type WatchInput } from "../src/company/watch.js";
 import { readFailedRuns, readSites, settingsFrom } from "../src/company/watchReads.js";
@@ -128,6 +130,18 @@ describe("Watch", () => {
     expect(JSON.stringify(r)).not.toMatch(/a-secret-value|another-secret|third-secret/);
     expect(r.items[0]!.why.en).toMatch(/^Until you set them: you are not told of a new pilot request \(PILOT_NTFY_URL\)/);
     expect(r.items[0]!.also).toMatchObject({ do: "copy", text: expect.stringContaining("npx wrangler secret put PILOT_TICKET_KEY") });
+  });
+
+  it("says who else can open the desk: whoever Access lets through, and the relay token", () => {
+    const of = (env: Record<string, unknown>) => { const s = settingsFrom({ PILOT_SEAL_KEY: "x", PURSER_LEGAL_ENTITY: "x", PILOT_TICKET_KEY: "x", ...env }, 1, inboxDoors(env)); return { missing: s.missing.map((m) => m.name), rows: setupRows(s.doors!, null) }; };
+    const access = { ACCESS_TEAM_DOMAIN: "made-up.cloudflareaccess.com", ACCESS_AUD: "a".repeat(64) }, key = { PILOT_INBOX_KEY: INBOX };
+    const open = of({ ...access, PILOT_INBOX_KEY: "too-short" });
+    expect(open.missing).toEqual(["PILOT_INBOX_KEY", "PILOT_OWNER_EMAILS"]);
+    expect(open.rows).toMatchObject([{ id: "owners", ok: false, says: { en: expect.stringContaining("Everyone Cloudflare Access lets through counts as you") }, command: "npx wrangler secret put PILOT_OWNER_EMAILS" }, { id: "key", ok: false, says: { en: expect.stringContaining("the relay token opens it") }, command: "npx wrangler secret put PILOT_INBOX_KEY" }]);
+    const shut = of({ ...access, ...key, PILOT_OWNER_EMAILS: "owner@purser.example" });
+    expect([shut.missing, shut.rows.map((r) => r.ok)]).toEqual([[], [true, true]]); expect(JSON.stringify(shut)).not.toContain("owner@");
+    // Without Access nobody signs in, so there is no list to miss.
+    expect(of(key)).toMatchObject({ missing: [], rows: [{ ok: true }, { ok: true }] });
   });
 
   it("says when it has itself stopped looking", () => {

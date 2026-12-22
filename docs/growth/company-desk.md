@@ -112,12 +112,14 @@ In a terminal in `worker/`, one command per name. Each asks for the value and ke
 |---|---|---|
 | `PILOT_SEAL_KEY` | Seals everything of a company or a person ([the seal key](growth-desk.md#before-you-start-the-seal-key)) | `npx wrangler secret put PILOT_SEAL_KEY` |
 | `UPTIME_NTFY_URL` | Tells you when the site or the portal is down: your private ntfy topic | `npx wrangler secret put UPTIME_NTFY_URL` |
-| `PILOT_NTFY_URL` | Tells you of a new pilot request: another private ntfy topic | `npx wrangler secret put PILOT_NTFY_URL` |
-| `PILOT_OWNER_EMAILS` | Who may open `/inbox` through Cloudflare Access: your address | `npx wrangler secret put PILOT_OWNER_EMAILS` |
+| `PILOT_NTFY_URL` | Tells you that there is a new pilot request, by its reference and nothing of the person: another private ntfy topic | `npx wrangler secret put PILOT_NTFY_URL` |
+| `PILOT_INBOX_KEY` | The desk's own key, 32 characters or more. Without it the relay token opens the desk, and that also sits on the computer that runs Purser | `npx wrangler secret put PILOT_INBOX_KEY` |
+| `PILOT_OWNER_EMAILS` | Who may open `/inbox` through Cloudflare Access: your address. Without it everyone Access lets through counts as you | `npx wrangler secret put PILOT_OWNER_EMAILS` |
 | `GITHUB_READ_TOKEN` | Optional. GitHub turns away a shared address that asks often; then *Scheduled checks* reads unknown. A fine-grained token with *Public repositories (read-only)* and nothing else | `npx wrangler secret put GITHUB_READ_TOKEN` |
 
 `/inbox` itself, and the Growth agents, need what [growth-desk.md](growth-desk.md#switching-the-agents-on) names. Watch
-names on Today what is missing.
+names on Today what is missing. *How this desk is set up*, at the bottom of Today, says who can open the desk, whether names
+and invoices are sealed and, during a change of the seal key, whether the old one may go.
 
 ## Where the data lives
 

@@ -3,6 +3,7 @@
 // the owner to act on. No item, action or answer here sends, posts, pays, approves, deletes, changes a setting or merges.
 import { z } from "zod";
 import type { Cost } from "./costs.js";
+import type { SetupRow } from "./setup.js";
 import type { SupportAnswer } from "./support.js";
 
 export const COMPANY_PATH = "/api/company";
@@ -74,6 +75,8 @@ export interface CompanyState {
   costs: Cost[];
   /** The morning message: whether a channel is set, and whether the owner wants it. */
   morning: { channel: boolean; on: boolean };
+  /** Who can open this desk and what is sealed. */
+  setup: SetupRow[];
 }
 /** What Support made of what somebody wrote. A case is for the owner alone: then there is no answer. */
 export interface SupportRead { case: { kind: "security" | "privacy"; due: string } | null; answers: SupportAnswer[] }

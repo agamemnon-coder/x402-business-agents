@@ -31,13 +31,14 @@ import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOI
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { TERMS_FIELD, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pilotRequest.js";
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
+import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, pilotPing, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
 import { CRM_FILE_PATH, CRM_PATH } from "../../src/company/crm.js";
+import { oldKey, type OldKey } from "../../src/company/setup.js";
 import { CrmDesk } from "./crmDesk.js";
 import { CompanyDesk, type CompanyOptions } from "./companyDesk.js";
 import { mondayOf } from "../../src/growth/content.js";
@@ -50,8 +51,10 @@ import { SupportDesk } from "./supportDesk.js";
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
 /** How long the desk waits for the owner's channel before it answers the visitor all the same. */
 export const NOTIFY_TIMEOUT_MS = 4_000;
-/** Sends one notice to the owner; what each channel answered. replyTo: the visitor's address, for the e-mail only. */
-export type PilotNotifier = (n: Notice, replyTo?: string, file?: MailFile) => Promise<Delivery[]>;
+/** The owner's e-mail in full, where the other channels get the notice alone; replyTo: the visitor's address. */
+export interface OwnerMail { subject: string; text: string; replyTo?: string; file?: MailFile | undefined }
+/** Sends one notice to the owner; what each channel answered. Without `mail` the e-mail says what the notice says. */
+export type PilotNotifier = (n: Notice, mail?: OwnerMail) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
 /** The owner's ops topic, used when no pilot topic is set (10 Dec, the owner: "the same ntfy topic"). */
 export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
@@ -100,8 +103,8 @@ export function pilotChannelReport(env: Record<string, unknown>): { channels: Ch
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
   const list = pilotChannelList(env), mail = pilotMail(env, timeoutMs).send;
   if (!list.length && !mail) return null;
-  return async (n, replyTo, file) => {
-    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(n, replyTo, file) : Promise.resolve(null)]);
+  return async (n, full) => {
+    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(full ? { ...n, subject: full.subject, text: full.text } : n, full?.replyTo, full?.file) : Promise.resolve(null)]);
     return mailed ? [...sent, mailed] : sent;
   };
 }
@@ -192,13 +195,21 @@ export const SEAL_BATCH = 10;
 
 /** The optional fields sealed at rest (pilot_extra), each under its own key. */
 const EXTRA_COLUMNS = ["phone", "residence", "comments"] as const;
-/** Who sent a request, sealed as one value in pilot_who (22 Dec 2026); `file`: their sample invoice's file name. */
-interface Who { name: string; email: string; company: string; message: string; file: string }
+/**
+ * Who sent a request, sealed as one value in pilot_who (22 Dec 2026). `file`, on a row of that day only: their sample
+ * invoice's file name, which now goes with the file (pilot_files.name, sealed on its own); the sweep moves it.
+ */
+interface Who { name: string; email: string; company: string; message: string; file?: string }
 /** What the owner reads in place of a sealed field that does not open: never the stored bytes. */
 export const UNREADABLE = "[unreadable: failed its integrity check]";
+const namePlace = (ref: string): SealPlace => ({ table: "pilot_files", column: "name", ref });
 const addressOf = (email: string): string => email.trim().toLowerCase();
-/** A request whose plain columns still say who sent it (r: pilot_requests, f: pilot_files). */
-const PLAIN_WHO = "(r.name <> '' OR r.email <> '' OR r.company <> '' OR r.message <> '' OR COALESCE(f.name, '') <> '')";
+/** A request whose plain columns still say who sent it. */
+const PLAIN_WHO = "(name <> '' OR email <> '' OR company <> '' OR message <> '')";
+/** A sample invoice stored unsealed: its bytes ("%PDF-" in hex) or its file name. */
+const PLAIN_FILE = `(hex(substr(data, 1, 5)) = '255044462D' OR (name <> '' AND name NOT LIKE '${SEALED_TEXT_PREFIX}%'))`;
+/** The download's name when the stored one does not open. */
+const NO_FILE_NAME = "sample.pdf";
 /** Where a request's rows are, and how an erasure counts them. */
 const REQUEST_TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
 /** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
@@ -251,10 +262,12 @@ export class PilotDesk {
     // removed"): its table and every guess in it are deleted.
     sql.exec("DROP TABLE IF EXISTS pilot_ai");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
-    // Who sent it (22 Dec 2026, the owner: "encrypt and secure all"): with PILOT_SEAL_KEY set, the name, the e-mail address,
-    // an older row's company and message and the file's name are stored here, sealed as one value, and the plain columns
-    // hold the empty string. The address is found again by its keyed fingerprint. Without the key: as before.
-    sql.exec("CREATE TABLE IF NOT EXISTS pilot_who (ref TEXT PRIMARY KEY, sealed TEXT NOT NULL, email_fp TEXT NOT NULL)");
+    // Who sent it (22 Dec 2026, the owner: "encrypt and secure all"): with PILOT_SEAL_KEY set, the name, the e-mail address
+    // and an older row's company and message are stored here, sealed as one value, and the plain columns hold the empty
+    // string. The address is found again by its keyed fingerprint. Without the key: as before. file_inside: the row may
+    // still hold the file's name, as the first ones did; the sweep moves that to the file's own row, which goes sooner.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_who (ref TEXT PRIMARY KEY, sealed TEXT NOT NULL, email_fp TEXT NOT NULL, file_inside INTEGER NOT NULL DEFAULT 1)");
+    try { sql.exec("ALTER TABLE pilot_who ADD COLUMN file_inside INTEGER NOT NULL DEFAULT 1"); } catch { /* it has it */ }
     sql.exec("CREATE INDEX IF NOT EXISTS pilot_who_email ON pilot_who (email_fp)");
     // Sign-in to fill in the form (20 Dec 2026, ./pilotSignin.ts): which provider gave the e-mail, by its name only.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_signin (ref TEXT PRIMARY KEY, provider TEXT NOT NULL)");
@@ -270,7 +283,7 @@ export class PilotDesk {
       setRequest: (ref, status) => { sql.exec("INSERT OR REPLACE INTO pilot_status (ref, status, at) SELECT ref, ?, ? FROM pilot_requests WHERE ref = ?", status, this.now().getTime(), ref); },
       eraseRequest: (ref) => { this.eraseRequest(ref); }, support, sender: o.growth.sender,
     }) : null;
-    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [], support, names: async () => (await this.crm?.names()) ?? [], growthSpend: () => this.growth?.spent() ?? { days: null, cap: 0 },
+    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [], support, names: async () => (await this.crm?.names()) ?? [], growthSpend: () => this.growth?.spent() ?? { days: null, cap: 0 }, seal: () => this.sealStatus(),
       push: o.notify ? async (subject, text, id) => (await o.notify!({ id, key: "company", kind: "info", at: this.now().toISOString(), subject, text })).some((d) => d.ok) : null }) : null;
   }
 
@@ -315,13 +328,19 @@ export class PilotDesk {
   async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; who: number; failed: number; growth?: number; records?: number }> {
     const done = { files: 0, fields: 0, who: 0, failed: 0 };
     if (!this.sealer.on) return done;
-    const { previous } = await this.sealer.ids();
+    const { current, previous } = await this.sealer.ids();
     const fail = (ref: string, column: string, e: unknown) => { done.failed++; this.logLine({ level: "warn", event: "pilot_seal_sweep_failed", reference: ref, column, error: e instanceof SealRefused ? "SealRefused" : (e as Error)?.name ?? "Error" }); };
     // An unsealed PDF starts "%PDF-" (hex 255044462D); one under the previous key starts "PSL2" and that key's id.
     const prevFile = previous ? sealedFileHead(previous) : "-";
-    const files = this.sql.exec("SELECT ref, sha256, data FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D' OR hex(substr(data, 1, 8)) = ? ORDER BY random() LIMIT ?", prevFile, limit).toArray() as { ref: string; sha256: string; data: ArrayBuffer | Uint8Array }[];
+    const prevText = previous ? `${SEALED_TEXT_PREFIX}${previous}:%` : "-";
+    const files = this.sql.exec(`SELECT ref, name, sha256, data, (hex(substr(data, 1, 5)) = '255044462D' OR hex(substr(data, 1, 8)) = ?) AS bytes_due FROM pilot_files WHERE ${PLAIN_FILE} OR hex(substr(data, 1, 8)) = ? OR name LIKE ? ORDER BY random() LIMIT ?`, prevFile, prevFile, prevText, limit).toArray() as { ref: string; name: string; sha256: string; data: ArrayBuffer | Uint8Array; bytes_due: number }[];
     for (const r of files) {
       const place = { table: "pilot_files", column: "data", ref: r.ref, sha256: r.sha256 } as const;
+      // Its name on its own, so a file whose bytes are refused does not leave its name unsealed.
+      if (r.name && (textKeyId(r.name) === null || textKeyId(r.name) === previous)) {
+        try { await this.keepFileName(r.ref, (await this.sealer.openText(r.name, namePlace(r.ref)))!, r.name); } catch (e) { fail(r.ref, "name", e); continue; }
+      }
+      if (!r.bytes_due) { done.files++; continue; }
       try {
         const old = r.data instanceof Uint8Array ? new Uint8Array(r.data) : new Uint8Array(r.data);
         const plain = await this.sealer.openFile(old, place);
@@ -331,7 +350,7 @@ export class PilotDesk {
         done.files++;
       } catch (e) { fail(r.ref, "data", e); }
     }
-    const fresh = `${SEALED_TEXT_PREFIX}%`, prevText = previous ? `${SEALED_TEXT_PREFIX}${previous}:%` : "-";
+    const fresh = `${SEALED_TEXT_PREFIX}%`;
     const due = (c: string) => `(${c} IS NOT NULL AND (${c} NOT LIKE ? OR ${c} LIKE ?))`;
     const rows = this.sql.exec(`SELECT ref, phone, residence, comments FROM pilot_extra WHERE ${EXTRA_COLUMNS.map(due).join(" OR ")} ORDER BY random() LIMIT ?`, ...EXTRA_COLUMNS.flatMap(() => [fresh, prevText]), limit).toArray() as ({ ref: string } & Record<(typeof EXTRA_COLUMNS)[number], string | null>)[];
     for (const r of rows) {
@@ -350,7 +369,7 @@ export class PilotDesk {
     }
     // Who sent it. A row still plain: sealed, stored, read back from the store and compared; only then are the plain columns
     // emptied, and only while they still say what was sealed. One under the previous key is sealed again the same way.
-    for (const { ref } of this.sql.exec(`SELECT r.ref FROM pilot_requests r LEFT JOIN pilot_files f ON f.ref = r.ref WHERE ${PLAIN_WHO} ORDER BY random() LIMIT ?`, limit).toArray() as { ref: string }[]) {
+    for (const { ref } of this.sql.exec(`SELECT ref FROM pilot_requests WHERE ${PLAIN_WHO} ORDER BY random() LIMIT ?`, limit).toArray() as { ref: string }[]) {
       try {
         const was = this.plainWho(ref);
         if (!was) continue;
@@ -359,14 +378,16 @@ export class PilotDesk {
         if (JSON.stringify(now) !== JSON.stringify(was)) throw new SealRefused("the sealed request did not read back the same");
         if (JSON.stringify(this.plainWho(ref)) !== JSON.stringify(was)) continue;
         this.sql.exec("UPDATE pilot_requests SET name = '', company = '', email = '', message = '' WHERE ref = ?", ref);
-        this.sql.exec("UPDATE pilot_files SET name = '' WHERE ref = ?", ref);
         done.who++;
       } catch (e) { fail(ref, "who", e); }
     }
-    for (const r of previous ? this.sql.exec("SELECT ref, sealed FROM pilot_who WHERE sealed LIKE ? ORDER BY random() LIMIT ?", prevText, limit).toArray() as { ref: string; sealed: string }[] : []) {
+    // The first sealed rows also held the file's name: it moves to the file's row, if that is still there, and is gone here.
+    for (const r of this.sql.exec("SELECT ref, sealed FROM pilot_who WHERE (file_inside = 1 AND sealed LIKE ?) OR sealed LIKE ? ORDER BY random() LIMIT ?", `${SEALED_TEXT_PREFIX}${current}:%`, prevText, limit).toArray() as { ref: string; sealed: string }[]) {
       try {
         const was = await this.sealedWho(r.ref);
-        if (was) { await this.keepWho(r.ref, was, r.sealed); done.who++; }
+        if (!was) continue;
+        if (was.file) await this.keepFileName(r.ref, was.file, "");
+        await this.keepWho(r.ref, was, r.sealed); done.who++;
       } catch (e) { fail(r.ref, "who", e); }
     }
     if (this.growth) {
@@ -379,29 +400,32 @@ export class PilotDesk {
   /**
    * Whether what the desk stores is sealed, for the owner (GET /api/pilot-requests: `sealing`, and its problem among
    * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
-   * previous key. Counts only, never a value.
+   * previous key. `previous_key` is the one answer to "may the old key be deleted": every count at 0, whatever it counts.
+   * Counts only, never a value.
    */
-  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number; growth?: number; records?: number } | null }> {
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number; growth?: number; records?: number } | null; previous_key: OldKey | null }> {
     const { previous } = await this.sealer.ids();
     const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
-    const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)), who: n(`SELECT COUNT(*) AS n FROM pilot_requests r LEFT JOIN pilot_files f ON f.ref = r.ref WHERE ${PLAIN_WHO}`) };
+    const unsealed = { files: n(`SELECT COUNT(*) AS n FROM pilot_files WHERE ${PLAIN_FILE}`), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)), who: n(`SELECT COUNT(*) AS n FROM pilot_requests WHERE ${PLAIN_WHO}`) };
     // Counted in SQL by the key id after the magic, as the sweep finds them (re-review: no file is read into memory).
     const underPrevious = previous ? {
-      files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous)),
+      files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ? OR name LIKE ?", sealedFileHead(previous), `${SEALED_TEXT_PREFIX}${previous}:%`),
       fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
       who: n("SELECT COUNT(*) AS n FROM pilot_who WHERE sealed LIKE ?", `${SEALED_TEXT_PREFIX}${previous}:%`),
       ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}), ...(this.crm ? { records: this.crm.countUnderPrevious(previous) } : {}),
     } : null;
-    return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
+    // Every count, so one added above is never forgotten here; the optional fields by the row they are in, not by value.
+    const fieldRows = previous ? n(`SELECT COUNT(*) AS n FROM pilot_extra WHERE ${fieldsWhere("LIKE")} > 0`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)) : 0;
+    return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious, previous_key: underPrevious && oldKey(Object.values({ ...underPrevious, fields: fieldRows }).reduce((a, b) => a + b, 0)) };
   }
 
   // ── Who sent a request ──
 
   /** What the plain columns still say of a request; null once they are empty (sealed), or the request is gone. */
   private plainWho(ref: string): Who | null {
-    const r = this.sql.exec(`SELECT r.name, r.email, r.company, r.message, COALESCE(f.name, '') AS file FROM pilot_requests r LEFT JOIN pilot_files f ON f.ref = r.ref WHERE r.ref = ? AND ${PLAIN_WHO}`, ref).toArray()[0] as unknown as Who | undefined;
-    return r ? { name: r.name, email: r.email, company: r.company, message: r.message, file: r.file } : null;
+    const r = this.sql.exec(`SELECT name, email, company, message FROM pilot_requests WHERE ref = ? AND ${PLAIN_WHO}`, ref).toArray()[0] as unknown as Who | undefined;
+    return r ? { name: r.name, email: r.email, company: r.company, message: r.message } : null;
   }
   /** The sealed row, opened; null when there is none. Throws SealRefused when it does not open. */
   private async sealedWho(ref: string): Promise<Who | null> {
@@ -411,19 +435,35 @@ export class PilotDesk {
     return JSON.parse((await this.sealer.openText(r.sealed, { table: "pilot_who", column: "sealed", ref }))!) as Who;
   }
   /** Stores a request's sealed row with its address's fingerprint, while the request is there and, for a row sealed before (`over`), still the one read. */
-  private async keepWho(ref: string, w: Who, over: string | null): Promise<void> {
-    const sealed = await this.sealer.sealText(JSON.stringify(w), { table: "pilot_who", column: "sealed", ref }), [fp] = await this.sealer.fingerprints(addressOf(w.email), "email");
-    if (over !== null) this.sql.exec("UPDATE pilot_who SET sealed = ?, email_fp = ? WHERE ref = ? AND sealed = ?", sealed, fp!, ref, over);
-    else this.sql.exec("INSERT OR REPLACE INTO pilot_who (ref, sealed, email_fp) SELECT ref, ?, ? FROM pilot_requests WHERE ref = ?", sealed, fp!, ref);
+  private async keepWho(ref: string, { name, email, company, message }: Who, over: string | null): Promise<void> {
+    const sealed = await this.sealer.sealText(JSON.stringify({ name, email, company, message }), { table: "pilot_who", column: "sealed", ref }), [fp] = await this.sealer.fingerprints(addressOf(email), "email");
+    if (over !== null) this.sql.exec("UPDATE pilot_who SET sealed = ?, email_fp = ?, file_inside = 0 WHERE ref = ? AND sealed = ?", sealed, fp!, ref, over);
+    else this.sql.exec("INSERT OR REPLACE INTO pilot_who (ref, sealed, email_fp, file_inside) SELECT ref, ?, ?, 0 FROM pilot_requests WHERE ref = ?", sealed, fp!, ref);
+  }
+  /** Seals a sample invoice's file name on the file's own row while it still says `over`; opened again and compared before it is stored. */
+  private async keepFileName(ref: string, name: string, over: string): Promise<void> {
+    const sealed = (await this.sealer.sealText(name, namePlace(ref)))!;
+    if ((await this.sealer.openText(sealed, namePlace(ref))) !== name) throw new SealRefused("the sealed file name did not open to the same text");
+    this.sql.exec("UPDATE pilot_files SET name = ? WHERE ref = ? AND name = ?", sealed, ref, over);
+  }
+  /** The file's name as the owner reads it; "" when there is no file (any more). */
+  private async fileName(ref: string): Promise<string> {
+    const r = this.sql.exec("SELECT name FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string } | undefined;
+    if (!r) return "";
+    try { return (r.name ? await this.sealer.openText(r.name, namePlace(ref)) : (await this.sealedWho(ref))?.file) || NO_FILE_NAME; } catch (e) {
+      if (!(e instanceof SealRefused)) throw e;
+      this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "name" });
+      return NO_FILE_NAME;
+    }
   }
   /** Who sent it, as the owner reads it: UNREADABLE in each place when the sealed row does not open. */
   private async whoOf(ref: string): Promise<Who> {
     const plain = this.plainWho(ref);
     if (plain) return plain;
-    try { return (await this.sealedWho(ref)) ?? { name: "", email: "", company: "", message: "", file: "" }; } catch (e) {
+    try { return (await this.sealedWho(ref)) ?? { name: "", email: "", company: "", message: "" }; } catch (e) {
       if (!(e instanceof SealRefused)) throw e;
       this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "who" });
-      return { name: UNREADABLE, email: UNREADABLE, company: "", message: "", file: "sample.pdf" };
+      return { name: UNREADABLE, email: UNREADABLE, company: "", message: "" };
     }
   }
   /** The requests of one e-mail address, oldest first: by its fingerprint, and by the plain column where a row still has one. */
@@ -627,13 +667,13 @@ export class PilotDesk {
     const text = (x: string | undefined, column: string) => (seal ? this.sealer.sealText(x, place(column)) : Promise.resolve(storedUnsealed(x)));
     const file = v.invoice ? (seal ? await this.sealer.sealFile(v.invoice.bytes, { table: "pilot_files", column: "data", ref, sha256: fileSha }) : v.invoice.bytes.slice().buffer) : null;
     const extra = v.phone || v.residence || v.comments ? [await text(v.phone, "phone"), await text(v.residence, "residence"), await text(v.comments, "comments")] : null;
-    if (!seal && (file || extra)) this.logLine({ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" });
-    const who: Who = { name: v.name, email: v.email, company: "", message: "", file: v.invoice?.name ?? "" };
+    if (!seal) this.logLine({ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" });
+    const who: Who = { name: v.name, email: v.email, company: "", message: "" }, fileName = v.invoice ? (seal ? await this.sealer.sealText(v.invoice.name, namePlace(ref)) : storedUnsealed(v.invoice.name)) : null;
     const sealedWho = seal ? await this.sealer.sealText(JSON.stringify(who), { table: "pilot_who", column: "sealed", ref }) : null, [fp] = seal ? await this.sealer.fingerprints(addressOf(v.email), "email") : [];
     // From here on nothing waits: the request and its rows are written together or not at all.
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, seal ? "" : v.name, seal ? "" : v.email, at);
-    if (sealedWho) this.sql.exec("INSERT OR REPLACE INTO pilot_who (ref, sealed, email_fp) VALUES (?, ?, ?)", ref, sealedWho, fp!);
-    if (v.invoice && file) this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, seal ? "" : v.invoice.name, v.invoice.bytes.length, fileSha, file, at);
+    if (sealedWho) this.sql.exec("INSERT OR REPLACE INTO pilot_who (ref, sealed, email_fp, file_inside) VALUES (?, ?, ?, 0)", ref, sealedWho, fp!);
+    if (v.invoice && file) this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, fileName!, v.invoice.bytes.length, fileSha, file, at);
     if (v.signedInWith) this.sql.exec("INSERT OR REPLACE INTO pilot_signin (ref, provider) VALUES (?, ?)", ref, v.signedInWith);
     if (extra) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, ...extra);
   }
@@ -644,9 +684,8 @@ export class PilotDesk {
     const base = { event: "pilot_request_stored", reference: ref };
     if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }); return; }
     const iso = new Date(at).toISOString();
-    const words = pilotNoticeWords(ref, v, iso);
     try {
-      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words }, v.email, v.invoice);
+      const sent = await this.o.notify(pilotPing(ref, iso), { ...pilotNoticeWords(ref, v, iso), replyTo: v.email, file: v.invoice });
       const ok = sent.some((d) => d.ok);
       log({ level: ok ? "info" : "warn", ...base, notified: ok, deliveries: sent.map((d) => ({ channel: d.channel, status: d.status, error: d.error })) });
     } catch (e) {
@@ -695,7 +734,7 @@ export class PilotDesk {
       for (const c of EXTRA_COLUMNS) r[c] = await this.extraField(r.ref, c, r[c]);
       return {
         reference: r.ref, name: who.name, email: who.email, ...(r.provider ? { signed_in_with: r.provider } : {}), ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
-        ...(r.file_size ? { invoice: { name: who.file, size: r.file_size } } : {}),
+        ...(r.file_size ? { invoice: { name: await this.fileName(r.ref), size: r.file_size } } : {}),
         ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
         ...(who.company ? { company: who.company } : {}), ...(who.message ? { message: who.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
@@ -717,7 +756,7 @@ export class PilotDesk {
       this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "data" });
       return json(500, { error: INVOICE_REFUSED, code: "integrity" });
     }
-    return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName((await this.whoOf(ref)).file)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(await this.fileName(ref))}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */
@@ -763,7 +802,7 @@ export class PilotDesk {
     // Never "nothing held" when a row could not be read: the answer counts those apart.
     const hidden = ask.email !== undefined ? await this.unreadableWho() : 0, unreadable = hidden ? { requests_unreadable: hidden } : {};
     const at = this.now().toISOString();
-    const elsewhere = "Copies outside this desk: each notice already sent to the owner's own channels (ntfy, Telegram, WhatsApp, Discord) and the owner's e-mail copy and the confirmation e-mail; delete those by hand in each place.";
+    const elsewhere = "Copies outside this desk: the owner's e-mail copy and the confirmation e-mail, and every older notice in ntfy, Telegram, WhatsApp or Discord that names the person (a newer one holds the reference only); delete those by hand in each place. Cloudflare can restore this desk's store to a moment in the past 30 days; what is erased here is gone from that after 30 days.";
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     if (ask.action === "export") {
       const requests = await Promise.all(refs.map(async ({ ref }) => {
@@ -780,7 +819,7 @@ export class PilotDesk {
           phone: x?.phone ?? null, residence: x?.residence ?? null, comments: x?.comments ?? null, signed_in_with: g?.provider ?? null,
           status: st?.status ?? "new", status_at: st ? new Date(st.at).toISOString() : null,
           terms_accepted: tm ? { version: tm.version, sha256: tm.sha256, at: new Date(tm.at).toISOString() } : null,
-          invoice: f ? { name: r.file, size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
+          invoice: f ? { name: await this.fileName(ref), size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
           deleted_after: new Date(r.at + PILOT_RETENTION_DAYS * DAY_MS).toISOString(),
         };
       }));

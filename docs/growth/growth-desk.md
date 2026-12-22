@@ -98,8 +98,8 @@ are in Purser Cloud, which this desk cannot read.
 only sealed." and no page is read.
 
 To change it later, set the old value as `PILOT_SEAL_KEY_PREVIOUS` and the new one as `PILOT_SEAL_KEY`. The hourly job seals
-everything again, ten rows of each table a run. Delete the old one only when `sealing.under_previous_key` in
-`GET /api/pilot-requests` counts 0 everywhere ([key-management.md](../security/key-management.md)). Deleted earlier, the
+everything again, ten rows of each table a run. Delete the old one only when Today, under *How this desk is
+set up*, says "The old key may go" ([key-management.md](../security/key-management.md)). Deleted earlier, the
 do-not-contact list cannot be read, and the desk then writes to nobody until the old key is set back.
 
 ## Switching the agents on

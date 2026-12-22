@@ -42,6 +42,7 @@ const T = {
   wait: ["What comes after", "Wat daarna komt"], off: ["Put off", "Uitgesteld"], back: ["Bring back", "Haal terug"], until: ["Back on", "Terug op"],
   seen: ["What Watch sees", "Wat Watch ziet"], look: ["Look again", "Kijk opnieuw"], looking: ["Looking…", "Even kijken…"], looked: ["Last look:", "Laatst gekeken:"], never: ["Not looked yet.", "Nog niet gekeken."],
   costs: ["What it costs", "Wat het kost"], morning: ["Morning message", "Ochtendbericht"], morningOn: ["On. One message between 7 and 11, with numbers only.", "Aan. Eén bericht tussen 7 en 11, met alleen aantallen."], morningOff: ["Off.", "Uit."], morningNone: ["No channel is set to send it to. Set PILOT_NTFY_URL.", "Er is geen kanaal ingesteld. Zet PILOT_NTFY_URL."], turnOn: ["Turn on", "Zet aan"], turnOff: ["Turn off", "Zet uit"],
+  setup: ["How this desk is set up", "Hoe dit bureau is ingesteld"], copyCmd: ["Copy the command", "Kopieer de opdracht"],
   dates: ["All dates", "Alle datums"], read: ["pages to read again", "pagina's om opnieuw te lezen"], when: ["when something else happens", "als er iets anders gebeurt"], noDate: ["Without a date", "Zonder datum"], page: ["Opens the page it stands on", "Opent de pagina waar het staat"], copied: ["Copied.", "Gekopieerd."], notCopied: ["Not copied: hold the text to copy it.", "Niet gekopieerd: houd de tekst ingedrukt om te kopiëren."], offline: ["No connection.", "Geen verbinding."],
   good: ["In order", "In orde"], bad: ["Wrong", "Niet in orde"], soon: ["Soon", "Binnenkort"], unknown: ["Unknown", "Onbekend"], stateOff: ["Off", "Uit"],
 } as const;
@@ -110,9 +111,15 @@ export const TODAY_JS = `
       var on = s.morning.on, b = tdB(tw(on ? "turnOff" : "turnOn"), false), box = el("div", "td-look"); b.addEventListener("click", function () { tdDo({ action: "morning", on: !on }, function () { var x = $("td-d-morning"); if (x) x.querySelector("button").focus(); }); });
       box.append(el("span", "gw-sub", tw(!s.morning.channel ? "morningNone" : on ? "morningOn" : "morningOff"))); if (s.morning.channel) box.append(b); d.append(box);
     });
+    if (s.setup && s.setup.length) tdPart("setup", tw("setup"), function (d) {
+      var ul = el("ul", "td-list td-stack"); s.setup.forEach(function (r) {
+        var b = null; if (r.command) { b = tdB(tw("copyCmd"), false); b.setAttribute("aria-label", tw("copyCmd") + ": " + tv(r.name)); b.addEventListener("click", function () { navigator.clipboard.writeText(r.command).then(function () { tdSay(tw("copied")); }, function () { tdSay(tw("notCopied")); }); }); }
+        var li = tdRow(tv(r.name), tv(r.says), b); if (!r.ok) li.querySelector(".gw-sub").classList.add("td-bad"); ul.append(li);
+      }); d.append(ul);
+    });
     deskWords();
   };
-  var tdTake = function (j) { tdState = j; var seen = JSON.stringify([j.today, j.waiting, j.later, j.watch, j.deadlines, j.ideas, j.costs, j.morning, tdLang]); if (seen !== tdDrawn) { tdDrawn = seen; tdDraw(); } };
+  var tdTake = function (j) { tdState = j; var seen = JSON.stringify([j.today, j.waiting, j.later, j.watch, j.deadlines, j.ideas, j.costs, j.morning, j.setup, tdLang]); if (seen !== tdDrawn) { tdDrawn = seen; tdDraw(); } };
   var tdDo = function (body, then, say) {
     api(COMPANY, { method: "POST", body: body }).then(function (x) {
       if (x.res.status === 401) { load(false); return; }

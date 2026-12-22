@@ -313,7 +313,7 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
     const db = new Database(":memory:");
     const logs: Record<string, unknown>[] = [];
     const told: string[] = [];
-    const d = new PilotDesk(sqlOver(db), { adminToken: SECRET, now: () => new Date(T0), log: (l) => logs.push(l), signin: signinTicketCheck(SECRET), notify: async (n) => { told.push(n.text); return [{ channel: "ntfy", ok: true, status: 200, error: null }]; } });
+    const d = new PilotDesk(sqlOver(db), { adminToken: SECRET, now: () => new Date(T0), log: (l) => logs.push(l), signin: signinTicketCheck(SECRET), notify: async (_n, mail) => { told.push(mail!.text); return [{ channel: "ntfy", ok: true, status: 200, error: null }]; } });
     let ip = 0;
     const post = (body: Record<string, unknown>) => d.fetch(new Request(`${ORIGIN}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, "cf-connecting-ip": `198.51.100.${++ip}` }, body: JSON.stringify(body) }));
     const list = async () => ((await (await d.fetch(new Request(`${ORIGIN}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: `Bearer ${SECRET}`, "cf-connecting-ip": "192.0.2.1" } }))).json()) as { requests: Record<string, unknown>[] });

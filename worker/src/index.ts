@@ -48,7 +48,7 @@ import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
 import { canonicalHostResponse } from "./canonicalHost.js";
 import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
-import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
+import { accessCerts, inboxDoors, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { fetchWithoutHostLog, instrumentFetch } from "../../src/lib/tlsFailures.js";
 import { withRequestLine } from "./requestLine.js";
 import { addressKey, edgeLimit, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
@@ -283,7 +283,7 @@ export class RelayObject extends DurableObject<Env> {
       growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] },
       // The company desk: Watch asks the public health pages, GitHub and the registers, and this Worker's own probes.
       company: { get: (url, init) => fetch(url, init), uptime: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeStatus(), alarms: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeOpen(), seen: (ids) => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeSeen(ids), demoSpend: () => this.env.RELAY.get(this.env.RELAY.idFromName("try-sign")).demoSpend(new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10)), deadlines: PAGES.deadlines ?? [], ...(this.env.GITHUB_READ_TOKEN ? { githubToken: this.env.GITHUB_READ_TOKEN } : {}),
-        settings: settingsFrom(this.env as unknown as Record<string, unknown>, pilotChannelReport(this.env as unknown as Record<string, unknown>).channels.length) } }));
+        settings: settingsFrom(this.env as unknown as Record<string, unknown>, pilotChannelReport(this.env as unknown as Record<string, unknown>).channels.length, inboxDoors(this.env as unknown as Record<string, unknown>)) } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number; who: number; failed: number; growth?: number; records?: number } }> {

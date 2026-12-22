@@ -9,6 +9,7 @@ import { COMPANY_PATH, CompanyAction, type CompanyState, type Deadline, type Ite
 import { morningDue, morningWords, opening } from "../../src/company/chief.js";
 import { costItems, costs, type CostsInput, type Ledger } from "../../src/company/costs.js";
 import { dueItems } from "../../src/company/deadlines.js";
+import { setupRows, type OldKey } from "../../src/company/setup.js";
 import { laterUntil, today } from "../../src/company/today.js";
 import { ALARM_ITEMS, alarmItems, listMissing, watch, watchSilent, type Alarm, type FailedRun, type MainCommit, type Settings, type WatchInput } from "../../src/company/watch.js";
 import { readCertificateEnds, readDomainEnds, readFailedRuns, readMain, readSites, type Get } from "../../src/company/watchReads.js";
@@ -43,7 +44,7 @@ export class CompanyDesk {
   private looking: Promise<void> | null = null;
 
   /** `more`: the items of the agents that read the company's records (./crmDesk.ts). */
-  constructor(private readonly sql: Sql, private readonly o: CompanyOptions & { now: () => Date; log: (l: Record<string, unknown>) => void; more: () => Promise<Item[]>; support: SupportDesk | null; names: () => Promise<string[]>; growthSpend: () => { days: Ledger; cap: number }; push: ((subject: string, text: string, id: string) => Promise<boolean>) | null }) {
+  constructor(private readonly sql: Sql, private readonly o: CompanyOptions & { now: () => Date; log: (l: Record<string, unknown>) => void; more: () => Promise<Item[]>; support: SupportDesk | null; names: () => Promise<string[]>; growthSpend: () => { days: Ledger; cap: number }; seal: () => Promise<{ on: boolean; previous_key: OldKey | null }>; push: ((subject: string, text: string, id: string) => Promise<boolean>) | null }) {
     sql.exec("CREATE TABLE IF NOT EXISTS company_watch (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, report TEXT NOT NULL, slow TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS company_later (id TEXT PRIMARY KEY, until INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS company_morning (id INTEGER PRIMARY KEY CHECK (id = 1), off INTEGER NOT NULL, sent_day TEXT)");
@@ -102,7 +103,7 @@ export class CompanyDesk {
     const now = this.o.now().getTime(), w = this.stored();
     const put = new Map((this.sql.exec("SELECT id, until FROM company_later WHERE until > ?", now).toArray() as { id: string; until: number }[]).map((r) => [r.id, r.until]));
     const money = await this.money(), t = today(await this.items(money), put, now);
-    return { now: new Date(now).toISOString(), opening: opening(t.today), ...t, costs: costs(money), morning: { channel: this.o.push !== null, on: !this.morning().off }, watch: { at: w ? new Date(w.at).toISOString() : null, checks: w?.report.checks ?? [] }, deadlines: [...this.o.deadlines], ideas: (await this.o.support?.ideas()) ?? [] };
+    return { now: new Date(now).toISOString(), opening: opening(t.today), ...t, costs: costs(money), morning: { channel: this.o.push !== null, on: !this.morning().off }, setup: setupRows(this.o.settings.doors ?? null, await this.o.seal()), watch: { at: w ? new Date(w.at).toISOString() : null, checks: w?.report.checks ?? [] }, deadlines: [...this.o.deadlines], ideas: (await this.o.support?.ideas()) ?? [] };
   }
 
   prune(): void { this.sql.exec("DELETE FROM company_later WHERE until < ?", this.o.now().getTime()); this.o.support?.prune(); }

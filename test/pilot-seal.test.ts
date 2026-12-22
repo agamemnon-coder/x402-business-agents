@@ -23,7 +23,7 @@ let ip = 0;
 const post = (d: PilotDesk, body: unknown) => d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": `198.51.100.${++ip % 250}` }, body: JSON.stringify(body) }));
 const owner = (d: PilotDesk, path: string, init: RequestInit = {}) => d.fetch(new Request(`${BASE}${path}`, { ...init, headers: { "cf-connecting-ip": "192.0.2.10", authorization: "Bearer relay-token", ...(init.headers as Record<string, string> | undefined) } }));
 type Row = { phone?: string; residence?: string; comments?: string; reference: string };
-type Listed = { requests: Row[]; channel_problems: string[]; sealing: { on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number } | null } };
+type Listed = { requests: Row[]; channel_problems: string[]; sealing: { on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number } | null; previous_key: { may_go: boolean; rows: number; says: { en: string; nl: string } } | null } };
 const read = async (d: PilotDesk) => (await (await owner(d, PILOT_REQUESTS_ADMIN_PATH)).json()) as Listed;
 const list = async (d: PilotDesk) => (await read(d)).requests;
 const download = async (d: PilotDesk, ref: string) => { const r = await owner(d, `${PILOT_INVOICE_PATH}?ref=${ref}`); return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) }; };
@@ -54,7 +54,7 @@ describe("with PILOT_SEAL_KEY, the pilot desk seals what it stores", () => {
     for (const v of Object.values(extra)) expect(v.startsWith(SEALED_TEXT_PREFIX)).toBe(true);
     const r = await read(d);
     expect(r.requests[0]).toMatchObject({ reference: ref, phone: PHONE, residence: RESIDENCE, comments: COMMENT });
-    expect(r.sealing).toEqual({ on: true, problem: null, unsealed: { files: 0, fields: 0, who: 0 }, under_previous_key: null });
+    expect(r.sealing).toEqual({ on: true, problem: null, unsealed: { files: 0, fields: 0, who: 0 }, under_previous_key: null, previous_key: null });
     expect(r.channel_problems).toEqual([]);
     expect(await download(d, ref)).toEqual({ status: 200, bytes: pdf() });
     const ex = await owner(d, PILOT_SUBJECT_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "export", reference: ref }) });
@@ -139,11 +139,13 @@ describe("rotating PILOT_SEAL_KEY loses nothing", () => {
     const fresh = await stored(both.d);
     expect(fileKeyId(fileOf(db, fresh))).toBe(newId);
     expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 3, fields: 9, who: 3 });
+    expect((await read(both.d)).sealing.previous_key).toEqual({ may_go: false, rows: 9, says: { en: "Not yet: 9 rows still need it.", nl: "Nog niet: 9 rijen hebben hem nog nodig." } });
     // Step 2: the hourly sweep, a batch at a time, re-seals each value, checked before it is replaced.
     expect(await both.d.sealPending(2)).toEqual({ files: 2, fields: 6, who: 2, failed: 0 });
     expect(await both.d.sealPending(2)).toEqual({ files: 1, fields: 3, who: 1, failed: 0 });
     expect(await both.d.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
     expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 0, fields: 0, who: 0 });
+    expect((await read(both.d)).sealing.previous_key).toEqual({ may_go: true, rows: 0, says: { en: "The old key may go.", nl: "De oude sleutel mag weg." } });
     for (const ref of refs) {
       expect(fileKeyId(fileOf(db, ref))).toBe(newId);
       const x = db.prepare("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?").get(ref) as Record<string, string>;
@@ -252,6 +254,53 @@ describe("the sealer", () => {
   });
 });
 
+describe("a sample invoice's file name goes with the file", () => {
+  const NAME = "march.pdf";
+  /** Every sealed text and file the store still holds that a key opens, as one text. */
+  const openable = async (db: Database.Database) => {
+    const s = new PilotSealer({ seal: SEAL }), out: string[] = [];
+    for (const [table, columns] of [["pilot_who", ["sealed"]], ["pilot_files", ["name"]], ["pilot_extra", ["phone", "residence", "comments"]]] as const) {
+      for (const r of db.prepare(`SELECT * FROM ${table}`).all() as Record<string, string>[]) for (const c of columns) if (r[c]) out.push((await s.openText(r[c], { table, column: c, ref: r.ref! }))!);
+    }
+    return out.join("\n");
+  };
+  const later = (db: Database.Database, days: number) => new PilotDesk(sqlOver(db), { adminToken: "relay-token", log: () => {}, sealKey: SEAL, now: () => new Date(Date.now() + days * 86_400_000) });
+  const exported = async (d: PilotDesk, ref: string) => ((await (await owner(d, PILOT_SUBJECT_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "export", reference: ref }) })).json()) as { requests: { name: string; invoice: { name: string } | null }[] }).requests[0]!;
+  /** A row as the first version of 22 December sealed it: the file's name inside pilot_who, its own column empty. */
+  async function firstVersion(db: Database.Database): Promise<string> {
+    const ref = await stored(setup({ sealKey: SEAL }, db).d), place = { table: "pilot_who", column: "sealed", ref } as const, s = new PilotSealer({ seal: SEAL });
+    const who = JSON.parse((await s.openText((db.prepare("SELECT sealed FROM pilot_who WHERE ref = ?").get(ref) as { sealed: string }).sealed, place))!) as object;
+    db.prepare("UPDATE pilot_who SET sealed = ?, file_inside = 1 WHERE ref = ?").run(await s.sealText(JSON.stringify({ ...who, file: NAME }), place), ref);
+    db.prepare("UPDATE pilot_files SET name = '' WHERE ref = ?").run(ref);
+    return ref;
+  }
+
+  it("is in the export before 90 days, and after them nothing left in the store opens to it", async () => {
+    const db = new Database(":memory:"), ref = await stored(setup({ sealKey: SEAL }, db).d);
+    expect(dump(db)).not.toContain(NAME);
+    expect(await exported(later(db, 89), ref)).toMatchObject({ name: GOOD.name, invoice: { name: NAME } });
+    const d = later(db, 91); expect(await exported(d, ref)).toMatchObject({ name: GOOD.name, invoice: null });
+    expect(await openable(db)).toContain(GOOD.name); expect(await openable(db)).not.toContain(NAME);
+  });
+  it("moves out of the rows sealed the first way: to the file while it is there, else away", async () => {
+    const db = new Database(":memory:"), ref = await firstVersion(db), { d } = setup({ sealKey: SEAL }, db);
+    expect(await exported(d, ref)).toMatchObject({ invoice: { name: NAME } });
+    expect(await d.sealPending()).toEqual({ files: 0, fields: 0, who: 1, failed: 0 });
+    expect(await d.sealPending()).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
+    expect(await exported(d, ref)).toMatchObject({ name: GOOD.name, invoice: { name: NAME } });
+    const gone = later(db, 91); gone.prune(); expect(await openable(db)).not.toContain(NAME);
+    // The file already gone when the sweep comes.
+    const db2 = new Database(":memory:"); await firstVersion(db2); const late = later(db2, 91); late.prune();
+    expect(await openable(db2)).toContain(NAME); expect(await late.sealPending()).toMatchObject({ who: 1, failed: 0 });
+    expect(await openable(db2)).toContain(GOOD.name); expect(await openable(db2)).not.toContain(NAME);
+  });
+  it("moves on a store that has no such column yet", async () => {
+    const db = new Database(":memory:"); db.exec("CREATE TABLE pilot_who (ref TEXT PRIMARY KEY, sealed TEXT NOT NULL, email_fp TEXT NOT NULL)");
+    expect((await setup({ sealKey: SEAL }, db).d.sealPending()).failed).toBe(0);
+    expect(db.prepare("SELECT file_inside FROM pilot_who").all()).toEqual([]);
+  });
+});
+
 describe("who sent a request (22 Dec 2026)", () => {
   const plainRow = (db: Database.Database, ref: string) => db.prepare("SELECT name, company, email, message FROM pilot_requests WHERE ref = ?").get(ref);
   const ask = async (d: PilotDesk, body: unknown) => (await (await owner(d, PILOT_SUBJECT_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json()) as { requests: { name: string; email: string }[]; erased: string[]; requests_unreadable?: number };
@@ -298,6 +347,17 @@ describe("who sent a request (22 Dec 2026)", () => {
     expect((await ask(setup({ sealKey: SEAL2 }, db).d, { action: "export", email })).requests).toHaveLength(1);
   });
 
+  it("says not yet for one row of any kind that still needs the old key, whichever count it is in", async () => {
+    for (const table of ["pilot_files", "pilot_extra", "pilot_who", "pilot_files.name"]) {
+      const db = new Database(":memory:"), ref = await stored(setup({ sealKey: SEAL }, db).d), both = setup({ sealKey: SEAL2, previous: SEAL }, db).d;
+      const [t, column] = table.split("."), was = db.prepare(`SELECT * FROM ${t} WHERE ref = ?`).get(ref) as Record<string, string>, col = column ?? { pilot_files: "data", pilot_extra: "phone", pilot_who: "sealed" }[t!]!;
+      await both.sealPending();
+      expect((await both.sealStatus()).previous_key).toMatchObject({ may_go: true });
+      db.prepare(`UPDATE ${t} SET ${col} = ? WHERE ref = ?`).run(was[col], ref);
+      expect((await both.sealStatus()).previous_key, table).toEqual({ may_go: false, rows: 1, says: { en: "Not yet: 1 row still needs it.", nl: "Nog niet: 1 rij heeft hem nog nodig." } });
+    }
+  });
+
   it("without the key nothing changes: stored as before, and the desk says what is not sealed", async () => {
     const { d, db } = setup(), ref = await stored(d);
     expect(plainRow(db, ref)).toMatchObject({ name: GOOD.name });
@@ -305,5 +365,8 @@ describe("who sent a request (22 Dec 2026)", () => {
     const r = await read(d);
     expect(r.sealing).toMatchObject({ on: false, unsealed: { who: 1 } });
     expect(r.channel_problems.join()).toContain("names, e-mail addresses");
+    // Also for a request with only a name and an address: the log says that it is stored unsealed.
+    const two = setup(); expect((await post(two.d, { name: "Bo Visser", email: "bo@zuiderlicht.example" })).status).toBe(201);
+    expect(two.logs.filter((l) => l.event === "pilot_stored_unsealed")).toHaveLength(1); expect(JSON.stringify(two.logs)).not.toMatch(/Bo|zuiderlicht/);
   });
 });
