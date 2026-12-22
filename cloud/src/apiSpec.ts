@@ -40,6 +40,10 @@ export const API_SCHEMAS: Record<string, Schema> = {
       challenge: { type: "string", description: "What the CFO's passkey signs over the terms" },
       facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 }, description: "[label, value] pairs a person reads" },
       warnings: { type: "array", items: S },
+      other_language: {
+        type: "object", required: ["lang", "facts", "warnings"], description: "The same facts and warnings in the other of the two languages (facts are in the company's); absent when they are the same",
+        properties: { lang: { type: "string", enum: ["en", "nl"] }, facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 } }, warnings: { type: "array", items: S } },
+      },
       spc: {
         type: "object", required: ["payeeName", "currency", "value", "displayName", "icon"],
         description: "While it waits, a payment the browser can confirm itself (W3C Secure Payment Confirmation): what its own dialog must show. The engine accepts a browser-confirmed signature (clientDataJSON type payment.get) only if the browser showed exactly this; required: the company refuses a plain passkey signature for it (approval.browser_confirmed_eur).",

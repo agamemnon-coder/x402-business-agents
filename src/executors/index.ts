@@ -300,7 +300,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
 async function filedLine(db: DB, outside: OutsidePayouts | null, batchId: string): Promise<string | null> {
   for (const l of db.prepare("SELECT proposal_id FROM batch_lines WHERE batch_id = ?").all(batchId) as { proposal_id: string }[]) {
     const why = await filedLineRefusal(db, outside, l.proposal_id);
-    if (why) return `${l.proposal_id}: ${why}`;
+    if (why) return `${l.proposal_id}: ${why.words}`;
   }
   return null;
 }

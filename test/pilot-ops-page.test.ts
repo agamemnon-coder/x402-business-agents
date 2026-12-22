@@ -5,9 +5,12 @@ import { OPS_JS, OPS_WORDS } from "../cloud/src/consolePilotOps.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
-import { TODAY_JS } from "../cloud/src/consoleToday.js";
+import { KEY_STEP_JS } from "../cloud/src/keyStep.js";
+import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { STOPPED_BY, TODAY_JS } from "../cloud/src/consoleToday.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 import { ANOTHER_PAYMENT, CANNOT_RUN_AS_SIGNED, NEVER_ANEW } from "../src/policy/blocked.js";
+import { AWX_UNREAD, FILED_UNREAD } from "../src/payouts/outside.js";
 
 const load = (NL = false) => runInNewContext(`${OPS_JS};({opsLimits,opw})`, { NL }) as { opsLimits(now: object, f: object): { error?: string; field?: string; body?: Record<string, unknown> }; opw(k: string, v?: object): string };
 const now = { invoice_max_eur: 5_000, day_eur: 20_000, month_eur: 100_000, budget_eur: 250_000, invoice_quota: 100 };
@@ -89,19 +92,65 @@ describe("what the payment's page says of an approved payment that did not go th
     expect(NL.opsAgain(a, true)!.b).toMatch(/betaal de factuur niet nog een keer/);
     expect(EN.top(a)).toBe("Not sent. Another payment for this invoice exists.");
   });
+  const UNCHECKED = { en: "Purser could not check whether this invoice was already paid. Nothing was sent. Try again in a few minutes.", nl: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw." };
+  it("stopped because the look-up for another payment gave no answer: those words and Try again, and no other way to pay it", () => {
+    const a = { state: "stopped", by: "person", check: "payment_unchecked", why: "the engine's own words" };
+    for (const [L, lang] of [[EN, "en"], [NL, "nl"]] as const) {
+      expect(L.opsAgain(a, true)).toMatchObject({ b: UNCHECKED[lang], go: "retry", why: null, who: null });
+      expect(L.opsAgain(a, false)).toMatchObject({ go: null, who: OPS_WORDS[lang].again_who });
+      expect(L.all(a)).not.toMatch(/usual route|gewone route|Another payment|andere betaling/);
+      expect(L.all(a)).not.toMatch(PAY_AGAIN);
+      expect(L.opsAgain(a, true, "simulated", true)).toMatchObject({ go: null, b: OPS_WORDS[lang].over_b });
+    }
+    for (const set of [ANOTHER_PAYMENT, [...NEVER_ANEW], [...CANNOT_RUN_AS_SIGNED]]) expect(set).not.toContain("payment_unchecked");
+    expect(STOPPED_BY.payment_unchecked).toBe("b_unchecked");
+    for (const words of [FILED_UNREAD, AWX_UNREAD]) { expect(NL_EXACT[words]).toMatch(/probeer het over een paar minuten opnieuw$/); expect(words).not.toMatch(/usual route/); }
+  });
+  const cardOf = (q: object, above: boolean, eng: object = {}, o: { NL?: boolean; admin?: boolean } = {}) => {
+    let kids: unknown[] = [];
+    const node = (x: object) => ({ classList: { add: () => undefined }, childNodes: [], ...x });
+    const { decidedCard } = runInNewContext(`${KEY_STEP_JS};${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${HELD_JS};({decidedCard})`, { NL: !!o.NL, Date, setTimeout, L: { lang: o.NL ? "nl" : "en" },
+      el: (tag: string, _c: string, k: unknown) => node({ tag, k }), btn: (k: string) => node({ button: k }), note: (k: string) => node({ note: k }), dl: (rows: unknown) => node({ rows }), ic: () => ({}), t: (k: string) => k, cur: String, stamp: String }) as { decidedCard(q: object, eng: object, o: object): boolean };
+    expect(decidedCard({ id: "P-1", status: "APPROVED", facts: [], ...q }, eng, { draw: (k: unknown[]) => { kids = k; }, said: {}, approve: true, admin: o.admin !== false, above, moved: async () => undefined })).toBe(true);
+    return JSON.stringify(kids);
+  };
+  /** When the pilot ends, from now. */
+  const ends = (ms: number) => ({ pilot_ends_at: new Date(Date.now() + ms).toISOString() });
+  it("the card says that a look-up gave no answer in its own words, with Try again", () => {
+    for (const lang of ["en", "nl"] as const) {
+      const card = cardOf({ blocked: { check: "payment_unchecked" } }, false, {}, { NL: lang === "nl" });
+      expect(card).toContain(UNCHECKED[lang]);
+      expect(card).toContain("cs.eng.blocked_again");
+    }
+  });
+  it("after a pilot's last day the card says so only where Try again would have been", () => {
+    const over = ends(-1000), said = "Your pilot has ended";
+    for (const check of ["policy_hold", "payment_unchecked"]) expect(cardOf({ blocked: { check } }, false, over), check).toContain(said);
+    for (const check of [...CANNOT_RUN_AS_SIGNED]) expect(cardOf({ blocked: { check } }, false, over), check).not.toContain(said);
+    expect(cardOf({ blocked: { check: "policy_hold" }, batch: "P-9" }, false, over)).not.toContain(said);
+    const reader = cardOf({ blocked: { check: "policy_hold" } }, false, over, { admin: false });
+    expect(reader).not.toContain(said);
+    expect(reader).toContain("cs.eng.blocked_who");
+  });
+  it("a payment held for its confirmation is not let go after a pilot's last day, only cancelled", () => {
+    const held = { cancel_window: { held: [{ proposal_id: "P-1", state: "held", reason: "x" }] } };
+    expect(cardOf({}, false, { ...held, ...ends(86_400_000) })).toContain("cs.eng.held_look");
+    const over = cardOf({}, false, { ...held, ...ends(-1000) });
+    expect(over).not.toContain("cs.eng.held_look");
+    expect(over).toContain("Your pilot has ended");
+    expect(over).toContain("cs.eng.cancel_pay");
+  });
+  it("the terms on the card are in the reader's language, whichever the company's is", () => {
+    const q = { blocked: { check: "policy_hold" }, facts: [["Bedrag", "EUR 1.850,00"]], warnings: ["Let op"], other_language: { lang: "en", facts: [["Amount", "EUR 1,850.00"]], warnings: ["Take care"] } };
+    const en = cardOf(q, false), nl = cardOf(q, false, {}, { NL: true });
+    expect(en).toMatch(/Amount.*1,850\.00/); expect(en).toContain("Take care"); expect(en).not.toMatch(/Bedrag|Let op/);
+    expect(nl).toMatch(/Bedrag.*1\.850,00/); expect(nl).toContain("Let op"); expect(nl).not.toMatch(/Amount|Take care/);
+  });
   it("the payment's card, wherever it stands, offers no second try for any check that one cannot pass", () => {
-    const shown = (q: object, above: boolean, eng: object = {}) => {
-      let kids: unknown[] = [];
-      const node = (x: object) => ({ classList: { add: () => undefined }, childNodes: [], ...x });
-      const { decidedCard } = runInNewContext(`${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${HELD_JS};({decidedCard})`, { NL: false, Date, setTimeout, L: { lang: "en" },
-        el: (tag: string, _c: string, k: unknown) => node({ tag, k }), btn: (k: string) => node({ button: k }), note: (k: string) => node({ note: k }), dl: () => node({}), ic: () => ({}), t: (k: string) => k, cur: String, stamp: String }) as { decidedCard(q: object, eng: object, o: object): boolean };
-      expect(decidedCard({ id: "P-1", status: "APPROVED", facts: [], ...q }, eng, { draw: (k: unknown[]) => { kids = k; }, said: {}, approve: true, admin: true, above, moved: async () => undefined })).toBe(true);
-      return JSON.stringify(kids);
-    };
+    const shown = cardOf;
     expect(shown({ blocked: { check: "policy_hold" } }, false)).toContain("cs.eng.blocked_again");
     for (const check of CANNOT_RUN_AS_SIGNED) expect(shown({ blocked: { check } }, false), check).not.toContain("cs.eng.blocked_again");
     // Nor after a pilot's last day, when nothing is paid; a day before it, the button is there.
-    const ends = (ms: number) => ({ pilot_ends_at: new Date(Date.now() + ms).toISOString() });
     expect(shown({ blocked: { check: "policy_hold" } }, false, ends(-1000))).not.toContain("cs.eng.blocked_again");
     expect(shown({ blocked: { check: "policy_hold" } }, false, ends(-1000))).toContain("Your pilot has ended");
     expect(shown({ blocked: { check: "policy_hold" } }, false, ends(86_400_000))).toContain("cs.eng.blocked_again");

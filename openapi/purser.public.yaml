@@ -154,6 +154,32 @@ components:
           type: array
           items:
             type: string
+        other_language:
+          type: object
+          required:
+            - lang
+            - facts
+            - warnings
+          description: "The same facts and warnings in the other of the two languages (facts are in the company's); absent when they are the same"
+          properties:
+            lang:
+              type: string
+              enum:
+                - en
+                - nl
+            facts:
+              type: array
+              items:
+                type: array
+                prefixItems:
+                  - type: string
+                  - type: string
+                minItems: 2
+                maxItems: 2
+            warnings:
+              type: array
+              items:
+                type: string
         spc:
           type: object
           required:
