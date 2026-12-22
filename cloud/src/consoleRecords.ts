@@ -124,7 +124,7 @@ function modelsCard(){
   const card=el('section','card panel rec-models');card.hidden=true;
   api('/v1/agents/models',{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length)return;
     const rows=r.agents.map((a)=>{const now=a.spans[a.spans.length-1],before=a.spans.slice(0,-1).reverse().map((s)=>t('cs.rec.md.before',{model:s.model,from:recDay(s.from),to:recDay(s.to)}));
-      return recRow(cap(a.agent),[t('cs.rec.md.since',{at:recDay(a.since)}),t(now.runs===1?'cs.rec.md.run':'cs.rec.md.runs',{n:String(now.runs)})].concat(before.slice(0,2)).join(' · '),a.now)});
+      return recRow(cap(a.agent)+' · '+a.task,[t('cs.rec.md.since',{at:recDay(a.since)}),t(now.runs===1?'cs.rec.md.run':'cs.rec.md.runs',{n:String(now.runs)})].concat(before.slice(0,2)).join(' · '),a.now)});
     card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),el('ul','plain rec-rows',rows));card.hidden=false}).catch(()=>{});
   return card;
 }
