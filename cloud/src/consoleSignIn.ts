@@ -100,6 +100,9 @@ const idpsOn=()=>(CFG.idps||[]).filter((p)=>PROVIDER[p]);
 const TRY_OWN=CFG.trial?` + json(TRY_OWN_INVOICES) + String.raw`:` + json(ASK_FOR_PILOT) + String.raw`;
 // The invite an open page came from, when its address was cleared: changing the language opens it again.
 let siKeep=null;
+// An invite opens in the language it was made in, unless this browser already chose one. The address it opens again with
+// carries no language, so it is taken once and the switch on the page always wins.
+function inviteLang(l){if((l!=='nl'&&l!=='en')||PREF||l===L.lang||!siKeep)return false;history.replaceState(null,'',siKeep);useLanguage(l);return true}
 function siLang(){const b=el('button','linkish si-lang',si('lang'));b.type='button';b.lang=NL?'en':'nl';b.onclick=()=>{if(siKeep)history.replaceState(null,'',siKeep);useLanguage(NL?'en':'nl')};return b}
 // A start waiting for the provider to send the browser back: in this tab only, ten minutes at most.
 const OIDC_KEY='purser.oidc';
@@ -193,7 +196,7 @@ function askPasskeyBar(){if(pkBar&&pkBar.isConnected)return;const b=btn(si('ro_b
 // An invited person (the owner shares the link; its secret is in the fragment, never sent to a server by opening it).
 function enrolView(q){
   const e=q.get('e')||'',k=q.get('k')||'';
-  history.replaceState(null,'','#/enrol');siKeep=e&&k?'#/enrol?e='+encodeURIComponent(e)+'&k='+encodeURIComponent(k):null;title(t('cs.enrol_title'));
+  history.replaceState(null,'','#/enrol');siKeep=e&&k?'#/enrol?e='+encodeURIComponent(e)+'&k='+encodeURIComponent(k):null;if(inviteLang(q.get('l')))return;title(t('cs.enrol_title'));
   const bad=()=>siCard([el('h1','',si('inv_bad')),el('p','m',si('inv_bad_p')),siLink(si('back'),'#/sign-in')],'enrol');
   if(!e||!k)return bad();
   siCard([el('h1','',si('inv_check'))],'enrol');

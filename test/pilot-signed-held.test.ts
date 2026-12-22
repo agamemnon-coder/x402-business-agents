@@ -5,6 +5,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
+import { setCompanyMode } from "../cloud/src/pilot.js";
+import { pilotWindow } from "../cloud/src/pilotWindow.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
+import { MESSAGES } from "../src/ui/i18n.js";
 import type { DB } from "../src/db/open.js";
 import { CONFIRMATION_LOST, CONFIRMATION_SILENT } from "../src/engine/host.js";
 import { HELD_JS, HELD_KEY_JS } from "../cloud/src/consoleHeld.js";
@@ -260,9 +264,24 @@ describe("signed, with nobody told on a second channel", () => {
     for (const l of planned) expect(paidOf(l.proposal_id), l.id).toBe(1);
   });
 
-  it("while all payments are stopped, the card names no time it goes out at", () => {
-    const go = new Function("t", "note", `${/const goesNote=.*;/.exec(HELD_JS)![0]};return goesNote`)((k: string) => k, (x: string, cls: string) => [x, cls]) as (eng: object, when: string, cls?: string) => string[];
-    expect(go({ emergency_stop: { on: true } }, "at 14:02")).toEqual(["cs.eng.goes_stopped", "warn"]); expect(go({ emergency_stop: { on: false } }, "at 14:02")).toEqual(["at 14:02", "info"]);
+  it("the card names a time only when it goes out then: not while all payments are stopped, while Purser is, or when the pilot ends first", () => {
+    const go = new Function("t", "note", `${/const goesNever=.*;/.exec(HELD_KEY_JS)![0]}${/const goesNote=.*;?/.exec(HELD_JS)![0]};return goesNote`)((k: string) => k, (x: string, cls: string) => [x, cls]) as (eng: object | null, at: string, when: string, cls?: string) => string[];
+    const at = "2026-12-22T14:02:00.000Z", says = (eng: object | null) => go(eng, at, "at 14:02");
+    expect(says({ emergency_stop: { on: true } })).toEqual(["cs.eng.goes_stopped", "warn"]);
+    expect(says({ emergency_stop: { on: false }, frozen: true })).toEqual(["cs.eng.goes_frozen", "warn"]);
+    for (const e of ["2026-12-22T14:01:00.000Z", at]) expect(says({ pilot_ends_at: e }), e).toEqual(["cs.eng.goes_over", "warn"]);
+    for (const eng of [null, { emergency_stop: { on: false } }, { pilot_ends_at: "2026-12-22T14:03:00.000Z" }]) expect(says(eng)).toEqual(["at 14:02", "info"]);
+    for (const m of [MESSAGES.en, MESSAGES.nl] as Record<string, string>[]) for (const k of ["stopped", "frozen", "over"]) { expect(m[`cs.eng.goes_${k}`]).toBeTruthy(); expect(m[`cs.eng.goes_${k}`]).not.toContain("{when}"); }
+    expect(MESSAGES.en["cs.eng.goes_stopped"]).toContain("If its waiting time ends before then, an owner has to try it again.");
+  });
+
+  it("the engine's answer says so itself: Purser stopped for every company, and when a pilot ends", async () => {
+    await company("goesnot");
+    expect(await engine()).not.toHaveProperty("frozen"); expect(await engine()).not.toHaveProperty("pilot_ends_at");
+    await setCompanyMode(c.env.sql, A.id, { sandbox: true, pilot: true }, "platform:test", c.clock.now);
+    await pilotWindow(c.env.sql, A.id, c.clock.now);
+    await setFreeze(c.env.sql, { on: true, by: "x", reason: "a test of the freeze", now: c.clock.now });
+    try { expect(await engine()).toMatchObject({ frozen: true, pilot_ends_at: expect.stringMatching(/^\d{4}-/) }); } finally { await setFreeze(c.env.sql, { on: false, by: "x", reason: "over", now: c.clock.now }); }
   });
 
   it("a batch let go while all payments are stopped: each line says stopped, is not run again by itself, and is freed by cancelling it", async () => {

@@ -6,21 +6,25 @@ import { describe, expect, it } from "vitest";
 import { drawNothingEarly } from "./support/pdfFrame.js";
 import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
+import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { SECURITY_TOP_JS } from "../cloud/src/consoleSecurity.js";
+import { UI_JS } from "../cloud/src/consoleUi.js";
+import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
+import { STOP_WORDS } from "../src/lib/stopWords.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
 type Row = { at: string; b: string; s: string; bad: boolean };
 type Top = { open: { k: string; h?: string; p?: string; href?: string; at?: string }[]; sign: { h: string; p: string; on: boolean | null }[]; watch: { h: string; p: string; on: boolean | null; said?: string | null }[]; h: string; p: string };
 interface Page {
-  payState(i: object, p: object | null, twin?: boolean, bank?: string | null): string; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
+  payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object): string; trailOf(i: object, entries: object[] | null, p: object | null, eng: object): [string, string, string, string][]; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
   homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number }; securityTopOf(m: object, o: object): Top;
 }
 const page = (nl = false): Page => runInNewContext(
-  `${I18N_JS};const readIsAi=(r)=>/^claude/.test(String(r||''));const toCents=(v)=>Math.round(Number(v)*100);
+  `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);
    const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-21';
-   ${OWN_BANK_JS};${TODAY_JS};${PAYMENT_JS};${SECURITY_TOP_JS};({payState,happenedOf,whyOf,moneyIn,homeCount,securityTopOf})`,
-  { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as Page;
+   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${SECURITY_TOP_JS};({payState,trailOf,happenedOf,whyOf,moneyIn,homeCount,securityTopOf})`,
+  { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const P = page(), H = "a".repeat(64);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], ...o });
 
@@ -31,6 +35,40 @@ describe("where the money is, in one sentence", () => {
     expect(sent).toMatch(/Sent, waiting for the bank/);
     expect(sent).not.toMatch(/\bPaid\b/);
     expect(P.payState(inv({ status: "waiting_cfo" }), { status: "PENDING_APPROVAL" })).not.toMatch(/Sent|Paid/);
+  });
+  it("signed and standing still: the head says why and never that it only waits before it is sent", () => {
+    const i = inv({ status: "waiting_cfo", proposal_id: "P-1" }), p = { id: "P-1", status: "APPROVED" }, wait = { waiting: [{ proposal_id: "P-1", not_before: "2026-12-21T10:10:00Z" }], held: [] };
+    for (const [Q, say, held, stop, over, paid] of [[P, "Signed. It waits before it is sent.", /once more/, /All payments are stopped/, /pilot ends before/, /was paid before\. Nothing was sent this time\.$/],
+      [page(true), page(true).payState(i, p), /nog een keer/, /Alle betalingen staan nu stil/, /pilot stopt voordat/, /al eerder betaald\. Er is nu niets verstuurd\.$/]] as const) {
+      expect(Q.payState(i, p, false, null, { cancel_window: wait })).toBe(say);
+      expect(Q.payState(i, p, false, null, { cancel_window: { waiting: [], held: [{ proposal_id: "P-1", state: "held" }] } })).toMatch(held);
+      expect(Q.payState(i, { ...p, blocked: { check: "already_paid" } }, false, null, { cancel_window: { waiting: [], held: [] } })).toMatch(paid);
+      expect(Q.payState(i, { ...p, blocked: { check: "payout_underway" } }, false, null, {})).toMatch(/already under way\. Nothing was sent|loopt al een betaling voor deze factuur\. Er is nu niets/);
+      expect(Q.payState(i, p, false, null, { emergency_stop: { on: true }, cancel_window: wait })).toMatch(stop);
+      expect(Q.payState(i, p, false, null, { pilot_ends_at: "2026-12-21T10:05:00Z", cancel_window: wait })).toMatch(over);
+      // A batch's line stands with its batch.
+      expect(Q.payState(i, { ...p, id: "P-1", batch: "P-9" }, false, null, { cancel_window: { waiting: [], held: [{ proposal_id: "P-9", state: "held" }] } })).toMatch(held);
+    }
+    // One nobody signed says none of this, whatever is stopped.
+    expect(P.payState(i, { ...p, status: "PENDING_APPROVAL" }, false, null, { emergency_stop: { on: true } })).toBe(P.payState(i, { ...p, status: "PENDING_APPROVAL" }));
+  });
+  it("the step bar: signed is signed, and what it waits for next stands under the payment", () => {
+    const at = (Q: Page, p: object | null, eng: object = {}) => Q.trailOf(inv({ status: "waiting_cfo", updated_at: "2026-12-21", proposal_id: "P-1" }), [], p, eng).slice(2, 4).map((s) => [s[2], s[3]]);
+    const sig = { id: "P-1", status: "APPROVED", signed_note: {} };
+    expect(at(P, { id: "P-1", status: "PENDING_APPROVAL" })).toEqual([["now", expect.stringMatching(/^Waits since/)], ["todo", ""]]);
+    expect(at(P, sig)).toEqual([["done", "Signed"], ["now", "Waits before it is sent"]]);
+    expect(at(P, { ...sig, blocked: { check: "eur_floor" } })).toEqual([["done", "Signed"], ["now", "Signed. Stopped before it was sent"]]);
+    expect(at(P, sig, { cancel_window: { waiting: [], held: [{ proposal_id: "P-1", state: "held" }] } })[1]).toEqual(["now", "Signed. Waits until you confirm it"]);
+    expect(at(P, { ...sig, status: "EXECUTED" })[1]).toEqual(["now", "Sent, waiting for the bank"]);
+    expect(at(P, { ...sig, kind: "bank_file_payment" })[1]).toEqual(["now", "Its file is not made yet"]);
+    expect(at(page(true), sig)).toEqual([["done", "Ondertekend"], ["now", "Wacht nog voor verzending"]]);
+  });
+  it("a refusal on a Dutch page is in Dutch, or says that its reason stands in English", () => {
+    const r = (refused: string) => ({ currency: "EUR", funding: { balance: "1.00", floor: "0" }, rail: { method: "SWIFT" }, rule: {}, refused });
+    const last = (Q: Page, s: string) => Q.whyOf(r(s)).at(-1);
+    expect(last(P, STOP_WORDS)![1]).toMatch(/^The CFO pulled the emergency stop/);
+    expect(new Function("L", "NL", `${NL_JS};return nx`)({ x: NL_EXACT, p: NL_PATTERNS }, true)(STOP_WORDS)).toMatch(/^de CFO trok de noodstop/);
+    expect(last(page(true), "some words nobody translated")![1]).toMatch(/^Een controle hield hem tegen .* in het Engels/);
   });
   it("a held one says why", () => {
     expect(P.payState(inv({ status: "blocked", findings: [{ code: "possible_fraud", level: "block", signals: [{ code: "bank_details_changed" }] }] }), null)).toMatch(/[Bb]ank account differs/);

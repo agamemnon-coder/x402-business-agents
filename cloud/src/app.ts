@@ -1124,7 +1124,7 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps), only with kyb: its completed business identity check (docs/pilot/kyb.md), checked before anything is made. A sandbox company stays one.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict(),
-      sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional() }).strict(), 16_000);
+      sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional(), /** The pages' language for everyone, and the invite's; without it Dutch, as before. */ language: z.enum(["nl", "en"]).optional() }).strict(), 16_000);
     // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
     if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
     const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env)) : null;
@@ -1134,7 +1134,7 @@ export const ROUTES: Route[] = [
     const iso = c.now.toISOString();
     // Two requests for one address can both pass the check above; the unique slug lets one in, the other gets a 409.
     try {
-      await c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at) VALUES (?, ?, ?, ?)", [id, b.slug, b.name, iso]);
+      await c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at, language) VALUES (?, ?, ?, ?, ?)", [id, b.slug, b.name, iso, b.language ?? "nl"]);
     } catch (e) {
       if (/UNIQUE constraint failed/i.test(String((e as Error).message ?? e))) return err(409, `the address ${b.slug} is taken`);
       throw e;
@@ -1154,7 +1154,7 @@ export const ROUTES: Route[] = [
     // 18 Dec 2026: its mail address, <slug>@<MAIL_DOMAIN>, routed to this Worker (./mailRoute.ts); a failure is said, not fatal.
     const mail = c.env.mailDomain && c.env.outbound ? await routeMailFor(c.env.outbound, c.env.mailRoute, b.slug) : null;
     if (mail && !mail.routed) logEvent("warn", "mail_route_not_made", { tenant: id, why: mail.why }, c.now);
-    return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, ...(mail ? { mail } : {}), owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
+    return json(201, { tenant: { id, slug: b.slug, name: b.name, language: b.language ?? "nl", ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, ...(mail ? { mail } : {}), owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
   { method: "POST", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: put a company's records on legal hold (P15-017): { reason } (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ reason: z.string().trim().min(3).max(500) }).strict(), 2_000);
@@ -1973,8 +1973,10 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG.", need: "admin", run: async (c) => {
     const e = await startEnrolment(db(c), c.caller!, c.params[0]!, c.now);
-    // The link names no company or person (red team round 5): the page asks the server what the secret is for.
-    const link = `${c.env.origin}/#/enrol?${new URLSearchParams({ e: e.enrolment_id, k: e.token }).toString()}`;
+    // The link names no company or person (red team round 5): the page asks the server what the secret is for. Only the
+    // language it opens in: the person's own, else the company's (the page can still switch).
+    const lang = (await db(c).one<{ language: string | null }>("users", { id: c.params[0]! }))?.language ?? (await c.env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.language;
+    const link = `${c.env.origin}/#/enrol?${new URLSearchParams({ e: e.enrolment_id, k: e.token, l: lang === "en" ? "en" : "nl" }).toString()}`;
     return json(201, { ...e, link, qr_svg: qrSvg(link) });
   } },
   { method: "GET", path: "/v1/users/{id}/passkeys", summary: "A person's passkeys (their ids and when each was enrolled).", need: "admin", run: async (c) => {

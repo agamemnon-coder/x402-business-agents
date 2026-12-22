@@ -22,6 +22,7 @@ import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { pilotPrecheck, reserveIntake } from "../pilot.js";
+import { pilotWindow } from "../pilotWindow.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { askBankWords, clearCheckWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
@@ -415,7 +416,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false });
       // Channels that hear what was signed (../alerts.ts): with none, a payment in its waiting time is held, and the page says so first.
       const alert_channels = c.env.sql ? (await liveTargetsOf(c.env.sql, c.caller!.tenantId, c.now)).length : 0;
-      return json(200, { ...st, alert_channels, my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
+      // Why something signed may not go out when its waiting time ends, whatever the company does: Purser's own stop for every
+      // company, or a pilot that is over by then (../pilotWindow.ts). Only looked at: this opens no window.
+      const frozen = (await kit.frozen?.(c)) ?? false, pilot = c.env.sql ? await pilotWindow(c.env.sql, c.caller!.tenantId, c.now, { open: false }) : null;
+      return json(200, { ...st, alert_channels, ...(frozen ? { frozen } : {}), ...(pilot ? { pilot_ends_at: pilot.ends_at } : {}), my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
     { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);

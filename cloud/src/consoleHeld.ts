@@ -9,15 +9,18 @@
 import { NO_ALERT_TARGET } from "./alerts.js";
 
 /** Why it is held, in words, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
-export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');`;
+export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
+// Why something signed does not go out when its waiting time (at) ends, so no page names that time then: all payments of the
+// company are stopped, Purser stopped for everybody, or its pilot is over by then. Null: it goes out at that time.
+const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
 
 export const HELD_JS = String.raw`
 // --- Signed, and not on its way by itself (cloud/src/consoleHeld.ts) ----------------------------------------------------
 ` + HELD_KEY_JS + String.raw`
 const holdFor=(eng,id)=>(((eng&&eng.cancel_window)||{}).held||[]).find((h)=>h.proposal_id===id)||null;
 const windowFor=(eng,id)=>(((eng&&eng.cancel_window)||{}).waiting||[]).find((h)=>h.proposal_id===id)||null;
-// Its waiting time, and never a time it goes out at while all payments are stopped.
-const goesNote=(eng,when,cls)=>eng&&eng.emergency_stop&&eng.emergency_stop.on?note(t('cs.eng.goes_stopped'),'warn'):note(when,cls||'info');
+// Its waiting time (at: when it ends), and never a time it goes out at when it does not.
+const goesNote=(eng,at,when,cls)=>{const no=goesNever(eng,at);return no?note(no,'warn'):note(when,cls||'info')};
 // When it goes out, in the words of its way: a payment from the company's own bank goes nowhere, its file is made (./consoleOwnBank.ts).
 const goesAt=(q,at,told)=>q.kind===OB_KIND?obw('waits',{when:stamp(at)}):told?t('cs.eng.waits_until',{when:stamp(at)}):t('cs.eng.goes_at',{when:stamp(at)});
 const channelLink=(cls)=>{const a=el('a',cls||'',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a};
@@ -52,14 +55,14 @@ function heldView(q,eng,h,o,P){
 async function decidedAfter(q,r,o){
   engineStale();const eng=await engineStatus(),now=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(q.id))).proposal,s=r.settled||{},P=decidedParts(now,o);
   if(decidedCard(now,eng,o)){await o.moved();return}
-  if(r.status==='waits_in_window')P.draw([goesNote(eng,goesAt(now,r.cooldown_until)),P.cancel()]);
+  if(r.status==='waits_in_window')P.draw([goesNote(eng,r.cooldown_until,goesAt(now,r.cooldown_until)),P.cancel()]);
   else if(now.kind===OB_KIND&&now.status==='EXECUTED')o.draw([o.file?o.file(now):note(obw('h_made'),'ok'),o.said]);
   else o.draw([s.invoice_status==='paid'?note(t('cs.eng.let_go_paid'),'ok'):!s.error&&now.status==='EXECUTED'||s.transfer_status&&!/^(FAILED|CANCELLED)$/i.test(s.transfer_status)?note(t('cs.eng.let_go_sent'),'info'):note(t('cs.eng.let_go_not',{why:s.error||t('cs.eng.let_go_check')}),'bad'),o.said]);
   await o.moved()}
 // A channel takes seconds: asked again a few times while this is on the page, then the page is left as it stands.
 function tellingAgain(q,o,n){if(n>8)return;setTimeout(async()=>{if(!o.said.isConnected)return;
   try{engineStale();const eng=await engineStatus(),h=holdFor(eng,q.id);if(!o.said.isConnected)return;if(h&&h.state!=='held'){tellingAgain(q,o,n+1);return}
-    if(decidedCard(q,eng,o))return;const w=windowFor(eng,q.id),P=decidedParts(q,o);P.draw([w?goesNote(eng,goesAt(q,w.not_before,true)):null,...P.terms(),P.cancel()])}catch(e){}},n<4?1500:4000)}
+    if(decidedCard(q,eng,o))return;const w=windowFor(eng,q.id),P=decidedParts(q,o);P.draw([w?goesNote(eng,w.not_before,goesAt(q,w.not_before,true)):null,...P.terms(),P.cancel()])}catch(e){}},n<4?1500:4000)}
 /** A batch signed elsewhere than on a payment's own page: the same card in a box of its own, or null when it goes out by itself. */
 async function decidedBox(id,moved){
   engineStale();const [eng,x,m]=await Promise.all([engineStatus(),engineCall('/v1/engine/proposals/'+encodeURIComponent(id)),me()]),box=el('div','card panel pay'),said=el('div',''),sc=m.scopes||[];said.setAttribute('role','status');
