@@ -111,6 +111,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
+| Put a phone number on file that the owner found themselves, for a changed account with no number from before the change (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/callbacks/accounts/{id}/phone` | yes | yes | no | no | no | no | none (session only) |
 | Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | none (session only) |
 | See the changes API keys proposed | `GET /v1/changes` | yes | yes | no | no | no | no | admin |
 | Confirm a change an API key proposed (a signed-in owner, a passkey assertion over that change's own challenge) | `POST /v1/changes/{id}/confirm` | yes | yes | no | no | no | no | admin |
