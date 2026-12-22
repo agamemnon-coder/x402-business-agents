@@ -83,7 +83,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_clone_holds", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks"],
+    // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
+    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },

@@ -18,6 +18,8 @@ const fact = (id: string): string => {
   if (!f) throw new Error(`docs/evidence/agent-facts.json has no fact ${id}`);
   return String(f.value);
 };
+/** The record a fact rests on, so a line's link always goes to the run its figure comes from. */
+const recordOf = (id: string): string => facts.facts.find((x) => x.id === id)!.record;
 const ofNl = (v: string): string => v.replace(" of ", " van de ");
 
 export const CLAIMS: readonly Claim[] = [
@@ -42,7 +44,7 @@ export const CLAIMS: readonly Claim[] = [
     nl: "Purser weigert een factuur die al betaald is, en houdt een gewijzigd rekeningnummer vast totdat een mens het heeft bevestigd.",
   },
   {
-    id: "attacks", record: "docs/zero-trust/report.json", proof: "",
+    id: "attacks", record: recordOf("attacks-stopped"), proof: "",
     en: `In Purser's own attack report, ${fact("attacks-stopped")} attacks on the payment path were stopped, on test money.`,
     nl: `In het eigen aanvalsrapport van Purser zijn ${ofNl(fact("attacks-stopped"))} aanvallen op het betaalpad gestopt, met testgeld.`,
   },
@@ -65,4 +67,4 @@ export const SANDBOX_LINE: Record<Lang, string> = {
 export const NO_CUSTOMERS_LINE = "Purser has no customers yet.";
 export const MONEY_FACT = { value: fact("money"), record: "docs/evidence/agent-facts.json" };
 /** The attack figure as its record's fact has it (the claim "attacks" is held to it by the test). */
-export const ATTACKS_FACT = { value: fact("attacks-stopped"), record: facts.facts.find((x) => x.id === "attacks-stopped")!.record };
+export const ATTACKS_FACT = { value: fact("attacks-stopped"), record: recordOf("attacks-stopped") };

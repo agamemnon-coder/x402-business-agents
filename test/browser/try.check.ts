@@ -1465,7 +1465,7 @@ for (const [kind, scheme] of [["clean", "light"], ["hidden", "dark"]] as const) 
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${ORIGIN}/${new URL(CLOUD_URL).hash}`);
   // 21 Nov (Max): opening Purser Cloud lands on the Overview, a guest's too (was: Invoices, Waits for Face ID).
-  await page.waitForSelector(".dash", { timeout: 20_000 });
+  await page.waitForSelector(".td-h", { timeout: 20_000 });
   const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("purser.cloud.session") ?? "{}") as { guest?: boolean });
   ok(stored.guest === true && new URL(page.url()).hash === "#/overview" && errors.length === 0, `guest: ${new URL(CLOUD_URL).hash} opens the demo company's Overview as a guest, with no page error (${errors.join(" | ")})`);
   await ctx.close();
