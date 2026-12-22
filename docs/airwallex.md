@@ -36,12 +36,6 @@ Each Airwallex call Purser makes: its method and path as the code (`src/airwalle
 
 Runs of 29 and 30 October are cited, with their date, only where no later run shows the step. Every live run: [docs/runs/README.md](runs/README.md).
 
-**In Purser Cloud's Connections** (label: sandbox): agent cards with the CFO's limits, FX quotes inside the signed terms,
-transfers that carry the hash the CFO signed (`metadata.approval_sha256`), the payee's name check and Airwallex's own
-approval as a second lock, each below. A company's own Airwallex account connects by OAuth once the platform has
-registered its Airwallex app; its runner then sets `AIRWALLEX_OAUTH=on` ([real-customers.md](real-customers.md)). Until
-then Purser's own sandbox runs.
-
 ## Three more Airwallex capabilities (12 November; sandbox, test money; each behind its own flag, off by default)
 
 32 Airwallex calls in all, of the 40 approved for this work, counted by the call log. Signed by a labelled virtual test
@@ -328,7 +322,7 @@ There are two roles. The code reads either key from the same two variables (`AIR
 
 ### The company key
 
-The key of a company's own Airwallex account, as in the main run and on 7 November.
+The key of a company's own Airwallex account (main run, 7 November), or OAuth: [real-customers.md](real-customers.md).
 
 | Resource | Endpoints | Permission |
 |---|---|---|

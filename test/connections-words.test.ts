@@ -52,7 +52,7 @@ describe("the registry's words", () => {
 
   it("leave nothing behind: every technical fact that stood in the catalogue is in the guide the entry links to", () => {
     const FACTS: Record<string, string[]> = {
-      airwallex: ["OAuth", "FX quotes", "metadata.approval_sha256", "payee's name check", "second lock"], alta: ["METAL_RPC_URL", "wallet per agent", "x402", "two passkeys", "anchored on chain"],
+      airwallex: ["own Airwallex account (main run, 7 November), or OAuth: [real-customers.md]", "an FX quote", "metadata.approval_sha256", "checks the account and name before the CFO is asked", "Airwallex has its own lock"], alta: ["METAL_RPC_URL", "wallet per agent", "x402", "two passkeys", "anchored on chain"],
       "visa-airi": ["KIT11_AIRI_RAIL=on", "Airwallex sandbox keys", "Airi's test card", "Visa Intelligent Commerce"], "agent-api": ["npm run -s mcp", "KIT11_AGENT", "29 October", "request_limit_raise"],
       t0: ["T0_API_KEY", "npm run t0", "shared sandbox entity", "account by account"], mcp: ["read tools, resources and prompts", "OAuth 2.1", "connector token", "Windsurf", "Le Chat", "GitHub Copilot"],
       claude: ["Add custom connector", "/mcp", "13 Nov", "iOS app", "Claude Code"], chatgpt: ["Client ID", "OAuth", "OpenAI"], cursor: ["mcp.json", "Add to Cursor"], vscode: ["Add to VS Code", "MCP: Add Server", "agent mode"],
