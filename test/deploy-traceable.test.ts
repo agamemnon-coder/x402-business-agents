@@ -180,7 +180,7 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
 
   it("deploys the bundle's script with --no-bundle and the commit stamp; kit11's relay token goes on stdin only", () => {
     const stamp = stampArgs(SHA, new Date("2026-11-30T10:00:00Z"));
-    expect(deploySteps(tryT, "/b", stamp, undefined, node).slice(1)).toEqual([
+    expect(deploySteps(tryT, "/b", stamp, undefined, node).slice(2)).toEqual([
       { cmd: node, args: [WRANGLER, "deploy", "/b/purser-try/worker/entry.js", "--no-bundle", "--assets", "/b/purser-try/assets", "-c", "cloud/wrangler.try.jsonc", ...stamp] },
     ]);
     const token = "r".repeat(64);
