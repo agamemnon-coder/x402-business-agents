@@ -102,7 +102,7 @@ describe("the five lines", () => {
     const alone = structuredClone(paid);
     alone.approvals = [{ ...paid.approvals[0]!, approver: "Purser's code", method: "policy", note: "Within the limit to pay alone (EUR 500.00).", passkeys: [] }];
     const l2 = load("en", async () => null).dossierLines(alone, tr("en"), ma, day);
-    expect([l2[2]![1], l2[3]![1]]).toEqual(["Within the limit to pay alone (EUR 500.00).", "Nobody: within the limit, Purser's code paid it alone."]);
+    expect([l2[2]![1], l2[3]![1]]).toEqual(["Within the limit to pay alone (EUR 500.00).", "Nobody: within the limit, Purser's code approved it alone."]);
     // A signature that no longer checks out is said, not hidden.
     paid.signature = { verifies: false, detail: "changed" };
     expect(load("en", async () => null).dossierLines(paid, tr("en"), ma, day)[3]![1]).toMatch(/does not check out today\.$/);
@@ -120,3 +120,38 @@ describe("the five lines", () => {
     for (const k of Object.keys(MESSAGES.en).filter((x) => x.startsWith("cs.dos."))) expect({ k, nl: !!(MESSAGES.nl as Record<string, string>)[k] }).toEqual({ k, nl: true });
   });
 });
+
+describe("one true sentence per status, on a payment the engine made (review a6246)", () => {
+  it("paid only on the bank's PAID; the reason from the rationale; no checks without an invoice; a model only when one read it; below the limit but signed", async () => {
+    const { FakeAuthenticator } = await import("../src/redteam/authenticator.js");
+    const { ORIGIN: O, RP } = await import("./support/cloud.js");
+    const pay = await c.req("GET", "/v1/engine/proposals/P-0001", { key: A.session });
+    const proposal = pay.json.proposal as { terms_sha256: string; challenge: string };
+    const phone = new FakeAuthenticator();
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+    await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: O, rpId: RP }) } });
+    expect((await c.req("POST", "/v1/engine/proposals/P-0001/approve", { key: A.session, body: { terms_sha256: proposal.terms_sha256, credential: phone.sign({ challenge: proposal.challenge, origin: O, rpId: RP, counter: 1 }) } })).json.status).toBe("approved");
+    const real = (await c.req("GET", "/v1/engine/proposals/AP-0001/dossier", { key: A.session })).json.dossier as PaymentDossier;
+    const L = (x: PaymentDossier) => load("en", async () => null).dossierLines(x, tr("en"), ma, day);
+    const m = (fn: (x: PaymentDossier) => void) => { const x = structuredClone(real); fn(x); return L(x); };
+    expect(real.payment.status).toBe("EXECUTED");
+    expect(L(real)[4]![1]).toBe(`Paid, EUR ${real.payment.amount}; the bank says PAID.`);
+    expect(L(real)[3]![1]).toMatch(/signed with .*The signature checks out today\.$/);
+    expect(m((x) => { x.rail.transfers = [{ ...x.rail.transfers[0]!, status: "FAILED", failure_reason: "account closed" }]; })[4]![1]).toBe("Sent, but the bank says FAILED: not paid. Account closed.");
+    expect(m((x) => { x.rail.transfers = [{ ...x.rail.transfers[0]!, status: "PROCESSING" }]; })[4]![1]).toBe("Sent to the bank; it says PROCESSING. Not paid yet.");
+    expect(m((x) => { x.payment.status = "APPROVED"; })[4]![1]).toBe("Signed; not sent to the bank yet.");
+    expect(m((x) => { x.payment.status = "EXECUTING"; })[4]![1]).toBe("Being sent to the bank now; not paid yet.");
+    expect(m((x) => { x.payment.status = "EXPIRED"; })[4]![1]).toBe("Expired: nobody signed in time. Nothing was paid.");
+    expect(m((x) => { x.payment.status = "FAILED"; x.audit.rows.push({ seq: 999, ts: "2026-12-05T10:00:00Z", actor: "system", event: "payment.rationale", subject: "P-0001", payload: { refused: "the balance is below the floor" }, prev_hash: "", row_hash: "" }); })[4]![1]).toBe("Held: the balance is below the floor");
+    // No invoice: no checks said to have passed.
+    expect(m((x) => { x.checks.invoices = []; })[1]![1]).toBe("No invoice: no invoice checks ran.");
+    // Read by code, by a structured e-invoice, by nothing, by a model: each as it was.
+    expect(L(real)[0]![0]).toBe("What was read");
+    expect(m((x) => { x.checks.invoices[0]!.read_by = "peppol-bis-3"; })[0]).toEqual(["What was read", expect.stringMatching(/Read from its structured e-invoice \(peppol-bis-3\), without a model\.$/)]);
+    expect(m((x) => { x.checks.invoices[0]!.read_by = "none"; })[0]![1]).toMatch(/No reading is on record\.$/);
+    expect(m((x) => { x.checks.invoices[0]!.read_by = "claude-sonnet-4-5"; })[0]).toEqual(["What the AI read", expect.stringMatching(/Read by claude-sonnet-4-5\.$/)]);
+    // Below the limit and signed by a person all the same.
+    expect(m((x) => { (x.policy.at_approval ?? x.policy.at_proposal)!.values["ap.alone_eur"] = "5000.00"; })[2]![1]).toMatch(/^Below the limit to pay alone \(EUR 5000\.00\), and signed by a person all the same\./);
+  }, 120_000);
+});
+
