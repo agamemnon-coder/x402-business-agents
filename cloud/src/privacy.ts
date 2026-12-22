@@ -399,7 +399,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs"] as const;
+export const EDGE_TENANT_TABLES = ["monthly_digests", "digest_settings", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;

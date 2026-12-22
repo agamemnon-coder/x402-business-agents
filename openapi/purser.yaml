@@ -4700,6 +4700,82 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/records/digests":
+    get:
+      operationId: listMonthlyDigests
+      tags:
+        - Company
+      summary: "The monthly digests kept for the company (an owner), newest first: month, when made, SHA-256; whether their e-mail is on; and this month so far, read now from the company's records (not kept)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/digests/{month}":
+    get:
+      operationId: getMonthlyDigest
+      tags:
+        - Company
+      summary: "One kept monthly digest (YYYY-MM): what was paid and who signed it, what was held and why, the limits and suppliers that changed, the exports of the company's data; with its SHA-256."
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/digest-mail":
+    post:
+      operationId: setDigestMail
+      tags:
+        - Company
+      summary: "Switch the monthly digest's e-mail on or off (a signed-in owner, with a fresh passkey assertion): { on }. Every owner is told, whichever way; the digest stays in the portal either way."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/deactivate":
     post:
       operationId: deactivateUser

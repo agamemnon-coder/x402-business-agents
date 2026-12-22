@@ -10,6 +10,7 @@ import { handle } from "../../cloud/src/app.js";
 import { EN } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { addPerson, stepUpHeaders, testCloud } from "../support/cloud.js";
+import { runMonthlyDigests } from "../../cloud/src/monthlyDigest.js";
 
 const shots = process.argv[2] ?? "";
 const AXE = process.argv[3] ? readFileSync(process.argv[3], "utf8") : "";
@@ -34,6 +35,15 @@ await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Acc
 await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
 const fp = (await c.req("GET", "/v1/access-review", { key: t.session })).json.fingerprint as string;
 ok((await c.req("POST", "/v1/access-review/sign-off", { key: t.session, headers: h, body: { fingerprint: fp } })).status === 200, "the owner signed the access review off");
+// A month of made-up payments for the digest (the read model's rows as the engine's sync writes them; test money).
+const row = async (id: string, vendor: string, status: string, at: string, r: Record<string, unknown>) => c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?, 1, ?, ?)",
+  [t.id, id, vendor, `INV-${id.slice(3)}`, at.slice(0, 10), String(r.amount), status, "a".repeat(64), at, at, JSON.stringify({ id, vendor, rationale: r }), "b".repeat(64)]);
+const day0 = new Date().toISOString().slice(0, 8);
+await row("AP-0101", "Paperclip BV", "paid", `${day0}02T09:00:00.000Z`, { outcome: "executed", amount: "120.50", currency: "EUR", payee: "Paperclip BV", rule: { by_code: true }, approval: { by: "Purser's code", method: "policy", at: `${day0}02T09:00:00.000Z` } });
+await row("AP-0102", "Hollands Hout", "paid", `${day0}03T11:00:00.000Z`, { outcome: "executed", amount: "2400.00", currency: "EUR", payee: "Hollands Hout", rule: { by_code: false }, approval: { by: "Clara Jansen", method: "passkey", at: `${day0}03T10:58:00.000Z` } });
+await row("AP-0103", "Unknown Trading Ltd", "held", `${day0}04T15:00:00.000Z`, { outcome: "refused", amount: "990.00", currency: "EUR", payee: "Unknown Trading Ltd", refused: "the bank account changed since the last payment" });
+const nextMonth = new Date(); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 2);
+ok((await runMonthlyDigests({ sql: c.env.sql }, nextMonth)) >= 1, "this month's digest is kept");
 const PORT = 9500 + Math.floor(Math.random() * 300), ORIGIN = `http://localhost:${PORT}`;
 c.env.origin = ORIGIN; c.env.rpId = "localhost";
 const server = createServer(async (req, res) => {
@@ -57,6 +67,12 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
     return [[heads.join("|") === "People|API keys|Outside agents", `people, keys, outside agents (${heads.join(", ")})`],
       [/^Signed off on /.test((await p.locator(".rec-state").textContent()) ?? ""), "the last sign-off said"],
       [(await p.locator("#rec-sign").count()) === 1, "an owner may sign it off"],
+      [(await p.locator("#view .pill").count()) === 0, "no pills"]];
+  } },
+  { name: "monthly", hash: "#/records/monthly", wait: ".rec-month", check: async (p) => {
+    const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
+    return [[heads.includes("Paid") && heads.includes("Held") && heads.includes("Kept digests"), `paid, held, kept (${heads.join(", ")})`],
+      [(await p.locator("#rec-mail").count()) === 1, "an owner may switch the e-mail"],
       [(await p.locator("#view .pill").count()) === 0, "no pills"]];
   } },
 ];

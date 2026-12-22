@@ -47,6 +47,7 @@ import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
+import { buildDigest, digestMailOn, keptDigest, keptDigests, monthOf, setDigestMail } from "./monthlyDigest.js";
 import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REVIEW_EVERY_DAYS, ReviewRefused, signOff } from "./accessReviewSign.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
@@ -1927,13 +1928,30 @@ export const ROUTES: Route[] = [
     const sent = await body(c, z.object({ fingerprint: z.string().max(80) }).strict(), 1_000);
     const me = await c.env.sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [c.caller!.tenantId, c.caller!.principal]);
     try {
-      const s = await signOff({ sql: c.env.sql, outbound: c.env.outbound, retryDelayMs: c.env.retryDelayMs }, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, name: me?.display_name ?? "", fingerprint: sent.fingerprint, now: c.now });
+      const s = await signOff({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs }, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, name: me?.display_name ?? "", fingerprint: sent.fingerprint, now: c.now });
       c.audit.detail = { ...(c.audit.detail ?? {}), fingerprint: s.fingerprint };
       return json(200, { signed: s, due_at: new Date(Date.parse(s.at) + REVIEW_EVERY_DAYS * 86_400_000).toISOString() });
     } catch (e) {
       if (e instanceof ReviewRefused) return json(e.status, { error: e.message, code: e.code });
       throw e;
     }
+  } },
+  { method: "GET", path: "/v1/records/digests", summary: "The monthly digests kept for the company (an owner), newest first: month, when made, SHA-256; whether their e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
+    const tenantId = c.caller!.tenantId;
+    return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_on: await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });
+  } },
+  { method: "GET", path: "/v1/records/digests/{month}", summary: "One kept monthly digest (YYYY-MM): what was paid and who signed it, what was held and why, the limits and suppliers that changed, the exports of the company's data; with its SHA-256.", need: "admin", run: async (c) => {
+    const month = c.params[0]!;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequest("month is YYYY-MM");
+    const d = await keptDigest(c.env.sql, c.caller!.tenantId, month);
+    return d ? json(200, d) : err(404, "no digest kept for that month");
+  } },
+  { method: "POST", path: "/v1/records/digest-mail", summary: "Switch the monthly digest's e-mail on or off (a signed-in owner, with a fresh passkey assertion): { on }. Every owner is told, whichever way; the digest stays in the portal either way.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "switches the digest's e-mail");
+    const b = await body(c, z.object({ on: z.boolean() }).strict(), 200);
+    const r = await setDigestMail({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs }, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, on: b.on, now: c.now });
+    c.audit.detail = { ...(c.audit.detail ?? {}), mail_on: b.on };
+    return json(200, r);
   } },
   { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");

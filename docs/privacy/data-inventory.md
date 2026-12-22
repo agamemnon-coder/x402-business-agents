@@ -91,6 +91,8 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `export_links_used` | Spent download links (a nonce) | Technical | Security (f) | 15 minutes | `sweepExports` |
 | `security_events` | The company's own security events: who (an id), what, when | Security | Security (f) | Until the purge | `purgeExpired` |
 | `security_log` | The platform's security log: kind, company id, actor id, network (IP cut to its network), route, status | Personal: online identifiers | Security (f) | A year; a database trigger refuses an earlier delete | `pruneSecurityLog` (daily) |
+| `monthly_digests` | The monthly digest kept for the owners: company id, month, the digest (what was paid and who signed, what was held, limit and supplier changes, exports), its SHA-256, whether it was mailed | Business | Accountability (f) | Until the purge | `purgeExpired` |
+| `digest_settings` | Whether the monthly digest's e-mail is on, who changed it and when | Technical | Accountability (f) | Until the purge | `purgeExpired` |
 | `security_findings` | Standing integrity findings: company id, kind, a SHA-256 of the details that name it, when first and last seen, how often | Technical | Security (f) | Until the purge, or a year after it was last found | `purgeExpired`, `pruneSecurityLog` (daily) |
 | `rate_hits` | Request counters per key, person or network | Online identifiers | Security (f) | A day | `purgeExpired`'s housekeeping |
 | `push_log`, `runner_health` | Pushes from the runner and its health reports | Technical | Contract (b) | Until the purge | `purgeExpired` |

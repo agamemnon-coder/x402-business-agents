@@ -44,6 +44,32 @@ REC_PAGES.access=async function(body){
   body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out,fp]),
     recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')));
 };
+// Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner.
+function recDigest(d){
+  const mon=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
+  const paid=d.paid.map((p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):''].filter(Boolean).join(' · '),mon(p.currency,p.amount)));
+  const held=d.held.map((h)=>recRow(h.payee,[h.invoice,h.why].filter(Boolean).join(' · '),mon(h.currency,h.amount)));
+  const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
+  const reads=d.reads.map((r)=>recRow(r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
+  const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
+  return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:String(d.reads.length)})),
+    recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),
+    recList(t('cs.rec.mo.limits'),d.limits.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.suppliers'),d.suppliers.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.reads'),reads,t('cs.rec.mo.none'))];
+}
+REC_PAGES.monthly=async function(body){
+  const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
+  const r=await api('/v1/records/digests');
+  const out=el('div','');out.setAttribute('role','status');
+  let sw=null;
+  if(owner){sw=btn(t(r.mail_on?'cs.rec.mo.mail_off':'cs.rec.mo.mail_on'),'','mail');sw.id='rec-mail';
+    sw.onclick=async()=>{sw.disabled=true;out.replaceChildren();try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();await api('/v1/records/digest-mail',{method:'POST',body:{on:!r.mail_on}});await REC_PAGES.monthly(body)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{sw.disabled=false}}}
+  const kept=r.items.map((x)=>{const f=el('details','rec-month',[el('summary','',[el('b','',x.month),el('span','rec-sub',t('cs.rec.mo.made',{at:recDay(x.made_at),sha:String(x.sha256).slice(0,12)+'…'}))])]);
+    let done=false;f.addEventListener('toggle',async()=>{if(!f.open||done)return;done=true;try{const d=await api('/v1/records/digests/'+x.month);f.append(...recDigest(d.digest))}catch(e){if(!(e instanceof Expired))f.append(note(e.message,'bad'))}});return f});
+  body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t(r.mail_on?'cs.rec.mo.on':'cs.rec.mo.off')),el('div','row2',[sw].filter(Boolean)),out,el('p','fine',t('cs.rec.mo.fine'))]),
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.now',{month:recMonth(r.this_month.month)})),...recDigest(r.this_month)]),
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
+};
+const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
 `;
 
 /** The pages' look: rows on one card, as Connections draws them; the design's tokens only. */
@@ -64,5 +90,9 @@ export const RECORDS_CSS = String.raw`
 #view .rec-tx b { font-weight: 600; overflow-wrap: anywhere; }
 #view .rec-sub { color: var(--muted); font-size: 14px; }
 #view .rec-said { color: var(--text); font-size: 14px; text-align: right; }
+#view .rec-sec .rec-sec { margin: 14px 0 0; }
+#view .rec-sec .rec-h { font-size: 17px; }
+#view details.rec-month { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 10px; }
+#view details.rec-month summary { cursor: pointer; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
 @media (max-width: 760px) { #view li.rec-row { grid-template-columns: 1fr; } #view .rec-said { text-align: left; color: var(--muted); } }
 `;
