@@ -74,9 +74,9 @@ function payState(i,p,twin,bank){const s=i.status,sent=p&&['EXECUTED','EXECUTING
   if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
   if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
-function detailTop(i,p,twin,bank){
+function detailTop(i,p,twin,bank,copy){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!(i.own_bank&&i.own_bank.state==='booked');
-  const h=el('h1','',pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
+  const h=el('h1','',(copy?t('cs.copy.h')+': ':'')+pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
   return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin,bank)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
 function happenedOf(i,evs,x){

@@ -287,9 +287,18 @@ function whyRecord(i,bank){const why=whyHas(i);if(!why)return null;const ww=rati
 // sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
 // signed or paid from here, and the reason is the finding's own words, shown as text.
 const WOULD_IC={pay_alone:'circle-check',ask_cfo:'scan-face',hold:'triangle-alert',wait:'clock',block:'octagon-x'};
-function wouldCard(v){const w=v&&v.would;if(!w)return null;
+function wouldCard(v,may){const w=v&&v.would;if(!w)return null;const c=v.practice_copy,free=['pay_alone','ask_cfo'].includes(w.route)||(w.route==='wait'&&w.code==='new_supplier');
+  // A practice copy (POST /v1/sandbox/copies): a new invoice on a test account to try the signing with; this one is not touched.
+  let next=null;const said=el('div','');said.setAttribute('role','status');
+  if(c&&c.id){const go=el('a','btn primary',t('cs.would.copy_go'));go.href='#/invoices/'+encodeURIComponent(c.id);next=el('div','acts',go)}
+  else if(may&&free){const b=btn(t('cs.would.copy'),'primary','copy');b.id='practice-copy';b.onclick=async()=>{b.disabled=true;said.replaceChildren();
+    try{const r=await api('/v1/sandbox/copies',{method:'POST',body:{invoice_id:v.id}});engineStale();location.hash='#/invoices/'+encodeURIComponent(r.invoice.id)}
+    catch(e){b.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};next=el('div','',[el('p','sub',t('cs.would.copy_sub')),el('div','acts',b)])}
   return el('div','card panel would would-'+w.route,[el('div','would-h',[el('span','would-ic',[ic(WOULD_IC[w.route]||'info')]),el('div','',[el('span','would-eye',t('cs.would.h')),el('b','',t('cs.would.'+w.route))])]),
-    w.reason?el('p','would-why',String(w.reason)):null,el('p','fine',t('cs.would.sandbox'))])}
+    w.reason?el('p','would-why',String(w.reason)):null,el('p','fine',t('cs.would.sandbox')),next||(c||free?null:el('p','fine',t('cs.would.copy_held'))),said])}
+// On the copy itself: what it is, and the way back to the invoice it was made of.
+function copyCard(v){const c=v&&v.practice_copy;if(!c||!c.of)return null;const a=el('a','',t('cs.copy.of'));a.href='#/invoices/'+encodeURIComponent(c.of);
+  return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a])])}
 async function invoiceView(id){
   title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
@@ -303,11 +312,11 @@ async function invoiceView(id){
   // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
   const steps=()=>{const b=trailBar(cur0,entries);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
-  let top=detailTop(i,req,held(),bank),trail=steps(),paper=invoiceDoc(i,null);
+  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,isCopy),trail=steps(),paper=invoiceDoc(i,null);
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
+  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,isCopy),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
@@ -336,7 +345,7 @@ async function invoiceView(id){
   // panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
   // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
   // one fold at the end.
-  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),copyCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
   view().replaceChildren(...[back,kept,top,trail,noteAt,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));

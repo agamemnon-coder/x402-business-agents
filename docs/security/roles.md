@@ -96,6 +96,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Upload a supplier invoice | `POST /v1/engine/documents` | yes | yes | no | no | no | yes | admin |
 | Generate a scenario pack of test invoices (a sandbox company only; 10 Dec) | `POST /v1/sandbox/generate` | yes | yes | no | no | no | yes | admin |
 | Type in a test invoice (a sandbox company only; 10 Dec) | `POST /v1/sandbox/invoices` | yes | yes | no | no | no | yes | admin |
+| Make a practice copy of one's own invoice, blocked for its real bank account (a sandbox company only, a signed-in person, never a key; 22 Dec) | `POST /v1/sandbox/copies` | yes | yes | no | no | no | yes | admin |
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
 | Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | no | admin |

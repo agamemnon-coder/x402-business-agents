@@ -205,6 +205,7 @@ const EVENTS: Record<string, Pick> = {
   // (key freeze, src/policy/emergencyStop.ts) pulled and lifted shows here.
   "policy.changed": copy("key", "from", "to"),
   // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
+  "ap.practice_copy": copy("of"),
   "person_stop.set": copy("by"),
   "person_stop.kept": NONE,
   "person_stop.lifted": copy("proposal_id"),

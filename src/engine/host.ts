@@ -76,6 +76,7 @@ import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
+import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
@@ -376,6 +377,8 @@ export interface InvoiceView {
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
   would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
+  /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
+  practice_copy?: { of: string } | { id: string };
   /**
    * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
@@ -889,6 +892,7 @@ export class EngineHost {
       ...(same ? { same_invoice: same } : {}),
       ...(own ? { own_bank: own } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
+      ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.practiceOf(inv.id)) : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
   }
@@ -921,6 +925,48 @@ export class EngineHost {
     if (cfo) return { route: "ask_cfo", code: cfo.code, reason: cfo.detail };
     const lim = this.aloneLimitOf(inv);
     return lim && lim.within ? { route: "pay_alone", code: null, reason: null } : { route: "ask_cfo", code: null, reason: null };
+  }
+
+  /** The practice copy made of this invoice, or the invoice this copy was made of (ap.practice_copy); null for any other. */
+  private practiceOf(id: string): { of: string } | { id: string } | null {
+    const r = this.deps.db.prepare("SELECT subject, json_extract(payload_json, '$.of') AS of FROM audit_log WHERE event = 'ap.practice_copy' AND (subject = ? OR json_extract(payload_json, '$.of') = ?) ORDER BY seq DESC LIMIT 1").get(id, id) as { subject: string; of: string } | undefined;
+    return r ? (r.subject === id ? { of: r.of } : { id: r.subject }) : null;
+  }
+
+  /**
+   * A practice copy of the company's own invoice (22 Dec 2026; src/lib/practiceCopy.ts, the free trial's test copy from the
+   * same code): a sandbox company only. The original, blocked because its bank account is real, stays exactly as it is and
+   * is never payable here. The copy is an invoice of its own: its own number, a supplier on file with a test IBAN, "Practice
+   * copy" in its number (so in the terms that are signed), on the page and in its note. It goes through the inbox and every
+   * check like any other. An original the checks would hold, were it live, gives no copy. One copy per invoice.
+   */
+  practiceCopy(id: string, by: string): Promise<{ ok: true; copy: InvoiceView; of: string; again: boolean } | { ok: false; code: string; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      const no = (code: string, reason: string) => ({ ok: false as const, code, reason });
+      if (!this.deps.sandbox) return no("not_sandbox", "practice copies are for a sandbox company only: nothing was made");
+      const row = apInvoice(db, id);
+      if (!row) return no("not_found", "no such invoice in this company");
+      const link = this.practiceOf(id);
+      if (link && "of" in link) return no("copy_of_copy", "this is a practice copy already");
+      if (link) return { ok: true as const, copy: this.invoice(link.id)!, of: id, again: true };
+      const inv = this.view(row);
+      if (!inv.would) return no("copy_not_needed", "only an invoice blocked for its real bank account gets a practice copy: nothing was made");
+      if (inv.same_invoice?.held || heldByChecks(inv.would)) return no("copy_held", "the checks hold this invoice, so no practice copy is made of it: decide about the invoice first");
+      const of = { id, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date };
+      const range = copyRangeRefusal(of);
+      if (range) return no(`copy_${range}`, range === "amount" ? "a practice copy takes 100 to 5,000 in the sandbox: nothing was made" : "a practice copy takes euros or dollars in the sandbox: nothing was made");
+      const sup = this.suppliers()[0];
+      if (!sup) return no("no_supplier", "this company has no practice supplier on file yet: nothing was made");
+      let out: UploadResult | ComposeRefusal | null = null;
+      for (const input of copyInputs(of, sup, PRACTICE, now)) {
+        out = await this.write(input, true);
+        if (!("refused" in out) || out.refused.field !== "invoice_no") break;
+      }
+      if (!out || "refused" in out || !out.invoice) return no("copy_refused", out && "refused" in out ? out.refused.message : "the practice copy could not be filed");
+      audit(db, "human", "ap.practice_copy", out.invoice.id, { of: id, by }, now);
+      return { ok: true as const, copy: this.invoice(out.invoice.id)!, of: id, again: false };
+    });
   }
 
   private aloneLimitOf(inv: ApInvoiceRow): { currency: string; amount: string; within: boolean } | null {
@@ -2516,13 +2562,15 @@ export class EngineHost {
    * stays in this company's ledger: it goes to no model outside the engine's own reader and is never logged.
    */
   compose(input: ComposeInput): Promise<UploadResult | ComposeRefusal> {
-    return this.act(async () => {
-      const fields = checkCompose(input, this.suppliers(), this.now());
-      if ("refused" in fields) return fields;
-      // The enterprise layout (src/engine/invoicePdf.ts), billed to this test company.
-      const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: `${this.deps.company.name} · Purser demo` });
-      return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose" });
-    });
+    return this.act(() => this.write(input));
+  }
+
+  /** Inside the queue: the fields checked, the enterprise layout (src/engine/invoicePdf.ts) billed to this company, filed through the inbox. */
+  private async write(input: ComposeInput, practice = false): Promise<UploadResult | ComposeRefusal> {
+    const fields = checkCompose(input, this.suppliers(), this.now());
+    if ("refused" in fields) return fields;
+    const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: practice ? this.deps.company.name : `${this.deps.company.name} · Purser demo`, ...(practice ? { practice } : {}) });
+    return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose" });
   }
 
   /**

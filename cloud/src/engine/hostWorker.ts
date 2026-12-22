@@ -349,6 +349,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
+    practiceCopy: async (id, by) => host.practiceCopy(id, by),
     sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
     terms: async (id) => {

@@ -1324,6 +1324,7 @@ export const LIVE = {
     "proposal.cancelled": "The CFO cancelled the approved payment before it was paid.",
     "proposal.superseded": "A newer payment request took the place of this one.",
     "approval.too_late": "An approval came after the terms ran out. Nothing was approved.",
+    "ap.practice_copy": "A practice copy was made of your own invoice, to pay with test money.",
     "person_stop.set": "All payments were stopped by a person, at once.",
     "person_stop.kept": "A stop of all payments stands again after a restore.",
     "person_stop.lifted": "Payments were started again, signed with the passkey.",
