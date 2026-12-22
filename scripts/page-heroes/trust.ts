@@ -29,7 +29,8 @@ export const FACTS = {
   },
 } as const;
 
-const AMBER = { dark: "#f5b544", light: "#a35a06" } as const;
+/** What is still classical: a quiet slate, not a warning colour; the words say it. */
+const CLASSICAL = { dark: "#8fa5b4", light: "#566a7a" } as const;
 const ZT = FACTS.zeroTrust, PQ = FACTS.postQuantum, GV = FACTS.governance, DG = FACTS.diagrams;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -105,7 +106,7 @@ ${foot(c, bottom + 112, "Purser's code is real; rails, model and phones are stan
 // docs/security/post-quantum.md: the hybrid signature on top, then each kind of crypto with its honest status.
 
 export function postQuantumSvg(theme: Theme): string {
-  const c = C[theme], amber = AMBER[theme];
+  const c = C[theme], amber = CLASSICAL[theme];
   const chip = (x: number, y: number, w: number, text: string, col: string, cls = "") =>
     `<rect${cls ? ` class="${cls}"` : ""} x="${x}" y="${y}" width="${w}" height="30" rx="15" fill="${c.chip}" stroke="${col}" stroke-width="1.4"/><text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" font-family="${MONO}" font-size="13.5" font-weight="800" fill="${col}">${esc(text)}</text>`;
   const rows: { name: string; algo: string; status: string; col: string }[] = [

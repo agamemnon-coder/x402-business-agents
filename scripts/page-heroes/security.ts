@@ -2,10 +2,8 @@
 // Purser logo turns into a shield, animated, with visuals; and also on our repo and README").
 // - docs/assets/brand/purser-security-mark.svg and -dark.svg: Purser's tile and feather inside a gradient shield;
 // - docs/assets/brand/purser-security-lockup.svg and -dark.svg: the mark, "Purser", a rule, "SECURITY";
-// - docs/assets/pages/security-shield-light.svg and -dark.svg: the animated picture. Purser's mark appears, the feather
-//   moves into the shield while the shield draws itself around it, a soft scan passes, then the four layers it names
-//   come in one by one, each read from its record by src/redesign/securityHero.ts (securityLayers), and the line of what
-//   is still classical. The same mark animates the hero of /security (src/redesign/security.ts).
+// - docs/assets/pages/security-shield-light.svg and -dark.svg: Purser's feather in a shield and the four layers, each
+//   read from its record by src/redesign/securityHero.ts (securityLayers), and the line of what is still classical.
 // Drawn with the shared kit (scripts/page-kit.ts), 640 wide for a phone first, CSS animation only, standing still in its
 // end state for a reader who asks for reduced motion. test/page-heroes-security.test.ts holds every file to what this
 // script draws and every word of it to the records.
@@ -13,9 +11,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { README_IN_FULL, readmeInFull } from "../readme-in-full.js";
-import { C, esc, eyebrow, FONT, frame, icon, mono, pageFile, pagePicture, type Theme, type Tone } from "../page-kit.js";
+import { C, esc, eyebrow, FEATHER, FONT, frame, icon, mono, pageFile, pagePicture, type Pal, type Theme, type Tone } from "../page-kit.js";
 import { cardsData } from "../../src/redesign/securityVisuals.js";
-import { COPPER, MARK_ART_CSS, MARK_ART_VARS, intentHybrid, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
+import { intentHybrid, lockupSvg, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
 
 export const SLUG = "security-shield";
 export const SITE = "https://purseragent.com/security";
@@ -26,8 +24,6 @@ export const BRAND = {
   "docs/assets/brand/purser-security-lockup-dark.svg": () => lockupSvg("dark"),
 } as const;
 
-/** When each layer comes in (s): the lockup under the mark as the shield closes, then the four layers one by one. */
-const DELAYS = [2.5, 2.8, 3.1, 3.4, 1.9];
 const ICON: Record<string, string> = { passkey: "face", hybrid: "shield", tls: "lock", cbom: "log" };
 // 13 Dec 2026 (the owner: no green, no orange): every layer in Purser's blue; what is classical says so in its words.
 const TONE: Record<Layer["tone"], Tone> = { classical: "blue", pq: "blue", record: "blue" };
@@ -46,34 +42,31 @@ export function alt(f: PqFacts = pqFacts()): string {
 /** The short alt text the pages use for the <img>. */
 export const ALT = "Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)";
 
+/** Purser's feather in a shield, in the site's ink and teal: still (until 22 Dec 2026 it drew itself, and blank until then). */
+const shield = (c: Pal, x: number, y: number) =>
+  `<path d="M0 -58l45 18v36c0 30-19 50-45 63-26-13-45-33-45-63v-36z" transform="translate(${x} ${y})" fill="${c.ink}" stroke="${c.ok}" stroke-width="3" stroke-linejoin="round"/>` +
+  `<g transform="translate(${x - 26} ${y - 28}) scale(2.2)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${FEATHER}"/></g>`;
+
 /**
  * The picture, dark or light (5 Dec 2026, owner: the 640-wide card was too big and busy on the README): compact and
  * clean, the mark on the left and its four layers on the right in two columns, 1000 wide, about 250 px tall at
  * GitHub's 880. The same mark, layers, lines and honest line as before; no wires, no lockup (the eyebrow names it).
  */
 function compactSvg(theme: Theme, f: PqFacts): string {
-  const c = { ...C[theme], ok: C[theme].accent, okSoft: C[theme].chip } as unknown as Parameters<typeof frame>[0], layers = securityLayers(f), copper = COPPER[theme];
+  const c = C[theme], layers = securityLayers(f), copper = c.sub;
   const W = 1000, K = 0.62, TOP = 100, CH = 58, GAP = 10, X0 = 30 + 200 * K + 36, CW = (W - 30 - X0 - GAP) / 2;
   const gridH = 2 * CH + GAP, AX = 30 + 100 * K, AY = TOP + gridH / 2;
   const cards = layers.map((l, i) => {
     const col = i % 2, row = Math.floor(i / 2), x = X0 + col * (CW + GAP), y = TOP + row * (CH + GAP);
-    return `<g class="sxl sxl${i + 1}">` +
-      `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="14" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.2"/>` +
+    return `<g>` +
+      `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="12" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.2"/>` +
       icon(ICON[l.key]!, x + 12, y + 13, 32, TONE[l.tone]) +
       `<text x="${x + 56}" y="${y + 25}" font-family="${FONT}" font-size="15.5" font-weight="500" fill="${c.title}">${esc(l.title)}</text>` +
       mono(c, x + 56, y + 44, l.line, l.tone === "classical" ? copper : c.accent, 11.5, 400) + `</g>`;
   }).join("\n");
   const FY = TOP + gridH + 34;
-  const body = `<style>
-:root { ${MARK_ART_VARS[theme]} }
-${MARK_ART_CSS}
-.sxl { animation: sxl-in .7s cubic-bezier(.2,.7,.2,1) both; }
-${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; }`).join("\n")}
-@keyframes sxl-in { from { opacity: 0; transform: translateX(8px); } }
-@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }
-</style>
-${eyebrow(c, "PURSER · SECURITY", TITLE)}
-<g transform="translate(${AX - 100 * K} ${AY - 100 * K}) scale(${K})">${markArt("sxa")}</g>
+  const body = `${eyebrow(c, "PURSER · SECURITY", TITLE)}
+${shield(c, AX, AY)}
 ${cards}
 <text x="30" y="${FY}" font-family="${FONT}" font-size="13" font-weight="400" fill="${copper}">${esc(classicalLine(f))}</text>
 <text x="${W - 30}" y="${FY}" text-anchor="end" font-family="${FONT}" font-size="12.5" fill="${c.sub}">${esc(FOOT)}</text>`;

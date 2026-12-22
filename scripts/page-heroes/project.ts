@@ -195,9 +195,9 @@ export function changelogSvg(theme: Theme): string {
   }).join("");
   const end = y(RELEASES.length - 1) + h, nb = end + 18;
   const body = `
-${eyebrow(c, "RELEASES · NOVEMBER TO DECEMBER 2026", "Release by release: the pull requests in each")}
+${eyebrow(c, "RELEASES · NOVEMBER TO DECEMBER 2026", "The pull requests in each release")}
 ${halo((top + end) / 2, 300)}
-<text x="596" y="${top - 10}" text-anchor="end" font-family="${MONO}" font-size="11" font-weight="700" letter-spacing="1.5" fill="${c.faint}">PULL REQUESTS</text>
+<text x="596" y="${top - 7}" text-anchor="end" font-family="${MONO}" font-size="11" font-weight="700" letter-spacing="1.5" fill="${c.faint}">PULL REQUESTS</text>
 <path d="M${X} ${r0} V${r1}" stroke="url(#rl)" stroke-width="2.4" opacity=".35"/>
 <path class="rail" d="M${X} ${r0} V${r1}" stroke="url(#rl)" stroke-width="2.4"/>
 <circle class="pkt" r="5" fill="${c.ok}" style="offset-path:path('M${X} ${r0} V${r1}')"/>
