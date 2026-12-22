@@ -192,9 +192,9 @@ try {
   await C.page.click("#pay .btn");
   const paid = await paying;
   ok(paid.status() === 200, `the invoice the pilot page offers for the first payment is filed for approval (${paid.status()}${paid.status() === 200 ? "" : ` ${(await paid.text()).slice(0, 200)}`})`);
-  await C.page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 });
+  await C.page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   ok(((await C.page.textContent("#pay dl.facts dt")) ?? "").trim() === "Amount", `the payment's terms read in the page's language (${((await C.page.textContent("#pay dl.facts dt")) ?? "").trim()})`);
-  await C.page.click("#pay details.why-faceid summary");
+  await C.page.click("#pay details.about-sign > summary");
   await full("13-proposal-why-faceid");
   ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
   await C.page.click("#pay .btn");

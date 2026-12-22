@@ -49,6 +49,8 @@ export interface EngineStatus {
   emergency_stop?: { on: boolean; since: string | null; proposal_id: string | null };
   /** The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until `until`. */
   alarm_pause?: { id: string; armed_at: string; until: string; trigger: string };
+  /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/engine/host.ts). */
+  practice_first?: string;
   /**
    * 30 Nov: the audit log against its latest signed checkpoint (./checkpoints.ts): state off (PURSER_CLOUD_CHECKPOINT_KEY
    * not set, as before), ok, mismatch (payments, loosening policy changes and key enrolments are refused) or broken; the

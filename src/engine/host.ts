@@ -78,7 +78,7 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
-import { practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
+import { practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
@@ -615,6 +615,8 @@ export class EngineHost {
     emergency_stop: StopState;
     /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
     alarm_pause?: AlarmPause;
+    /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/policy/practiceNow.ts practiceFirst). */
+    practice_first?: string;
     /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
     audit_checkpoints: CheckpointHealth;
     /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
@@ -648,6 +650,7 @@ export class EngineHost {
       emergency_stop: stopState(db),
       // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
       ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
+      ...this.practiceStart(now),
       audit_checkpoints: checkpointHealth(db, now),
       cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })), held: this.holds() },
     };
@@ -976,6 +979,13 @@ export class EngineHost {
         this.deps.afterMoney?.();
       }
     });
+  }
+
+  /** Where a pilot's first signature is best spent: the first practice invoice that can be paid at once and that nothing holds. */
+  private practiceStart(now: Date): { practice_first?: string } {
+    if (!this.deps.sandbox) return {};
+    const id = practiceFirst(this.deps.db, now, (b) => this.deps.planBank?.(b) ?? null).find((x) => { const i = this.invoice(x); return !!i && (i.payable || i.proposal !== null) && !i.same_invoice?.held; });
+    return id ? { practice_first: id } : {};
   }
 
   /** The bank this payment is planned at, as the rail says it now; null when nobody can say. */

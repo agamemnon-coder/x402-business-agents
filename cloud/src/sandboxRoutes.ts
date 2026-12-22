@@ -16,7 +16,8 @@ import type { EngineApi, UploadResult } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake, type IntakeChannel } from "./pilot.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Blobs, Sql } from "./store.js";
-import { generateBatch, PACKS, type SandboxInvoice } from "../../src/sandbox/generator.js";
+import { PRACTICE_NOW_MAX_CENTS } from "../../src/config/practice.js";
+import { PACKS, practicePack, type SandboxInvoice } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 
@@ -94,7 +95,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const b = await kit.body(c, Generate, 2_000);
       const seed = b.seed ?? `s-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "Your company";
-      const batch = generateBatch({ seed, pack: b.pack, n: b.n, today: c.now.toISOString().slice(0, 10), billTo: company });
+      const batch = practicePack({ seed, pack: b.pack, n: b.n, today: c.now.toISOString().slice(0, 10), billTo: company }, PRACTICE_NOW_MAX_CENTS);
       const filed: ReturnType<typeof filedView>[] = [];
       const notFiled: { key: string; reason: string; code: string }[] = [];
       for (const inv of batch) {

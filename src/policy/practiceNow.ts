@@ -15,6 +15,7 @@
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { PRACTICE_NOW_MAX_CENTS } from "../config/practice.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { CLOUD_COMPANY_DEFAULTS, SYSTEM_DEFAULT_EVENT } from "./companyDefaults.js";
 import { COOLDOWN_KEY } from "./cooldownRule.js";
@@ -22,8 +23,8 @@ import { haltWords } from "./emergencyStop.js";
 
 export const PRACTICE_MADE = "practice.made";
 export const PRACTICE_PLANNED = "practice.planned";
-/** At most EUR 500.00 each, and three for the life of a company: enough to see it work, and no more. */
-export const PRACTICE_NOW_MAX_CENTS = 50_000;
+/** At most EUR 500.00 each (src/config/practice.ts), and three for the life of a company: enough to see it work, and no more. */
+export { PRACTICE_NOW_MAX_CENTS };
 export const PRACTICE_NOW_MAX_PAYMENTS = 3;
 
 /** What the engine wrote of a document it made: the full SHA-256 and what it printed on it. */
@@ -122,6 +123,27 @@ export function practiceNowStands(db: DB, proposalId: string, said: unknown, seq
     const a = db.prepare("SELECT method, approved_sha256 FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { method: string; approved_sha256: string } | undefined;
     return a?.method === "passkey" && a.approved_sha256 === x.terms_sha256 && spent(db, seq) < PRACTICE_NOW_MAX_PAYMENTS;
   } catch { return false; }
+}
+
+/**
+ * The practice invoices a new pilot's first signature can pay at once, oldest first, one already put to it before the
+ * others: where the pages send somebody who has not seen it work yet, and only that. It decides nothing: what goes out
+ * at once is asked again when the payment is planned, signed and paid. None once one did, or while none would.
+ * `bankOf`: the bank a payment to this payee would be planned at.
+ */
+export function practiceFirst(db: DB, now: Date, bankOf: (beneficiaryId: string) => string | null): string[] {
+  try {
+    if (haltWords(db, now) || !ownDefaultWindow(db) || spent(db) > 0) return [];
+    const rows = db.prepare(`SELECT i.id, i.status, i.proposal_id, i.doc_sha256, i.total, i.currency FROM ap_invoices i JOIN audit_log a ON a.subject = i.id AND a.event = ?
+      WHERE i.status IN ('waiting_cfo', 'ready') ORDER BY i.status = 'ready', a.seq LIMIT 100`).all(PRACTICE_MADE) as { id: string; status: string; proposal_id: string | null; doc_sha256: string; total: string; currency: string }[];
+    return rows.filter((i) => {
+      if (i.status === "waiting_cfo") return i.proposal_id !== null && practiceNowIfSigned(db, i.proposal_id, now) !== null;
+      const made = only(db, PRACTICE_MADE, i.id), amount = cents(i.total);
+      if (!made || made.doc_sha256 !== i.doc_sha256 || i.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return false;
+      const payee = db.prepare("SELECT beneficiary_id FROM beneficiaries WHERE iban_sha256 = ?").all(String(made.iban_sha256)) as { beneficiary_id: string }[];
+      return payee.length > 0 && payee.every((b) => bankOf(b.beneficiary_id) === "simulated");
+    }).map((i) => i.id);
+  } catch { return []; }
 }
 
 /** The payment whose create carries this request id was signed as one that goes out at once: the made-up bank only. */

@@ -14,7 +14,7 @@ import { cancelWindowOf, COOLDOWN_KEY } from "../src/policy/cooldown.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned } from "../src/policy/practiceNow.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { generateBatch, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
+import { generateBatch, PACKS, practicePack, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -115,6 +115,64 @@ describe("a practice payment goes out at once", () => {
   it("the page says it before the signature, in both languages, and says that own invoices wait", () => {
     expect(MESSAGES.en["cs.eng.practice_now"]).toMatch(/practice payment on a made-up bank.*at once after Face ID.*Your own invoices wait 10 minutes.*cancel/);
     expect(MESSAGES.nl["cs.eng.practice_now"]).toMatch(/oefenbetaling op een verzonnen bank.*meteen.*eigen facturen wachten eerst 10 minuten.*annuleren/);
+  });
+});
+
+describe("the first payment a new pilot is sent to", () => {
+  const quick = (i: SandboxInvoice) => ["clean", "multi_line"].includes(i.scenario) && !i.expect.held && !i.fraud && i.doc === "invoice" && i.currency === "EUR" && i.supplier.name === "Bergtex Textil GmbH" && totalOf(i) <= PRACTICE_NOW_MAX_CENTS;
+
+  it("every pack holds one that is payable and at most EUR 500, and is otherwise the pack it was; a fraud pack of at most five stays all traps", () => {
+    let mended = 0, packs = 0;
+    for (const pack of PACKS) for (const n of [1, 2, 3, 5, 10, 25]) for (let k = 0; k < 150; k++) {
+      const o = { seed: `first-${k}`, pack, n, today: "2026-12-22", billTo: "x" }, was = generateBatch(o), is = practicePack(o, PRACTICE_NOW_MAX_CENTS), what = `${pack} ${n} ${k}`;
+      packs++;
+      expect(is.length, what).toBe(n);
+      expect(is, what).toEqual(practicePack(o, PRACTICE_NOW_MAX_CENTS));
+      if (pack === "fraud_week" && n <= 5) { expect(is, what).toEqual(was); continue; }
+      expect(is.filter(quick).length, what).toBeGreaterThan(0);
+      const moved = is.filter((x, j) => JSON.stringify(x) !== JSON.stringify(was[j]));
+      expect(moved.length, what).toBe(was.some(quick) ? 0 : 1);
+      mended += moved.length;
+      // A trap makes room only in a pack with no ordinary invoice in it.
+      if (moved.length && was.some((i) => ["clean", "multi_line"].includes(i.scenario) && !was.some((x) => x.scenario === "duplicate" && x.invoiceNo === `${i.invoiceNo}A`))) expect(is.filter((x) => x.fraud).length, what).toBe(was.filter((x) => x.fraud).length);
+      // What a copy in the pack copies is still there, and the one put in repeats no other's number or total.
+      for (const d of is.filter((x) => x.scenario === "duplicate")) expect(is.some((x) => `${x.invoiceNo}A` === d.invoiceNo) || !was.some((x) => `${x.invoiceNo}A` === d.invoiceNo), what).toBe(true);
+      for (const m of moved) expect(is.filter((x) => x.supplier.name === m.supplier.name && (totalOf(x) === totalOf(m) || x.invoiceNo === m.invoiceNo)).length, what).toBe(1);
+    }
+    expect(packs).toBe(2_700); expect(mended, "the test met packs without one").toBeGreaterThan(50);
+  });
+
+  it("the engine agrees, for packs that had to be mended, and names it: signed, it is paid, and then nothing is named any more", async () => {
+    const today = c.clock.now.toISOString().slice(0, 10), odd: { pack: (typeof PACKS)[number]; n: number; seed: string }[] = [];
+    for (const [pack, n] of [["mixed", 1], ["mixed", 5], ["fraud_week", 6], ["month_end", 4]] as const) for (let k = 0; ; k++) {
+      const seed = `mend-${k}`;
+      if (!generateBatch({ seed, pack, n, today, billTo: "x" }).some(quick)) { odd.push({ pack, n, seed }); break; }
+    }
+    for (const [k, o] of odd.entries()) {
+      await company(`eerste-${k}`);
+      const first = async () => (await get<{ practice_first?: string }>("/v1/engine")).practice_first, what = JSON.stringify(o);
+      expect(await first()).toBeUndefined();
+      expect((await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: o })).status).toBe(201);
+      const named = (await first())!;
+      expect(named, what).toMatch(/^AP-/);
+      const p = await pay(named);
+      expect(p.practice_now, what).toBe(true);
+      expect(await first(), "still the one, now it waits for the signature").toBe(named);
+      expect((await approve(p)).json, what).toMatchObject({ settled: { invoice_status: "paid" } });
+      expect(await first()).toBeUndefined();
+    }
+  });
+
+  it("an invoice of the owner's own is never named, nor any while payments are stopped or under a window the CFO chose", async () => {
+    await company("wijs");
+    const own = await upload(await sandboxPdf(plain(seedWith("point"))!, "Eigen Zaak B.V.")), first = async () => (await get<{ practice_first?: string }>("/v1/engine")).practice_first;
+    expect(own.status).toBe("ready"); expect(await first()).toBeUndefined();
+    await generate(seedWith("point-2"));
+    const named = await first(); expect(named).toMatch(/^AP-/); expect(named).not.toBe(own.id); expect(made(named!)).toBe(1);
+    const change = async (path: string, body: object) => { const q = (await c.req("POST", path, { key: A.session, body })).json.proposal as Proposal; expect((await approve(q)).json).toMatchObject({ status: "approved" }); };
+    await change("/v1/engine/emergency-stop", { on: true }); expect(await first()).toBeUndefined();
+    await change("/v1/engine/emergency-stop", { on: false }); expect(await first()).toBe(named);
+    await change("/v1/engine/policy/cooldown", { minutes: 5 }); expect(await first()).toBeUndefined();
   });
 });
 
@@ -229,6 +287,10 @@ describe("every other payment keeps its wait", () => {
     const p = await pay((await small()).find((i) => made(i.id))!.id);
     const stop = async (on: boolean) => { const q = (await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on } })).json.proposal as Proposal; expect((await approve(q)).json).toMatchObject({ status: "approved" }); };
     await stop(true);
+    // What both pages read again right before the prompt: with the stop on it says nothing of "at once", lifted it does.
+    const read = async () => (await get<{ proposal: Proposal }>(`/v1/engine/proposals/${p.id}`)).proposal.practice_now;
+    expect([p.practice_now, await read()]).toEqual([true, undefined]);
+    await stop(false); expect(await read()).toBe(true); await stop(true);
     await waits((await get<{ proposal: Proposal }>(`/v1/engine/proposals/${p.id}`)).proposal);
     await stop(false);
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).status).toBe(409);

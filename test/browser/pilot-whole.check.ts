@@ -106,21 +106,29 @@ try {
   const made = answer(/\/v1\/sandbox\/generate$/); await page.click(`button:has-text('${W.generate}')`);
   ok((await made).ok(), "practice invoices are made");
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
+  // The page, and Home, send her to the one invoice her first signature pays at once.
+  const start = await page.locator("#sbx-first").getAttribute("href");
+  await go("overview", "#td-try"); await seen("04a-home-start");
+  ok(!!start && await page.locator("#td-try a").getAttribute("href") === start && await page.locator(`main a.td-m[href='${start}']`).count() === 0, `after generating, and on Home, the first one to sign is the same one: ${start}`);
   await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
   const held = await one("needs_review");
   if (held) { await go(`invoices/${held}`, "main .card"); await seen("05-held"); }
 
   // 4. A practice payment: the page says it goes out at once, and why, before she signs. After her passkey it is paid.
-  const quick = (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = 'ready' AND currency = 'EUR' AND CAST(total AS REAL) <= 500 ORDER BY id LIMIT 1", [t.id]))!.id;
-  await go(`invoices/${quick}`, "#pay .btn");
+  await go("overview", "#td-try"); await page.click("#td-try .btn"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
   const put = answer(/\/pay$/); await page.click("#pay .btn"); ok((await put).ok(), "a practice payment is put to her");
-  await page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 });
+  await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await first).ok(), "this phone can sign");
   await page.waitForTimeout(1200);
   const promise = MESSAGES[nl ? "nl" : "en"]["cs.eng.practice_now"]!.replace(/\s+/g, " "), before = (await seen("05a-practice-to-sign")).replace(/\s+/g, " ");
   ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);
   ok(await paidInLedger() === 0, "nothing is paid before she signs");
+  // What only explains is in one closed fold; amount, payee, terms, the sentence, the button and the bank stand in that order.
+  const inSight = await page.evaluate(`(() => { const card = document.querySelector("#pay"), said = [...card.querySelectorAll("p")].find((x) => x.checkVisibility() && x.innerText.includes(${JSON.stringify(promise.slice(0, 30))}));
+    return { order: [card.querySelector("dl.facts"), said, card.querySelector(".acts .btn"), card.querySelector("#pay-bank"), card.querySelector("#about-sign")].map((e) => (e ? e.getBoundingClientRect().top + scrollY : -1)), text: card.innerText }; })()`) as { order: number[]; text: string };
+  ok(inSight.order.every((y, k, all) => y >= 0 && (k === 0 || y > all[k - 1]!)) && !/PRF|SHA|Secure Payment|classical|klassiek/i.test(inSight.text), `the card on the phone, in order, with nothing technical in sight: ${inSight.order.map(Math.round).join(" ")}`);
+  await page.click("#about-sign > summary"); await seen("05a2-about-open"); await page.click("#about-sign > summary");
   const now_ = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
   const at_once = await (await now_).json() as { status: string; settled: { invoice_status: string } | null; cooldown_until?: string };
   ok(at_once.status === "approved" && at_once.settled?.invoice_status === "paid" && !at_once.cooldown_until, "signed, and paid at once");
@@ -136,7 +144,7 @@ try {
   const ready = (typed.json.invoice as { id: string }).id;
   await go(`invoices/${ready}`, "#pay .btn");
   const filed = answer(/\/pay$/); await page.click("#pay .btn"); ok((await filed).ok(), "the payment is put to her");
-  await page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 }); await seen("06-to-sign");
+  await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 }); await seen("06-to-sign");
   ok(!flat(await page.locator("#pay").innerText()).includes(promise), "of this one the page does not say that it goes out at once");
   await page.waitForTimeout(1200); ok(W.tap.test(await page.locator("#pay").innerText()), "before she signs, the card says it will wait for one more confirmation");
   const signed = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
@@ -176,7 +184,7 @@ try {
   }
   ok(await paidInLedger() === 2, `after the waiting time it is paid too (${await paidInLedger()})`);
   await page.goto(`${ORIGIN}/#/overview`); await page.reload();
-  await go(`invoices/${ready}`, "main .card");
+  await go(`invoices/${ready}`, "a.back[href='#/invoices']");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
   await go("transactions", "main .card"); await seen("13-payments");
