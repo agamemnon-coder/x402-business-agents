@@ -20,7 +20,7 @@ import { toCents } from "../lib/money.js";
 import { limitRule, payableAccount, statusOf } from "../ap/checkerCore.js";
 import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
-import { setSystemDefaultAloneLimit } from "../policy/aloneLimit.js";
+import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
@@ -177,7 +177,7 @@ export interface EngineDeps {
    * setting ap.alone_eur, labelled in the record as a system default the CFO did not sign (src/policy/aloneLimit.ts).
    * Absent: none unless the CFO signs one, and the CFO signs every invoice. Only a try company sets it (TRY_ALONE_LIMIT).
    */
-  aloneLimit?: { currency: "EUR"; amount: string };
+  aloneLimit?: { currency: "EUR"; amount: string; /** A trial's own limit (cloud/src/try/pilotFive.ts): its own label in the record. */ trial?: true };
   /**
    * The policy this company starts with, written by the seed where it has no value yet and labelled in the record
    * (src/policy/companyDefaults.ts, 30 Nov): Purser Cloud's secure defaults for a real company (a 10-minute cancel
@@ -332,6 +332,11 @@ export interface InvoiceView {
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
   would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
+  /**
+   * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
+   * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
+   */
+  account_ending?: string;
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -668,7 +673,7 @@ export class EngineHost {
       if (fx !== undefined && getSetting(db, "fx.max_markup_bps", "") !== String(fx)) setSetting(db, "system", "fx.max_markup_bps", String(fx), this.now());
       const alone = this.deps.aloneLimit;
       // A test company's default limit to pay alone, labelled as one in the record (never over a limit the CFO signed).
-      if (alone && alone.currency === "EUR") setSystemDefaultAloneLimit(db, alone.amount, this.now());
+      if (alone && alone.currency === "EUR") setSystemDefaultAloneLimit(db, alone.amount, this.now(), alone.trial ? TRIAL_DEFAULT_LABEL : undefined);
       if (this.deps.companyDefaults) applyCompanyDefaults(db, this.deps.companyDefaults, this.now());
       try { await seedTreasury(db, rails.rail, rails.sim); } finally { this.deps.afterMoney?.(); }
       if (this.deps.seedPaid) await this.seedPaidOriginal();
@@ -699,14 +704,17 @@ export class EngineHost {
 
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */
   // 18 Dec 2026: an e-mail (the cloud's inbox files each one as an .eml) is filed as source "email", so its event says so.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, opts: { resumeUnread?: boolean } = {}): Promise<UploadResult> {
+  // 21 Dec 2026: `task` names the reservation; a written invoice (compose) is "engine.compose:<16 hex>", so a company
+  // held to an allowance of Claude's reads never spends one on an invoice Purser wrote itself (cloud/src/pilotReads.ts).
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, opts: { resumeUnread?: boolean; task?: string } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const out = await this.withClaude(`engine.upload:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
+    const { task = "engine.upload", ...inbox } = opts;
+    const out = await this.withClaude(`${task}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }, 0, opts));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }, 0, inbox));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -819,6 +827,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
+      ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
   }
 
@@ -2315,7 +2324,7 @@ export class EngineHost {
       if ("refused" in fields) return fields;
       // The enterprise layout (src/engine/invoicePdf.ts), billed to this test company.
       const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: `${this.deps.company.name} · Purser demo` });
-      return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" });
+      return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose" });
     });
   }
 

@@ -1330,6 +1330,7 @@ export const LIVE = {
     "passkey.refused": "A passkey signature was refused. Nothing was approved.",
     "passkey.enrol_refused": "Setting up a passkey was refused.",
     "passkey.enrol_conflict": "Two passkeys came in for one setup. Both were dropped.",
+    "pq_leg.signed": "Your post-quantum key signed the same terms. Its signature was checked and kept.",
     "proposal.created": "The payment was filed for approval. Nothing is paid before a person signs.",
     "proposal.approved": "You approved the exact terms {method}.",
     "proposal.approved_plain": "You approved the exact terms.",

@@ -19,7 +19,7 @@ import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
-import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS } from "../../../src/policy/companyDefaults.js";
+import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS, TRIAL_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
@@ -67,6 +67,8 @@ import { railStop } from "../../../src/policy/emergencyStop.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
+import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
+import { openableCompany } from "./openable.js";
 
 /** What the host needs of the object: its storage. */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
@@ -143,8 +145,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
-  const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
-  if (!company) throw new Error("no such company");
+  // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
+  const company = await openableCompany(sql, tenantId, new Date());
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
@@ -200,10 +202,14 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     : null;
   const rail = fx ? fx.rail : bank;
   storage.sql.exec(PAYOUT_NOTES);
-  const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_");
+  // A trial (../try/pilotFiveCompany.ts) is read once here: its options below, and no Airwallex sandbox transfer of its
+  // test copies (money-path review, L6: a trial's data stays where its erasure reaches; the simulated bank pays it).
+  const pilotFive = await pilotFiveEngineOptions(sql, tenantId, TRIAL_DEFAULTS);
+  const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_") && !("maxDocuments" in pilotFive);
   const payoutKit = {
     company: tenantId, source: env.AWX_FX ?? null, db,
-    allowed: async () => on(await readSwitches(sql), "awx_payout"),
+    // A trial is never allowed, whatever the switch says (re-review: by name, not only by payoutOn below).
+    allowed: async () => !("maxDocuments" in pilotFive) && on(await readSwitches(sql), "awx_payout"),
     // The company's emergency stop, asked last before the sandbox is asked (src/policy/emergencyStop.ts).
     stopped: () => halted(db),
     keep: {
@@ -243,6 +249,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
     notaryGenesis: notaryGenesisFor(env.PURSER_NOTARY_GENESIS_BY_TENANT, tenantId),
+    // The pilot in 5 minutes (../try/pilotFiveCompany.ts), last so it wins: its document cap, no seeded history, the
+    // visitor's own limit, and a real company's "require Face ID and a post-quantum key".
+    ...pilotFive,
   });
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).

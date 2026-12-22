@@ -134,6 +134,22 @@ describe("a company's engine object", () => {
     expect(host.opened).toEqual([A]);
   });
 
+  it("refuses every call that arrives once a wipe has started, also while the wipe waits for the calls under way (re-review M3)", async () => {
+    const { storage: s } = storage();
+    const o = await object(s);
+    let release = () => {};
+    host.gate = new Promise<void>((r) => { release = r; });
+    const syncing = o.call(A, "sync", []);
+    const wiping = o.call(A, "wipe", []);
+    await new Promise((r) => setTimeout(r, 10));
+    // The wipe waits for the sync; an upload that arrives now is refused, never run after the wipe.
+    expect(await o.call(A, "upload", [{ bytes: new Uint8Array([1]), filename: "late.pdf" }])).toEqual({ ok: false, error: "this company's engine is being wiped: nothing more is taken in" });
+    release();
+    await syncing;
+    expect(await wiping).toEqual({ ok: true, value: undefined });
+    host.gate = null;
+  });
+
   it("wipes after the calls that are still running, forgets the engine and whose it was, and starts anew", async () => {
     const { storage: s, db } = storage();
     const o = await object(s);

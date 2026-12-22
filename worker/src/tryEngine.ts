@@ -45,6 +45,18 @@ export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], p
   [["POST"], new RegExp(`^/v1/engine/proposals/${ID}/(approve|pay|retry)$`)],
   [["POST"], new RegExp(`^/v1/engine/proposals/${ID}/payout/simulate$`)],
   [["GET"], /^\/v1\/(payments|transactions|ledger\/entries)$/],
+  // The pilot in 5 minutes (21 Dec 2026, cloud/src/try/pilotFive.ts): its page, a shared report, its routes, and the
+  // engine's upload of the visitor's own invoices (only a pilot company's session may use it: cloud/src/try/gate.ts).
+  // The sign-in itself stays the site's (/auth/pilot/*, /api/pilot-signin: ./pilotSignin.ts).
+  [["GET", "HEAD"], /^\/pilot$/],
+  [["GET", "HEAD"], /^\/pilot\/r\/[A-Za-z0-9_.-]{20,200}$/],
+  [["GET"], /^\/v1\/pilot\/state$/],
+  [["POST"], /^\/v1\/pilot\/(start|reader|standin|share|delete)$/],
+  [["POST"], /^\/v1\/engine\/documents$/],
+  // Face ID and a post-quantum key (cloud/src/pqHybridUi.ts): the leg's routes and its dedicated worker, from this host.
+  [["POST"], /^\/v1\/engine\/passkey\/pq\/(start|finish)$/],
+  [["GET"], /^\/v1\/engine\/passkey\/pq\/wraps$/],
+  [["GET"], /^\/assets\/pq-approval-worker\.mjs$/],
 ];
 
 /** Whether the site passes this request to purser-try. */

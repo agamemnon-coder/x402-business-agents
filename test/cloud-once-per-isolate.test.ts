@@ -118,10 +118,9 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "worker/src/metalInspector.ts inflight": OBJECT,
   "worker/src/pilotDesk.ts key": OBJECT,
   "worker/src/pilotSeal.ts keys": OBJECT,
-  "worker/src/pilotSignin.ts keys": "NOT harmless: the sign-in key's promise is shared; fixed on the branch pilot5",
 };
-// Fixed on the branch pilot5, which has this file open; the entry goes when that lands.
-const LEAVING: ReadonlySet<string> = new Set(["worker/src/pilotSignin.ts keys"]);
+// An entry fixed on a branch that has the file open stays here until that branch lands; none now.
+const LEAVING: ReadonlySet<string> = new Set<string>();
 
 const DIRS = ["cloud/src", "worker/src", "src"];
 const sources = DIRS.flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && !f.endsWith(".gen.ts")).map((f) => `${d}/${f}`));

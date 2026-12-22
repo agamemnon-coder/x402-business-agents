@@ -70,6 +70,7 @@ import { signedTrySession, tryGate } from "./try/gate.js";
 import { tryEngineRoutes } from "./try/engineRoutes.js";
 import { tryExtraEngineRoutes } from "./try/extraEngineRoutes.js";
 import { tryNegotiateRoutes, type NegotiateClaude } from "./try/negotiateRoutes.js";
+import { pilotFiveRoutes } from "./try/pilotFive.js";
 import { askRoutes } from "./ask/routes.js";
 import { askLive } from "./ask/limits.js";
 import { demoWaiting } from "./ask/tools.js";
@@ -2037,6 +2038,8 @@ export const ROUTES: Route[] = [
   ...tryEngineRoutes<Ctx>({ json, err, body }),
   ...tryExtraEngineRoutes<Ctx>({ json, err, body }),
   ...tryNegotiateRoutes<Ctx>({ json, err, body }),
+  // The pilot in 5 minutes (cloud/src/try/pilotFive.ts): a trial company's own routes (the gate lets no other company in).
+  ...pilotFiveRoutes<Ctx>({ json, err, body }),
 
   // The hands-on deployment (cloud/src/try/routes.ts): one block, 404 unless the deployment runs the hands-on demo.
   ...tryRoutes<Ctx>({ json, err, body }),

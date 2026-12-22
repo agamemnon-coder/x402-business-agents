@@ -16,6 +16,7 @@ import { tryStageRoutes } from "./stageRoutes.js";
 import { tryNegotiatePublicRoutes } from "./negotiateRoutes.js";
 import { on, readSwitches } from "./switches.js";
 import { renewSession, startCompany, TryRefused, type TryConfig } from "./start.js";
+import { PilotFiveStartBody, startPilotFive } from "./pilotFive.js";
 
 export interface TryCtx {
   env: { sql: Sql; sessionSecret: string; engine?: (tenantId: string) => EngineApi; tryIt?: TryConfig; rate?: { failedAuthPerMinute?: number }; engineJurisdiction?: Placement };
@@ -62,6 +63,11 @@ export function tryRoutes<C extends TryCtx>(kit: TryKit<C>): TryRoute<C>[] {
     { method: "POST", path: "/v1/try/admin", summary: "The hands-on deployment's controls (the platform admin's token): { op: get } the switches and today's counters; { op: set, key, value } one switch within its ceiling; { op: token, pool, until } a new event or jury token, shown once.", need: "platform", run: live(async (c) => {
       const op = await kit.body(c, AdminOp, 8_000);
       return json(200, await adminOp(c.env.sql, op, c.now));
+    }) },
+    { method: "POST", path: "/v1/pilot/start", summary: "The pilot in 5 minutes (a trial: sandbox, test money, 7 days, then erased): { ticket (from the site's sign-in), company, limit_cents (EUR 50.00 to 5,000.00, in whole euros: the most Purser's agents may pay alone, set once), claude? (false: Purser's parser alone, nothing sent to Anthropic), terms_accepted? (the SHA-256 of the terms, while they are live), resume? }. Answers 201 { tenant, session, visitor_token, expires_at, session_expires_at, company, limit, reader, resumed }; 401 { code: ticket } for a ticket that is missing, tampered or expired; 409 { code: pilot_exists } for a second trial of the same person (resume: true continues it); 429 { code: limit } over a limit per address, person or day; 503 while the switch pilot_five is off.", need: "public", run: live(async (c, engine, config) => {
+      const b = await kit.body(c, PilotFiveStartBody, 2_000);
+      const ip = c.req.headers.get("cf-connecting-ip") ?? "unknown";
+      return json(201, await startPilotFive({ sql: c.env.sql, engine, config, secret: c.env.sessionSecret, ip, now: c.now, placement: c.env.engineJurisdiction ?? DEFAULT_PLACEMENT, body: b }));
     }) },
     ...tryExtraRoutes(kit, live),
     ...tryStageRoutes(kit, live),

@@ -27,6 +27,8 @@ import { AIRWALLEX_LOGO_PATH } from "../../src/ui/builtOn.js";
 import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE, type VersionedAsset } from "../../src/ui/assetVersions.js";
 import { tryPageResponse, VERIFY_URL } from "./tryPage.js";
+import { pilotFivePageResponse } from "./try/pilotFivePage.js";
+import { sharedReport } from "./try/pilotFive.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
 import { stagePageResponse } from "./try/stagePage.js";
 import { NEGOTIATE_PATH, negotiatePageResponse } from "./try/negotiatePage.js";
@@ -2872,6 +2874,9 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // The pilot in 5 minutes (cloud/src/try/pilotFive.ts): /pilot, and a shared report at /pilot/r/<link>.
+  const trial = await pilotFivePageResponse(url, env, env.now?.() ?? new Date(), (token) => sharedReport(env.sql, env.tryIt?.pilotShareKey, token, env.now?.() ?? new Date()));
+  if (trial) return trial;
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
   // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.
   if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {
@@ -2909,6 +2914,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   const cacheFor = (name: VersionedAsset) => (url.searchParams.get("v") === ASSET_VERSIONS[name] ? IMMUTABLE_CACHE : DAY_CACHE);
   // The console's font (Inter, src/ui/inter.woff2), not base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB
   // compressed limit): env.asset serves it from the site Worker (the SITE binding, cloud/src/worker.ts).
+  // The public pages' headline face (Mona Sans, src/ui/mona-sans.woff2, served by the site): the trial's pages on this
+  // deployment's own address read it through the site too (/pilot, cloud/src/try/pilotFivePage.ts).
+  if (url.pathname === "/assets/mona-sans.woff2" && env.asset) {
+    const r = await env.asset("/assets/mona-sans.woff2");
+    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("mona-sans.woff2"), "x-content-type-options": "nosniff" } });
+  }
   if (url.pathname === "/assets/inter.woff2" && env.asset) {
     const r = await env.asset("/assets/inter.woff2");
     if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
