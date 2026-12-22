@@ -134,6 +134,9 @@ describe("the workflow", () => {
     expect(raw.trim().endsWith("${{ vars.UPTIME_ALERT_EGRESS }}")).toBe(true);
     const listed = raw.replace("${{ vars.UPTIME_ALERT_EGRESS }}", "").trim().split(/\s+/);
     for (const host of ["purseragent.com:443", "kit11.max-31b.workers.dev:443", "purser-try.max-31b.workers.dev:443", "api.github.com:443", "registry.npmjs.org:443"]) expect(listed).toContain(host);
+    // Every address the probe asks: a host that is missing here is blocked by the runner and reported as down (22 Dec 2026).
+    const asked = [...new Set([...UPTIME_TARGETS, monitorTarget(() => T0)].map((t) => `${new URL(t.url).hostname}:443`))];
+    expect(asked.filter((h) => !listed.includes(h))).toEqual([]);
     for (const e of listed) expect(e).toMatch(/^[a-z0-9.-]+\.[a-z]+:443$/);
     expect(text).not.toMatch(/allowed-endpoints: \|/);
     for (const s of rest.filter((x) => x.uses)) expect(s.uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
