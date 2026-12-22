@@ -348,7 +348,7 @@ paths:
       operationId: getHealth
       tags:
         - Company
-      summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log), and whether every integrity key is set where the engine runs (integrity.ok; which one is unset only in GET /v1/status); 503 when something is down."
+      summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, while a standing integrity finding is still found again, or when the database does not answer; how many and which rule only in the platform operator's security log), and whether every integrity key is set where the engine runs (integrity.ok; which one is unset only in GET /v1/status); 503 when something is down."
       security: []
       x-purser-needs: public
       responses:
@@ -1640,7 +1640,7 @@ paths:
       operationId: getV1AdminSecurityLog
       tags:
         - Platform
-      summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret."
+      summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. A standing finding's daily repeat is marked standing, and the findings found again in the last week are listed apart (standing), so a new one shows at once. Ids and networks only; never a secret."
       security:
         - platformAdmin: []
       x-purser-needs: platform
