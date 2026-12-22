@@ -8,6 +8,7 @@
 // them. scripts/docs-hero-svg.ts and the page pictures under scripts/page-heroes/ draw with it; test/page-kit.test.ts
 // holds the rules every picture keeps (svgRules). `npm run pages` draws them all again.
 import { posix } from "node:path";
+import { BADGE_INK, badgeColour, CI_SHIELD } from "../src/ui/badgeLook.js";
 import { outline } from "./mona.js";
 
 export type Theme = "dark" | "light";
@@ -105,9 +106,9 @@ export function pagePicture(slug: string, fromDir: string, alt: string): string 
 /** A shields.io badge, flat-square on the site's dark label colour; every badge must state a fact the repo holds. */
 export function badge(label: string, message: string, color: string, alt: string, href: string): string {
   const q = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_"));
-  return `[![${alt}](https://img.shields.io/badge/${q(label)}-${q(message)}-${color}?style=flat-square&labelColor=1f2937)](${href})`;
+  return `[![${alt}](https://img.shields.io/badge/${q(label)}-${q(message)}-${badgeColour(color)}?style=flat-square&labelColor=${BADGE_INK})](${href})`;
 }
-export const CI_BADGE = "[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)";
+export const CI_BADGE = `[![CI](${CI_SHIELD})](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)`;
 
 /** The centred header docs/mcp.md opens with: the mark (linking the README), the title, one bold sentence, badges, jump links. */
 export function pageHeader(page: string, title: string, sentence: string, badges: readonly string[], jumps: readonly [string, string][]): string {

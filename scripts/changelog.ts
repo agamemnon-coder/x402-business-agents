@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { BADGE_INK, badgeColour } from "../src/ui/badgeLook.js";
 import { pagePicture } from "./page-kit.js";
 import { CHANGELOG_ALT } from "./page-heroes/project.js";
 
@@ -67,7 +68,7 @@ export function changelog(merged: Merged[], since: string, repo: string): string
 /** A shields.io static badge, flat-square on the README's label colour; its text is escaped the way shields reads it. */
 function badge(alt: string, label: string, message: string, colour: string, to: string): string {
   const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__")).replace(/%20/g, "_");
-  return `[![${alt}](https://img.shields.io/badge/${enc(label)}-${enc(message)}-${colour}?style=flat-square&labelColor=0b1730)](${to})`;
+  return `[![${alt}](https://img.shields.io/badge/${enc(label)}-${enc(message)}-${badgeColour(colour)}?style=flat-square&labelColor=${BADGE_INK})](${to})`;
 }
 
 /** GitHub's anchor for a heading: lower case, punctuation dropped, spaces as hyphens. */

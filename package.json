@@ -61,6 +61,7 @@
     "readme:strip": "tsx scripts/readme-proof-strip.ts",
     "readme:demo": "tsx scripts/readme-demo-svg.ts",
     "readme:visuals": "tsx scripts/readme-visuals.ts",
+    "pages": "tsx scripts/pages.ts",
     "test-count": "tsx scripts/test-count.ts",
     "site:check": "tsx scripts/site-check.ts",
     "site:quality": "tsx scripts/site-quality.ts",

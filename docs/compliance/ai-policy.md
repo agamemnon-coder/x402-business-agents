@@ -6,7 +6,7 @@
 
 **How Purser uses AI: models read and propose, people and code decide, and no model output ever moves money.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-10b981?style=flat-square&labelColor=1f2937)](#scope)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#scope)
 
 [Principle](#the-principle-no-model-output-moves-money) · [Scope](#scope) · [Roles](#roles) · [Oversight](#human-oversight) · [Acceptable use](#acceptable-use-of-claude-agents) · [Suppliers](#ai-suppliers) · [Review](#review)
 

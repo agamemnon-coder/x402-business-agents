@@ -19,7 +19,7 @@ README.md, llms.txt, the docs and the site's pages, asked with HEAD, then GET wh
 | ok | 200 | HEAD | https://docs.metalntwx.com/reference/network-fundamentals/settlement | page metal |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents | docs/requirements-matrix.md, docs/submission/README.md, docs/submission/long-description.md and 4 more |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain | README.md, page home, page proof and 1 more |  |
-| ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI | README.md |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql | README.md, page proof, page security |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg | README.md |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/blob/main/cloud/src/app.ts | page docs |  |
@@ -144,16 +144,16 @@ README.md, llms.txt, the docs and the site's pages, asked with HEAD, then GET wh
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v1.0-submission | README.md |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/tree/main/docs/business | llms.txt, page llms, page proof |  |
 | ok | 200 | HEAD | https://github.com/agamemnon-coder/x402-business-agents/tree/main/docs/runs | page runs |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/Airwallex-sandbox-ff6b35?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-0d9488?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/Claude-24_decisions-d97757?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fagamemnon-coder%2Fx402-business-agents%2Fmain%2Fdocs%2Fassets%2Ftest-summary.json&query=%24.passed&label=tests&suffix=%20passing&color=16a34a&style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/license-MIT-2563eb?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/MCP_server-read%2C_propose_only-6099f4?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/T%3A0-sandbox_ledger-475569?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/Visa_VIC_via_Airi-sandbox-1a1f71?style=flat-square&labelColor=1f2937 | README.md |  |
-| ok | 200 | HEAD | https://img.shields.io/badge/worst--case_AI_%28offline_eval%29-0_wrong_payments-16a34a?style=flat-square&labelColor=1f2937 | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/Airwallex-sandbox-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/Claude-24_decisions-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fagamemnon-coder%2Fx402-business-agents%2Fmain%2Fdocs%2Fassets%2Ftest-summary.json&query=%24.passed&label=tests&suffix=%20passing&color=007f78&style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/license-MIT-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/MCP_server-read%2C_propose_only-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/T%3A0-sandbox_ledger-46596a?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/Visa_VIC_via_Airi-sandbox-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
+| ok | 200 | HEAD | https://img.shields.io/badge/worst--case_AI_%28offline_eval%29-0_wrong_payments-007f78?style=flat-square&labelColor=0b1c2c | README.md |  |
 | ok | 200 | HEAD | https://kit11.max-31b.workers.dev/ | README.md, docs/assets/screens/README.md, docs/evidence/verification-2026-11-15.md and 15 more |  |
 | ok | 200 | HEAD | https://kit11.max-31b.workers.dev/agents/sourcing | docs/in-depth.md, page proofJson |  |
 | ok | 200 | HEAD | https://kit11.max-31b.workers.dev/agents/support | page proofJson |  |

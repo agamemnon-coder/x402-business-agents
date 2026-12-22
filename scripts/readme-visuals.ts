@@ -47,9 +47,9 @@ function wrap(s: string, size: number, cut: Cut, room: number, most: number): st
 // ---------------------------------------------------------------- the buttons
 
 export const BUTTONS = [
-  { slug: "try", text: "Try it live", primary: true, w: 190, href: `${SITE}/try`, alt: "Try it live: 2 minutes, your own test company" },
-  { slug: "demo", text: "Watch the demo", primary: false, w: 220, href: "https://youtu.be/gEUm8RlhZac", alt: "Watch the demo: 3:15 on YouTube" },
-  { slug: "pilot", text: "Start a pilot", primary: false, w: 200, href: `${SITE}/business#pilot`, alt: "Start a pilot: free, in the sandbox, with test money" },
+  { slug: "try", text: "Try it live", primary: true, w: 212, href: `${SITE}/try`, alt: "Try it live: 2 minutes, your own test company" },
+  { slug: "demo", text: "Watch the demo", primary: false, w: 212, href: "https://youtu.be/gEUm8RlhZac", alt: "Watch the demo: 3:15 on YouTube" },
+  { slug: "pilot", text: "Start a pilot", primary: false, w: 212, href: `${SITE}/business#pilot`, alt: "Start a pilot: free, in the sandbox, with test money" },
 ] as const;
 const ICONS = { try: "M5 12h14 M13 6l6 6-6 6", demo: "M8 5v14l11-7z", pilot: FEATHER };
 
@@ -192,7 +192,20 @@ export function readmeVisuals(): Record<string, string> {
 /** A <picture> for one of these files, dark and light, linked; as the README writes it. */
 export const pictureOf = (base: string, alt: string, w: string, href: string) =>
   `<a href="${href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}/${base}-dark.svg"><img src="${DIR}/${base}-light.svg" alt="${esc(alt)}" width="${w}"></picture></a>`;
-const rows = (all: string[], n: number) => Array.from({ length: Math.ceil(all.length / n) }, (_, i) => all.slice(i * n, i * n + n).join("&nbsp;")).join("<br>\n");
+const rows = (all: string[], n: number) => Array.from({ length: Math.ceil(all.length / n) }, (_, i) => all.slice(i * n, i * n + n).join("\n")).join("<br>\n");
+
+/** The README's pictures of the product (22 Dec 2026): `npm run readme:shots -- --product` takes them, light and dark. */
+export const PRODUCT = [
+  { base: "home-signed", png: "", href: "https://purseragent.com/", alt: "Home's demo after signing: EUR 1,850.00 to Bergtex Textil GmbH, signed; the seal is drawn from the exact terms" },
+  { base: "home-refused", png: "", href: "https://purseragent.com/", alt: "Home's demo with one cent changed: EUR 1,850.01, refused, nothing paid; half of the seal no longer matches" },
+  { base: "pilot-sign", png: "pilot-4-sign-1440", href: "https://purseragent.com/try", alt: "The pilot on a test company: three invoices read; one signed with Face ID, one Purser would pay, one held" },
+  { base: "pilot-report", png: "pilot-5-report-1440", href: "https://purseragent.com/try", alt: "The pilot's report: what Purser would have paid, what needed a signature and what it held" },
+  { base: "cloud-home", png: "portal-home-1440", href: "https://purser-try.max-31b.workers.dev/", alt: "Purser Cloud's Home: four payments wait for a signature, seven are held, each with its reason" },
+  { base: "cloud-payment", png: "portal-payment-signed-1440", href: "https://purser-try.max-31b.workers.dev/", alt: "One payment in Purser Cloud: its payment note with the seal, signed with a passkey, and what happened, step by step" },
+] as const;
+export const productFile = (base: string, theme: "light" | "dark") => `product-${base}-${theme}.webp`;
+const productLine = (x: (typeof PRODUCT)[number]) =>
+  `<a href="${x.href}"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/${productFile(x.base, "dark")}"><img src="docs/assets/readme/${productFile(x.base, "light")}" alt="${esc(`${x.alt} (a local build; test money, made-up companies)`)}" width="408"></picture></a>`;
 
 /** The README's blocks, by their mark: <!-- readme:NAME --> … <!-- /readme --> . */
 export const readmeBlocks = (): Record<string, string> => ({
@@ -201,6 +214,7 @@ export const readmeBlocks = (): Record<string, string> => ({
   cards: `<p align="center">\n${rows(cards().map((k) => pictureOf(`card-${k.slug}`, `${k.title}. ${k.line}`, "262", k.href)), 3)}\n</p>`,
   architecture: `<a href="docs/architecture.md"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="${DIR}/architecture-narrow-dark.svg"><source media="(max-width: 600px)" srcset="${DIR}/architecture-narrow-light.svg"><source media="(prefers-color-scheme: dark)" srcset="${DIR}/architecture-dark.svg"><img src="${DIR}/architecture-light.svg" alt="${esc(ARCH_ALT)}" width="100%"></picture></a>`,
   demo: readmeDemoLine(),
+  product: `<p align="center">\n${rows(PRODUCT.map(productLine), 2)}\n</p>`,
   proof: `<p align="center">\n${rows(tiles().map((x) => pictureOf(`proof-${x.slug}`, x.alt, "172", x.href)), 4)}\n</p>`,
 });
 /** The README with its blocks written anew; throws when a mark is missing. */
