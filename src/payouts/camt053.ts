@@ -6,7 +6,7 @@
 // beyond XML's five, UTF-8 only, caps on size, depth and element count), the fields are lifted out of the tree by their
 // ISO 20022 places only, and the lifted object is then checked with zod (every amount a plain decimal with a currency,
 // every code from its list, every text capped) before anything uses it. Nothing in a statement is ever an instruction:
-// the remittance and the return's additional information are kept as text and never read for meaning.
+// the remittance and the return's additional information are kept as text and never read for meaning (./statementRecon.ts looks in it for one of our own terms hashes, nothing else).
 //
 // What is read, per entry (Ntry) and per transaction in it (NtryDtls/TxDtls): the amount in integer cents and its
 // currency, credit or debit (CdtDbtInd), reversal (RvslInd), the status (BOOK, PDNG, INFO; Sts or Sts/Cd), the booking

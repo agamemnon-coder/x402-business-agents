@@ -25,6 +25,7 @@ export function prepareDb(db: DB, schema: string, ledger: string): void {
   allowPolicyApprovals(db);
   allowPasskeyRejections(db);
   allowBookedBeforeFile(db);
+  allowCorrectedClears(db);
 }
 
 /** Columns added after a ledger was first created. Each runs once; CREATE TABLE covers new ledgers. */
@@ -56,6 +57,8 @@ function migrate(db: DB): void {
   if (!has("ap_invoices", "period")) db.exec("ALTER TABLE ap_invoices ADD COLUMN period TEXT");
   // 19 Nov, third round (adversarial eval v4): the lines an invoice printed (src/ap/period.ts itemLines), as JSON; never back-filled.
   if (!has("ap_invoices", "lines")) db.exec("ALTER TABLE ap_invoices ADD COLUMN lines TEXT");
+  // 22 Dec 2026: a statement line's counterparty account by its SHA-256 (src/payouts/unmatchedLines.ts); never back-filled.
+  if (!has("bank_statement_entries", "iban_sha256")) db.exec("ALTER TABLE bank_statement_entries ADD COLUMN iban_sha256 TEXT");
   // 22 Dec 2026, money-path review: the issue date the parser read itself, beside the model's; never back-filled.
   if (!has("ap_invoices", "own_issue_date")) db.exec("ALTER TABLE ap_invoices ADD COLUMN own_issue_date TEXT");
   // D24: who decided each money action, recorded when it starts (src/provenance/origin.ts); readers look events up by name.
@@ -285,4 +288,27 @@ function allowBookedBeforeFile(db: DB): void {
   } finally {
     db.pragma("foreign_keys = ON");
   }
+}
+
+/**
+ * 22 Dec 2026: a statement line keeps one row per answer (a wrong "did not pay" put right with "paid"), where it kept one
+ * row. SQLite cannot change a primary key, so a ledger made that day before this is rebuilt once: its answers, their
+ * order and the table's own rules are kept. Nothing points at this table.
+ */
+function allowCorrectedClears(db: DB): void {
+  const table = "bank_statement_clears";
+  const single = () => !(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; pk: number }[]).some((c) => c.name === "answer" && c.pk > 0);
+  if (!single()) return;
+  db.transaction(() => {
+    if (!single()) return;
+    const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string };
+    const ddl = sql.replace(/^CREATE TABLE "?bank_statement_clears"?/, `CREATE TABLE ${table}_v2`).replace("entry_key TEXT PRIMARY KEY REFERENCES", "entry_key TEXT NOT NULL REFERENCES").replace(/\s*\)\s*$/, ",\n  PRIMARY KEY (entry_key, answer)\n)");
+    if (!ddl.startsWith(`CREATE TABLE ${table}_v2`) || /TEXT PRIMARY KEY/.test(ddl)) throw new Error(`the ${table} table has an unexpected shape; not migrating it`);
+    const beside = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL").all(table) as { sql: string }[];
+    db.exec(ddl);
+    db.exec(`INSERT INTO ${table}_v2 SELECT * FROM ${table} ORDER BY rowid`);
+    db.exec(`DROP TABLE ${table}`);
+    db.exec(`ALTER TABLE ${table}_v2 RENAME TO ${table}`);
+    for (const b of beside) db.exec(b.sql);
+  }).immediate();
 }

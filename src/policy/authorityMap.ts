@@ -178,7 +178,7 @@ export function authorityMap(db: DB, now = new Date()): AuthorityMap {
       const ident = identityOf(db, id, now);
       const status: AgentAuthority["status"] = !ident.active ? "revoked" : h ? "frozen" : paused(db, id) ? "paused" : stopped(db, id) ? "stopped" : "working";
       const when = status !== "working"
-        ? `not now: ${status === "revoked" ? (ident.revoked ? "its identity was revoked" : `its identity expired at ${ident.expires_at}`) : status === "frozen" ? (h?.by === "alarm_pause" ? "a critical alarm paused every payment (at most an hour)" : "the emergency stop is on") : status === "paused" ? "paused by the CFO" : "stopped by its velocity limit"}`
+        ? `not now: ${status === "revoked" ? (ident.revoked ? "its identity was revoked" : `its identity expired at ${ident.expires_at}`) : status === "frozen" ? (h?.by === "alarm_pause" ? "a critical alarm paused every payment (at most an hour)" : h?.by === "person" ? "a person stopped every payment" : "the emergency stop is on") : status === "paused" ? "paused by the CFO" : "stopped by its velocity limit"}`
         : ident.expires_at ? `any time until ${ident.expires_at}` : "any time while it is working";
       const { active: _a, revoked: _r, ...identity } = ident;
       return { agent: id, name, status, identity, rows: rowsOf(db, id, now, when) };

@@ -13,6 +13,7 @@ import type { DB } from "../db/open.js";
 import { applyPolicyChanges, checkChanges, type PolicyChangeTerms } from "../executors/policyChange.js";
 import { beginExecution, finishExecution } from "./approvals.js";
 import { alarmLiftRefusal } from "./alarmPause.js";
+import { personStopLiftRefusal } from "./personStop.js";
 import { fromCents, toCents } from "../lib/money.js";
 import type { Agent } from "../config/policy.js";
 
@@ -66,7 +67,7 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
   const terms = beginExecution<PolicyChangeTerms>(db, proposalId, (t) => {
     if (t.kind !== "policy_change") throw new Error(`${proposalId} is not a policy change`);
     // A lift of the alarm pause riding along: the owner's passkey only (src/policy/alarmPause.ts).
-    const lift = alarmLiftRefusal(db, proposalId, t.changes);
+    const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes);
     if (lift) throw new Error(lift);
     checkChanges(db, t.changes);
   }, now);

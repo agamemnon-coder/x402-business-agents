@@ -12,6 +12,8 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { health } from "../src/ops/health.js";
 import { beginExecution, closeBlocked, createProposal, decide, expireDue, finishExecution } from "../src/policy/approvals.js";
+import { alarmPauseWords, type AlarmPause } from "../src/policy/alarmPause.js";
+import { personStopWords, type PersonStop } from "../src/policy/personStop.js";
 import { BLOCKED_ALERT, BLOCKED_EVENT, BLOCKED_STATUS, blockedApprovals, blockedCheck, shownStatus } from "../src/policy/blocked.js";
 import { moneyActionState, resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -133,6 +135,9 @@ describe("blocked at execution, in any executor (beginExecution)", () => {
     expect(blockedCheck("USD would now drop under its floor; a new proposal is needed")).toBe("usd_floor");
     expect(blockedCheck("the treasury agent is paused by the CFO; nothing is paid until the CFO resumes it with Face ID")).toBe("policy_hold");
     expect(blockedCheck("Acme is blocked by the CFO policy; nothing is paid")).toBe("policy_hold");
+    // Every stop is a hold: the CFO's, a person's and an alarm's pause, in the words their own files write.
+    expect(blockedCheck(personStopWords({ id: "PS-1", at: "2026-12-22T10:00:00.000Z" } as PersonStop))).toBe("policy_hold");
+    expect(blockedCheck(alarmPauseWords({ trigger: "tamper-alarm", until: "2026-12-22T11:00:00.000Z" } as AlarmPause))).toBe("policy_hold");
     expect(blockedCheck("the approved payee ben_1 is no longer the active account of Acme (REPLACED); nothing is paid, a new proposal is needed")).toBe("payee_changed");
     expect(blockedCheck("P-0001: terms do not match the approved hash ab")).toBe("terms_changed");
     expect(blockedCheck("execution_refused_unsigned: no signature; no money moves on it")).toBe("unsigned");

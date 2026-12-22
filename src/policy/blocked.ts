@@ -29,7 +29,8 @@ export function blockedCheck(reason: string): string {
     [/ledger_tampered/, "ledger_tampered"],
     [/EUR would now drop under its floor/, "eur_floor"],
     [/USD would now drop under its floor/, "usd_floor"],
-    [/emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
+    // A person's stop (personStop.ts personStopWords) and an alarm's pause (alarmPause.ts alarmPauseWords) by their codes.
+    [/^(stopped_by_person|alarm_paused): |emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/held as a possible invoice clone/, "clone_hold"],

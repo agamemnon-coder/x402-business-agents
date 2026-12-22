@@ -44,7 +44,14 @@ describe("where the money is, in one sentence", () => {
       expect(Q.payState(i, p, false, null, { cancel_window: { waiting: [], held: [{ proposal_id: "P-1", state: "held" }] } })).toMatch(held);
       expect(Q.payState(i, { ...p, blocked: { check: "already_paid" } }, false, null, { cancel_window: { waiting: [], held: [] } })).toMatch(paid);
       expect(Q.payState(i, { ...p, blocked: { check: "payout_underway" } }, false, null, {})).toMatch(/already under way\. Nothing was sent|loopt al een betaling voor deze factuur\. Er is nu niets/);
-      expect(Q.payState(i, p, false, null, { emergency_stop: { on: true }, cancel_window: wait })).toMatch(stop);
+      // The CFO's stop, a person's, and an alarm's pause: none of them lets it out, so none of them names a time.
+      for (const on of [{ emergency_stop: { on: true } }, { person_stop: { id: "PS-1", at: "2026-12-21T10:00:00Z" } }, { alarm_pause: { until: "2026-12-21T11:00:00Z" } }]) expect(Q.payState(i, p, false, null, { ...on, cancel_window: wait })).toMatch(stop);
+      // A pause that ends by itself before the waiting time does, or as it does: it goes out at that time. One minute longer: not.
+      for (const until of ["2026-12-21T10:00:00Z", "2026-12-21T10:10:00Z"]) expect(Q.payState(i, p, false, null, { alarm_pause: { until }, cancel_window: wait })).toBe(say);
+      expect(Q.payState(i, p, false, null, { alarm_pause: { until: "2026-12-21T10:11:00Z" }, cancel_window: wait })).toMatch(stop);
+      // Never over a stop a person made, and never where no time is known.
+      expect(Q.payState(i, p, false, null, { alarm_pause: { until: "2026-12-21T10:00:00Z" }, person_stop: { id: "PS-1" }, cancel_window: wait })).toMatch(stop);
+      expect(Q.payState(i, p, false, null, { alarm_pause: { until: "2026-12-21T10:00:00Z" } })).toMatch(stop);
       expect(Q.payState(i, p, false, null, { pilot_ends_at: "2026-12-21T10:05:00Z", cancel_window: wait })).toMatch(over);
       // A batch's line stands with its batch.
       expect(Q.payState(i, { ...p, id: "P-1", batch: "P-9" }, false, null, { cancel_window: { waiting: [], held: [{ proposal_id: "P-9", state: "held" }] } })).toMatch(held);

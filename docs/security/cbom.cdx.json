@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:779f2910-bbec-5a73-95f8-7b774ffe435a",
+  "serialNumber": "urn:uuid:5bc6b5f7-e83e-50d0-8096-346b9bcbb6f4",
   "version": 1,
   "metadata": {
     "component": {
@@ -103,6 +103,9 @@
           },
           {
             "location": "src/ap/fileQuarantine.ts"
+          },
+          {
+            "location": "src/ap/holdClearance.ts"
           },
           {
             "location": "src/ap/inbox.ts"
@@ -3917,6 +3920,9 @@
           },
           {
             "location": "src/ap/fileQuarantine.ts"
+          },
+          {
+            "location": "src/ap/inbox.ts"
           },
           {
             "location": "src/ap/pdfTextPurserOs.ts"

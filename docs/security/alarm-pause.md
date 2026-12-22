@@ -7,6 +7,10 @@ owner's decision of 10 December 2026.)
 
 Test money only, as everything in Purser: the Airwallex sandbox and the Alta testnet.
 
+Since 22 December there is a third: a person's own stop, set at once with their session and lifted only with an approval
+passkey ([person-stop.md](person-stop.md)). `halt()` answers all three, in this order: the CFO's stop, a person's stop,
+the pause. None of them sets, lifts or shortens another.
+
 ## The pause is not the emergency stop
 
 | | The emergency stop | The alarm pause |
@@ -127,7 +131,7 @@ Only the owner's passkey lifts it.
   whether a pause still stands, never the Worker's clock. A row is marked undone, or closed at the guard's next pass,
   only once the engine no longer holds that pause.
 
-Lifting the pause never lifts the CFO's emergency stop.
+Lifting the pause never lifts the CFO's emergency stop, nor a person's stop.
 
 ## The owner is told at once
 

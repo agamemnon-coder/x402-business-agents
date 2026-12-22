@@ -92,10 +92,10 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok(/#\/connections\/own-bank$/.test(p.url()), `${at}: "Set it up" opens the account's form`);
   } else await open("settings?at=own-bank", "#own-bank");
   if (first) {
-    await p.click("#own-bank-change"); await save(REAL, "ABNANL2A"); await p.click("#own-save");
+    await p.click("#own-bank-change"); await p.fill("#own-iban", REAL); await p.fill("#own-bic", "ABNANL2A"); await p.click("#own-next");
     await p.waitForSelector("#own-bank [role=status] > *");
-    ok(/test IBANs only/.test(await text("#own-bank [role=status]")), `${at}: a real-shaped account is refused and said so (${(await text("#own-bank [role=status]")).slice(0, 60)})`);
-    await shot("settings-form", "#own-bank");
+    ok(/test IBANs only/.test(await text("#own-bank [role=status]")) && (await p.locator("#own-save").count()) === 0, `${at}: a real-shaped account is refused with the reason, before the step that asks for Face ID (${await p.locator("#own-save").count()}) (${(await text("#own-bank [role=status]")).slice(0, 60)})`);
+    await shot("refused-early", "#own-bank");
     await save("BE68 5390 0754 7034", "GKCCBEBB"); await shot("settings-sure", "#own-bank"); await p.click("#own-save");
     await p.waitForSelector("#own-bank-change");
   }
@@ -173,7 +173,25 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     if (said === "paid") ok(now === "confirmed" && /^Your bank paid it, an owner recorded/.test(card2) && !/not paid yet/.test(card2) && offered === 0, `${at}: "the bank paid it" never reads not paid yet, and the file is not offered`);
     else ok(now === "filed" && offered === 1 && /may still hold the first file/.test(card2), `${at}: "the bank did not pay it" offers the file again, with the warning above it`);
     await shot("cleared", "#own-bank-file");
+    if (said === "not_paid") { // Said by mistake: an owner puts it right, and then nothing offers the file any more.
+      const late = p.locator("#own-bank-file [data-act=clear_check]");
+      ok((await late.count()) === 1 && /The bank paid it after all/.test(await late.innerText()), `${at}: only "paid after all" is left to say`);
+      await late.click(); await p.fill("#ho-text", "The bank called back: it did pay."); await p.locator("#own-bank-file .ho-form .btn.primary").click();
+      await p.waitForSelector("#own-bank-file .ho-form .btn.sign"); await p.locator("#own-bank-file .ho-form .btn.sign").click();
+      await p.waitForSelector('#own-bank-file[data-state="confirmed"]');
+      ok((await p.locator("#own-bank-file [data-act=file]").count()) === 0 && (await p.locator("#own-bank-file [data-act=clear_check]").count()) === 0, `${at}: put right, the file is closed and there is nothing left to say`);
+      await shot("put-right", "#own-bank-file");
+    }
   }
+  // A payment typed at the bank by hand, without Purser's reference: beside the bill, before it is paid again.
+  const other = await bill(), o = ledger.prepare("SELECT total, reading_json AS j FROM ap_invoices WHERE id = ?").get(other) as { total: string; j: string };
+  const hand = fill(DEBIT, { E2E: "NOTPROVIDED", ACCOUNT: OWN, AMOUNT: o.total, CREDITOR_IBAN: (JSON.parse(o.j) as { iban: string }).iban, MSG_ID: `HAND-${other}`, REF: `HAND-${other}`, DAY: bankDay() });
+  const added = await c.fetch(`${ORIGIN}/v1/engine/bank-statements`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/xml", origin: ORIGIN }, body: hand });
+  ok(added.status === 200, `${at}: a statement with a payment made by hand is read`);
+  await c.env.engine!(t.id).sync();
+  await open(`invoices/${other}`, "#unmatched-lines:not(:empty)");
+  ok(/A line we could not match: €\s?[\d,.]+ on /.test(await text("#unmatched-lines")) && /It may be this bill, paid outside Purser/.test(await text("#unmatched-lines")) && !/Paid on|Your bank booked it/.test(await text("#view")), `${at}: it stands beside the bill, and nothing reads paid or booked (${(await text("#unmatched-lines")).slice(0, 60)})`);
+  await narrow("the bill with a line that was not matched"); await shot("unmatched", "#unmatched-lines");
   ok(errors.length === 0, `${at}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(" | ")})` : ""}`);
   await ctx.close();
 }
