@@ -116,7 +116,7 @@ export const REGISTRY: readonly RegistryLayer[] = [
   },
   {
     id: "hybrid-passkeys", name: "Hybrid post-quantum passkeys", defence: "approvals", weight: 8,
-    defends: "An ML-DSA key beside every passkey: both legs sign the same terms and both must verify.",
+    defends: "On devices that support it, an ML-DSA key beside the passkey: both legs sign the same terms and both must verify.",
     design: [
       { kind: "code", path: "src/passkey/mlDsa.ts" },
       { kind: "code", path: "src/passkey/pqLeg.ts" },

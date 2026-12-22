@@ -40,7 +40,7 @@ export const TRUST_ANSWERS: readonly TrustAnswer[] = [
     a: "Not a prohibited practice and, on our reading, not high-risk: the AI proposes and a person decides above the limit. The classification, the AI policy and the impact assessment are published.",
     links: [[doc("docs/compliance/ai-act-classification.md"), "The classification"], [doc("docs/compliance/ai-impact-assessment.md"), "The impact assessment"]] },
   { id: "security", icon: "shield-check", q: "How is it secured, and how do we report a problem?",
-    a: "A passkey for every approval. You sign in with a passkey, or with Google, Microsoft, GitHub or Apple to read only. Post-quantum signatures beside the classical ones, a tenant id on every query, and webhooks that only ask. A security problem goes privately to the address in security.txt.",
+    a: "A passkey for every approval. You sign in with a passkey, or with Google, Microsoft, GitHub or Apple to read only. On devices that support it, an approval also carries a second, post-quantum signature (ML-DSA-87) beside the passkey's; Purser Cloud requires both from a company's first such key on. A tenant id on every query, and webhooks that only ask. A security problem goes privately to the address in security.txt.",
     links: [["/security", "Security"], ["/.well-known/security.txt", "security.txt"]] },
 ];
 

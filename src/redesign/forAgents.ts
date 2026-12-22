@@ -59,7 +59,7 @@ export function pilotOffer(site = SITE_URL) {
 export function agentCard(site = SITE_URL) {
   return {
     name: "Purser",
-    description: "Agentic banking for a company's money out: AI agents read supplier invoices and propose payments within the CFO's limits; above a limit the CFO signs SHA-256 of the exact terms with a passkey. Post-quantum signatures beside the passkey. Test money only.",
+    description: "Agentic banking for a company's money out: AI agents read supplier invoices and propose payments within the CFO's limits; above a limit the CFO signs SHA-256 of the exact terms with a passkey. On devices that support it, an approval also carries a second, post-quantum signature (ML-DSA-87) beside the passkey's; Purser Cloud requires both from a company's first such key on. Test money only.",
     supportedInterfaces: [{ url: A2A_URL, protocolBinding: "JSONRPC", protocolVersion: A2A_PROTOCOL_VERSION }],
     url: A2A_URL,
     preferredTransport: "JSONRPC",
