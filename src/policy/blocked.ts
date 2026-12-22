@@ -14,6 +14,8 @@ import type { DB } from "../db/open.js";
 
 /** The audit row of an approved proposal refused by its executor before it began. */
 export const BLOCKED_EVENT = "execution.blocked";
+/** The audit row of a look-up that clearly found nothing while an earlier one had found another payment: that finding is over. */
+export const LOOKUP_CLEAR_EVENT = "execution.lookup_clear";
 /** The status shown for it: approved, blocked at execution, waiting for a person. */
 export const BLOCKED_STATUS = "BLOCKED_NEEDS_REVIEW";
 /** The /health alarm. */
@@ -78,30 +80,58 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
       if (p?.status !== "APPROVED") return;
       const before = blocksOf(db, proposalId), last = before.at(-1);
-      // The same words AND the same check: not written again. Another check (an old co-signature, then a forgery with the
-      // same words) is written, so /health shows the newest check (sentinel-notary).
+      // The same words AND the same check: not written again, unless a clear look-up ended it since (then it is new). Another
+      // check (an old co-signature, then a forgery with the same words) is written, so /health shows the newest check.
       const code = check ?? blockedCheck(reason);
-      if (last?.reason === reason.slice(0, 400) && last.check === code) return;
+      if (last && !last.ended && last.reason === reason.slice(0, 400) && last.check === code) return;
       // A look-up that gave no answer takes nothing back. What these terms were once refused for and cannot get past stays
       // the last word, another payment or a tamper before the rest; when a passing refusal was written after it, it is
-      // written again, so every reader of the last row (the payment's page, /health, the portal's lists) says it.
-      const stands = code === "payment_unchecked" ? before.findLast((b) => NEVER_ANEW.has(b.check)) ?? before.findLast((b) => CANNOT_RUN_AS_SIGNED.has(b.check)) : undefined;
+      // written again, so every reader of the last row (the payment's page, /health, the portal's lists) says it. A finding
+      // that a clear look-up ended since is not brought back (recordLookupClear).
+      const live = before.filter((b) => !b.ended);
+      const stands = code === "payment_unchecked" ? live.findLast((b) => NEVER_ANEW.has(b.check)) ?? live.findLast((b) => CANNOT_RUN_AS_SIGNED.has(b.check)) : undefined;
       if (stands && stands === last) return;
-      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: stands?.reason ?? reason.slice(0, 400), check: stands?.check ?? code, ...(stands ? { first_found: stands.ts, look_up: reason.slice(0, 400) } : {}), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
+      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: stands?.reason ?? reason.slice(0, 400), check: stands?.check ?? code, ...(stands ? { first_found: stands.first_found ?? stands.ts, look_up: reason.slice(0, 400) } : {}), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {
     // The refusal stands whatever happens here; a ledger that cannot be written is its own alarm.
   }
 }
 
-interface Block { ts: string; reason: string; check: string }
+/** What a look-up can find and a later, clear one can end: a file whose note was dropped because it was never made, say. */
+export type LookupFinding = "filed_at_own_bank" | "paid_before_restore";
+
+/**
+ * Records that the look-up for another payment was answered and found nothing, while an earlier one had found `ends` and
+ * that still stood: from here that finding is over, and a later look-up without an answer does not bring it back. `ends`
+ * names only what this look-up really asked. A payment in this ledger (already_paid, payout_underway) and a possible
+ * tamper are not its to end. Nothing standing: nothing is written. Never throws, as recordBlocked; unwritten, the finding stands.
+ */
+export function recordLookupClear(db: DB, proposalId: string, ends: readonly LookupFinding[], now = new Date()): void {
+  try {
+    db.transaction(() => {
+      const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
+      if (p?.status !== "APPROVED") return;
+      const over = [...new Set(blocksOf(db, proposalId).filter((b) => !b.ended).map((b) => b.check))].filter((c) => (ends as readonly string[]).includes(c));
+      if (over.length) audit(db, "system", LOOKUP_CLEAR_EVENT, proposalId, { ends: over, terms_sha256: p.terms_sha256 }, now);
+    }).immediate();
+  } catch {
+    // The finding stands, which only keeps a payment back.
+  }
+}
+
+/** `first_found`: when it was first found, on a row that repeats it. `ended`: a clear look-up since found nothing (recordLookupClear). */
+interface Block { ts: string; reason: string; check: string; first_found?: string; ended: boolean }
 /** Every refusal recorded for a proposal, oldest first. */
 function blocksOf(db: DB, proposalId: string): Block[] {
-  const rows = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq").all(BLOCKED_EVENT, proposalId) as { ts: string; payload_json: string }[];
-  return rows.map((r) => {
-    const p = JSON.parse(r.payload_json) as { reason?: unknown; check?: unknown };
-    return { ts: r.ts, reason: String(p.reason ?? ""), check: String(p.check ?? "other") };
-  });
+  const rows = db.prepare("SELECT ts, event, payload_json FROM audit_log WHERE event IN (?, ?) AND subject = ? ORDER BY seq").all(BLOCKED_EVENT, LOOKUP_CLEAR_EVENT, proposalId) as { ts: string; event: string; payload_json: string }[];
+  const out: Block[] = [];
+  for (const r of rows) {
+    const p = JSON.parse(r.payload_json) as { reason?: unknown; check?: unknown; first_found?: unknown; ends?: unknown };
+    if (r.event === LOOKUP_CLEAR_EVENT) { for (const b of out) if (Array.isArray(p.ends) && p.ends.includes(b.check)) b.ended = true; continue; }
+    out.push({ ts: r.ts, reason: String(p.reason ?? ""), check: String(p.check ?? "other"), ...(typeof p.first_found === "string" ? { first_found: p.first_found } : {}), ended: false });
+  }
+  return out;
 }
 
 export function lastBlock(db: DB, proposalId: string): Block | null {

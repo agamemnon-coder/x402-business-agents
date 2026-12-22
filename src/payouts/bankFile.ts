@@ -38,7 +38,7 @@ import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, closeAsStale, createProposal, finishExecution, ProposalRefused, resuming, signedExpiry, type ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { haltWords } from "../policy/emergencyStop.js";
-import { recordBlocked } from "../policy/blocked.js";
+import { recordBlocked, recordLookupClear } from "../policy/blocked.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { secureTimes } from "../time/secureClock.js";
@@ -312,6 +312,8 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
     const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha });
     if (why) { recordBlocked(db, proposalId, why.words, now, why.check); throw new Error(why.words); }
+    // Asked and answered: no other file, and no payment at Airwallex where Airwallex holds the payee and was asked.
+    recordLookupClear(db, proposalId, ["filed_at_own_bank", ...(outside.payeeAtAirwallex(t.creditor.beneficiary_id) ? ["paid_before_restore" as const] : [])], now);
   }
   let creditorIban = "";
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {

@@ -17,6 +17,7 @@ import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
 import type { DB } from "../src/db/open.js";
+import { recordBlocked } from "../src/policy/blocked.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -296,6 +297,40 @@ describe("a file made for the own bank, then the ledger restored", () => {
       await retry(s.w, s.p);
       s.nothing();
       expect((await shownOf(s.w, s.p)).again).toMatchObject({ state: "dead", check: "filed_at_own_bank" });
+    }, 60_000);
+
+    const stop = (w: World, on: boolean) => w.db().prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('freeze', ?, ?)").run(on ? "on" : "", new Date().toISOString());
+    it.each(CASES)("%s route, %s bill, %s silent: a file that was never made after all is over once a look-up says so; no answer later does not bring it back, and it is paid once", async (...k) => {
+      const s = await signedUnread(k);
+      s.quiet(false);
+      await filedRegister(s.w.c.env.sql, s.w.t.id).keep({ requestId: ridOf(s.w, s.p), termsSha256: "a".repeat(64), billId: s.id, at: s.w.c.clock.now });
+      await retry(s.w, s.p);
+      expect((await shownOf(s.w, s.p)).blocked).toMatchObject({ check: "filed_at_own_bank" });
+      // Its note is dropped; the next run looks, finds nothing, and stops on something that passes (the emergency stop).
+      await s.w.c.env.sql.run("DELETE FROM filed_payouts");
+      stop(s.w, true);
+      await retry(s.w, s.p);
+      expect((await shownOf(s.w, s.p)).blocked).toMatchObject({ check: "policy_hold" });
+      s.quiet(true);
+      await retry(s.w, s.p);
+      s.nothing(); await stopped(s);
+      s.quiet(false); stop(s.w, false);
+      expect((await retry(s.w, s.p)).status).toBe(200);
+      expect(statusOf(s.w, s.p)).toBe("EXECUTED");
+      expect(rows(s.w, s.p)).toHaveLength(1);
+    }, 60_000);
+
+    it.each([["plain", "d1", false], ["airwallex", "awx", true]] as const)("own bank, %s bill: a payment found at Airwallex is over only when Airwallex was asked and has none", async (bill, silent, over) => {
+      const s = await signedUnread(["own", bill, silent]);
+      s.quiet(false);
+      recordBlocked(s.w.db(), s.p.id, "Airwallex already holds a payment of this bill", new Date(), "paid_before_restore");
+      stop(s.w, true);
+      await retry(s.w, s.p);
+      expect((await shownOf(s.w, s.p)).blocked).toMatchObject({ check: "policy_hold" });
+      s.quiet(true);
+      await retry(s.w, s.p);
+      s.nothing();
+      expect((await shownOf(s.w, s.p)).blocked).toMatchObject({ check: over ? "payment_unchecked" : "paid_before_restore" });
     }, 60_000);
 
     it.each(CASES)("%s route, %s bill, %s silent: a retry that finds nothing pays once", async (...k) => {

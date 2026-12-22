@@ -24,7 +24,8 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
-import { CANNOT_RUN_AS_SIGNED, recordBlocked } from "../src/policy/blocked.js";
+import { ANOTHER_PAYMENT, CANNOT_RUN_AS_SIGNED, NEVER_ANEW, recordBlocked, recordLookupClear } from "../src/policy/blocked.js";
+import { refuseIfFiled, type OutsidePayouts } from "../src/payouts/outside.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
@@ -337,6 +338,51 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
     expect(await run("already_paid", "quote", "payment_unchecked")).toMatchObject({ state: "dead", check: "already_paid" });
     expect(await run("ledger_tampered", "quote", "payment_unchecked")).toMatchObject({ state: "dead", check: "ledger_tampered" });
     expect(await run("eur_floor", "payment_unchecked")).toMatchObject({ state: "stopped", check: "payment_unchecked" });
+  });
+
+  it("a clear look-up ends only what it asked: on the usual route a file for the own bank, never a payment the ledger holds, one at Airwallex, or a tamper", async () => {
+    const at = new Date(), clear = { filed: async () => [] } as unknown as OutsidePayouts, CLEAR = "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'execution.lookup_clear'";
+    for (const check of NEVER_ANEW) {
+      const c = company(), p = await waitingForCfo(c), { host } = await neverBegan(c, p);
+      const over = check === "filed_at_own_bank", again = () => host.proposal(p.id)!.again;
+      recordBlocked(c.db, p.id, "what was found", at, check);
+      await refuseIfFiled(c.db, clear, p.id);
+      recordBlocked(c.db, p.id, "EUR would now drop under its floor", at);
+      recordBlocked(c.db, p.id, "the look-up gave no answer", at, "payment_unchecked");
+      expect(again(), check).toMatchObject(over ? { state: "stopped", check: "payment_unchecked" } : { state: "dead", check, why: "what was found" });
+      // Ended once: a second clear look-up has nothing to write. Without anything outside the ledger to ask, neither.
+      await refuseIfFiled(c.db, clear, p.id); await refuseIfFiled(c.db, null, p.id);
+      expect(count(c.db, CLEAR), check).toBe(over ? 1 : 0);
+      if (!over) continue;
+      // A tamper beside it still stands after the clear look-up; and the same file found again is written again.
+      recordBlocked(c.db, p.id, "what was found", at, check);
+      expect(again()).toMatchObject({ state: "dead", check });
+      recordBlocked(c.db, p.id, "the hash differs", at, "terms_changed");
+      await refuseIfFiled(c.db, clear, p.id);
+      recordBlocked(c.db, p.id, "EUR would now drop under its floor", at);
+      recordBlocked(c.db, p.id, "the look-up gave no answer", at, "payment_unchecked");
+      expect(again()).toMatchObject({ state: "dead", check: "terms_changed" });
+    }
+    expect(ANOTHER_PAYMENT.every((k) => NEVER_ANEW.has(k))).toBe(true);
+  });
+
+  it("the same file found again right after a clear look-up is written again, though the words are the same", async () => {
+    const c = company(), p = await waitingForCfo(c), { host } = await neverBegan(c, p), at = new Date();
+    recordBlocked(c.db, p.id, "a file exists", at, "filed_at_own_bank");
+    recordLookupClear(c.db, p.id, ["filed_at_own_bank"], at);
+    recordBlocked(c.db, p.id, "a file exists", at, "filed_at_own_bank");
+    recordBlocked(c.db, p.id, "EUR would now drop under its floor", at);
+    recordBlocked(c.db, p.id, "the look-up gave no answer", at, "payment_unchecked");
+    expect(host.proposal(p.id)!.again).toMatchObject({ state: "dead", check: "filed_at_own_bank" });
+  });
+
+  it("a finding repeated twice keeps the time it was first found", async () => {
+    const c = company(), p = await waitingForCfo(c), T = [1, 2, 3, 4, 5].map((h) => new Date(Date.UTC(2026, 11, 22, h)));
+    await neverBegan(c, p);
+    recordBlocked(c.db, p.id, "a file exists", T[0], "filed_at_own_bank");
+    for (const n of [1, 3]) { recordBlocked(c.db, p.id, "EUR would now drop under its floor", T[n]); recordBlocked(c.db, p.id, "the look-up gave no answer", T[n + 1], "payment_unchecked"); }
+    const repeated = (c.db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'execution.blocked' ORDER BY seq").all() as { ts: string; payload_json: string }[]).map((r) => ({ ts: r.ts, ...(JSON.parse(r.payload_json) as { first_found?: string }) })).filter((r) => r.first_found);
+    expect(repeated.map((r) => [r.ts, r.first_found])).toEqual([[T[2]!.toISOString(), T[0]!.toISOString()], [T[4]!.toISOString(), T[0]!.toISOString()]]);
   });
 
   it("another payment of the invoice exists, or a possible tamper: dead before its time, after it, and once marked expired; never payable again", async () => {
