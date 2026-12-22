@@ -328,6 +328,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
     guardFreeze: async (a) => host.guardFreeze(a),
+    guardFrozen: async () => host.guardFrozen(),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),

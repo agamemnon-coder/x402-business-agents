@@ -19,6 +19,7 @@
 // hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee) and
 // the currency's floor on fresh balances. Every stop is audited (transfer.replace_stopped).
 
+import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
@@ -81,6 +82,9 @@ function failedSince(db: DB, row: Row): string | null {
 function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: Date): string | null {
   const tampered = auditChainRefusal(db);
   if (tampered) return tampered;
+  // Sentinel Guard holds this payment or froze its payee: a replacement sends money as the first send did (22 Dec).
+  const guarded = guardHoldRefusal(db, proposalId, t);
+  if (guarded) return guarded;
   const unanchored = checkpointRefusal(db, "payment", now);
   if (unanchored) return unanchored;
   // 4 Dec: each notary co-signs one payout per terms; above the first notary tier a replacement is a person's decision.
@@ -212,8 +216,9 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
 
   // Review of 26 Nov: the holds again right before the create, so one set during the floor's round-trip (the emergency
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.
-  // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, right before the send.
-  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? holdNow();
+  // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, and the guard's
+  // hold or freeze set since (the balance reads above take time), right before the send.
+  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? holdNow();
   if (heldAtCreate) {
     db.transaction(() => {
       db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")

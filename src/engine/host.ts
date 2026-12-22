@@ -107,7 +107,7 @@ import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
-import { frozenPayee, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
+import { frozenPayee, frozenPayees, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";
 import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
@@ -1518,6 +1518,11 @@ export class EngineHost {
       if (setPayeeFreeze(this.deps.db, a, this.now())) await this.tell();
       return { ok: true as const };
     });
+  }
+
+  /** The payees frozen in this ledger (their keys): the Worker's guard compares them with its rows, so each has one an owner can undo. */
+  guardFrozen(): string[] {
+    return frozenPayees(this.deps.db);
   }
 
   /**

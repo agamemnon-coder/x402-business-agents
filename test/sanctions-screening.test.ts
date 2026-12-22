@@ -17,7 +17,7 @@ import { buildDataset, datasetText, parseEu, parseOfac, parseUn, readDataset, re
 import { jaroWinkler } from "../src/compliance/sanctions/match.js";
 import { normaliseName } from "../src/compliance/sanctions/normalise.js";
 import { listState, screenName, useSanctionsList } from "../src/compliance/sanctions/screen.js";
-import { SANCTIONS_HELD, SANCTIONS_REFUSED, SANCTIONS_STALE_HELD } from "../src/compliance/sanctions/gate.js";
+import { SANCTIONS_HELD, SANCTIONS_REFUSED, SANCTIONS_STALE_HELD, screenPayees } from "../src/compliance/sanctions/gate.js";
 import { SANCTIONS_DATASET_FILE, SANCTIONS_RECORD_FILE, installCommittedSanctionsList } from "../src/compliance/sanctions/committed.js";
 import { screenPayee } from "../src/compliance/screening.js";
 import { approveSigned } from "./support/signedApproval.js";
@@ -61,6 +61,16 @@ describe("names as screening reads them", () => {
     expect(jaroWinkler("zarnovia", "zarnovia")).toBe(1);
     expect(jaroWinkler("zarnovia", "zarnovai")).toBeGreaterThan(0.9);
     expect(jaroWinkler("zarnovia", "packwise")).toBeLessThan(0.6);
+  });
+});
+
+describe("the merchant of an agent's purchase (22 Dec)", () => {
+  it("is screened by its name inside the terms too; what was screened before still is", () => {
+    useSanctionsList(fixtureList());
+    const db = world(), LISTED = "Zarnovia Heavy Industries";
+    expect(screenPayees(db, { terms: { kind: "airi_purchase", merchant: { name: LISTED, url: "https://shop.example", country: "NL" } } }, NOW)).toMatchObject({ result: "exact", names: [{}] });
+    for (const t of [{ vendor: LISTED }, { beneficiary_name: LISTED }, { payee: LISTED }, { merchant: LISTED }, { supplier_name: LISTED }, { creditor: { name: LISTED } }]) expect(screenPayees(db, { terms: t }, NOW)?.result, JSON.stringify(t)).toBe("exact");
+    expect(screenPayees(db, { terms: { vendor: LISTED, merchant: { name: "Acme Supplies GmbH" } } }, NOW)?.result).toBe("exact");
   });
 });
 

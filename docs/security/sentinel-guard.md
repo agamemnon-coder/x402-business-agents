@@ -132,6 +132,10 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
 
 - **The cap.** A company gets at most 10 tightening actions an hour (`GUARD_ACTIONS_PER_HOUR`). Past it, the guard only
   alerts, and every capped action is logged. A restriction that still stands is never taken twice.
+- **An undo stands.** What a person undid is not done again on the same evidence (`src/guard/guard.ts afterUndo`). A
+  freeze or a hold comes back only when something new happens to that payee or that payment after the undo, or when
+  another finding has evidence the undone action did not answer. An ordinary first day (an approval key added, the
+  first supplier asked for) can freeze that supplier once; the owner's undo then ends it.
 - **The daily canary.** Once a day the guard injects a synthetic signature burst and a canary trip into a company that
   does not exist (`t_guard_canary`; `src/guard/canary.ts`). The detectors must find both, and the playbook must still
   plan an alert. No action is ever taken on it. A canary that goes unseen, or no canary seen for more than 26 hours, is
@@ -140,7 +144,7 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
   - on the runner, it is a `sentinel.drift_alarm` row, which the next pass's `sentinel-drift` detector reads.
 - **No credential, no approval power.** `src/guard/` imports no rail, no payment executor and no signer, and calls no
   approval (held by `test/sentinel-guard.test.ts`). Of the company's engine, the Cloud adapter (`cloud/src/guard.ts`)
-  reaches four methods only: the hold, the freeze, the alarm pause and the status (`GuardEngine`). The port has no method that undoes, releases, lifts, approves or pays.
+  reaches five methods only: the hold, the freeze, which payees are frozen, the alarm pause and the status (`GuardEngine`). The port has no method that undoes, releases, lifts, approves or pays.
 - **A chained log.** In the Cloud, each company's guard log is a SHA-256 chain (`guard_log`; `guardLogIntact`). On the
   runner, the guard writes into the audit chain itself, as actor `purser-guard`.
 
@@ -170,9 +174,14 @@ every check asked again (`test/sentinel-guard-cloud-window.test.ts`).
 A **frozen payee** is frozen inside the engine too, before the row is written (the engine method `guardFreeze`, which
 sets `guard.freeze.<payee>`). `beginExecution` then refuses every payment to it, on every route: after a signature, at a
 retry, when a cancel window ends, for a proposal of an outside agent. An agent never pays it alone. It is asked again
-right before the create at the bank, before a bank file is handed out, and before an agent's own card or testnet
-purchase that names its payee (`test/guard-freeze-payee.test.ts`,
-`test/submit-seal.test.ts`, `test/engine-agents.test.ts`).
+right before the create at the bank, and before every later create for the same payment: the resend after a lost answer,
+the retry after a refused fee and the replacement of a failed payout (`src/executors/replaceFailed.ts`). It is asked
+before a bank file is handed out, before the one cent that verifies an account, and before an agent's own card or
+testnet purchase, by the merchant's name; within the limit on the Airi rail when it is asked for and again before the
+checkout pays. After a restart a payout the bank already has is looked up and adopted, which moves no money; one it does
+not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `test/submit-seal.test.ts`,
+`test/replace-failed-payout.test.ts`, `test/airi-purchase.test.ts`, `test/icc-purchase.test.ts`,
+`test/open-banking-pis.test.ts`, `test/payee-cooling.test.ts`, `test/engine-agents.test.ts`).
 
 - **Who counts as the payee** (`src/policy/guardHold.ts frozenPayee`): every payee name in the signed terms, a batch's
   lines included, never the facts on screen. Names are compared without their legal form, accents, dots and spaces, so
@@ -186,7 +195,11 @@ purchase that names its payee (`test/guard-freeze-payee.test.ts`,
 - **When the engine opens** it freezes every payee whose row is active before it does anything else
   (`cloud/src/engine/freezesKept.ts`): freezes made before 22 December 2026, and all of them after a restore. A database
   that cannot be read keeps the engine shut.
-- **The undo** frees the payee in the engine first. A payment refused in the meantime stays approved, and a person tries
+- **A freeze always has a row an owner can undo.** When the engine opens and in every pass of the guard, each payee the
+  engine holds frozen without an active row gets one (`cloud/src/guard.ts rowsForFrozen`): after a restore to before an
+  undo, after a restart halfway an undo, or when the row could not be written. Nothing is ever freed by that.
+- **The undo** closes its row, looks whether another freeze of the payee is left, and if none is, frees the payee in the
+  engine. When the engine does not do that, the row is put back and the undo answers that it failed. A payment refused in the meantime stays approved, and a person tries
   it again. A batch refused after its signature is not run again: it is cancelled, and its invoices are signed anew.
 
 - **Undo:** `POST /v1/security/guard/{id}/undo`. It takes a signed-in owner with a fresh passkey assertion. The sign-in
@@ -258,6 +271,7 @@ to a SHA.
 - **Some of the Cloud's enforcement is at the routes only.** A held payment, a frozen payee and the alarm pause are
   enforced inside the engine, also for a payment already approved. The rest is not:
   - A payee whose name has no Latin letter or digit gets no freeze: the guard's key for a payee keeps only those.
+    When a freeze was due, the owners get an alert of its own that says so; the payments behind it are still held.
   - Pausing an agent other than `payer` or `treasury` is recorded and alerted, but gates nothing in the Cloud.
   - A paused agent is refused at the pay and batch routes, not in the engine: the Cloud guard writes no pause there.
 - **`require_step_up` is enforced in the Cloud only.** The runner has no session to step up. There it is recorded and

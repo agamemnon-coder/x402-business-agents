@@ -484,7 +484,7 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "b4c7995e33ccca00ad10a8e88cc24cbe3c415038",
           "release": null
         },
         {
@@ -684,7 +684,7 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "b4c7995e33ccca00ad10a8e88cc24cbe3c415038",
           "release": null
         },
         {
@@ -896,11 +896,28 @@
         {
           "fn": "reserveSpend",
           "file": "src/policy/holds.ts"
+        },
+        {
+          "fn": "replaceFailedPayout",
+          "file": "src/executors/replaceFailed.ts"
+        },
+        {
+          "fn": "requestAiriPurchase",
+          "file": "src/airi/purchase.ts"
+        },
+        {
+          "fn": "sendMicroVerification",
+          "file": "src/policy/payeeCooling.ts"
         }
       ],
       "tests": [
         "test/guard-freeze-payee.test.ts",
         "test/submit-seal.test.ts",
+        "test/replace-failed-payout.test.ts",
+        "test/airi-purchase.test.ts",
+        "test/icc-purchase.test.ts",
+        "test/open-banking-pis.test.ts",
+        "test/payee-cooling.test.ts",
         "test/engine-agents.test.ts"
       ],
       "ci_jobs": [
@@ -908,6 +925,16 @@
       ],
       "records": [],
       "files": [
+        {
+          "file": "src/airi/purchase.ts",
+          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "release": "v1.9.0"
+        },
+        {
+          "file": "src/executors/replaceFailed.ts",
+          "last_commit": "d445149cb851a6457add47612b906d7f48932541",
+          "release": null
+        },
         {
           "file": "src/payouts/ownBank.ts",
           "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
@@ -927,6 +954,11 @@
           "file": "src/policy/holds.ts",
           "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
+        },
+        {
+          "file": "src/policy/payeeCooling.ts",
+          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "release": "v1.9.0"
         }
       ],
       "shipped": false

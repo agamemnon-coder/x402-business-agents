@@ -217,6 +217,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       releaseHold: async (a) => (await host()).releaseHold(a),
       guardHold: async (a) => (await host()).guardHold(a),
       guardFreeze: async (a) => (await host()).guardFreeze(a),
+      guardFrozen: async () => (await host()).guardFrozen(),
       alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
       events: async (after, limit) => (await host()).events(after, limit),

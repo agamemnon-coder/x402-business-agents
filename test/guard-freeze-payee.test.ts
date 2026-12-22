@@ -8,7 +8,8 @@
 // IBANs; nothing reaches the network. (Paid alone by the agents: test/engine-agents.test.ts; set while the payout is
 // under way: test/submit-seal.test.ts.)
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { cloudPort, guardCron, type GuardCloudEnv } from "../cloud/src/guard.js";
+import { reapplyKeptFreezes } from "../cloud/src/engine/freezesKept.js";
+import { cloudPort, guardCron, undoGuard, type GuardCloudEnv } from "../cloud/src/guard.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { invoiceText } from "../src/engine/tryWorld.js";
@@ -56,7 +57,7 @@ const approve = async (t: TestTenant, p: Proposal) => c.req("POST", `/v1/engine/
 const retry = (t: TestTenant, id: string) => c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: t.session });
 const env = (): GuardCloudEnv => ({ sql: c.env.sql, engine: c.env.engine });
 const freeze = (t: TestTenant, e: GuardCloudEnv = env()) => cloudPort(e, () => c.clock.now).freezePayee(t.id, KEY, { ...WHY, tenant: t.id } as never);
-const row = (t: TestTenant) => c.env.sql.first<{ id: string }>("SELECT id FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND status = 'active'", [t.id]);
+const row = (t: TestTenant) => c.env.sql.first<{ id: string }>("SELECT id FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND target = ? AND status = 'active'", [t.id, KEY]);
 const undo = async (t: TestTenant, headers?: Record<string, string>) => c.req("POST", `/v1/security/guard/${(await row(t))!.id}/undo`, { key: t.session, headers: headers ?? await stepUpHeaders(c, t.session, t.ownerPasskey) });
 /** Every transfer this ledger ever wrote: a row is there before the bank is called, so none means no call. */
 const sent = (t: TestTenant) => (db(t).prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
@@ -222,13 +223,118 @@ describe("the freeze is where the money is, or it is not reported", () => {
     expect(p).toMatchObject({ payee_frozen: true });
     const rows = () => db(A).prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'guard.payee_frozen'").all() as { subject: string }[];
     expect(rows().map((r) => r.subject)).toEqual([KEY]);
-    const { reapplyKeptFreezes } = await import("../cloud/src/engine/freezesKept.js");
     expect(await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id })).toEqual([]);
     expect(rows()).toHaveLength(1);
     // A cloud whose guard never ran has no table; one that cannot be read keeps the engine shut.
     const says = (m: string) => ({ all: async () => { throw new Error(m); } }) as never;
     expect(await reapplyKeptFreezes({ db: db(A), sql: says("no such table: guard_actions"), tenantId: A.id })).toEqual([]);
     await expect(reapplyKeptFreezes({ db: db(A), sql: says("D1 is overloaded"), tenantId: A.id })).rejects.toThrow(/overloaded/);
+  });
+});
+
+/** A row the guard reads, as the engine's synced audit log has it, at this cloud's clock. */
+const happened = (t: TestTenant, event: string, payload: object, minutesAgo = 0) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'awx-executor', ?, 'chg-1', ?, ?, ?)",
+  [t.id, 910_000 + ++bill, new Date(c.clock.now.getTime() - minutesAgo * 60_000).toISOString(), event, JSON.stringify(payload), "0".repeat(64), `r${bill}`.padStart(64, "0")]);
+const later = (minutes: number) => { c.clock.now = new Date(c.clock.now.getTime() + minutes * 60_000); };
+const pass = async (t: TestTenant, e: GuardCloudEnv = env()) => (await guardCron(e, c.clock.now)).report.tenants.find((x) => x.tenant === t.id);
+const frozenIn = (t: TestTenant) => (db(t).prepare("SELECT value FROM settings WHERE key = ?").get(`guard.freeze.${KEY}`) as { value: string } | undefined)?.value === "on";
+const proofOf = (t: TestTenant) => ({ kind: "passkey" as const, tenant: t.id, person: "u_cfo", verified_at: c.clock.now.toISOString(), role: "owner" });
+/** This cloud's database, where one statement fails as long as `down.on`. */
+const failing = (which: RegExp, down: { on: boolean }): GuardCloudEnv["sql"] => new Proxy(c.env.sql, { get: (s, m) => (m === "run" ? async (q: string, a?: never) => { if (down.on && which.test(q)) throw new Error("D1 is overloaded"); return s.run(q, a); }
+  : typeof s[m as keyof typeof s] === "function" ? (s[m as keyof typeof s] as (...x: never[]) => unknown).bind(s) : s[m as keyof typeof s]) });
+/** What every case below ends in: a row an owner sees, whose undo frees the payee in the engine too. */
+const undoWorks = async (t: TestTenant) => {
+  expect(frozenIn(t), "never freed by itself").toBe(true);
+  expect(await row(t)).toBeTruthy();
+  expect((await undo(t)).status).toBe(200);
+  expect([frozenIn(t), await row(t) ?? null]).toEqual([false, null]);
+};
+
+describe("a payee frozen in the engine always has a row an owner can undo", () => {
+  it("undone, then the engine restored to before the undo: it opens frozen, with a row again", async () => {
+    const A = await company("restored");
+    await freeze(A);
+    expect((await undo(A)).status).toBe(200);
+    db(A).prepare("UPDATE settings SET value = 'on' WHERE key = ?").run(`guard.freeze.${KEY}`);
+    await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, now: () => c.clock.now });
+    await reapplyKeptFreezes({ db: db(A), sql: c.env.sql, tenantId: A.id, now: () => c.clock.now });
+    expect((await c.env.sql.all("SELECT 1 FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [A.id])), "once").toHaveLength(1);
+    await undoWorks(A);
+  });
+
+  it("two freezes undone at the same moment: the payee is free", async () => {
+    const A = await company("both");
+    await freeze(A); await freeze(A);
+    const ids = (await c.env.sql.all<{ id: string }>("SELECT id FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [A.id])).map((r) => r.id);
+    expect(await Promise.all(ids.map((id) => undoGuard(env(), A.id, id, proofOf(A), c.clock.now)))).toEqual(ids.map((id) => ({ ok: true, id })));
+    expect([frozenIn(A), await row(A) ?? null]).toEqual([false, null]);
+  });
+
+  it("a restart between the undo's two steps: the next pass gives it a row again", async () => {
+    const A = await company("halfway");
+    await happened(A, "payee.add_requested", { vendor: OTHER });
+    await freeze(A);
+    // Died after the row was closed: the engine was not reached, and the row was not put back.
+    const real = c.env.engine!, engine = ((t: string) => new Proxy(real(t), { get: (e, m) => (m === "guardFreeze" ? async () => { throw new Error("restarted"); } : e[m as keyof typeof e]) })) as typeof real;
+    expect(await undoGuard({ sql: failing(/SET status = 'active'/, { on: true }), engine }, A.id, (await row(A))!.id, proofOf(A), c.clock.now)).toMatchObject({ ok: false });
+    expect([frozenIn(A), await row(A) ?? null]).toEqual([true, null]);
+    later(5);
+    await pass(A);
+    await undoWorks(A);
+  });
+
+  it("frozen in the engine, but its row could not be written, and the finding is a day old: the next pass writes it", async () => {
+    const A = await company("no-row"), down = { on: true };
+    await happened(A, "approval_key.added", {}, 23 * 60 + 58);
+    await happened(A, "payee.add_requested", { vendor: BERGTEX }, 23 * 60 + 57);
+    const p = await pass(A, { sql: failing(/INSERT INTO guard_actions/, down), engine: c.env.engine });
+    expect(p!.refused.map((r) => r.action.action)).toContain("freeze_payee");
+    expect([frozenIn(A), await row(A) ?? null]).toEqual([true, null]);
+    later(10);
+    await pass(A);
+    await undoWorks(A);
+    // Undone is undone: the row the pass wrote does not come back.
+    later(5);
+    await pass(A);
+    expect([frozenIn(A), await row(A) ?? null]).toEqual([false, null]);
+  });
+});
+
+describe("what a person undid is not done again on the same evidence", () => {
+  it("an ordinary first day: a key added and the first supplier asked for freezes it; undone, it stays free until something new happens to it", async () => {
+    const A = await company("first-day");
+    await happened(A, "approval_key.added", {});
+    await happened(A, "payee.add_requested", { vendor: BERGTEX });
+    await pass(A);
+    expect(frozenIn(A)).toBe(true);
+    later(5);
+    expect((await undo(A)).status).toBe(200);
+    later(5);
+    const quiet = await pass(A);
+    expect(quiet!.skipped.map((a) => [a.action, a.target])).toContainEqual(["freeze_payee", KEY]);
+    // Another supplier is news, but not about this one.
+    await happened(A, "payee.add_requested", { vendor: OTHER });
+    await pass(A);
+    expect([frozenIn(A), await row(A) ?? null]).toEqual([false, null]);
+    later(5);
+    await happened(A, "payee.change_requested", { vendor: BERGTEX });
+    await pass(A);
+    await undoWorks(A);
+  });
+
+  it("the same for a held payment", async () => {
+    const A = await company("held-day"), held = () => c.env.sql.first<{ id: string }>("SELECT id FROM guard_actions WHERE tenant_id = ? AND action = 'hold_payment' AND status = 'active'", [A.id]);
+    await happened(A, "payee.changed", { vendor: BERGTEX });
+    await happened(A, "proposal.created", { vendor: BERGTEX, proposal_id: "P-9001", agent: "treasury" });
+    await pass(A);
+    later(5);
+    expect(await undoGuard(env(), A.id, (await held())!.id, proofOf(A), c.clock.now)).toMatchObject({ ok: true });
+    later(5);
+    await pass(A);
+    expect(await held() ?? null).toBeNull();
+    await happened(A, "proposal.created", { vendor: BERGTEX, proposal_id: "P-9001", agent: "treasury" });
+    await pass(A);
+    expect(await held()).toBeTruthy();
   });
 });
 

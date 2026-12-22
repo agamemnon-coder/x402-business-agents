@@ -412,9 +412,11 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
         // The resend after a lost answer: the submit seal first. Refused, nothing is sent and the row stays SUBMITTING
         // (the first send may be at Airwallex), to be looked up by its request id.
         const sealed = submitSealRefusal(db, t, sha);
-        if (sealed) {
-          audit(db, "awx-executor", "transfer.held_before_create", t.transfer_request_id, { before: "resend", reason: sealed, code: SUBMIT_SEAL, proposal_id: t.proposal_id, request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, approval_sha256: sha });
-          throw new Error(sealed, { cause: err });
+        // Sentinel Guard's hold or freeze set since the first send, the same way.
+        const held = sealed ?? guardHoldRefusal(db, t.proposal_id, t);
+        if (held) {
+          audit(db, "awx-executor", "transfer.held_before_create", t.transfer_request_id, { before: "resend", reason: held, ...(sealed ? { code: SUBMIT_SEAL } : {}), proposal_id: t.proposal_id, request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, approval_sha256: sha });
+          throw new Error(held, { cause: err });
         }
         ({ transfer: tr, adopted } = await createOrAdopt(rail, create).catch((e: unknown) => { if (e instanceof DuplicateUnread) leftUnread(db, t, e); throw e; }));
       }
@@ -580,11 +582,12 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       log({ next_attempt_in_s: wait / 1000, stopped: null });
       await retry.sleep(wait);
       // After the wait: still before the expiry, no hold set meanwhile (the emergency stop, a pause, a blocked payee),
-      // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance.
+      // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance. The guard's hold or freeze is asked again
+      // after that read, right before the resend.
       const late = now().getTime() >= expires ? `the approved terms expired at ${t.expires_at} during the wait` : null;
       // The submit seal too (src/policy/submitSeal.ts): the terms, the approval and the signed payee, again before the resend.
       const sealed = submitSealRefusal(db, t, sha);
-      const held = late ?? sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
+      const held = late ?? sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t) ?? guardHoldRefusal(db, t.proposal_id, t);
       if (held) {
         audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha, ...(sealed && held === sealed ? { code: SUBMIT_SEAL, proposal_id: t.proposal_id } : {}) });
         throw err;

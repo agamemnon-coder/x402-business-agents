@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:ad47dff2-b4eb-5bac-8545-c9fab12317dc",
+  "serialNumber": "urn:uuid:e82f66a4-c9d9-5e38-a07d-4a9ad57821a3",
   "version": 1,
   "metadata": {
     "component": {
@@ -76,9 +76,6 @@
           },
           {
             "location": "src/agentpass/passportCore.ts"
-          },
-          {
-            "location": "src/agents/invoice.ts"
           },
           {
             "location": "src/airi/cli.ts"
@@ -373,6 +370,9 @@
           },
           {
             "location": "src/lib/challengeDomain.ts"
+          },
+          {
+            "location": "src/lib/ibanSha.ts"
           },
           {
             "location": "src/lib/oauth.ts"

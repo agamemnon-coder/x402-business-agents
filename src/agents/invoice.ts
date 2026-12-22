@@ -2,9 +2,9 @@
 // allowlisted beneficiary. Changed bank details, a lookalike vendor or another account holder never pay: they are
 // blocked as possible invoice fraud (src/policy/fraud.ts) and escalate to a person.
 
-import { createHash } from "node:crypto";
 import type { DB } from "../db/open.js";
 import { CONTRACTED_EUR_CENTS } from "../config/policy.js";
+import { ibanSha } from "../lib/ibanSha.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { assessInvoice, type FraudFinding } from "../policy/fraud.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
@@ -12,7 +12,7 @@ import { counterpartyAllowed, halt } from "../policy/rules.js";
 export { parseInvoiceFallback, type Invoice } from "../claude/invoiceReading.js";
 import type { Invoice } from "../claude/invoiceReading.js";
 
-export const ibanSha = (iban: string) => createHash("sha256").update(iban.replace(/\s+/g, "").toUpperCase()).digest("hex");
+export { ibanSha };
 
 export type InvoiceCheck =
   | { ok: true; beneficiaryId: string; name: string; ibanLast4: string; bic: string; amountCents: number }

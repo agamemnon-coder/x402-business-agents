@@ -35,6 +35,10 @@ export const guardPaused = (db: DB, agent: string): boolean => on(db, guardKeys.
 
 const FREEZE = guardKeys.freeze("");
 
+/** Every payee frozen in this ledger (its key). */
+export const frozenPayees = (db: DB): string[] =>
+  (db.prepare("SELECT key FROM settings WHERE value = 'on' AND substr(key, 1, ?) = ? ORDER BY key").all(FREEZE.length, FREEZE) as { key: string }[]).map((r) => r.key.slice(FREEZE.length));
+
 /**
  * The frozen payee these terms pay (its key), or null. One payee, however it is written:
  *   - its name as a key ("Bergtex GmbH" and "BERGTEX, GmbH"), and its name as the payee checks compare names (legalName:
@@ -45,7 +49,7 @@ const FREEZE = guardKeys.freeze("");
  * one here: the freeze then holds too much, never too little, and an owner's undo ends it.
  */
 export function frozenPayee(db: DB, terms: unknown): string | null {
-  const frozen = (db.prepare("SELECT key FROM settings WHERE value = 'on' AND substr(key, 1, ?) = ?").all(FREEZE.length, FREEZE) as { key: string }[]).map((r) => r.key.slice(FREEZE.length));
+  const frozen = frozenPayees(db);
   if (!frozen.length) return null;
   const names = [...payeeNamesOf(db, terms), ...payeeAddressesIn(terms)], accounts = new Set(payeeAccountsOf(db, terms));
   if (!names.length && !accounts.size) return null;

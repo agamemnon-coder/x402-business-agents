@@ -61,7 +61,8 @@ export function playbook(findings: readonly GuardFinding[], o: { synthetic?: boo
       const rule = SUPPORT[action];
       if (!(rule.kinds === "any" || rule.kinds.includes(f.kind)) || !atLeast(f.severity, rule.min)) continue;
       for (const target of targetsOf(f, rule.target)) {
-        const key = `${f.tenant}|${action}|${target}`;
+        // One alert per company and pass, except for a payee the guard cannot freeze: that one always reaches the owners.
+        const key = `${f.tenant}|${action}|${target}${action === "alert_owners" && f.unfrozen ? `|${f.id}` : ""}`;
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({ action, tenant: f.tenant, target, finding: f.id, why: f.summary, from: "detector" });

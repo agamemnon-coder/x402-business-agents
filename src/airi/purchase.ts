@@ -33,6 +33,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { redactSecrets } from "../lib/redact.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../lib/terms.js";
 import { beginExecution, closeAsStale, createProposal, finishExecution, nextProposalId, resuming } from "../policy/approvals.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
 import { authorize } from "../policy/principals.js";
 import { halt, paused } from "../policy/rules.js";
 import { finishStep, startStep, stepDone } from "../policy/saga.js";
@@ -41,7 +42,7 @@ import { currentOrigin, withOrigin, type Origin } from "../provenance/origin.js"
 import { CREDENTIAL_DIR_MODE, CREDENTIAL_FILE_NAME } from "./cardData.js";
 import { credentialUseRefusal } from "./credentialGuard.js";
 import { AIRI_TEXT_MAX, AiriRefusal, AiriWaitTimeout, CheckoutOutcomeUnknown, scrubText, type AiriCheckout, type AiriClient, type AiriMandateRecord, type AiriMandateRequest, type CheckoutAnswer } from "./client.js";
-import { airiPolicy, type AiriPolicy } from "./policy.js";
+import { AIRI_MERCHANTS, airiPolicy, type AiriPolicy } from "./policy.js";
 
 export const AIRI_PURCHASE_KIND = "airi_purchase";
 /** The Airi rail's name in the Sourcing agent's rail choice (src/agents/railChoice.ts) and in a purchase's record. */
@@ -79,7 +80,7 @@ export interface AiriPurchaseRequest {
 export type PurserRefusalCode =
   | "PURSER_EMERGENCY_STOP" | "PURSER_AGENT_PAUSED" | "PURSER_AGENT_STOPPED" | "PURSER_IDENTITY_DENIED"
   | "PURSER_AMOUNT_INVALID" | "PURSER_ITEMS_TOTAL_MISMATCH" | "PURSER_CURRENCY_NOT_ALLOWED"
-  | "PURSER_MERCHANT_URL_INVALID" | "PURSER_MERCHANT_NOT_ALLOWED" | "PURSER_ABOVE_HARD_CAP"
+  | "PURSER_MERCHANT_URL_INVALID" | "PURSER_MERCHANT_NOT_ALLOWED" | "PURSER_PAYEE_FROZEN" | "PURSER_ABOVE_HARD_CAP"
   | "PURSER_HASH_MISMATCH" | "PURSER_MANDATE_HASH_MISMATCH" | "PURSER_MANDATE_NOT_READ_BACK"
   | "PURSER_NOT_AN_AIRI_PURCHASE" | "PURSER_NO_TAP" | "PURSER_RESTARTED_BEFORE_CHECKOUT";
 
@@ -207,6 +208,15 @@ function stateRefusal(db: DB, agent: Agent, now: Date): AiriDecision | null {
   return null;
 }
 
+/**
+ * Why Sentinel Guard stops this purchase, or null: it is held, or its merchant is frozen (src/policy/guardHold.ts), under
+ * the name in the terms or under the one this rail's list has for that shop: the agent writes the first, never the second.
+ */
+function guardRefusal(db: DB, id: string, t: AiriTerms): string | null {
+  const shop = originOf(t.merchant.url);
+  return guardHoldRefusal(db, id, { ...t, vendor: AIRI_MERCHANTS.find((m) => originOf(m.url) === shop)?.name ?? null });
+}
+
 const dayOf = (now: Date) => now.toISOString().slice(0, 10);
 /** This agent's purchases without Face ID today: each agent has its own count (src/airi/policy.ts AIRI_AGENTS). */
 const aloneToday = (db: DB, now: Date, agent: string) => (db.prepare("SELECT COUNT(*) AS n FROM airi_purchases WHERE day = ? AND route = 'alone' AND status != 'RELEASED' AND agent = ?").get(dayOf(now), agent) as { n: number }).n;
@@ -252,8 +262,12 @@ export async function requestAiriPurchase(db: DB, deps: AiriDeps, req: AiriPurch
   // Decided and, within the limit, reserved in one write transaction: two requests cannot both take the day's last one.
   const decided = db.transaction((): AiriDecision => {
     const d = stateRefusal(db, req.agent, now) ?? decideAiriPurchase(airiPolicy(db, req.agent), req, aloneToday(db, now, req.agent));
+    if (d.route === "refused") return d;
+    const terms = airiTerms(req, actionId, expiresAt) as AiriTerms;
+    // Within the limit no one signs and no executor's guard is asked (beginExecution): the guard's freeze is asked here.
+    const guarded = guardRefusal(db, actionId, terms);
+    if (guarded) return { route: "refused", code: "PURSER_PAYEE_FROZEN", reason: guarded };
     if (d.route !== "alone") return d;
-    const terms = airiTerms(req, actionId, expiresAt);
     db.prepare(`INSERT INTO airi_purchases (action_id, agent, route, proposal_id, order_sha256, terms_json, cents, day, status, created_at, updated_at)
       VALUES (?, ?, 'alone', NULL, ?, ?, ?, ?, 'HELD', ?, ?)`).run(actionId, req.agent, termsHash(terms), JSON.stringify(terms), toCents(req.amount), dayOf(now), now.toISOString(), now.toISOString());
     return d;
@@ -316,6 +330,8 @@ export async function executeAiriPurchase(db: DB, deps: AiriDeps, proposalId: st
   // The stored terms hash to the approved hash, the approval is unused and in time (src/policy/approvals.ts).
   const terms = beginExecution<AiriTerms>(db, proposalId, (t) => {
     if (t.kind !== AIRI_PURCHASE_KIND) throw new Error(`${proposalId} is not an Airi purchase`);
+    const guarded = guardRefusal(db, proposalId, t);
+    if (guarded) throw new Error(guarded);
   }, now);
   const sha = termsHash(terms);
   const actionId = proposalId;
@@ -398,6 +414,16 @@ async function run(db: DB, deps: AiriDeps, row: Row, recheck: () => boolean, now
     return refuse(db, row, "purser", "PURSER_HASH_MISMATCH", "the terms no longer hash to what was approved; the mandate was cancelled and no credential requested", now, mandate.mandateId);
   }
 
+  // Frozen or held by Sentinel Guard since it began: the same, here and again right before the checkout pays (step 5).
+  const guarded = async (): Promise<AiriOutcome | null> => {
+    const why = guardRefusal(db, subject, terms);
+    if (!why) return null;
+    await cancelQuietly(deps, db, row, mandate.mandateId, why, now);
+    return refuse(db, row, "purser", "PURSER_PAYEE_FROZEN", `${why}; the mandate was cancelled and nothing was charged`, now, mandate.mandateId);
+  };
+  const early = await guarded();
+  if (early) return early;
+
   // 3b. The mandate, read back from Airi: what Airi stores for this mandate id must carry this action's id and the
   // approved terms hash. Otherwise the mandate is cancelled, the link is never shown and no credential is requested.
   const back = await readBack(deps, row, mandate.mandateId);
@@ -444,6 +470,9 @@ async function run(db: DB, deps: AiriDeps, row: Row, recheck: () => boolean, now
       await cancelQuietly(deps, db, row, mandate.mandateId, misuse.reason, now);
       return refuse(db, row, "purser", misuse.code, `${misuse.reason}; the mandate was cancelled and the checkout not asked`, now, mandate.mandateId);
     }
+
+    const late = await guarded();
+    if (late) return late;
 
     // 6. The checkout pays. STARTED first: after a crash the payment is looked up by its reference, never resent.
     setRow(db, row.action_id, { status: "PAYING" }, now);
