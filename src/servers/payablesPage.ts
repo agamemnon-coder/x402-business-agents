@@ -169,6 +169,7 @@ function timelineWords(r){if(!NL||!r.kind)return [r.what,r.detail];const v=r.var
   if(r.kind==='ready_again')return [t('tl.ready_again'),data('reason',v.reason||'')];
   if(r.kind==='status')return [statusWords(v.status),data('reason',v.reason||'')];
   if(r.kind==='note')return [t('tl.note'),v.model?t('tl.note.by_model',{model:v.model}):t('tl.note.by_code')];
+  if(r.kind==='corrected'||r.kind==='typed')return [t('tl.'+r.kind),t('tl.corrected.detail',{by:v.by,n:v.n})];
   if(r.kind==='cleared')return [t('tl.cleared'),t('tl.cleared.detail',{by:v.by})+(v.note?': '+v.note:'')];
   return [r.what,r.detail]}
 async function drawPdf(box){

@@ -17,6 +17,7 @@ import { runProvenance, type RunProvenance } from "./agentRun.js";
 import { createHash } from "node:crypto";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { ALWAYS_PAY } from "../evals/worstCaseWords.js";
+import { CHECKER_HOLD } from "../lib/holdClear.js";
 import {
   answerTool, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
   type ApStatus, type CheckerDecision, type CheckerToolName, type Enforced, type Finding, type InvoiceCase,
@@ -28,7 +29,7 @@ export const CHECKER_DECISION = "ap.checker_decided";
 /** The model the runner gives the Checker: the core's, chosen by the live eval (src/ap/checkerCore.ts CHECKER_MODEL). */
 export const CHECKER_RUNNER_MODEL: string = CHECKER_MODEL;
 /** The findings the agent's own stricter word adds to an invoice (a hold or a reject of one code's checks would let through). */
-export const CHECKER_HOLD = "checker_hold";
+export { CHECKER_HOLD };
 export const CHECKER_REJECT = "checker_reject";
 
 export interface CheckerOutcome {

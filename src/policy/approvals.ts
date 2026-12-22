@@ -165,8 +165,13 @@ export function createProposal(
   }).immediate();
 }
 
+/** Whether its time ran out at `now`: compared as instants, not strings ("…00Z" and "…00.000Z" are the same moment). */
+const timeIsUp = (p: Pick<ProposalRow, "expires_at">, now: Date): boolean => !(Date.parse(p.expires_at) > now.getTime());
+/** The same rule for a reader that only asks (src/ap/correct.ts): expireDue marks it the next time it runs. Never earlier than the verified floor. */
+export const pastExpiry = (db: DB, p: Pick<ProposalRow, "expires_at">, local: Date): boolean => timeIsUp(p, secureTimes(db, local).expiry);
+
 function expireIfDue(db: DB, p: ProposalRow, now: Date): boolean {
-  if (Date.parse(p.expires_at) > now.getTime()) return false;
+  if (!timeIsUp(p, now)) return false;
   if (p.status === "PENDING_APPROVAL" || p.status === "APPROVED" || p.status === "FAILED") {
     transition(db, p.proposal_id, p.status, "EXPIRED");
     audit(db, "system", "proposal.expired", p.proposal_id, { expires_at: p.expires_at }, now);
@@ -939,8 +944,7 @@ export function signedTerms<T extends Terms>(db: DB, proposalId: string): { ok: 
 export function expireDue(db: DB, local = new Date()): string[] {
   // 4 Dec: never earlier than the verified floor (src/time/secureClock.ts).
   const now = secureTimes(db, local).expiry;
-  // Timestamps are compared as instants, not strings: "…00Z" and "…00.000Z" are the same moment.
   const due = (db.prepare("SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all() as ProposalRow[])
-    .filter((p) => Date.parse(p.expires_at) <= now.getTime());
+    .filter((p) => timeIsUp(p, now));
   return db.transaction(() => due.filter((p) => expireIfDue(db, p, now)).map((p) => p.proposal_id)).immediate();
 }

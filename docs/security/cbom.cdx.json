@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5bc6b5f7-e83e-50d0-8096-346b9bcbb6f4",
+  "serialNumber": "urn:uuid:ad47dff2-b4eb-5bac-8545-c9fab12317dc",
   "version": 1,
   "metadata": {
     "component": {
@@ -369,6 +369,9 @@
             "location": "src/ledger/page.ts"
           },
           {
+            "location": "src/lib/aiChain.ts"
+          },
+          {
             "location": "src/lib/challengeDomain.ts"
           },
           {
@@ -691,6 +694,9 @@
           },
           {
             "location": "cloud/src/agentPassRoutes.ts"
+          },
+          {
+            "location": "cloud/src/aiOutage.ts"
           },
           {
             "location": "cloud/src/approveView.ts"

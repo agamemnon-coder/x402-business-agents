@@ -94,6 +94,8 @@ export interface PeppolInvoice {
   terms: string;
   notes: string[];
   orderReference: string;
+  /** BG-3: the number of the invoice a credit note credits, when it names one. */
+  credits?: string;
   lines: PeppolLine[];
   totals: { lineExtension: string; taxExclusive: string; taxInclusive: string; allowance: string; charge: string; prepaid: string; rounding: string; payable: string; tax: string };
   vat: { category: string; percent: string; taxable: string; tax: string }[];
@@ -224,6 +226,7 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
     category: t(at(l, C("Item"), C("ClassifiedTaxCategory"), B("ID"))), percent: t(at(l, C("Item"), C("ClassifiedTaxCategory"), B("Percent"))),
   }));
   const payeeName = t(at(root, C("PayeeParty"), C("PartyName"), B("Name")));
+  const credits = isCredit || typeCode === "381" ? t(at(root, C("BillingReference"), C("InvoiceDocumentReference"), B("ID"))) : "";
   const invoice: PeppolInvoice = {
     kind: isCredit || typeCode === "381" ? "credit_note" : "invoice", typeCode,
     id: t(child(root, cbc, "ID")), issueDate: t(child(root, cbc, "IssueDate")),
@@ -239,7 +242,7 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
     payments,
     terms: t(at(root, C("PaymentTerms"), B("Note"))),
     notes: kids(root, cbc, "Note").map(t).filter(Boolean),
-    orderReference: t(at(root, C("OrderReference"), B("ID"))),
+    orderReference: t(at(root, C("OrderReference"), B("ID"))), ...(credits ? { credits } : {}),
     lines,
     totals: {
       lineExtension: T("LineExtensionAmount"), taxExclusive: T("TaxExclusiveAmount"), taxInclusive: T("TaxInclusiveAmount"), allowance: T("AllowanceTotalAmount"),

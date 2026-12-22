@@ -146,11 +146,15 @@ export interface InvoicePaymentTerms extends Terms {
   // A company with several legal entities adds paying_entity and funding_account (EntityFields, src/policy/entities.ts).
   // Purser as a platform adds paying_account and, with its fee on, platform_fee (PlatformFields in src/payouts/plan.ts;
   // absent otherwise, hash unchanged).
-  // The payables inbox adds document_total_line and document_currency (see proposeInvoicePayment's `document`).
+  // The payables inbox adds document_total_line and document_currency, and document_corrected where a person corrected
+  // what was read (see proposeInvoicePayment's `document`).
   // A payment of terms Purser's Sourcing agent negotiated (src/negotiate) adds `negotiation` (NegotiatedPayment): the
   // agreement's SHA-256 and what it changed, signed with the rest, and sent to Airwallex in the transfer's metadata
   // beside approval_sha256 (negotiationOf). Absent otherwise (hash unchanged).
 }
+
+/** What a person changed in an invoice before it was filed (src/ap/correct.ts): as it was read and as it is now, in the signed terms. */
+export type CorrectedTerm = { field: string; read: string; now: string };
 
 /** The negotiated terms a payment pays (src/negotiate/rails.ts Agreement): the invoice as issued and the agreed deal. */
 export type NegotiatedPayment = {
@@ -286,7 +290,7 @@ export type InvoiceOutcome =
 export async function proposeInvoicePayment(
   db: DB, rail: AirwallexRail, inv: Invoice, invoiceText: string, now = new Date(),
   quoteValidity: "MIN_1" | "MIN_15" = "MIN_15",
-  document?: { total_line: string; currency: string; reason?: string },
+  document?: { total_line: string; currency: string; reason?: string; corrected?: CorrectedTerm[] },
   /** Shown the plan just before it is filed (src/payouts/planGate.ts); absent: the plan is filed as always. */
   gate?: PlanGate,
   /** The legal entity that pays (src/policy/entities.ts), when the company holds several; `rail` acts for its account. */
@@ -484,7 +488,7 @@ export async function proposeInvoicePayment(
     // supplier wrote beside the amount signed for (red team round 2). Kit 11's invoices pass none: their terms are unchanged.
     // The payables inbox: the supplier's own total line, and that this is test money (this build only talks to the
     // Airwallex sandbox, src/airwallex/client.ts), both in the signed terms so the phone shows them first (S6).
-    ...(document ? { document_total_line: document.total_line.slice(0, 120), document_currency: document.currency, test_money: true, source: "payables_inbox" } : {}),
+    ...(document ? { document_total_line: document.total_line.slice(0, 120), document_currency: document.currency, ...(document.corrected?.length ? { document_corrected: document.corrected } : {}), test_money: true, source: "payables_inbox" } : {}),
   };
   // The duplicate guard again, inside the transaction that files the proposal (Opus review, 2 November): a plan filed by
   // another run (the CFO's `npm run licence`, the agent's plan_invoice) while this one waited for Airwallex is seen here.

@@ -148,7 +148,7 @@ interface Hit { kind: "invoice" | "supplier" | "payment"; id: string; title: str
 export async function searchRows(db: TenantDb, words: string): Promise<Hit[] | null> {
   const q = words.trim(); if (q.length < 2 || q.length > 80) return null;
   const has = { has: q };
-  type Inv = { id: string; vendor: string; invoice_no: string; total: string; currency: string; status: string };
+  type Inv = { id: string; vendor: string; invoice_no: string; total: string; currency: string; status: string; body_json: string };
   const lists = await Promise.all([
     ...(["vendor", "invoice_no", "id"] as const).map((k) => db.select<Inv>("invoices", { [k]: has }, { order: ["received_at"], desc: true, limit: HITS })),
     /^\d+([.,]\d{1,2})?$/.test(q) ? db.select<Inv>("invoices", { total: Number(q.replace(",", ".")).toFixed(2) }, { order: ["received_at"], desc: true, limit: HITS }) : Promise.resolve([] as Inv[]),
@@ -161,7 +161,8 @@ export async function searchRows(db: TenantDb, words: string): Promise<Hit[] | n
   const pay = [...new Map([...byInvoice, ...byId].map((p) => [p.id, p])).values()].slice(0, HITS);
   const at = (id: string) => `#/invoices/${encodeURIComponent(id)}`;
   return [
-    ...inv.map((i): Hit => ({ kind: "invoice", id: i.id, title: i.vendor || i.id, detail: i.invoice_no, amount: i.total, currency: i.currency, status: i.status, href: at(i.id) })),
+    ...inv.map((i): Hit => ({ kind: "invoice", id: i.id, title: i.vendor || i.id, detail: i.invoice_no, // A credit note is money owed back.
+      amount: i.total && obj(i.body_json).doc_kind === "credit_note" ? `-${i.total}` : i.total, currency: i.currency, status: i.status, href: at(i.id) })),
     ...sup.map((s): Hit => ({ kind: "supplier", id: s.id, title: s.name, detail: "", amount: null, currency: null, status: s.status, href: "#/suppliers" })),
     ...pay.map((p): Hit => { const b = obj(p.body_json); return { kind: "payment", id: p.id, title: str(b.invoice_no) || p.id, detail: str(b.method), amount: str(b.amount) || null, currency: str(b.currency) || null, status: p.status, href: p.invoice_id ? at(p.invoice_id) : "#/transactions" }; }),
   ];

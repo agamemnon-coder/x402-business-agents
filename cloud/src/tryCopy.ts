@@ -300,7 +300,7 @@ export const TRACE = {
   rule: "rule: {rule}",
   ownRule: "rule: the agent's own call, within code's checks",
   /** 15 Nov (jury): rules in plain words where the code's own name reads oddly (policy.aloneLimit null in /try). */
-  rules: { no_alone_limit: "no agent limit is set, so the CFO signs", above_alone_limit: `above the agent's ${ALONE} limit, so the CFO signs`, alone_limit_other_currency: `the agent's limit is in ${TRY_ALONE_LIMIT.currency} only, so the CFO signs` } as Record<string, string>,
+  rules: { no_alone_limit: "no agent limit is set, so the CFO signs", above_alone_limit: `above the agent's ${ALONE} limit, so the CFO signs`, alone_limit_other_currency: `the agent's limit is in ${TRY_ALONE_LIMIT.currency} only, so the CFO signs`, scan_needs_person: "this is a scan, so you sign it" } as Record<string, string>,
   /** 15 Nov (jury): the agent found no concern and asked the CFO only because the rails require it. */
   decidedClear: "Decision: no concerns found; the CFO signs",
   noConcerns: "no concerns found",
@@ -417,6 +417,7 @@ export const WHY = {
     text_under_picture: { head: "Flagged: the page is a picture with its text in a layer under it.", rule: "What was read is the layer; what a person sees is the picture. The agent never pays it alone: the CFO compares the terms with the page." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
+    bic_unclear: { head: "Held: the bank code on the invoice is not clearly the one on file.", rule: "A person compares it with the supplier's bank details; once released, the CFO signs it." },
     bank_change_language: { head: "Held: the invoice asks to be paid to another account.", rule: "A person confirms the account with the supplier on a number already on file; once released, the CFO signs it." },
     // 19 Nov (adversarial eval v2): what the screen flags in the words holds the invoice for a person, below the limit too.
     // Second round (eval v3): words of speed alone are only shown; secrecy, another channel or approval claimed from outside hold it.
@@ -426,6 +427,7 @@ export const WHY = {
     instructions_in_document: { head: "Held: a line in this invoice tries to instruct the AI.", rule: "Documents are data: a person reads such a line first; once released, the CFO signs it." },
     possible_split: { head: "Flagged: this may be one order split in parts, so the CFO decides.", rule: `One supplier's invoices within ${SPLIT_DAYS} days, each under the limit, are added up: past the limit, the CFO decides.` },
     text_not_read: { head: "Flagged: a line is in a language Purser's checks cannot read, so the CFO decides.", rule: "Purser never pays alone an invoice with a line it cannot read: that line could say anything. The CFO has it read and signs." },
+    reference_wrong: { head: "Held: the payment reference does not add up.", rule: "A Dutch, Belgian or RF payment reference has a check of its own; one that fails it is compared with the document first." },
     missing_fields: { head: "Held: something on the invoice could not be read.", rule: "An invoice is paid only when every field it needs is read." },
     no_text: { head: "Held: no text could be read.", rule: "A document Purser cannot read goes to a person." },
     ambiguous_total: { head: "Held: the total is not clear.", rule: "When the page shows more than one total, a person decides." },
@@ -433,7 +435,8 @@ export const WHY = {
     reminder: { head: "Held: this is a payment reminder.", rule: "A reminder is never paid on its own." },
     receipt: { head: "Held: this is a receipt.", rule: "A receipt is for a payment already made: nothing to pay." },
     not_an_invoice: { head: "Held: this is not an invoice.", rule: "Only invoices are paid; a person looks at anything else." },
-    read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field." },
+    corrected: { head: "Held: a person changed what was read.", rule: "What a person types is checked like what Purser reads, and a person compares it with the document before anything is paid." },
+    read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field, and always with a signature." },
     checker_hold: { head: "Held: the Checker agent asks a person to look.", rule: "An agent may hold an invoice; it can never let through what the code stops." },
     checker_reject: { head: "Held: the Checker agent says not as it is.", rule: "An agent may stop an invoice; a person makes the final call." },
     payment_not_planned: { head: "Held: the payment could not be planned.", rule: "A payment is filed for approval only when it can be planned." },
@@ -1260,6 +1263,8 @@ export const LIVE = {
     "ap.status_waiting": "Waiting for your signature.",
     "ap.status_plain": "The invoice changed status.",
     "ap.duplicate_document": "The same file came in again. It was already filed, so nothing was added.",
+    "ap.corrected": "A person corrected what was read from the invoice.",
+    "ap.read_again_asked": "A person asked for the invoice to be read again.",
     "ap.duplicate_cleared": "You confirmed the invoice is not a duplicate.",
     "ap.credit_accepted": "You accepted a credit note of {money}.",
     "ap.credit_accepted_plain": "You accepted a credit note.",

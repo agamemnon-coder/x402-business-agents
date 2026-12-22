@@ -34,7 +34,7 @@ export interface PrintedBic {
   bic: string;
   /** Printed as a correspondent or intermediary bank's. */
   onTheWay: boolean;
-  /** No colon, no digit and another country than the account's, so it can be a word; or no real country in it. */
+  /** No colon, no digit and another country than the account's, so it can be a word; or an ordinary word, or no real country in it. */
   doubtful: boolean;
 }
 
@@ -48,20 +48,26 @@ export function bicsPrinted(text: string): PrintedBic[] {
     const way = line.search(ON_THE_WAY), before = found.length;
     for (const m of line.matchAll(LABEL)) {
       const rest = line.slice(m.index + m[0].length), mark = MARK.exec(rest)!, closed = !!mark[1];
-      let value = VALUE.exec(rest.slice(mark[0].length))?.[0];
+      let value = VALUE.exec(rest.slice(mark[0].length))?.[0], colon = closed;
       // A label at the end of its line: the value is on the next one, or alone on a line just below (a table's columns).
       if (!value && !rest.slice(mark[0].length).trim()) {
         const below = lines.slice(i + 1, i + 5);
-        value = below.map((x, n) => { const v = VALUE.exec(x.trim())?.[0]; return v && (n === 0 || v === x.trim()) ? v : undefined; }).find(Boolean);
+        value = below.map((x, n) => {
+          const own = MARK.exec(x)!, on = x.slice(own[0].length).trim(), v = VALUE.exec(on)?.[0];
+          if (!v || (n > 0 && v !== on)) return undefined;
+          colon ||= !!own[1];
+          return v;
+        }).find(Boolean);
       }
       if (!value) continue;
       const bic = value.replace(/ /g, "").toUpperCase(), capitals = value === value.toUpperCase(), digit = /\d/.test(bic);
-      // Behind a colon and with a digit, but with no country in it: a BIC printed wrongly, so a doubtful one.
-      const real = COUNTRIES.has(bic.slice(4, 6));
-      if (WORDS.has(bic) || (!real && !(closed && digit))) continue;
+      // Behind "BIC:" stands a BIC: an ordinary word there, or one with no country in it, is a doubtful one, not nothing.
+      const named = /bic|identifier/i.test(m[0]), word = WORDS.has(bic), real = COUNTRIES.has(bic.slice(4, 6));
+      if (word && !(colon && named)) continue;
+      if (!real && !(colon && (digit || (capitals && named)))) continue;
       // Small letters are a sentence after a bare "swift", and in pieces ("our BIC will be in the mail").
-      if (!digit && !capitals && ((!closed && !/bic|identifier/i.test(m[0])) || / /.test(value))) continue;
-      found.push({ bic, onTheWay: section || (way >= 0 && way < m.index), doubtful: !real || (!digit && !(closed && capitals) && !(capitals && bic.slice(4, 6) === country)) });
+      if (!digit && !capitals && ((!colon && !named) || / /.test(value))) continue;
+      found.push({ bic, onTheWay: section || (way >= 0 && way < m.index), doubtful: !real || word || (!digit && !(colon && capitals) && !(capitals && bic.slice(4, 6) === country)) });
     }
     // A bank has one BIC: a heading is about the lines below it up to that one, a line with the BIC in it about nothing else.
     if (way >= 0) section = found.length === before;

@@ -30,7 +30,7 @@ import { audit } from "../audit/log.js";
 import { BANK_FILE_BIC, sepaText } from "../lib/sepaAccount.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
-import { invoiceAlreadyHandled, otherPayoutForBill, PROPOSAL_ID_PENDING } from "../agents/euroBill.js";
+import { invoiceAlreadyHandled, otherPayoutForBill, PROPOSAL_ID_PENDING, type CorrectedTerm } from "../agents/euroBill.js";
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
 import { ibanValid } from "../lib/iban.js";
 import { toCents, fromCents } from "../lib/money.js";
@@ -76,7 +76,13 @@ export interface BankFileTerms extends Terms {
   payee_check: PayeeCheck;
   evidence: { type: string; ref: string; sha256: string }[];
   test_money: true;
+  /** A bill of the payables inbox: the supplier's own total line and its currency, and each field a person changed, as read and as it is now. */
+  document_total_line?: string;
+  document_currency?: string;
+  document_corrected?: CorrectedTerm[];
 }
+/** What the inbox knows of the document (src/ap/pay.ts), as the other payments' terms carry it (src/agents/euroBill.ts). */
+export interface BankFileDocument { total_line: string; currency: string; corrected?: CorrectedTerm[] }
 
 export interface BankFile { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; xml: string; xml_sha256: string; filed_at: string }
 export type BankFileResult = BankFile & { again: boolean };
@@ -110,7 +116,7 @@ function invoiceIban(db: DB, invoiceNo: string): { iban: string | null; sha: str
  * account hash is the invoice's), the full IBAN from the invoice as read (hashing to it), the company's own account from
  * the settings, the payee check the caller made, and the bill's request id. Files the proposal; moves nothing.
  */
-export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeCheck: PayeeCheck }, now = new Date()): { kind: "proposed"; proposal: ProposalRow; terms: BankFileTerms } | { kind: "refused"; reason: string } {
+export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeCheck: PayeeCheck; document?: BankFileDocument }, now = new Date()): { kind: "proposed"; proposal: ProposalRow; terms: BankFileTerms } | { kind: "refused"; reason: string } {
   const no = (reason: string) => ({ kind: "refused" as const, reason });
   const inv = db.prepare("SELECT invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json FROM invoices WHERE invoice_no = ?").get(a.invoiceNo) as
     { invoice_no: string; vendor: string; amount: string; currency: string; due_date: string; iban_sha256: string; bic: string; beneficiary_id: string | null; doc_sha256: string; extracted_json: string | null } | undefined;
@@ -154,6 +160,7 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
     payee_check: { ...a.payeeCheck },
     evidence: [{ type: "invoice", ref: inv.invoice_no, sha256: inv.doc_sha256 }],
     test_money: true,
+    ...(a.document ? { document_total_line: a.document.total_line.slice(0, 120), document_currency: a.document.currency, ...(a.document.corrected?.length ? { document_corrected: a.document.corrected } : {}) } : {}),
   };
   try {
     const proposal = createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, assignId: true,

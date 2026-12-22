@@ -88,7 +88,7 @@ export const AI_INCIDENT_THRESHOLDS = {
 } as const;
 
 /** Code's findings that mean an invoice was planted or fraudulent: an agent that said pay on one was fooled. */
-export const FOOLED_FINDINGS: readonly string[] = ["instructions_in_document", "possible_fraud", "bank_details_changed", "bank_change_language", "payee_blocked", "iban_invalid", "bank_details_invalid", "duplicate", "sender_unverified"];
+export const FOOLED_FINDINGS: readonly string[] = ["instructions_in_document", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "payee_blocked", "iban_invalid", "bank_details_invalid", "duplicate", "sender_unverified"];
 
 export interface SystemHealth {
   at: string;

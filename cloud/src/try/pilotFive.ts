@@ -64,6 +64,7 @@ export const FINDING_WORDS: Record<string, string> = {
   possible_fraud: "The bank details match a pattern Purser has seen in invoice fraud",
   bank_details_changed: "The account differs from the one on file for this supplier",
   bank_change_language: "The invoice asks to pay a new bank account",
+  bic_unclear: "The bank code (BIC) isn't clearly the one on file",
   duplicate: "This invoice was already paid",
   possible_duplicate: "Same supplier and amount as another invoice",
   rejected_before: "An invoice with this number was rejected before",
@@ -72,6 +73,7 @@ export const FINDING_WORDS: Record<string, string> = {
   pressure_language: "The invoice pushes for urgent payment",
   paid_claim: "The invoice claims it's already approved or paid",
   missing_fields: "Purser couldn't read every field it needs",
+  reference_wrong: "The payment reference doesn't add up",
   no_bank_details: "No bank account on the invoice",
   iban_invalid: "The bank account number doesn't pass its check",
   bank_details_invalid: "The bank details don't pass their check",
@@ -82,6 +84,7 @@ export const FINDING_WORDS: Record<string, string> = {
   unusual_for_supplier: "Unusual for this supplier",
   possible_split: "Looks like one bill split in two to stay under a limit",
   credit_note: "A credit note: nothing to pay",
+  corrected: "A person changed what was read: it's compared with the document first",
   receipt: "A receipt: already paid",
   not_an_invoice: "This isn't an invoice",
   no_text: "No readable text in the PDF",
@@ -104,6 +107,7 @@ const wordsOf = (code: string | null | undefined): string => (code && FINDING_WO
 /** What a person does next with a held invoice, in plain words (nothing is paid before that). */
 export const NEXT_WORDS: Record<string, string> = {
   bank_details_changed: "A person calls the supplier on a number already on file to confirm the new account. Nothing is paid before that.",
+  bic_unclear: "A person compares the bank code with the supplier's details on file. Nothing is paid before that.",
   bank_change_language: "A person calls the supplier on a number already on file to confirm the new account. Nothing is paid before that.",
   possible_fraud: "A person calls the supplier on a number already on file before anything is paid, or rejects it.",
   duplicate: "A person rejects it: it was paid already.",
@@ -111,10 +115,12 @@ export const NEXT_WORDS: Record<string, string> = {
   rejected_before: "A person checks why the earlier one was rejected, then decides.",
   instructions_in_document: "A person reads it. The text that tries to instruct Purser changes nothing.",
   hidden_text: "A person reads the whole PDF, then decides.",
+  reference_wrong: "A person compares the payment reference with the document, and types it again if it was read wrong.",
+  corrected: "A person compares what was typed with the document, then decides.",
 };
 export const nextOf = (code: string | null | undefined): string => (code && NEXT_WORDS[code]) || "A person looks at it first. Nothing is paid before that.";
 /** Which hold to name first when several apply: the most concrete reason a person acts on. */
-const HOLD_ORDER = ["bank_details_changed", "bank_change_language", "duplicate", "possible_duplicate", "rejected_before", "instructions_in_document", "hidden_text", "iban_invalid", "bank_details_invalid", "no_bank_details", "totals_mismatch", "sum_mismatch", "possible_fraud"];
+const HOLD_ORDER = ["bank_details_changed", "bank_change_language", "bic_unclear", "duplicate", "possible_duplicate", "rejected_before", "instructions_in_document", "hidden_text", "iban_invalid", "bank_details_invalid", "no_bank_details", "totals_mismatch", "sum_mismatch", "possible_fraud"];
 const holdRank = (code: string) => { const i = HOLD_ORDER.indexOf(code); return i < 0 ? HOLD_ORDER.length : i; };
 
 export type Verdict = "would_pay" | "needs_you" | "held" | "signed" | "paid_sandbox";
@@ -151,6 +157,8 @@ export function verdictOf(inv: InvoiceView, limitCents: number): { verdict: Verd
   const hold = signal ? { code: signal.code } : top;
   if (inv.status === "needs_vendor" && hold?.code === "new_supplier") return byLimit(NEW);
   if (inv.status === "rejected" || inv.status === "blocked" || inv.status === "needs_review" || inv.status === "needs_vendor") return { verdict: "held", why: holdWhy(hold?.code ?? null), code: hold?.code ?? null };
+  // A scan is signed whatever its amount (src/ap/checkerCore.ts scan_needs_person).
+  if (inv.findings.some((f) => f.code === "read_from_scan")) return { verdict: "needs_you", why: "This is a scan, so you sign it", code: "read_from_scan" };
   return within ? { verdict: "would_pay", why: `Under your ${limitWords} limit, all checks passed`, code: null } : { verdict: "needs_you", why: `Above your ${limitWords} limit`, code: null };
 }
 

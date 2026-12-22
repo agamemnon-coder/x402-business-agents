@@ -26,7 +26,7 @@ const inv = (findings: unknown[], o: Record<string, unknown> = {}) => ({ kind: "
 
 describe("one place maps every finding code to plain words", () => {
   // Every code the engine can return, read from its sources: a new code without words fails here.
-  const sources = ["src/ap/checkerCore.ts", "src/ap/inbox.ts", "src/ap/scan.ts", "src/ap/pay.ts", "src/policy/fraudCore.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+  const sources = ["src/ap/checkerCore.ts", "src/ap/inbox.ts", "src/ap/scan.ts", "src/ap/correct.ts", "src/ap/pay.ts", "src/policy/fraudCore.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
   const codes = new Set([...sources.matchAll(/code: "([a-z_]+)"/g)].map((m) => m[1]!));
   codes.delete("unknown_vendor"); // never a finding: new_supplier says it
   // 21 Dec 2026: an invoice held because Claude gave no usable reading (src/ap/read.ts aiHoldFinding, by constant).

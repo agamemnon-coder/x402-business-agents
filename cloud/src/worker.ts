@@ -38,6 +38,7 @@ import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, aiStatus } from "../../src/lib/aiChain.js";
+import { aiTeller } from "./aiOutage.js";
 import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
 import { dropClosedKeys } from "./closing.js";
@@ -341,9 +342,9 @@ async function cloudPqLibs(b: Bindings): Promise<void> {
  * Ask Purser's model: Claude through the fallback chain (Anthropic, then Bedrock where configured), then, only for this
  * chat and only where the owner set it, a Workers AI model, labelled. Sentinel Guard's triage never gets the latter.
  */
-function askModelOf(b: Bindings, key: string) {
+function askModelOf(b: Bindings, key: string, sql: Sql) {
   const w = workersAiFrom(b);
-  return askWithFallback(claudeAskModel(key, aiFetch(b), anthropicBaseUrl(b)), w ? workersAiAskModel(w.ai, w.model) : null);
+  return askWithFallback(claudeAskModel(key, aiFetch(b, { told: aiTeller(sql) }), anthropicBaseUrl(b)), w ? workersAiAskModel(w.ai, w.model) : null);
 }
 
 function envOf(b: Bindings): CloudEnv {
@@ -373,12 +374,12 @@ function envOf(b: Bindings): CloudEnv {
     // 21 Dec 2026: every Claude call through the fallback chain (../../src/lib/aiChain.ts): bounded retries on 429/5xx/529,
     // a breaker a hop, and Claude on Bedrock next where the owner configured it. The negotiation keeps its own deterministic
     // fallback (the recorded negotiation, labelled); it gets no other model.
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY, aiFetch(b), anthropicBaseUrl(b)) } : {}),
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY, aiFetch(b, { told: aiTeller(sql) }), anthropicBaseUrl(b)) } : {}),
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     // With Claude unreachable, a Workers AI model may answer the chat, labelled (./ask/fallback.ts), where the owner set it.
-    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY) } : {}),
-    ai: () => aiStatus(b, { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
+    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : {}),
+    ai: (refused) => aiStatus(b, { refused, claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : []), ...(b.AWS_BEARER_TOKEN_BEDROCK ? [b.AWS_BEARER_TOKEN_BEDROCK] : [])],
@@ -439,7 +440,7 @@ export default {
     // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
     const guard = async () => {
       try {
-        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, aiFetch(b), anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
+        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, aiFetch(b, { told: aiTeller(env.sql) }), anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
         logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
       } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };

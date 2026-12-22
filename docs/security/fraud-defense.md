@@ -503,11 +503,14 @@ the confirmation and again when it is used; the page works the hash out from the
   person looks again (`ap.hold_clearance_ended`). An old confirmation never comes back.
 - A possible copy of an earlier invoice (the same supplier and total under another number) is answered for that pair, in
   `ap_duplicate_clearances` with who, why and when, and read from both sides: the earlier invoice is not held for it either.
-  Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again; a change of
-  the earlier one alone does not reopen it.
+  Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again. When a
+  person corrects what was read of either one ([correct.ts](../../src/ap/correct.ts)), the clearance ends in that same
+  step on both sides, and the other invoice is held and checked again at once.
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
   level review. It never clears:
-  - a changed bank account, possible fraud, or a change of bank announced by a supplier not on file: the call-back;
+  - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank
+    code for a supplier not on file: the call-back;
+  - what a person corrected or typed themselves (`corrected`): it waits for its own release, which is not built yet;
   - another supplier's invoice with the same number and total: section 6;
   - an earlier invoice with the same number, written differently (the rule of `clearPossibleDuplicate`), a duplicate, or
     a document that cannot be paid as it is: only "Do not pay this";

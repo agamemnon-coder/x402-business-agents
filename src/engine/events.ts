@@ -94,6 +94,9 @@ const EVENTS: Record<string, Pick> = {
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.duplicate_document": copy("invoice_id"),
   "ap.duplicate_cleared": NONE,
+  // 22 Dec 2026: which fields a person changed, by name; never what they said before or after.
+  "ap.corrected": (p) => ({ fields: Array.isArray(p.fields) ? p.fields.map((f) => (f as { field?: unknown } | null)?.field).filter((x): x is string => typeof x === "string" && /^[a-z_]{1,30}$/.test(x)).join(",") : undefined, typed: p.typed === true ? true : undefined }),
+  "ap.read_again_asked": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
   "ap.review_note": copy("status"),
   "ap.reading_not_used": copy("model"),

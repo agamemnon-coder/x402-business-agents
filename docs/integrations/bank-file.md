@@ -11,7 +11,9 @@ A `bank_file_payment` is planned from an invoice on file (`npm run bank-file -- 
 passkey signs them: the amount in EUR; the supplier (name, IBAN's last four, BIC, the SHA-256 of the full IBAN, the payee
 on file); the company's own account in full (`bank_file.debtor_name`, `bank_file.debtor_iban`, `bank_file.debtor_bic`,
 CFO settings); the reference; the requested execution date; the bill's request id (`src/payouts/requestId.ts`); and
-the payee check (Verification of Payee, below). The approval page shows each as a row.
+the payee check (Verification of Payee, below). A bill of the payables inbox also carries the invoice's own total line and,
+where a person corrected what was read, each field as it was read and as it is now (`document_total_line`,
+`document_currency`, `document_corrected`). The approval page shows each as a row.
 
 A bank file asks for what an invoice payment of the same money asks: the four-eyes threshold, the second key (its
 amount, a new payee, changed bank details, a new country) and two people for an amount far above what the payee is

@@ -10,7 +10,7 @@ import { isStandIn, markStandIn } from "../claude/models.js";
 import type { Asker } from "../ap/read.js";
 import { PRICES } from "../claude/pricing.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
-import { aiFetch, aiStopped, type AiChainEnv, type AiStop } from "../lib/aiChain.js";
+import { aiFetch, aiRefused, aiStopped, type AiChainEnv, type AiFetchOptions, type AiStop } from "../lib/aiChain.js";
 import type { DB } from "../db/open.js";
 
 /** What an action may still spend on Claude, in micro-USD. */
@@ -47,12 +47,13 @@ export interface ClaudeAccess {
    * (the company chose to read without AI meanwhile).
    */
   reserve(opts?: { spare?: boolean; task?: string; stop?: () => Promise<CappedReason | null> }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
-  reader(db: DB, budget: Budget): Asker;
+  /** `about`: which invoice the action is about, as a hash of its document or an id (src/lib/aiChain.ts AiInit). */
+  reader(db: DB, budget: Budget, about?: string): Asker;
   /**
    * Task A6: the Anthropic client the payables agents (the Checker, the Coder, the Payer) use within the same action,
    * spending from the same budget (budgetedClient); null without a key. Absent: the agents are not run.
    */
-  agents?(budget: Budget): Anthropic | null;
+  agents?(budget: Budget, about?: string): Anthropic | null;
   /** spent_micros: what the company has spent or holds reserved, as the caps count it; null when no figure is kept. */
   status(): Promise<{ on: boolean; cap_micros: number | null; spent_micros: number | null }>;
 }
@@ -78,11 +79,11 @@ export function worstCaseMicros(model: string, maxTokens: number, promptChars: n
  * Anthropic's API, or the owner's AI Gateway in front of it (../lib/anthropicBase.ts); always stated, so the SDK never
  * takes one from the environment. `stop` (22 Dec 2026): the company's own choice, asked before every request leaves.
  */
-export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRECT, chain?: AiChainEnv, stop?: AiStop): Anthropic {
+export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRECT, chain?: AiChainEnv, stop?: AiStop, told?: AiFetchOptions["told"]): Anthropic {
   // 21 Dec 2026, `chain` (the Worker's env; src/lib/aiChain.ts): an answer of 429/5xx/529 (not billed) is tried again a
   // bounded number of times, then on Claude through Bedrock where the owner configured it. A timeout or a broken
   // connection may have been billed, so it stops there (unsure "stop"): the action's budget keeps counting it once.
-  return new Anthropic({ apiKey, baseURL, timeout: 30_000, maxRetries: 0, ...(chain || stop ? { fetch: aiFetch(chain, { unsure: "stop", ...(stop ? { stop } : {}) }) } : {}) });
+  return new Anthropic({ apiKey, baseURL, timeout: 30_000, maxRetries: 0, ...(chain || stop ? { fetch: aiFetch(chain, { unsure: "stop", ...(stop ? { stop } : {}), ...(told ? { told } : {}) }) } : {}) });
 }
 
 /** The most an agent's answer may hold in a visitor's company (task A6). */
@@ -105,7 +106,7 @@ class CompanyOff extends Error {}
  * not sent: the agent's run ends unavailable and code's fallback decides, labelled. The SDK retries nothing. One kept
  * here because the company turned Claude off (tryClaudeClient `stop`) cost nothing: its worst case is given back.
  */
-export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT): Anthropic {
+export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT, about?: string): Anthropic {
   type Params = { model: string; max_tokens: number; system?: unknown; tools?: unknown; messages: unknown; fallbacks?: unknown; output_config?: Record<string, unknown> };
   const create = async (params: Params, options?: unknown): Promise<unknown> => {
     // Haiku 5.5 thinks by default; a visitor waits on every turn, so the engine's Haiku agents answer without it
@@ -119,8 +120,10 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
     budget.spend(worst);
     const c = typeof inner.withOptions === "function" ? inner.withOptions({ maxRetries: 0 }) : inner;
     try {
-      return await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<unknown>)(req, options);
+      return await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<unknown>)(req, about ? { ...(options as object | undefined), fetchOptions: { about } } : options);
     } catch (e) {
+      // Refused because of the key or the bill: no model read it, so nothing was billed.
+      if (aiRefused(e)) budget.spend(-worst);
       if (!aiStopped(e)) throw e;
       budget.spend(-worst);
       throw new CompanyOff("company_off: the company reads without AI, so nothing was sent");

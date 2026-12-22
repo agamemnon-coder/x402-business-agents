@@ -29,7 +29,7 @@ import type { ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
 import { payeeCheckOnRecord } from "../policy/vop.js";
-import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileTerms } from "./bankFile.js";
+import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
@@ -89,9 +89,10 @@ export interface OwnBankInvoice { invoice_no: string; vendor: string; amount: st
  * the other routes put it there; then proposeBankFilePayment makes the proposal, with every check of its own. Refused
  * here, before that: no own account, terms agreed by negotiation (this route's terms carry no agreement), a payee the
  * invoice check refuses, no BIC on file, a payout of this bill the bank may still hold, and a ledger row that is not
- * this invoice as read (the proposal takes its amount from that row).
+ * this invoice as read (the proposal takes its amount from that row). `document`: its total line and what a person
+ * changed in what was read, for the terms the CFO signs.
  */
-export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankInvoice, documentText: string, negotiated: NegotiatedPayment | undefined, now = new Date()): Promise<OwnBankOutcome> {
+export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankInvoice, documentText: string, negotiated: NegotiatedPayment | undefined, now = new Date(), document?: BankFileDocument): Promise<OwnBankOutcome> {
   const no = (reason: string, fraud?: FraudFinding): OwnBankOutcome => {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason, route: "own_bank" }, now);
     return { kind: "escalated", reason, ...(fraud ? { fraud } : {}) };
@@ -144,7 +145,7 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   const lastMoment = new Date(now.getTime() + planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS).ttlMs);
   const payeeCheck = payeeCheckOnRecord(db, ben.name, ben.iban_sha256, now, lastMoment);
   if (payeeCheck.result === "no_match") return no(`the bank of ${ben.name} answered that this name does not belong to this account: nothing is planned until a person checks the supplier`);
-  const out = proposeBankFilePayment(db, { invoiceNo: inv.invoice_no, payeeCheck }, now);
+  const out = proposeBankFilePayment(db, { invoiceNo: inv.invoice_no, payeeCheck, ...(document ? { document } : {}) }, now);
   return out.kind === "refused" ? no(out.reason) : out;
 }
 

@@ -1002,11 +1002,32 @@ CREATE TABLE IF NOT EXISTS ap_invoices (
   -- The issue date Purser's own parser read, beside the reading's (issue_date), so a model's wrong date moves no duplicate
   -- window (src/ap/checkerCore.ts); '': it read none; NULL: not kept (before 22 Dec 2026).
   own_issue_date TEXT,
+  -- The number of the invoice a credit note credits, as its own lines (or a person) name it; NULL: none, or no credit note.
+  credits_no TEXT,
   received_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   paid_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ap_invoices_vendor ON ap_invoices (vendor, received_at);
+
+-- What a person made of a reading (src/ap/correct.ts, the pilot walk of 22 Dec 2026): each correction, with who and when,
+-- the whole reading before it and after it, and which fields it changed. The document itself is never changed; the first
+-- row's before_json is what was read. Added to, never rewritten: the database refuses UPDATE and DELETE.
+CREATE TABLE IF NOT EXISTS ap_corrections (
+  invoice_id TEXT NOT NULL REFERENCES ap_invoices(id),
+  n INTEGER NOT NULL,
+  by_person TEXT NOT NULL,
+  note TEXT NOT NULL,
+  at TEXT NOT NULL,
+  -- The document kind, the reading and the credited invoice's number, before and after.
+  before_json TEXT NOT NULL,
+  after_json TEXT NOT NULL,
+  -- The changed fields' names, as a JSON array.
+  changed_json TEXT NOT NULL,
+  PRIMARY KEY (invoice_id, n)
+);
+CREATE TRIGGER IF NOT EXISTS ap_corrections_no_update BEFORE UPDATE ON ap_corrections BEGIN SELECT RAISE(ABORT, 'a correction is recorded once and never changed'); END;
+CREATE TRIGGER IF NOT EXISTS ap_corrections_no_delete BEFORE DELETE ON ap_corrections BEGIN SELECT RAISE(ABORT, 'a correction is recorded once and never changed'); END;
 
 -- A person's word that an invoice is not a copy of an earlier one with the same supplier and total (monthly rent, a
 -- subscription): once per pair, with who and why; the audit log has it too (red team round 2). A match on the invoice

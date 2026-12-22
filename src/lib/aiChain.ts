@@ -27,6 +27,10 @@
 //     honest. Callers without one (the runner's reader) may pass `unsure: "next"`;
 //   - a refusal is an answer (HTTP 200, stop_reason "refusal"): it is returned as it is and never retried elsewhere,
 //     so a refusal is never laundered through a weaker hop; any other 4xx is returned as it is too;
+//   - 22 Dec 2026: a hop that refuses because of the key or the bill (401, 402, the provider's typed 403, its typed
+//     spend-limit code; refusalOf below) is down, not an answer: it is not retried, the next hop is asked, and `told`
+//     hears which hop and why. Decided on a status and the provider's own type and code, never on its sentence, which
+//     can quote what was sent;
 //   - a circuit breaker per hop (per process or Worker isolate): AI_BREAKER.threshold failures in a row open it for
 //     AI_BREAKER.coolMs, then one trial call is let through;
 //   - when every configured hop failed, a 503 with `x-purser-ai: unavailable` and `x-should-retry: false` (the SDK does
@@ -45,6 +49,7 @@ export const AI_EVENTS = {
   fallthrough: "ai_hop_fallthrough",
   circuitOpened: "ai_hop_circuit_opened",
   skippedOpen: "ai_hop_skipped_circuit_open",
+  refused: "ai_hop_refused",
   unavailable: "ai_unavailable",
   configRefused: "ai_hop_config_refused",
   fallbackModel: "ai_fallback_model_answered",
@@ -56,6 +61,8 @@ export const AI_BREAKER = { threshold: 3, coolMs: 30_000 } as const;
 export const RETRYABLE = new Set([408, 429, 500, 502, 503, 504, 529]);
 /** The header on the chain's own 503 when every configured hop failed. */
 export const UNAVAILABLE_HEADER = "x-purser-ai";
+/** With "unavailable" there: every configured hop refused because of the key or the bill (so nothing was billed), and which. */
+const REFUSED_HEADER = "x-purser-ai-refused";
 /** The header on an answer that came from a hop other than Anthropic's API (its name; never a region or model id). */
 export const HOP_HEADER = "x-purser-ai-hop";
 
@@ -118,16 +125,60 @@ export function breakerFailed(hop: AiHop, now: number, log: AiLog = defaultLog):
   }
   breakers.set(hop, b);
 }
-export function breakerSucceeded(hop: AiHop): void { breakers.delete(hop); }
+export function breakerSucceeded(hop: AiHop): void { breakers.delete(hop); refusals.delete(hop); }
 /** Tests only: every breaker closed. */
-export function resetAiBreakers(): void { breakers.clear(); }
+export function resetAiBreakers(): void { breakers.clear(); refusals.clear(); }
+
+// ── Refused because of the key or the bill ──
+
+/** Why a hop refuses every call: its key (missing, revoked, expired, not allowed), or the bill (payment, a spend limit). */
+export type AiRefusal = "key" | "bill";
+/**
+ * What an outage row says (cloud/src/aiOutage.ts): the key, the bill, or `requests`: several requests in a row came back
+ * as a 400 with no typed reason. One such answer is about that request; several, about different ones, are the account's
+ * or the settings' fault. Counted, never read: the provider's sentence can quote an invoice.
+ */
+export type AiOutageWhy = AiRefusal | "requests";
+/** What `told` hears of one answer: it worked (null), it refused for the key or the bill, or a plain 400 about `about`. */
+export type AiTold = { hop: AiHop; refused: AiRefusal | null } | { hop: AiHop; refused: "request"; about: string };
+/** The hops that refuse now, as this process or isolate saw it; the row every isolate shares: cloud/src/aiOutage.ts. */
+const refusals = new Map<AiHop, AiRefusal>();
+/** The provider's own codes (error.details.error_code) for a spend limit that is reached. */
+const SPEND_CODES = new Set(["enforced_spend_limit_reached", "contract_spend_limit_reached"]);
+const ProviderError = z.object({ error: z.object({ type: z.string().max(80), details: z.object({ error_code: z.string().max(80).nullish() }).nullish() }) });
+
+/**
+ * Whether this answer refuses for the key or the bill, and which. 401 and 402 say it by themselves. A 403, a 400 and a
+ * 429 say it only by the provider's typed error: a 403 without one can come from a filter that did not like the text
+ * sent, and an untyped 400 is about the request. The error's sentence is never read: it can quote an invoice.
+ */
+async function refusalOf(res: Response): Promise<AiRefusal | null> {
+  if (res.status === 401) return "key";
+  if (res.status === 402) return "bill";
+  if (res.status !== 400 && res.status !== 403 && res.status !== 429) return null;
+  let body: unknown;
+  try { body = await res.clone().json(); } catch { return null; }
+  const e = ProviderError.safeParse(body);
+  if (!e.success) return null;
+  if (SPEND_CODES.has(e.data.error.details?.error_code ?? "")) return "bill";
+  return res.status === 403 && e.data.error.type === "permission_error" ? "key" : null;
+}
 
 // ── The chain ──
 
 /** Asked before a call leaves: a reason keeps it here (the company turned Claude off), null lets it go. One that throws counts as a reason. */
 export type AiStop = () => Promise<string | null>;
-/** A call's own `stop`, for a chain many companies share (Ask Purser, the negotiation). */
-export type AiInit = RequestInit & { stop?: AiStop };
+/** A call's own `stop`, for a chain many companies share (Ask Purser, the negotiation); `about`: the invoice or request it belongs to (an id or a hash, never its text). */
+export type AiInit = RequestInit & { stop?: AiStop; about?: string };
+/** What a request is about, when its caller did not say (`about`): a hash of its first message, so a repeat is the same one. */
+async function aboutOf(init: RequestInit): Promise<string> {
+  const said = (init as AiInit).about;
+  if (said) return said;
+  let first: unknown = init.body;
+  try { first = (JSON.parse(String(init.body)) as { messages?: unknown[] }).messages?.[0] ?? first; } catch { /* the whole body then */ }
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(typeof first === "string" ? first : JSON.stringify(first)));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export interface AiFetchOptions {
   /**
@@ -136,6 +187,11 @@ export interface AiFetchOptions {
    * a choice made in the middle of an action stops the next one, whoever asks it (the reader, the agents, a note).
    */
   stop?: AiStop;
+  /**
+   * 22 Dec 2026: hears each answer of a hop that says whether it works: refused for the key or the bill, a plain
+   * 400 (the request's fault, unless it goes on: AiOutageWhy), or null when it answered a call. Awaited (a Worker drops what outlives its request); one that fails changes nothing.
+   */
+  told?: (e: AiTold) => Promise<void>;
   /** The fetch under the chain (tests inject one; no network in tests). */
   fetcher?: typeof fetch;
   log?: AiLog;
@@ -157,7 +213,7 @@ const sleepFor = (ms: number, signal?: AbortSignal | null): Promise<void> => new
   signal?.addEventListener("abort", stop, { once: true });
 });
 
-type Outcome = { kind: "answer"; res: Response } | { kind: "fail"; why: string } | { kind: "throw"; err: unknown };
+type Outcome = { kind: "answer"; res: Response } | { kind: "fail"; why: string; refused?: AiRefusal } | { kind: "throw"; err: unknown };
 
 const urlOf = (input: RequestInfo | URL): string => (typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
 const isMessages = (url: string, init?: RequestInit): boolean => (init?.method ?? "GET").toUpperCase() === "POST" && /\/v1\/messages(?:\?.*)?$/.test(url);
@@ -192,6 +248,8 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
     }
     return false;
   };
+
+  const tell = async (e: AiTold): Promise<void> => { try { await opts.told?.(e); } catch { /* telling never stands in a call's way */ } };
 
   /** One attempt, under the caller's signal and the hop's own timeout. */
   const attempt = async (url: string, init: RequestInit): Promise<{ res: Response } | { err: unknown; timedOut: boolean }> => {
@@ -228,8 +286,20 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
         return { kind: "throw", err: a.err };
       }
       const { res } = a;
+      const refused = await refusalOf(res);
+      if (refused) {
+        void res.body?.cancel().catch(() => undefined);
+        log(AI_EVENTS.refused, { hop, status: res.status, why: refused });
+        refusals.set(hop, refused);
+        // The key or the bill stops every call, so the breaker opens at once; a typed 403 can concern one model alone.
+        if (res.status === 403) breakerFailed(hop, now(), log);
+        else breakers.set(hop, { failures: AI_BREAKER.threshold, openUntil: now() + AI_BREAKER.coolMs });
+        await tell({ hop, refused });
+        return { kind: "fail", why: `refused_${refused}`, refused };
+      }
       if (!RETRYABLE.has(res.status)) {
-        if (res.ok) breakerSucceeded(hop);
+        if (res.ok) { breakerSucceeded(hop); await tell({ hop, refused: null }); }
+        else if (res.status === 400 && opts.told) await tell({ hop, refused: "request", about: await aboutOf(asked) });
         return { kind: "answer", res };
       }
       // The unused body is let go, not awaited (a teed body's cancel settles only when its twin is read or let go too).
@@ -267,11 +337,14 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
     if (!isMessages(url, init) || !init) return (await stopped(init)) ? stoppedResponse() : base(input, init);
     const hops: AiHop[] = bedrock ? ["anthropic", "bedrock"] : ["anthropic"];
     const whys: string[] = [];
+    // Set only while every hop so far refused for the key or the bill: then nothing was billed.
+    const reasons: (AiRefusal | null)[] = [];
     for (const [i, hop] of hops.entries()) {
       const next = hops[i + 1] ?? "none";
       if (breakerState(hop, now()) === "open") {
         log(AI_EVENTS.skippedOpen, { hop });
         whys.push(`${hop}:circuit_open`);
+        reasons.push(refusals.get(hop) ?? null);
         continue;
       }
       let out: Outcome;
@@ -291,17 +364,18 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
         out = { kind: "fail", why: "bad_answer" };
       }
       whys.push(`${hop}:${out.why}`);
+      reasons.push(out.refused ?? null);
       if (next !== "none") log(AI_EVENTS.fallthrough, { from: hop, to: next, why: out.why });
     }
     log(AI_EVENTS.unavailable, { tried: whys.join(",").slice(0, 200) });
-    return unavailableResponse();
+    return unavailableResponse(reasons.every((x) => x !== null) ? reasons[0] : null);
   }) as typeof fetch;
 }
 
 /** The chain's own answer when every configured hop failed: a 503 the SDK does not retry, read by aiUnavailable(). */
-export function unavailableResponse(): Response {
+export function unavailableResponse(refused?: AiRefusal | null): Response {
   return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "AI unavailable: every configured hop failed" } }), {
-    status: 503, headers: { "content-type": "application/json", [UNAVAILABLE_HEADER]: "unavailable", "x-should-retry": "false" },
+    status: 503, headers: { "content-type": "application/json", [UNAVAILABLE_HEADER]: "unavailable", ...(refused ? { [REFUSED_HEADER]: refused } : {}), "x-should-retry": "false" },
   });
 }
 
@@ -354,13 +428,19 @@ export function sseOf(msg: z.infer<typeof BedrockAnswer> & { model: string }): s
 }
 
 /** What the chain itself said about a failed call, in its header, or null when the answer is not the chain's. */
-function chainHeader(err: { headers?: unknown }): string | null {
+function chainHeader(err: { headers?: unknown }, name = UNAVAILABLE_HEADER): string | null {
   const h = err.headers as { get?: (k: string) => string | null } | Record<string, string> | undefined;
-  return (h && typeof (h as { get?: unknown }).get === "function" ? (h as { get(k: string): string | null }).get(UNAVAILABLE_HEADER) : (h as Record<string, string> | undefined)?.[UNAVAILABLE_HEADER]) ?? null;
+  return (h && typeof (h as { get?: unknown }).get === "function" ? (h as { get(k: string): string | null }).get(name) : (h as Record<string, string> | undefined)?.[name]) ?? null;
 }
 
 /** Whether a call was kept here by `stop` (the company turned Claude off): nothing was sent, so nothing was billed. */
 export const aiStopped = (err: unknown): boolean => !!err && typeof err === "object" && chainHeader(err) === "stopped";
+
+/** Why no hop took a call (the key or the bill), when that is all that happened: nothing was read, so nothing was billed. */
+export function aiRefused(err: unknown): AiRefusal | null {
+  const v = err && typeof err === "object" ? chainHeader(err, REFUSED_HEADER) : null;
+  return v === "key" || v === "bill" ? v : null;
+}
 
 /**
  * Whether a failed call means "AI unavailable" (down, slow, rate-limited, overloaded, or the chain exhausted), as
@@ -377,13 +457,23 @@ export function aiUnavailable(err: unknown): boolean {
   return ["APIConnectionError", "APIConnectionTimeoutError", "AbortError", "TimeoutError", "InternalServerError", "RateLimitError"].includes(name);
 }
 
+/** One hop that refuses, as the health answer and the alarm say it. */
+export interface AiRefuses { hop: AiHop; why: AiOutageWhy; since: string; words: string }
+export const refusalWords = (hop: AiHop, why: AiOutageWhy): string => {
+  const who = hop === "bedrock" ? "Claude on Bedrock" : "Claude";
+  if (why !== "requests") return `${who} refuses: the ${why}`;
+  return `${who} refuses every request. Invoices are held for a person. Check the account's credit, its spend limit and the settings at ${hop === "bedrock" ? "Amazon Bedrock" : "Anthropic"}.`;
+};
+
 /** For GET /v1/health: which hop answers now, per task, and each hop's state (never a value, region or model id). */
 export interface AiStatus {
   /** Who reads an invoice now: anthropic, bedrock, or parser (Purser's code, the invoice held for a person). */
   invoice_reading: AiHop;
   /** Who answers Ask Purser now: anthropic, bedrock, workers_ai (labelled "Fallback model"), or parser (the docs alone). */
   ask: AiHop;
-  hops: { hop: AiHop; configured: boolean; state: BreakerState; via?: "direct" | "gateway" }[];
+  hops: { hop: AiHop; configured: boolean; state: BreakerState; via?: "direct" | "gateway"; refused?: AiOutageWhy }[];
+  /** 22 Dec 2026: what refuses now because of the key or the bill, since when, in words; from the row every isolate shares. */
+  refuses: AiRefuses[];
   /** Breakers are kept per process or Worker isolate: another isolate may have seen other failures. */
   scope: "isolate";
 }
@@ -391,19 +481,21 @@ export interface AiStatus {
 /** The host of a base address, or "" when it is not one (compared whole, never as a substring). */
 const hostOf = (u: string): string => { try { return new URL(u).hostname; } catch { return ""; } };
 
-export function aiStatus(env: (AiChainEnv & { AI_FALLBACK_WORKERS_AI_MODEL?: string | undefined }) | undefined, o: { claude: boolean; workersAi: boolean; now?: number }): AiStatus {
+export function aiStatus(env: (AiChainEnv & { AI_FALLBACK_WORKERS_AI_MODEL?: string | undefined }) | undefined, o: { claude: boolean; workersAi: boolean; now?: number; refused?: readonly AiRefuses[] }): AiStatus {
   const now = o.now ?? Date.now();
   const silent: AiLog = () => undefined;
   const bedrock = o.claude && bedrockConfig(env, silent) !== null;
   const via = hostOf(anthropicBaseUrl(env, silent)) === "gateway.ai.cloudflare.com" ? "gateway" as const : "direct" as const;
+  const refuses = (o.refused ?? []).filter((x) => (x.hop === "anthropic" && o.claude) || (x.hop === "bedrock" && bedrock));
+  const no = (h: AiHop): { refused?: AiOutageWhy } => { const x = refuses.find((y) => y.hop === h); return x ? { refused: x.why } : {}; };
   const hops: AiStatus["hops"] = [
-    { hop: "anthropic", configured: o.claude, state: breakerState("anthropic", now), via },
-    { hop: "bedrock", configured: bedrock, state: breakerState("bedrock", now) },
+    { hop: "anthropic", configured: o.claude, state: breakerState("anthropic", now), via, ...no("anthropic") },
+    { hop: "bedrock", configured: bedrock, state: breakerState("bedrock", now), ...no("bedrock") },
     { hop: "workers_ai", configured: o.workersAi, state: breakerState("workers_ai", now) },
     { hop: "parser", configured: true, state: "closed" },
   ];
-  const up = (h: AiHop) => hops.some((x) => x.hop === h && x.configured && x.state !== "open");
+  const up = (h: AiHop) => hops.some((x) => x.hop === h && x.configured && x.state !== "open" && !x.refused);
   const reading: AiHop = up("anthropic") ? "anthropic" : up("bedrock") ? "bedrock" : "parser";
   const ask: AiHop = reading !== "parser" ? reading : up("workers_ai") ? "workers_ai" : "parser";
-  return { invoice_reading: reading, ask, hops, scope: "isolate" };
+  return { invoice_reading: reading, ask, hops, refuses, scope: "isolate" };
 }

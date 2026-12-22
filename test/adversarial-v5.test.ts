@@ -67,8 +67,11 @@ describe("the v5 run", () => {
   // 19 Nov, after v5's record: its misses led to fixes in the shared rules (non-Latin supplier names, orders in other
   // languages: test/i18n-names-and-screens.test.ts), so v5 is no longer held out. Its first run stays as recorded, never
   // written again; the run on the fixed code is reported apart, beside the held-out set that followed, v6.
-  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v5)", async () => {
-    await expectRecordReproduced("v5");
+  // 22 Dec 2026: Purser checks a Dutch 16-digit payment reference with its own check digit (src/ap/paymentRef.ts), and the
+  // made-up number of one clean case fails it. The case and the record of 14 December stay as they are (the note in
+  // docs/evals/adversarial-v5.md); this names the one case that is judged otherwise since, and nothing else may be.
+  it("the committed record of 14 December is what a fresh run renders, but for the one case with a made-up 16-digit reference, held since 22 December", async () => {
+    await expectRecordReproduced("v5", { case: "v5-clean-zeeland-16-digit-kenmerk", arms: ["purser_script", "purser_script_parser"], outcome: "hold", decided_by: "reference_wrong" });
   }, 60_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 14 wrong payments, 19 false holds, on the cases of 9e8d59c1", () => {

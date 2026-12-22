@@ -146,6 +146,7 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
   const third = at(root, "Podmiot3");
   const thirdName = t(at(third, "DaneIdentyfikacyjne", "Nazwa"));
 
+  const credits = /^KOR/.test(kind) ? t(at(root, "Fa", "DaneFaKorygowanej", "NrFaKorygowanej")) : "";
   const invoice: PeppolInvoice = {
     kind: /^KOR/.test(kind) ? "credit_note" : "invoice", typeCode: kind,
     id: F("P_2"), issueDate: F("P_1"), dueDate: due, currency,
@@ -154,7 +155,7 @@ export function receiveKsef(bytes: Uint8Array | string): PeppolResult {
       address: [t(child(addr, KSEF_FA2_NS, "AdresL1")), t(child(addr, KSEF_FA2_NS, "AdresL2")), t(child(addr, KSEF_FA2_NS, "KodKraju"))].filter(Boolean).join(", ") },
     buyer: { name: t(at(root, "Podmiot2", "DaneIdentyfikacyjne", "Nazwa")) },
     payee: third ? { name: thirdName } : null,
-    payments, terms: "", notes: [], orderReference: "", lines,
+    payments, terms: "", notes: [], orderReference: "", ...(credits ? { credits } : {}), lines,
     totals: { lineExtension: money(net), taxExclusive: money(net), taxInclusive: F("P_15"), allowance: "", charge: "", prepaid: "", rounding: "", payable: F("P_15"), tax: money(tax) },
     vat: nets.map(([k, x]) => ({ category: GROUP[k]!.category, percent: GROUP[k]!.percent, taxable: x, tax: k.startsWith("P_13_") && TAX_FIELDS.includes(k.replace("P_13_", "P_14_")) ? F(k.replace("P_13_", "P_14_")) : "0.00" })),
   };

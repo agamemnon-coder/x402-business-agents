@@ -18,12 +18,12 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 /** The checks, in the order the page lists them, and the finding codes that mean each one did not pass. */
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
   { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "receipt", "credit_note", "reminder", "no_text", "read_from_scan"] },
-  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total"] },
+  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "reference_wrong", "corrected"] },
   { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },
-  { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency"] },
+  { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency", "bic_unclear"] },
   { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text"] },
-  { key: "amount", title: "An amount as usual for this supplier", codes: ["unusual_amount"] },
+  { key: "amount", title: "Not far above this supplier's earlier invoices, if there are any", codes: ["unusual_amount"] },
   { key: "route", title: "A currency and country Purser pays", codes: ["currency_not_paid", "country_not_paid", "payment_not_planned"] },
   { key: "due", title: "Not past its due date", codes: ["overdue"] },
 ];
@@ -105,7 +105,7 @@ const word = (s: string) => STATUS_WORDS[s] ?? s.replace(/_/g, " ");
 
 /** The invoice's story from the audit log, oldest first. */
 export function timeline(db: DB, id: string): TimelineRow[] {
-  const rows = db.prepare("SELECT ts, actor, event, payload_json FROM audit_log WHERE subject = ? AND event IN ('ap.received', 'ap.status', 'ap.review_note', 'ap.duplicate_cleared') ORDER BY seq").all(id) as
+  const rows = db.prepare("SELECT ts, actor, event, payload_json FROM audit_log WHERE subject = ? AND event IN ('ap.received', 'ap.status', 'ap.review_note', 'ap.duplicate_cleared', 'ap.corrected') ORDER BY seq").all(id) as
     { ts: string; actor: string; event: string; payload_json: string }[];
   const out: TimelineRow[] = [];
   for (const r of rows) {
@@ -122,6 +122,9 @@ export function timeline(db: DB, id: string): TimelineRow[] {
     } else if (r.event === "ap.review_note") {
       const by = s("by");
       out.push({ at: r.ts, what: "Note written", detail: by.startsWith("claude:") ? `by ${by.slice("claude:".length)} (advisory)` : "by Purser's code", by: by.startsWith("claude:") ? "Claude" : "Purser", kind: "note", vars: { model: by.startsWith("claude:") ? by.slice("claude:".length) : "" } });
+    } else if (r.event === "ap.corrected") {
+      const n = Array.isArray(p.fields) ? p.fields.length : 0;
+      out.push({ at: r.ts, what: p.typed === true ? "Typed by a person" : "Corrected by a person", detail: `by ${s("by")}: ${n} ${n === 1 ? "field" : "fields"}`, by: "a person", kind: p.typed === true ? "typed" : "corrected", vars: { by: s("by"), n: String(n) } });
     } else {
       out.push({ at: r.ts, what: "Cleared as not a duplicate", detail: `by ${s("by")}${s("note") ? `: ${s("note")}` : ""}`, by: "a person", kind: "cleared", vars: { by: s("by"), note: s("note") } });
     }
