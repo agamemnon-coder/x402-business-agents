@@ -64,7 +64,7 @@ export function feedLine(r: Audit): FeedItem | null {
     case "proposal.approved": return { ...base, text: `Approved ${r.subject ?? ""} by signing its exact terms with a passkey`, tone: "ok" };
     case "proposal.executed": return { ...base, text: `${r.subject ?? "A proposal"} carried out${s("status") ? `: ${s("status")}` : ""}`, tone: "ok" };
     case "proposal.expired": return { ...base, text: `${r.subject ?? "A proposal"} expired without a decision; nothing moved`, tone: "info" };
-    case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} received and read by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };
+    case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} ${p.read_again === true ? "read again" : "received and read"} by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };
     case "ap.status": {
       const to = s("to");
       if (to === "waiting_cfo") return { ...base, text: `${r.subject} filed for the CFO's Face ID`, tone: "wait" };

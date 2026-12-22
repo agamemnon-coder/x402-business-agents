@@ -49,6 +49,11 @@ export interface Finding {
   of?: string;
   /** possible_duplicate only: the invoice it matches is another supplier's (round 7, an invoice clone); the inbox holds that one too. */
   other_supplier?: true;
+  /**
+   * no_text only: the PDF was not got to (src/ap/notRead.ts). How often its time ran out, and when Purser reads it again by
+   * itself; null: not any more; absent: nothing here reads it again.
+   */
+  not_read?: { timed_out: number; again_at?: string | null };
 }
 
 /**

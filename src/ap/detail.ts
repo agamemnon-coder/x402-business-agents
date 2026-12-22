@@ -112,7 +112,8 @@ export function timeline(db: DB, id: string): TimelineRow[] {
     const p = JSON.parse(r.payload_json) as Record<string, unknown>;
     const s = (k: string) => (typeof p[k] === "string" ? (p[k] as string) : "");
     if (r.event === "ap.received") {
-      out.push({ at: r.ts, what: "Received", detail: `${s("filename")}, ${SOURCE_WORDS[s("source")] ?? s("source")}`, by: "Purser", kind: "received", vars: { filename: s("filename"), source: s("source") } });
+      // Read again: received once, checked now.
+      if (p.read_again !== true) out.push({ at: r.ts, what: "Received", detail: `${s("filename")}, ${SOURCE_WORDS[s("source")] ?? s("source")}`, by: "Purser", kind: "received", vars: { filename: s("filename"), source: s("source") } });
       out.push({ at: r.ts, what: `Checked: ${word(s("status"))}`, detail: s("read_by") === "parser" ? "read by Purser's code" : `read by ${s("read_by")}, checked by Purser's code`, by: "Purser", kind: "checked", vars: { status: s("status"), read_by: s("read_by") } });
     } else if (r.event === "ap.status") {
       const to = s("to") as ApStatus;
