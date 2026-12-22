@@ -12,7 +12,7 @@ import { ARCH_BOUNDARIES, ARCH_LAYERS, archFiles, archHtml } from "../src/redesi
 import { evidenceItems, formalModel, itemHref, mutation, PRODUCT_LOCKFILES, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
 import { SECURITY_LOOK_CSS } from "../src/redesign/securityLook.js";
-import { COPPER, pqFacts } from "../src/redesign/securityHero.js";
+import { pqFacts } from "../src/redesign/securityHero.js";
 import { INVARIANTS, checkInvariants, hybridLayouts } from "../src/redesign/securityInvariants.js";
 import { ADVISORY_NEW, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
 import { countOf, esc } from "../src/redesign/ui.js";
@@ -371,7 +371,6 @@ describe("/security's visuals: the files still served; the money path as seven l
   });
 
   it("uses the site's own colours: no orange and no green of its own", () => {
-    expect(COPPER).toEqual({ light: "#57627a", dark: "#8494b8" });
     expect(html).not.toMatch(/#e3a06a|#a0581f|52,211,153|14,159,110|#f5b544/);
   });
 });

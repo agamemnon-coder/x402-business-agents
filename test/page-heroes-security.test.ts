@@ -15,7 +15,7 @@ import { readmeFull } from "./readmeFull.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
-import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, intentHybrid, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
+import { CBOM, FEATHER, GEOMETRY, GRADIENT, PQ_DOC, SHIELD, TILE, intentHybrid, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
 import { countOf } from "../src/redesign/ui.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -67,31 +67,12 @@ describe("the mark: the header's feather inside the reference shield", () => {
     expect([TILE.light, TILE.dark]).toEqual(["#0b1220", "#121a2e"]);
   });
 
-  it("turns Purser's own mark into the shield: the feather starts where purser-mark.svg draws it and ends where the mark has it", () => {
+  it("is Purser's own mark in a shield: the feather as purser-mark.svg draws it, smaller", () => {
     const mark = read("docs/assets/brand/purser-mark.svg");
     const P = GEOMETRY.purser, S = GEOMETRY.security;
     expect(mark).toContain(`transform="translate(${P.at[0]} ${P.at[1]}) scale(${P.scale})"`);
     expect(mark).toContain(`stroke-width="${P.stroke}"`);
-    // Inside the shield's translate(3 3) group, so the start is Purser's place less (3, 3).
-    expect(MARK_ART_CSS).toContain(`0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; }`);
-    expect(MARK_ART_CSS).toContain(`100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; }`);
-    const art = markArt("t");
-    expect(art).toContain(`class="sxa-fe" transform="translate(${S.at[0]} ${S.at[1]}) scale(${S.scale})"`);
-    // The shield draws itself: a path length of 100, from all dash to none.
-    expect((art.match(/pathLength="100"/g) ?? []).length).toBe(2);
-    expect(MARK_ART_CSS).toMatch(/@keyframes sxa-draw \{ 0% \{ stroke-dasharray: 100 100; stroke-dashoffset: 100;[^}]*\}[^}]*\} 100% \{ stroke-dasharray: 100 100; stroke-dashoffset: 0;/);
-  });
-
-  it("stands still in its end state for a reader who asks for reduced motion", () => {
-    const animated = [...MARK_ART_CSS.matchAll(/^(\.[a-z-]+) \{[^}]*\banimation:/gm)].map((m) => m[1]!);
-    expect(animated.sort()).toEqual([".sxa-fe", ".sxa-glow", ".sxa-halo", ".sxa-node", ".sxa-pop", ".sxa-ring", ".sxa-scan", ".sxa-sh"]);
-    const still = /@media \(prefers-reduced-motion: reduce\) \{ ([^{]+) \{ animation: none; \} \}/.exec(MARK_ART_CSS)![1]!.split(", ");
-    expect(still.sort()).toEqual(animated);
-    // Without the animations: the shield whole (no dash of its own), the feather where the attribute puts it, the scan gone.
-    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-sh \{[^}]*stroke-dash/m);
-    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-fe \{[^}]*transform:/m);
-    expect(MARK_ART_CSS).toMatch(/^\.sxa-scan \{ opacity: 0;/m);
-    for (const t of ["dark", "light"]) expect(read(`docs/assets/pages/${SLUG}-${t}.svg`)).toContain("@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }");
+    expect(S.scale).toBeLessThan(P.scale);
   });
 });
 
