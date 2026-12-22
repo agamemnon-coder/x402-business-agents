@@ -18,8 +18,6 @@ import { closeTenant } from "../cloud/src/privacy.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { FakeAirwallexGateway } from "./fakes/airwallexGateway.js";
-import { EN } from "./fakes/apInvoices.js";
-import { pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
 import { seedCleanSanctionsListSync } from "./support/sanctionsCloud.js";
 
