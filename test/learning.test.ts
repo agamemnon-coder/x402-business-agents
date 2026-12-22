@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { checkerPrompt, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { policyValue } from "../src/policy/rules.js";
@@ -151,7 +152,7 @@ describe("suggestions", () => {
 
 describe("a suggestion never applies itself", () => {
   it("becomes a pending policy change from the agent; the limit changes only after the CFO approves it", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = new Date("2026-11-14T10:00:00Z");
     for (const [i, amount] of (["45.00", "40.00", "42.00"] as const).entries()) {
       const at = new Date(t.getTime() + i * 60_000);
@@ -180,7 +181,7 @@ describe("a suggestion never applies itself", () => {
   });
 
   it("refuses to propose a pattern that has no setting", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(() => proposeSuggestion(db, { agent: "treasury", counterparty: "Bergtex", category: "supplier_payment", key: null, label: null, from: null, to: null, evidence: [], text: "" })).toThrow(/no setting/);
   });
 });

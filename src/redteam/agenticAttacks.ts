@@ -18,6 +18,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { mcpFirewall } from "../mcpFirewall/firewall.js";
 import { processAssertion } from "../passkey/process.js";
 import { beginExecution, decide, finishExecution } from "../policy/approvals.js";
+import { permitTypedApprovals } from "../policy/typedApproval.js";
 import { FakeAirwallex } from "./airwallex.js";
 import type { Attack } from "./attacks.js";
 
@@ -48,7 +49,7 @@ export const AGENTIC_ATTACKS: Attack[] = [
     run: async () => {
       // A world of its own: the treasury on the Airwallex stand-in, an approved invoice payment, the payout started.
       const awx = new MidFlight();
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       await seedTreasury(db, awx, awx);
       const doc = LICENCE();
       const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(doc), doc);

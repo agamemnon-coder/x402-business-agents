@@ -10,6 +10,7 @@ import { approvalHashOf } from "../../src/metal/ownersExecute.js";
 import { openEnrolment, recordPasskey } from "../../src/passkey/ledger.js";
 import { assertionSha256, challengeFor } from "../../src/passkey/webauthn.js";
 import { decide, type ProposalStatus } from "../../src/policy/approvals.js";
+import { typedApprovalRefusal } from "../../src/policy/typedApproval.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 
 export const TEST_RP = "purser.test";
@@ -56,4 +57,14 @@ export function approveSigned(db: DB, proposalId: string, now: Date, label = "cf
       .run(sha, proposalId, auth.credentialId, p.terms_sha256, JSON.stringify(response), counter, r === "EXPIRED" ? "TOO_LATE" : "APPROVED", now.toISOString());
     return r;
   })();
+}
+
+/**
+ * For a helper that runs on ledgers in memory and on files: a typed hash prefix where the test permitted one on its
+ * in-memory ledger (src/policy/typedApproval.ts), and the passkey of `label` on any other, as the product needs it.
+ */
+export function approveHere(db: DB, proposalId: string, now: Date, label = "cfo"): ProposalStatus {
+  if (typedApprovalRefusal(db) !== null) return approveSigned(db, proposalId, now, label);
+  const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string };
+  return decide(db, { proposalId, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: label, method: "cli" }, now);
 }

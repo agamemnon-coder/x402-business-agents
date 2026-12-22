@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkInvoice, ibanSha } from "../src/agents/invoice.js";
 import { verifyAuditChain } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { routeRefundBatch } from "../src/policy/refunds.js";
@@ -13,7 +14,7 @@ const t0 = new Date("2026-10-30T14:00:00Z");
 const LIZ = "Bergtex Textil GmbH";
 
 function ledger(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('b-1', ?, '3000', 'h', 'COBADEFFXXX', 'EUR', 'SWIFT')").run(LIZ);
   return db;
 }

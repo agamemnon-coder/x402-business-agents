@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { proposeCardRaise } from "../src/agents/cardBuyer.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { applyPolicyChanges, executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { cardOf, chargeInWindow, setupCards, syncCards, syncCardsAfterPolicy, syncCardsIfChanged } from "../src/policy/cards.js";
@@ -54,7 +55,7 @@ describe("a card's limit goes up only on a verified passkey signature over the n
   let awx: FakeIssuing;
   let cfo: FakeAuthenticator;
   beforeEach(async () => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeIssuing();
     awx.clock = () => now.getTime();
     cfo = await enrol(db);
@@ -146,7 +147,7 @@ describe("a card's limit goes up only on a verified passkey signature over the n
   });
 
   it("issues a new card at no more than the signed limits", async () => {
-    const fresh = openDb(":memory:");
+    const fresh = permitTypedApprovals(openDb(":memory:"));
     await enrol(fresh);
     setRow(fresh, "card.support.per_tx", "900.00");
     const other = new FakeIssuing();
@@ -160,7 +161,7 @@ describe("a card's limit goes up only on a verified passkey signature over the n
 
 describe("before any passkey is enrolled (local dev: approvals by typed hash prefix)", () => {
   it("pushes a raise approved on record for its exact terms, and refuses one applied with no approval", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     awx.clock = () => now.getTime();
     await setupCards(db, awx, now);

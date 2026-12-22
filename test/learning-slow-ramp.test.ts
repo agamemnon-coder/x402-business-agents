@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, type PolicyChangeTerms } from "../src/executors/policyChange.js";
 import { LEARNED_COOLING_ENV, LEARNED_COOLING_HOURS, learnedCoolingHours, learnedRefusal, type LearnedTerms } from "../src/learning/guard.js";
 import type { Suggestion } from "../src/learning/precedent.js";
@@ -48,7 +49,7 @@ function forceApproved(db: DB, id: string, method: string, at: Date): void {
 
 describe("a learned suggestion that loosens the policy", () => {
   it("carries its cooling-off in the terms the CFO signs, and stays open long enough to be decided after it", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = new Date("2026-12-04T10:00:00Z");
     const p = proposeSuggestion(db, rampedUp(db, t), t);
     const terms = termsOf(db, p.proposal_id);
@@ -78,7 +79,7 @@ describe("a learned suggestion that loosens the policy", () => {
   });
 
   it("is never approved by a typed hash, even with no passkey enrolled, nor carried out without an approval", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = new Date("2026-12-04T10:00:00Z");
     const p = proposeSuggestion(db, rampedUp(db, t), t);
     const later = new Date(t.getTime() + 48 * HOUR);
@@ -88,7 +89,7 @@ describe("a learned suggestion that loosens the policy", () => {
   });
 
   it("is refused by the execution guard when an approval was written around decide(): too early, or not by passkey", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = new Date("2026-12-04T10:00:00Z");
     const p = proposeSuggestion(db, rampedUp(db, t), t);
     const row = db.prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(p.proposal_id) as { proposal_id: string; kind: string; terms_json: string; created_at: string };
@@ -109,7 +110,7 @@ describe("a learned suggestion that loosens the policy", () => {
     expect(learnedCoolingHours({ [LEARNED_COOLING_ENV]: "72" })).toBe(72);
     for (const v of ["0", "1", "23", "-5", "abc", "99999"]) expect({ v, h: learnedCoolingHours({ [LEARNED_COOLING_ENV]: v }) }).toEqual({ v, h: 24 });
     process.env[LEARNED_COOLING_ENV] = "48";
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = new Date("2026-12-04T10:00:00Z");
     const p = proposeSuggestion(db, rampedUp(db, t), t);
     expect(termsOf(db, p.proposal_id).learned).toMatchObject({ cooling_hours: "48", cooling_until: "2026-12-06T10:00:00Z" });
@@ -118,7 +119,7 @@ describe("a learned suggestion that loosens the policy", () => {
 
 describe("a learned suggestion that tightens the policy", () => {
   it("is unaffected: no cooling-off, approved and applied at once as before", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = new Date("2026-12-04T10:00:00Z");
     const lower: Suggestion = { agent: "sourcing", counterparty: "Packwise", category: "card_raise", key: "card.sourcing.per_tx", label: null, from: "30.00", to: "20.00", evidence: ["P-1", "P-2", "P-3"], text: "Lower the card's limit." };
     const p = proposeSuggestion(db, lower, t);

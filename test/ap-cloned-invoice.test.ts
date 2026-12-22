@@ -21,6 +21,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { ibanSha } from "../src/agents/invoice.js";
@@ -122,7 +123,7 @@ describe("in the inbox", () => {
   let awx: FakeAirwallex;
   beforeEach(async () => {
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-clone-"));
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     deps = { dir, reader: parserOnly, now: () => now };
@@ -164,7 +165,7 @@ describe("an invoice already filed for payment when its clone arrives (second re
   let awx: FakeAirwallex;
   beforeEach(async () => {
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-clone-filed-"));
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     deps = { dir, reader: parserOnly, now: () => now };
@@ -291,7 +292,7 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
   let awx: FakeAirwallex;
   beforeEach(async () => {
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-clone-f-"));
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     deps = { dir, reader: parserOnly, now: () => now };

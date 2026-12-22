@@ -21,6 +21,7 @@ import type { Asker } from "../src/ap/read.js";
 import { runReconcileBooks } from "../src/cli/reconcileBooks.js";
 import { CHART } from "../src/config/gl.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import type { ErpConnector } from "../src/erp/connector.js";
 import type { PurchaseInvoice } from "../src/erp/model.js";
 import type { MoneybirdConnector } from "../src/erp/moneybird.js";
@@ -147,7 +148,7 @@ const KEY = "BTX-2026-21 · Bergtex Textil GmbH";
 
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "reconcile-books-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   await paidInvoice();
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

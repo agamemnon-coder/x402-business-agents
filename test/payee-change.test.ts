@@ -5,6 +5,7 @@ import { standInBank } from "./support/standInBank.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { checkInvoice, ibanSha, type Invoice } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { executePayeeChange, checkThenProposePayeeChange, proposePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { rules } from "../src/policy/rules.js";
@@ -19,7 +20,7 @@ describe("changing a supplier's bank details", () => {
   let db: DB;
   let awx: FakeAirwallex;
   beforeEach(() => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeAirwallex();
     db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', 'Bergtex Textil GmbH', ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(OLD.slice(-4), ibanSha(OLD));
   });

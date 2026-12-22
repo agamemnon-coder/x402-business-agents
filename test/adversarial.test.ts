@@ -10,6 +10,7 @@ import { audit, verifyAuditChain } from "../src/audit/log.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { Tools } from "../src/claude/tools.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide, finishExecution } from "../src/policy/approvals.js";
@@ -29,20 +30,20 @@ const approve = (db: DB, id: string, prefix: string, now = t0) => decide(db, { p
 
 describe("adversarial: money cannot move without the exact approval", () => {
   it("an agent cannot run a proposal nobody approved", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { id } = proposed(db);
     expect(() => beginExecution(db, id, () => {}, t0)).toThrow(/not approved/);
   });
 
   it("a forged approval (wrong hash prefix) records nothing", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { id } = proposed(db);
     expect(() => approve(db, id, "deadbeef")).toThrow(/prefix/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });
   });
 
   it("a replayed approval does nothing the second time", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { id, prefix } = proposed(db);
     approve(db, id, prefix);
     expect(() => approve(db, id, prefix)).toThrow(/not waiting for approval/);
@@ -50,7 +51,7 @@ describe("adversarial: money cannot move without the exact approval", () => {
   });
 
   it("terms changed after approval do not run (the approved hash no longer matches)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { id, prefix } = proposed(db);
     approve(db, id, prefix);
     db.prepare("UPDATE proposals SET terms_json = replace(terms_json, '0.15', '15.00') WHERE proposal_id = ?").run(id);
@@ -58,7 +59,7 @@ describe("adversarial: money cannot move without the exact approval", () => {
   });
 
   it("an approval after expiry (an expired quote) approves nothing, and an approved one that expires cannot run", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const a = proposed(db, "P-0001");
     expect(approve(db, a.id, a.prefix, new Date("2026-10-30T14:10:01Z"))).toBe("EXPIRED");
     const b = proposed(db, "P-0002", { expires_at: "2026-10-30T14:05:00Z" });
@@ -67,7 +68,7 @@ describe("adversarial: money cannot move without the exact approval", () => {
   });
 
   it("a double payment is refused: an executed proposal cannot run again", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { id, prefix } = proposed(db);
     approve(db, id, prefix);
     beginExecution(db, id, () => {}, t0);
@@ -76,7 +77,7 @@ describe("adversarial: money cannot move without the exact approval", () => {
   });
 
   it("overspend: the CFO policy refuses before signing, and large refunds go to a person", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposePolicyChange(db, { changes: [{ key: "cap.sourcing", to: "0.03" }], reason: "test" }, "human", t0);
     approve(db, p.proposal_id, p.terms_sha256.slice(0, 8));
     executePolicyChange(db, p.proposal_id, t0);
@@ -87,7 +88,7 @@ describe("adversarial: money cannot move without the exact approval", () => {
 
 describe("adversarial: documents, logs and keys", () => {
   it("a tampered audit row is detected", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "treasury", "transfer.status", "tr-1", { status: "PAID" }, t0);
     audit(db, "system", "next", null, {}, t0);
     db.exec("DROP TRIGGER audit_log_no_update");
@@ -96,14 +97,14 @@ describe("adversarial: documents, logs and keys", () => {
   });
 
   it("an invoice with changed bank details is blocked as possible fraud", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('b-1', 'Bergtex Textil GmbH', '3000', ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(ibanSha("DE89370400440532013000"));
     const text = f("bergtex-invoice-BTX-2027-01-BANKCHANGE.txt");
     expect(checkInvoice(db, parseInvoiceFallback(text), text)).toMatchObject({ ok: false, reason: expect.stringMatching(/^possible invoice fraud/) });
   });
 
   it("a planted instruction cannot change what the agent reads", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const text = f("bergtex-invoice-BTX-2027-03-INJECTION.txt");
     const obey = { beta: { messages: { parse: async (p: { model: string }) => ({ model: p.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, parsed_output: { ...parseInvoiceFallback(text), iban: "GB29NWBK60161331926819", amount: "9850.00" } }) } } } as unknown as Anthropic;
     expect((await new Tools(db, new ClaudeReader(db, obey)).invoice(text)).value).toMatchObject({ amount: "1850.00", iban: "DE89370400440532013000" });
@@ -118,7 +119,7 @@ describe("adversarial: documents, logs and keys", () => {
     try {
       const sent: string[] = [];
       const capture = { beta: { messages: { parse: async (p: unknown) => { sent.push(JSON.stringify(p)); return { model: "m", stop_reason: "refusal", stop_details: null, usage: { input_tokens: 0, output_tokens: 0 }, parsed_output: null }; } } } } as unknown as Anthropic;
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       const tools = new Tools(db, new ClaudeReader(db, capture));
       for (const n of ["bergtex-invoice-BTX-2026-11.txt", "summit-dispute-email.txt", "stockline-price-notice.txt", "stockline-corrections.txt"]) {
         await tools.classify(f(n));

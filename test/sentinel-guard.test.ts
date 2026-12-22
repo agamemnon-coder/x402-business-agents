@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { canaryMissed, guardCanaryMissed, runCanary, CANARY_TENANT } from "../src/guard/canary.js";
 import { runDetectors } from "../src/guard/detectors.js";
@@ -402,7 +403,7 @@ describe("cross-tenant findings never mix", () => {
 
 const BILL = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt", import.meta.url), "utf8");
 async function approvedPayment(): Promise<{ db: DB; id: string; vendor: string }> {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(BILL), BILL);
@@ -427,7 +428,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("a payment approved before the hold, waiting out the CFO's cancel window, does not begin when the window ends", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     // The CFO's 10-minute cancel window, set by a signed policy change.
@@ -458,7 +459,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("a paused agent is paused for the policy too; lifting it is loosening, which the CFO signs", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(paused(db, "treasury")).toBe(false);
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(guardKeys.pause("treasury"), NOW.toISOString());
     expect(paused(db, "treasury")).toBe(true);
@@ -470,7 +471,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("a policy change is never held (the CFO's own stop must run in an incident)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposePolicyChange(db, { changes: [{ key: "freeze", to: "on" }], reason: "stop" }, "human");
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(guardKeys.hold(p.proposal_id), NOW.toISOString());
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" });
@@ -499,7 +500,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("an emergency stop the runner's guard proposes is a pending policy change: nothing stops until the CFO signs it", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "system", "pq.verify_disagreement", null, { alg: "ml-dsa-65" }, new Date(NOW.getTime() - 60_000));
     const r = await runnerGuardPass(db, { now: NOW, run: null });
     expect(r.report.tenants[0]!.proposals).toHaveLength(1);

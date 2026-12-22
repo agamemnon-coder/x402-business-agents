@@ -92,7 +92,8 @@ the browser may refuse it, so use VS Code's forwarding to localhost for that ste
 ## Running it live (sandbox and testnet keys)
 
 [run-it.md](run-it.md): copy `.env.example` to `.env` (never committed), fill in the Airwallex sandbox and Alta testnet
-credentials, set `KIT11_KEYS_DIR` to a folder outside the repository, and `npm run health`, then `npm run demo:all`.
+credentials, set `KIT11_KEYS_DIR` to a folder outside the repository, and `npm run health`, then `npm run demo:all`, which waits for a
+passkey you enrol with `npm run relay -- --local --enrol` ([how](run-it.md#approve-when-it-pauses)).
 Purser Cloud's deployment on Cloudflare: [cloud.md](cloud.md).
 
 ## Where Purser writes

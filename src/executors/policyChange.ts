@@ -1,5 +1,5 @@
-// A CFO policy change (tier 2 item 6): proposed like any other change, approved by a person (passkey or typed
-// hash), then applied in one transaction. Each change carries the value it replaces; if that moved meanwhile,
+// A CFO policy change (tier 2 item 6): proposed like any other change, approved by a person's passkey (until
+// 22 December also by a typed hash), then applied in one transaction. Each change carries the value it replaces; if that moved meanwhile,
 // nothing is applied and the proposal stays approved but unexecuted.
 
 import { audit, type Actor } from "../audit/log.js";

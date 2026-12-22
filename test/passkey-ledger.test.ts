@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { verifyAuditChain } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { rejectionSha256, sha256Hex, TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { activePasskey, codeSha256, normalizeCode, openEnrolment, openWindow, recordPasskey } from "../src/passkey/ledger.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
@@ -17,7 +18,7 @@ const hash = termsHash(terms);
 const passkey = { credentialId: "cred-1", assertionSha256: "a".repeat(64) };
 
 function setup() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   createProposal(db, { terms, createdBy: "support" }, t0);
   return db;
 }
@@ -114,10 +115,16 @@ describe("once a passkey is enrolled (H1)", () => {
     expect(approvalMethodChecks(db)).toEqual([{ ok: false, what: "approval P-0001", detail: "approved by cli after a passkey was enrolled; only the passkey may approve" }]);
   });
 
-  it("does not flag typed-prefix approvals from before any passkey", () => {
+  it("flags a typed approval from before any passkey too, unless the test permitted them on its in-memory ledger", () => {
     const db = setup();
     decide(db, { proposalId: "P-0001", decision: "APPROVED", typedPrefix: hash.slice(0, 8), approver: "max", method: "cli" }, t0);
-    expect(approvalMethodChecks(db)).toEqual([{ ok: true, what: "approval methods", detail: "no passkey enrolled; approvals by typed hash prefix" }]);
+    expect(approvalMethodChecks(db)).toEqual([{ ok: true, what: "approval methods", detail: "no passkey enrolled; approvals by typed hash prefix, permitted for this in-memory test ledger" }]);
+    // The same row on a ledger nobody permitted it for, as a runner's is.
+    const real = openDb(":memory:");
+    createProposal(real, { terms, createdBy: "treasury" }, t0);
+    expect(approvalMethodChecks(real)).toEqual([{ ok: true, what: "approval methods", detail: "no passkey enrolled, and no person approved anything" }]);
+    real.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES ('P-0001', 'APPROVED', ?, 'max', 'cli', ?, ?)").run(hash, hash.slice(0, 8), t0.toISOString());
+    expect(approvalMethodChecks(real)).toMatchObject([{ ok: false, what: "approval P-0001" }]);
   });
 });
 
@@ -177,7 +184,7 @@ describe("price options", () => {
   });
 
   it("decide() approves only one option for the same mandates, whatever the method", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const [a, b] = [option("P-0001", "A"), option("P-0002", "B")];
     createProposal(db, { terms: a, createdBy: "treasury" }, t0);
     createProposal(db, { terms: b, createdBy: "treasury" }, t0);
@@ -194,7 +201,7 @@ describe("enrolment windows", () => {
   const rpId = "kit11.example.workers.dev";
 
   it("opens a ten-minute window and stores only the code's hash", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { window, code } = openEnrolment(db, { rpId, origin }, t0);
     expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
     expect(window.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -217,7 +224,7 @@ describe("enrolment windows", () => {
   });
 
   it("closes the previous window when a new one opens, and expires windows on time", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const first = openEnrolment(db, { rpId, origin }, t0).window;
     const second = openEnrolment(db, { rpId, origin }, new Date("2026-10-30T14:01:00Z")).window;
     expect(db.prepare("SELECT status FROM passkey_enrolments WHERE window_id = ?").get(first.window_id)).toEqual({ status: "CLOSED" });
@@ -229,7 +236,7 @@ describe("enrolment windows", () => {
   });
 
   it("refuses a second passkey unless asked to replace the first; the new one revokes the old", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const w1 = openEnrolment(db, { rpId, origin }, t0).window;
     recordPasskey(db, { window: w1, credentialId: "cred-1", publicKey: "pk1", counter: 0, transports: ["internal"], aaguid: null, registrationJson: "{}", label: "max" }, t0);
     expect(activePasskey(db)?.credential_id).toBe("cred-1");
@@ -247,7 +254,7 @@ describe("enrolment windows", () => {
   });
 
   it("will not record a passkey from a window that is no longer open", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const w = openEnrolment(db, { rpId, origin }, t0).window;
     const late = new Date("2026-10-30T14:10:00Z");
     expect(() => recordPasskey(db, { window: w, credentialId: "cred-1", publicKey: "pk1", counter: 0, transports: null, aaguid: null, registrationJson: "{}", label: "max" }, late))

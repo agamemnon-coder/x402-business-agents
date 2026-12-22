@@ -9,6 +9,7 @@ import { payApInvoice } from "../../src/ap/pay.js";
 import type { Asker } from "../../src/ap/read.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../../src/ap/vendors.js";
 import { openDb, type DB } from "../../src/db/open.js";
+import { permitTypedApprovals } from "../../src/policy/typedApproval.js";
 import { decide } from "../../src/policy/approvals.js";
 import type { SupplierPaymentTerms } from "../../src/payouts/plan.js";
 import { setSetting } from "../../src/world/settings.js";
@@ -33,7 +34,7 @@ export interface SupplierWorld {
 
 export async function supplierWorld(now = new Date()): Promise<SupplierWorld> {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "supplier-world-"));
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

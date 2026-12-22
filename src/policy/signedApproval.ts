@@ -9,15 +9,16 @@
 //   - an approval by Purser's code within the limit to pay alone (method 'policy'): its proposal.within_limit record,
 //     a limit in force at that moment (src/policy/aloneLimit.ts) that covers the exact amount, and, when the CFO signed
 //     that limit, the policy change's own signature (finding 7);
-//   - a typed hash prefix (cli, web, telegram): only while no passkey is enrolled, as decide() allows it.
+//   - a typed hash prefix (cli, web, telegram): never (22 December), whether a passkey is enrolled or not, except on a
+//     test's in-memory ledger that was permitted it in code (./typedApproval.ts).
 // One signature check per signer, per execution; the audit chain is not hashed again for it.
 // Since 2 Dec (approver continuity, money-path review) a signature counts before a proposal begins only while its key
 // (passkey or security key) is still ACTIVE: a key revoked, replaced or erased signs nothing that has not run. An
 // EXECUTING or EXECUTED proposal keeps the signatures it began on (a resume finishes it; verify reads it as signed).
 // Since the outside audit (finding 1.3) a passkey row counts only with its enrolment seal (src/passkey/seal.ts), a MAC
 // with a key outside the ledger, so a public key written into the database signs nothing here. What this does not close:
-// whoever can write the database file can still change the policy rows that decide how many people must sign, and,
-// while no passkey is enrolled, approve by typed prefix (docs/security.md, accepted risks).
+// whoever can write the database file can still change the policy rows that decide how many people must sign
+// (docs/security.md, accepted risks). Deleting every passkey row opens nothing: no signature then verifies.
 
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { DB } from "../db/open.js";
@@ -33,6 +34,7 @@ import { BATCH_KIND } from "./batchLines.js";
 import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
+import { typedApprovalRefusal } from "./typedApproval.js";
 import { personName } from "../lib/personName.js";
 import { countPeople, signerOf, type Signer } from "./samePeople.js";
 import { pqLegRefusal } from "../passkey/pqLegGuard.js";
@@ -258,13 +260,28 @@ export function payoutUnderWay(db: DB, proposalId: string): string | null {
 /**
  * Whether the keys behind `proposalId`'s passkey approval stopped since they signed: why, or null (also for an approval
  * by code). The signatures of a payment whose payout may have gone out stand for adopting that payout, never for sending
- * it again: an executor about to resend a payout a later run finds nothing of asks this first.
+ * it again: an executor about to resend a payout a later run finds nothing of asks this first. The same for an approval
+ * by a typed hash prefix (22 December): a restart may settle a payout one began before then, and sends nothing on it.
  */
 export function signerStopped(db: DB, proposalId: string): string | null {
   const p = proposalOf(db, proposalId);
   const a = approvalOf(db, proposalId);
-  if (!p || !a || a.method !== "passkey") return null;
-  return passkeyRefusal(db, p, a, true);
+  if (!p || !a || a.method === POLICY_METHOD) return null;
+  if (a.method === "passkey") return passkeyRefusal(db, p, a, true);
+  const typed = typedApprovalRefusal(db);
+  return typed ? `${proposalId}: approved by ${a.method} (a typed hash prefix), and ${typed}` : null;
+}
+
+/**
+ * Why a restart may not carry on a payment a typed hash prefix approved (22 December), or null. A resume is not checked
+ * for its signature again, so a row marked EXECUTING by hand would run on one. Where a payout of it may already be out
+ * (payoutUnderWay) the resume goes on, to adopt exactly that payout: it sends nothing (signerStopped).
+ */
+export function typedResumeRefusal(db: DB, proposalId: string): string | null {
+  const a = approvalOf(db, proposalId);
+  if (!a || a.method === "passkey" || a.method === POLICY_METHOD || payoutUnderWay(db, proposalId) !== null) return null;
+  const typed = typedApprovalRefusal(db);
+  return typed ? `${proposalId}: approved by ${a.method} (a typed hash prefix), and ${typed}` : null;
 }
 
 /**
@@ -289,7 +306,10 @@ export function approvalSignatureRefusal(db: DB, proposalId: string): string | n
     const c = policyApprovalCheck(db, proposalId, { signature: true });
     return c.ok ? null : c.reason;
   }
-  // A typed hash prefix: decide() refuses one while a passkey is active; none counts once a passkey was enrolled before it.
+  // A typed hash prefix, or any other method written into the row: decide() makes no such approval, so none runs.
+  const typed = typedApprovalRefusal(db);
+  if (typed) return `${proposalId}: approved by ${a.method} (a typed hash prefix), and ${typed}`;
+  // A test's in-memory ledger permitted it: still none once a passkey was enrolled before it.
   const keys = db.prepare("SELECT status, enrolled_at FROM passkeys").all() as { status: string; enrolled_at: string }[];
   const enrolled = keys.some((k) => k.status === "ACTIVE" || Date.parse(k.enrolled_at) <= Date.parse(a.created_at));
   return enrolled ? `${proposalId}: approved by ${a.method} (a typed hash prefix), but a passkey is enrolled: only a passkey signature approves` : null;

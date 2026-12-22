@@ -19,6 +19,7 @@ import { apInvoice } from "../src/ap/store.js";
 import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { describeTerms } from "../src/approve/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executePaymentBatch } from "../src/executors/paymentBatch.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
@@ -44,7 +45,7 @@ const ENV = { AIRWALLEX_PLATFORM: "on", AIRWALLEX_PLATFORM_FEE: "on", ...BINDING
 let dir: string; let db: DB; let awx: FakeAirwallex; let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "rt6-platform-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

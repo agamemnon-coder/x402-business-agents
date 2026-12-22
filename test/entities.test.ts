@@ -10,6 +10,7 @@ import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { verifyAuditChain } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { lineShapeRefusal } from "../src/executors/airwallexBatch.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { applyPolicyChanges, executePolicyChange, proposePolicyChange, type PolicyChangeTerms } from "../src/executors/policyChange.js";
@@ -47,7 +48,7 @@ const proposals = (db: DB) => (db.prepare("SELECT COUNT(*) AS n FROM proposals W
 
 /** Two entities, each a stand-in acting for its own account. BV carries the Kit 11 seed; Ltd has its own euros. */
 async function twoEntities() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const bv = new FakeAirwallex();
   bv.payingAccount = BV.funding_account;
   await seedTreasury(db, bv, bv);
@@ -241,7 +242,7 @@ describe("a company with several legal entities", () => {
 
 describe("a company without entities (every company until now)", () => {
   it("plans and pays exactly as before: no entity in the terms, and naming one is refused", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(bill), bill);
@@ -254,7 +255,7 @@ describe("a company without entities (every company until now)", () => {
     approve(db, out.proposal.proposal_id);
     expect((await executeInvoicePayment(db, awx, awx, out.proposal.proposal_id)).transfer.status).toBe("PAID");
 
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     const awx2 = new FakeAirwallex();
     await seedTreasury(db2, awx2, awx2);
     const named = await proposeInvoicePayment(db2, awx2, parseInvoiceFallback(bill), bill, new Date(), "MIN_15", undefined, undefined, "nl-bv");

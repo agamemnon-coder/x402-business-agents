@@ -16,6 +16,7 @@ import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
 import { COMPANY } from "../src/config/brand.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { accountantCsv, accountantExport, accountantJson } from "../src/ledger/accountantExport.js";
 import { closeMonth } from "../src/ledger/close.js";
@@ -54,7 +55,7 @@ let paidInvoice: string;
  */
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ledger-pack-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const now = new Date();

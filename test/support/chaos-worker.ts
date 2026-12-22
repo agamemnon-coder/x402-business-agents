@@ -11,10 +11,11 @@ import { openDb } from "../../src/db/open.js";
 import { executeInvoicePayment } from "../../src/executors/invoicePayment.js";
 import { executeRefundBatch } from "../../src/executors/refundBatch.js";
 import { TERMS_SCHEMA } from "../../src/lib/terms.js";
-import { createProposal, decide } from "../../src/policy/approvals.js";
+import { createProposal } from "../../src/policy/approvals.js";
 import { recoverHolds } from "../../src/policy/holds.js";
 import { chaos, resumeInterrupted } from "../../src/policy/saga.js";
 import { chainFinalize, chainPuller, persistentAirwallex } from "./chaos-world.js";
+import { approveSigned } from "./signedApproval.js";
 
 const [dbFile, outside, chain, scenario, phase, crashAt] = process.argv.slice(2) as [string, string, string, string, string, string];
 if (crashAt && crashAt !== "-") chaos.at = (point) => { if (point === crashAt) process.kill(process.pid, "SIGKILL"); };
@@ -26,7 +27,7 @@ export const SWEEP = "0x00000000000000000000000000000000000000d1" as Address;
 const db = openDb(dbFile);
 const awx = persistentAirwallex(outside);
 const pull = chainPuller(chain);
-const approve = (id: string, sha: string) => decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: sha.slice(0, 8), approver: "max", method: "cli" });
+const approve = (id: string) => approveSigned(db, id, new Date(), "max");
 const invoiceText = readFileSync(new URL("../../fixtures/bergtex-invoice-BTX-2026-11.txt", import.meta.url), "utf8");
 const bind = (agent: string, cap: string, budget: string) =>
   audit(db, "treasury", "mandate.bound", agent, { cap, budget, payee: "0x0000000000000000000000000000000000000001" });
@@ -43,7 +44,7 @@ if (scenario === "invoice") {
   if (phase === "propose") {
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(invoiceText), invoiceText);
     if (out.kind !== "proposed") throw new Error(out.kind);
-    approve(out.proposal.proposal_id, out.proposal.terms_sha256);
+    approve(out.proposal.proposal_id);
   }
   if (phase === "run") await run((db.prepare("SELECT proposal_id FROM proposals WHERE kind = 'invoice_payment' AND status = 'APPROVED'").get() as { proposal_id: string }).proposal_id);
   if (phase === "resume") await restart(run);
@@ -59,8 +60,8 @@ if (scenario === "refunds") {
       return { sale_id: String(s), payment_id: `refund-${s}`, to: PAYER, amount: "0.05", n };
     }).map(({ n: _n, ...r }) => r);
     const terms = { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: "2099-01-01T00:00:00Z", dispute_id: "D-1", customer: "Summit Outfitters", refunds, total: "0.15", reason: "stock levels were wrong", evidence: [] };
-    const p = createProposal(db, { terms: terms as never, createdBy: "support" });
-    approve("P-0001", p.terms_sha256);
+    createProposal(db, { terms: terms as never, createdBy: "support" });
+    approve("P-0001");
   }
   if (phase === "run") await run("P-0001");
   if (phase === "resume") await restart(run);

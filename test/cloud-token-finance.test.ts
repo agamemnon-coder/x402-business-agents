@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { canFinance, executeFinancing, financeTerms, FinanceRefused, localFinanceSource, proposalCard, proposeFinancing, type TokenizedInvoice } from "../cloud/src/financeFlow.js";
 import { ORIGIN_LABEL, tokenStatus, type TokenRecordView } from "../cloud/src/tokenStatus.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { termsHash } from "../src/lib/terms.js";
 import { decide } from "../src/policy/approvals.js";
 import { CHAIN_ID, EXPLORER_TX } from "../src/metal/network.js";
@@ -91,7 +92,7 @@ describe("Finance this invoice", () => {
   });
 
   it("files the proposal whose hash is what the CFO signs, sends the token once approved, and refuses a changed advance", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const status = tokenStatus("SLL-2026-11B", [record({ steps: ["mint"] })]);
     const p = proposeFinancing(db, INV, status, localFinanceSource(), NOW);
     expect(p.terms_sha256).toBe(termsHash(p.terms));
@@ -100,7 +101,7 @@ describe("Finance this invoice", () => {
     expect(signed).toBe(p.terms_sha256);
 
     // A second proposal, changed after signing: refused before anything is sent.
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     const q = proposeFinancing(db2, INV, status, localFinanceSource(), NOW);
     decide(db2, { proposalId: q.proposal.proposal_id, decision: "APPROVED", typedPrefix: q.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
     const row = db2.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(q.proposal.proposal_id) as { terms_json: string };
@@ -118,7 +119,7 @@ describe("Finance this invoice", () => {
   });
 
   it("refuses to propose for a token that is not ready, or when a credit check said no", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(() => proposeFinancing(db, INV, null, localFinanceSource(), NOW)).toThrow(FinanceRefused);
     const no = { name: "test source", offer: () => ({ discount_bps: 200, credit_check: { done: true, ok: false, note: "limit reached" } }) };
     expect(() => proposeFinancing(db, INV, tokenStatus("SLL-2026-11B", [record({ steps: ["mint"] })]), no, NOW)).toThrow(/credit check said no \(limit reached\)/);

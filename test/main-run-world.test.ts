@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const state = vi.hoisted(() => ({ db: null as DB | null, signed: 0 }));
 
@@ -52,7 +53,7 @@ beforeEach(() => { process.env.KIT11_AGENTS = "on"; process.env.KIT11_AUTONOMY =
 afterEach(() => { process.env = { ...env }; });
 
 function world(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   audit(db, "owner-signer", "mandate.bound", "sourcing", { cap: "0.03", budget: "10.00" });
   state.db = db;
   return db;

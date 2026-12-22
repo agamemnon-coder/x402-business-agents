@@ -9,6 +9,7 @@ import { fuzz as approvalMachine } from "../fuzz/targets/approval-machine.js";
 import { fuzz as cloudRoutes } from "../fuzz/targets/cloud-routes.js";
 import { fuzz as proofParsers } from "../fuzz/targets/proof-parsers.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decodeEvidenceRecord, ErsError } from "../src/ers/ers.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide } from "../src/policy/approvals.js";
@@ -43,7 +44,7 @@ describe("the approval state machine target", () => {
     for (const b of inputs(300, 40, 0x12345678)) expect(() => approvalMachine(b), b.toString("hex")).not.toThrow();
   });
   it("its oracle catches what it watches for: here the machine is asked directly, and a changed cent is refused", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const terms: Terms = { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: "2026-10-30T14:10:00Z", total: "0.60" };
     const at = new Date("2026-10-30T14:00:00Z");
     createProposal(db, { terms, createdBy: "support" }, at);

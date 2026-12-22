@@ -6,6 +6,7 @@
 // EXECUTING without a resume runs.
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { createProposal, REFUSED_UNSIGNED, resuming } from "../src/policy/approvals.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
@@ -32,13 +33,13 @@ afterEach(() => resuming.clear());
 
 describe("signedHashRefusal: why the stored terms are not the approved ones", () => {
   it("names a proposal that does not exist, and hashFirst refuses it with the same words", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(signedHashRefusal(db, "P-0404")).toBe("no proposal P-0404");
     expect(thrown(() => hashFirst(db, "P-0404"))).toBe("no proposal P-0404");
   });
 
   it("refuses a proposal with no approval, and one whose approval row is a rejection, as having no approval", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const a = proposal(db, "P-0001");
     expect(signedHashRefusal(db, a.id)).toBe("P-0001 has no approval");
     const b = proposal(db, "P-0002");
@@ -48,7 +49,7 @@ describe("signedHashRefusal: why the stored terms are not the approved ones", ()
   });
 
   it("passes intact approved terms, and refuses each one-sided change of terms, stored hash or approved hash", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposal(db);
     approve(db, p.id, p.hash);
     expect(signedHashRefusal(db, p.id)).toBeNull();
@@ -71,7 +72,7 @@ describe("signedHashRefusal: why the stored terms are not the approved ones", ()
   });
 
   it("refuses the stored terms when only the approval's hash differs", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposal(db);
     approve(db, p.id, "0".repeat(64));
     expect(signedHashRefusal(db, p.id)).toBe(`${p.id}: terms do not match the approved hash ${"0".repeat(64)}`);
@@ -80,7 +81,7 @@ describe("signedHashRefusal: why the stored terms are not the approved ones", ()
 
 describe("hashFirst: which statuses may run", () => {
   it("runs APPROVED and FAILED, refuses EXECUTING unless a restart resumes it, and every other status", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposal(db);
     approve(db, p.id, p.hash);
     const set = (s: string) => db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(s, p.id);
@@ -99,7 +100,7 @@ describe("hashFirst: which statuses may run", () => {
   });
 
   it("checks the stored signature on a new run, not on a restart's resume, and records the refusal it makes", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     // A long id, so the refusal is over the 400 characters the record keeps.
     const id = `P-${"9".repeat(420)}`;
     const p = proposal(db, id);
@@ -126,7 +127,7 @@ describe("hashFirst: which statuses may run", () => {
 // record, the payment is still refused but nobody is told. Breaks if either refusal stops being recorded.
 describe("hashFirst: a refusal of an approved proposal is recorded as blocked at execution", () => {
   it("records a changed hash, in the refusal's own words", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposal(db);
     approve(db, p.id, p.hash);
     db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(JSON.stringify({ ...p.terms, amount: "9999.00" }), p.id);
@@ -136,7 +137,7 @@ describe("hashFirst: a refusal of an approved proposal is recorded as blocked at
   });
 
   it("records an approval nobody signed, in the refusal's own words", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposal(db);
     approve(db, p.id, p.hash, { method: "passkey" });
     const why = thrown(() => hashFirst(db, p.id))!;

@@ -8,6 +8,7 @@ import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { verifyAuditChain } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { fxHoldReason } from "../src/executors/fxConversion.js";
 import { executeInvoicePayment, holdReason as invoiceHoldReason } from "../src/executors/invoicePayment.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
@@ -48,7 +49,7 @@ function askers(db: DB, now: Date): Record<string, string | null> {
 
 describe("starting again, refused", () => {
   it("without an approval passkey: a typed hash, code, or a proposal nobody signed", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const s = stop(db);
     const lift = askLift(db);
     expect(() => executePolicyChange(db, lift.proposal_id, T0)).toThrow();
@@ -58,11 +59,11 @@ describe("starting again, refused", () => {
     expect(standingPersonStop(db)).toEqual(s);
     expect(() => proposePolicyChange(db, { changes: [{ key: PERSON_STOP_KEY, to: "on" }], reason: "x" }, "purser-guard", T0)).toThrow(/must be one of off/);
     expect(loosens({ key: PERSON_STOP_KEY, from: personStopRef(s), to: "off" })).toBe(true);
-    expect(() => askLift(openDb(":memory:"))).toThrow(/no change/);
+    expect(() => askLift(permitTypedApprovals(openDb(":memory:")))).toThrow(/no change/);
   });
 
   it("with a signature for another stop, or one used before", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const first = stop(db);
     const early = askLift(db), used = askLift(db);
     approveSigned(db, early.proposal_id, T0);
@@ -80,7 +81,7 @@ describe("starting again, refused", () => {
 
 describe("while it stands", () => {
   it("every asker of the emergency stop refuses, without the person's name; the CFO's stop and the alarm pause are other stops", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     stop(db);
     for (const [name, why] of Object.entries(askers(db, at(1)))) {
       expect(why, name).not.toBeNull();
@@ -101,7 +102,7 @@ describe("while it stands", () => {
   });
 
   it("has no end of its own, and stopping twice is one stop", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const s = stop(db);
     expect(setPersonStop(db, { id: id(), by: "Carla CFO", by_id: "u_cfo" }, at(5))).toEqual({ stop: s, already: true });
     expect(halt(db, at(60 * 24 * 365))).toMatchObject({ by: "person" });
@@ -111,7 +112,7 @@ describe("while it stands", () => {
   it("an approved payment that comes due makes no create at the bank; starting again pays nothing by itself, and nothing whose approval ran out", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: T0 });
     try {
-      const db = openDb(":memory:"), awx = new FakeAirwallex();
+      const db = permitTypedApprovals(openDb(":memory:")), awx = new FakeAirwallex();
       await seedTreasury(db, awx, awx);
       const bill = readFileSync("fixtures/bergtex-invoice-BTX-2026-11.txt", "utf8");
       const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(bill), bill, T0);
@@ -137,7 +138,7 @@ describe("while it stands", () => {
 
 describe("a ledger restored to an earlier point", () => {
   it("takes a stop kept outside once, never one it knows as lifted, and never a made-up id", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const kept = { id: id(), at: at(-10).toISOString(), by: "", by_id: "u_owner" };
     expect(keepPersonStop(db, { ...kept, id: "ps-1" })).toBe(false);
     expect(keepPersonStop(db, kept, T0)).toBe(true);

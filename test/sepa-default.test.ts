@@ -9,6 +9,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { cashCheck } from "../src/ap/cashCheck.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAdd } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { feeReserveFor } from "../src/payouts/plan.js";
@@ -23,7 +24,7 @@ const HOW = "called the supplier's accounts team on the number in our signed 202
 const parserOnly = { ask: async (_a: unknown, fallback: () => unknown) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as never;
 
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   awx.payoutFeeCents["LOCAL:EUR"] = SANDBOX_SEPA_FEE_CENTS; // what the sandbox charged on a SEPA payout, 10 Nov
   await seedTreasury(db, awx, awx);

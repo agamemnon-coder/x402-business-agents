@@ -10,6 +10,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -42,7 +43,7 @@ class FeeUnknownAirwallex extends FakeAirwallex {
 
 /** The licence proposed, approved with Face ID, and refused by Airwallex on every attempt: closed, nothing paid. */
 async function refusedLicence() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FeeUnknownAirwallex();
   await seedTreasury(db, awx, awx);
   const first = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);

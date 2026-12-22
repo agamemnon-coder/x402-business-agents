@@ -19,6 +19,7 @@ import { COSE_KTY_AKP, isAkpKey, loadPasskeyMlDsa, mlDsaKeyOf } from "./mlDsa.js
 import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, passkeyAlgRefusal, rawChallengeFor, signInChallengeFor, v0Refusal, verifyStoredSignature, type ChallengeRule } from "./storedSignature.js";
 import { sealRefusal } from "./seal.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
+import { typedApprovalRefusal } from "../policy/typedApproval.js";
 import { checkSpcClientData, isSpcAssertion, SPC_TYPE } from "./spc.js";
 import { isCanonicalEcdsaDer } from "../crypto/derSignature.js";
 import { countPeople, signerOf } from "../policy/samePeople.js";
@@ -337,7 +338,14 @@ export function approvalMethodChecks(db: DB): Check[] {
       ? { ok: true, what: `approval ${a.proposal_id}`, detail: `paid alone by Purser's code within ${c.limit.currency} ${c.limit.amount}, ${sourceWords(c.limit.source)}` }
       : { ok: false, what: `approval ${a.proposal_id}`, detail: `approved by policy without a limit that stands: ${c.reason}` };
   });
-  if (!first) return [{ ok: true, what: "approval methods", detail: "no passkey enrolled; approvals by typed hash prefix" }, ...policy];
+  if (!first) {
+    // No passkey on record: nothing a person approved can stand (a typed prefix approves nothing since 22 December, and
+    // passkey rows deleted leave approvals nobody can check), except on a test's in-memory ledger that was permitted it.
+    const byPerson = (db.prepare("SELECT proposal_id, method FROM approvals WHERE decision = 'APPROVED' AND method != ? ORDER BY approval_id").all(POLICY_METHOD) as { proposal_id: string; method: string }[]);
+    if (typedApprovalRefusal(db) === null) return [{ ok: true, what: "approval methods", detail: "no passkey enrolled; approvals by typed hash prefix, permitted for this in-memory test ledger" }, ...policy];
+    if (byPerson.length === 0) return [{ ok: true, what: "approval methods", detail: "no passkey enrolled, and no person approved anything" }, ...policy];
+    return [...byPerson.map((a): Check => ({ ok: false, what: `approval ${a.proposal_id}`, detail: `approved by ${a.method} with no passkey on record; only a passkey approves` })), ...policy];
+  }
   const bad = (db.prepare("SELECT proposal_id, method, created_at FROM approvals WHERE decision = 'APPROVED' AND method NOT IN ('passkey', ?) ORDER BY approval_id").all(POLICY_METHOD) as
     { proposal_id: string; method: string; created_at: string }[]).filter((a) => Date.parse(a.created_at) >= Date.parse(first));
   const typed = bad.map((a): Check => ({ ok: false, what: `approval ${a.proposal_id}`, detail: `approved by ${a.method} after a passkey was enrolled; only the passkey may approve` }));

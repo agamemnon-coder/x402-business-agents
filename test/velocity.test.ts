@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildSnapshot } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { chargeInWindow, ingestCardTransaction, openCardWindow, setupCards, syncCardsIfChanged } from "../src/policy/cards.js";
@@ -26,7 +27,7 @@ function approveAndRun(db: DB, id: string, now: Date) {
 
 describe("velocity limits", () => {
   let db: DB;
-  beforeEach(() => { db = openDb(":memory:"); });
+  beforeEach(() => { db = permitTypedApprovals(openDb(":memory:")); });
 
   it("lets payments under the limits through and counts them", () => {
     for (let i = 0; i < VELOCITY.sourcing.perMinute; i++) expect(velocityGate(db, "sourcing", "metal", 4, at(i * 100))).toBeNull();

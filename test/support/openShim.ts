@@ -26,5 +26,8 @@ export function openDb(path = process.env.KIT11_DB ?? "data/kit11.sqlite"): DB {
   raw.pragma("foreign_keys = ON");
   const db = doDb(sqliteDoStorage(raw), path);
   prepareDb(db, SCHEMA, LEDGER);
+  // Says what the storage is, as better-sqlite3 does: a test's ledger in memory is one (src/policy/typedApproval.ts asks).
+  // A real Durable Object's handle keeps false (src/db/doSql.ts): its storage is never in memory only.
+  Object.defineProperty(db, "memory", { value: raw.memory });
   return db;
 }

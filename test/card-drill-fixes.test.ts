@@ -5,6 +5,7 @@
 // 3. a stop closes the purchase windows it overrules, so lifting it does not thaw the cards that were mid-purchase.
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { CARD_WINDOW_MS, cardOf, closeBlockedWindow, ingestCardTransaction, openCardWindow, openWindow, recoverCardWindows, setupCards, syncCardsAfterPolicy, syncCardsIfChanged } from "../src/policy/cards.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
@@ -23,7 +24,7 @@ describe("card drill fixes", () => {
   const card = (agent: string) => awx.cards.find((c) => c.cardId === cardOf(db, agent)!.card_id)!;
   beforeEach(async () => {
     at = t0.getTime();
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeIssuing();
     awx.clock = () => at;
     await setupCards(db, awx, now());

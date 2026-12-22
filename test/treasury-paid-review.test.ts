@@ -21,6 +21,7 @@ import { BALANCE_READING_STALE_MS, invoiceFacts, plannedInvoiceOf, vouchedInvoic
 import { describe as describeAudit } from "../src/dashboard/snapshot.js";
 import { flowEvents } from "../src/dashboard/flows.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { approvalOrigin } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
@@ -41,7 +42,7 @@ const variant = (o: { vendor?: string; no?: string; total?: string }) => {
   return t;
 };
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   return { db, awx };

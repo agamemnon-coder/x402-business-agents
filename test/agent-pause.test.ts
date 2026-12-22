@@ -4,6 +4,7 @@
 // Only with the agents switch on. Fake chain here; the real one is checked on testnet in a dry run.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide, type ProposalRow } from "../src/policy/approvals.js";
 import { capRefusal, loosens, rules } from "../src/policy/rules.js";
@@ -39,7 +40,7 @@ async function pause(db: DB, agent: string, to: "on" | "off", c = chain()) {
 
 describe("pause one agent (agents on)", () => {
   let db: DB;
-  beforeEach(() => { process.env.KIT11_AGENTS = "on"; db = openDb(":memory:"); });
+  beforeEach(() => { process.env.KIT11_AGENTS = "on"; db = permitTypedApprovals(openDb(":memory:")); });
   afterEach(() => { delete process.env.KIT11_AGENTS; });
 
   it("pausing revokes the agent's Alta mandate, freezes its card, and refuses its payments before signing", async () => {
@@ -135,7 +136,7 @@ describe("pause one agent (agents on)", () => {
 describe("pause one agent (agents off)", () => {
   it("does not exist: no rule, and a proposal for it is refused", () => {
     delete process.env.KIT11_AGENTS;
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(rules(db).some((r) => r.key.startsWith("pause."))).toBe(false);
     expect(() => proposePolicyChange(db, { changes: [{ key: "pause.support", to: "on" }], reason: "x" }, "human", now)).toThrow();
   });
@@ -159,7 +160,7 @@ describe("review of 4.2 (31 October)", () => {
 
 
   it("raises a health alarm while a paused agent's mandate is not revoked yet", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await expect(pause(db, "support", "on", chain({ revoke: "rpc down" }))).rejects.toThrow();
     expect(pausesNotRevoked(db)).toEqual(["support"]);
     expect(health(db, now).alerts.map((a) => a.code)).toContain("pause_not_revoked");
@@ -173,7 +174,7 @@ describe("review of 4.2 (31 October)", () => {
   });
 
   it("records a resume only when a fresh mandate was bound; a revoke that never happened blocks no rebalance", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await expect(pause(db, "support", "on", chain({ revoke: "rpc down" }))).rejects.toThrow();
     const c = chain();
     c.resume = async (agent) => { c.calls.push(`resume ${agent}`); return { tx: null, credential_hash: "0xstill", bound: false }; };
@@ -184,7 +185,7 @@ describe("review of 4.2 (31 October)", () => {
   });
 
   it("keeps the pause rule while an agent is paused, even with the agents switched off, so it can be resumed", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await pause(db, "support", "on");
     delete process.env.KIT11_AGENTS;
     expect(rules(db).some((r) => r.key === "pause.support")).toBe(true);
@@ -199,7 +200,7 @@ describe("block 6: a rebalance after a resume counts what was spent before the p
   afterEach(() => { delete process.env.KIT11_AGENTS; });
 
   it("adds up what each resume carried (spent before the pause)", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(carriedCents(db, "support")).toBe(0);
     await pause(db, "support", "on");
     await pause(db, "support", "off");
@@ -215,7 +216,7 @@ describe("block 6: a rebalance after a resume counts what was spent before the p
   });
 
   it("refuses a rebalance if another resume happened after it was proposed", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(() => checkCarried(db, [{ agent: "support", spent_before_pause: "0.00" }])).not.toThrow();
     await pause(db, "support", "on");
     await pause(db, "support", "off");

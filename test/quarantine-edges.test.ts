@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { Address, Hex } from "viem";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import type { Quarantined } from "../src/metal/receivePolicy.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
@@ -20,7 +21,7 @@ const KEY = "sweep.key.json";
 const UNIT = 10n ** 16n;
 
 function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   db.prepare("INSERT INTO metal_accounts (address, role) VALUES (?, 'business'), (?, 'sweep')").run(B, W);
   return { db, rp: new FakeReceivePolicy() };
 }
@@ -38,7 +39,7 @@ describe("polling", () => {
   });
 
   it("a world without its wallets refuses; a first poll with no cursor starts at block zero", async () => {
-    const empty = openDb(":memory:");
+    const empty = permitTypedApprovals(openDb(":memory:"));
     await expect(pollQuarantine(empty, new FakeReceivePolicy(), now)).rejects.toThrow("this world has no sweep wallet or business account yet (npm run bootstrap)");
     const { db, rp } = world();
     let asked = -1;

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { audit, checkAnchor, verifyAuditRows, type AuditRowStored } from "../src/audit/log.js";
 import { buildAuditReport, renderAuditPdf, reportLines, winAnsi } from "../src/audit/report.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
 
@@ -11,7 +12,7 @@ const t0 = new Date("2026-10-30T14:00:00Z");
 const rows = (db: DB) => db.prepare("SELECT * FROM audit_log ORDER BY seq").all() as AuditRowStored[];
 
 function world(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const doc = "INVOICE BTX-1 …";
   audit(db, "treasury", "claude.read", "extract_invoice", { model: "claude-sonnet-5-5", input_sha256: sha256Hex(doc), output: {} }, t0);
   const inv = { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: "P-0001", expires_at: "2026-10-30T15:00:00Z", invoice_no: "BTX-1", vendor: "Bergtex Textil GmbH",
@@ -52,7 +53,7 @@ describe("verify-log", () => {
     expect(verifyAuditRows(cut).ok).toBe(true);
     expect(checkAnchor(cut, anchor)).toEqual({ ok: false, reason: `the log has ${cut.length} rows; the anchor is row ${anchor.seq}` });
     // ...and so does a chain an attacker rehashed after an edit, but its row no longer has the anchored hash.
-    const fresh = openDb(":memory:");
+    const fresh = permitTypedApprovals(openDb(":memory:"));
     for (const x of r) audit(fresh, x.actor as never, x.event, x.seq === 2 ? "P-0009" : x.subject, JSON.parse(x.payload_json), new Date(x.ts));
     expect(verifyAuditRows(rows(fresh)).ok).toBe(true);
     expect(checkAnchor(rows(fresh), anchor)).toMatchObject({ ok: false, reason: expect.stringMatching(/^row \d+ has hash/) });

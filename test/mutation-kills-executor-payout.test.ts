@@ -20,6 +20,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, holdReason, type FeeRetry } from "../src/executors/invoicePayment.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import { decide } from "../src/policy/approvals.js";
@@ -32,7 +33,7 @@ const text = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt",
 
 /** The Bergtex invoice proposed (a 370.00 EUR conversion, then the payout) and, unless `edit` changes its terms first, approved. */
 async function approved(edit?: (t: InvoicePaymentTerms) => InvoicePaymentTerms, awx: FakeAirwallex = new FakeAirwallex()) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
   if (out.kind !== "proposed") throw new Error(out.reason);

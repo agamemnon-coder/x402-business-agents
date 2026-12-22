@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { LICENSOR, proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { negotiatedInvoiceText, negotiatedPayment, negotiationScene } from "../src/e2e/moneyLoopLive.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { recordedNegotiation } from "../src/negotiate/negotiate.js";
@@ -23,7 +24,7 @@ const TODAY = NOW.toISOString().slice(0, 10);
 
 describe("one live payout per bill, per supplier (red team round 2, finding E)", () => {
   it("another supplier's bill with the number of a negotiated bill's original is paid", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     setSetting(db, "human", "eur_obligations", "0.00");
@@ -51,7 +52,7 @@ describe("one live payout per bill, per supplier (red team round 2, finding E)",
   });
 
   it("the same supplier's bill is still refused by the trigger, by name or by account", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const inv = db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES (?, ?, '1.00', 'EUR', '2026-12-01', ?, 'BIC', 'd', 'X')");
     const terms = (no: string, original: string) => JSON.stringify({ kind: "invoice_payment", invoice_no: no, negotiation: { original_invoice_no: original } });
     db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES ('P-1', 'invoice_payment', ?, 'h', 'treasury', 'EXECUTED', '2099-01-01', '2026-11-27')").run(terms("X-aaaaaaaa", "X"));

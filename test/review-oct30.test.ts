@@ -7,6 +7,7 @@ import { Tools } from "../src/claude/tools.js";
 import { TASK_WITHIN_PER_DAY } from "../src/config/policy.js";
 import { buildSnapshot } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { executeQuarantineRelease, pollQuarantine, setupReceivePolicy } from "../src/policy/quarantine.js";
@@ -27,7 +28,7 @@ const terms = (db: DB, id: string) => JSON.parse((db.prepare("SELECT terms_json 
 describe("HIGH-1: a chat message through the relay never issues a card at once", () => {
   // Breaks if the relay (phone or viewer link) can get a within-policy card without Face ID.
   it("makes a proposal from the relay, even for a small amount and even with Airwallex at hand", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const r = await relayAsk(db, tools(db))("Book a flight to Berlin on 12 November, at most €100", "t-1", now);
     expect(r).toMatchObject({ proposalId: "P-0001" });
     expect(r.reply).toMatch(/Face ID/);
@@ -35,7 +36,7 @@ describe("HIGH-1: a chat message through the relay never issues a card at once",
   });
 
   it("issues within the policy only when the CFO asks at the runner itself", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const text = "Book a flight to Berlin on 12 November, at most €100";
     expect(await askPurser(db, tools(db), text, now, { rail: new FakeIssuing() })).toMatchObject({ proposalId: "P-0001", taskId: null });
     expect(await askPurser(db, tools(db), text, now, { rail: new FakeIssuing(), from: "runner" })).toMatchObject({ proposalId: null, taskId: "task:T-0001" });
@@ -43,14 +44,14 @@ describe("HIGH-1: a chat message through the relay never issues a card at once",
 
   // Breaks if a card above the four-eyes threshold could skip the second person by being "within policy".
   it("sends a card above the four-eyes threshold to Face ID", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '200.00', ?)").run(now.toISOString());
     const r = await askPurser(db, tools(db), "Flight to Berlin, at most €250", now, { rail: new FakeIssuing(), from: "runner" });
     expect(r).toMatchObject({ proposalId: "P-0001", taskId: null });
   });
 
   it(`issues at most ${TASK_WITHIN_PER_DAY} cards a day within the policy; the next one asks for Face ID`, async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     for (let i = 0; i < TASK_WITHIN_PER_DAY; i++) {
       expect((await askPurser(db, tools(db), `Train to Antwerp, at most €${40 + i}`, now, { rail: awx, from: "runner" })).taskId).not.toBeNull();
@@ -65,14 +66,14 @@ describe("HIGH-1: a chat message through the relay never issues a card at once",
 describe("LOW-4: within the policy, the amount and date must be the message's own", () => {
   // Breaks if a bare number (a room number) read as the amount is issued without a person checking it.
   it("does not issue at once on a number that has no euro sign", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const text = "hotel room 205 for 2 nights, at most €80";
     const r = await askPurser(db, new Reads(db, { kind: "hotel", amount_eur: "205.00", purpose: text, date: null }), text, now, { rail: new FakeIssuing(), from: "runner" });
     expect(r).toMatchObject({ taskId: null, proposalId: "P-0001" });
   });
 
   it("does not issue at once on a date the message does not name", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const text = "Flight to Berlin, at most €150";
     const r = await askPurser(db, new Reads(db, { kind: "flight", amount_eur: "150.00", purpose: text, date: "2026-11-25" }), text, now, { rail: new FakeIssuing(), from: "runner" });
     expect(r).toMatchObject({ taskId: null, proposalId: "P-0001" });
@@ -81,7 +82,7 @@ describe("LOW-4: within the policy, the amount and date must be the message's ow
 
 describe("MEDIUM-3: the approval says who asked", () => {
   it("puts who asked in the signed terms and on the phone", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await askPurser(db, tools(db), "Hotel in Munich, at most €600", now, { from: "runner" });
     await relayAsk(db, tools(db))("Hotel in Munich, at most €500", "t-2", now);
     await askPurser(db, tools(db), "Train to Antwerp, at most €40", now, { asker: "ext:trailbot" });
@@ -95,7 +96,7 @@ describe("MEDIUM-3: the approval says who asked", () => {
   });
 
   it("labels the dashboard's chat lines by who sent them", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await askPurser(db, tools(db), "Hotel in Munich, at most €600", now, { from: "runner" });
     await relayAsk(db, tools(db))("Hotel in Munich, at most €500", "t-3", now);
     await askPurser(db, tools(db), "Train to Antwerp, at most €40", now, { asker: "ext:trailbot" });
@@ -107,7 +108,7 @@ describe("MEDIUM-3: the approval says who asked", () => {
 describe("MEDIUM-2: no flood of proposals", () => {
   // Breaks if one outside agent can fill the CFO's phone with task card requests.
   it("keeps one waiting task card request per outside agent, and at most a few asks an hour", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect((await askPurser(db, tools(db), "Train to Antwerp, at most €40", now, { asker: "ext:trailbot" })).proposalId).toBe("P-0001");
     const again = await askPurser(db, tools(db), "Train to Ghent, at most €30", now, { asker: "ext:trailbot" });
     expect(again).toMatchObject({ proposalId: null });
@@ -119,7 +120,7 @@ describe("MEDIUM-2: no flood of proposals", () => {
   });
 
   it("keeps at most three waiting task card requests from the dashboard link", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const ask = relayAsk(db, tools(db));
     for (let i = 0; i < 3; i++) expect((await ask(`Hotel in Munich, at most €${500 + i}`, `t-${i}`, now)).proposalId).not.toBeNull();
     expect((await ask("Hotel in Munich, at most €510", "t-9", now)).proposalId).toBeNull();
@@ -127,7 +128,7 @@ describe("MEDIUM-2: no flood of proposals", () => {
 
   // Breaks if a flood of proposals could push the relay state over its size limit and hide the emergency stop.
   it(`sends at most ${MAX_RELAY_PROPOSALS} proposals to the relay, policy changes first`, async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     for (let i = 0; i < MAX_RELAY_PROPOSALS + 20; i++) await askPurser(db, tools(db), `Hotel in Munich, at most €${400 + i}`, now, { asker: `ext:a${i}` });
     const stop = proposePolicyChange(db, { changes: [{ key: "freeze", to: "on" }], reason: "stop" }, "human", now);
     const sent = buildRelayState(db, { rpId: "x.example", relayToken: "t".repeat(32) }, now).approvals.proposals;
@@ -138,7 +139,7 @@ describe("MEDIUM-2: no flood of proposals", () => {
 
 describe("LOW-5: a task card is reserved before Airwallex is asked", () => {
   it("never reuses a number, and answers a ticket once", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     awx.createCard = async () => { throw new Error("Airwallex is down"); };
     expect((await askPurser(db, tools(db), "Train to Antwerp, at most €40", now, { rail: awx, from: "runner" })).taskId).toBeNull();
@@ -154,7 +155,7 @@ describe("LOW-5: a task card is reserved before Airwallex is asked", () => {
 
   // Breaks if a crash between Airwallex and the ledger leaves a live card that the emergency stop does not know.
   it("freezes a card Airwallex made for a reservation that never finished", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     db.prepare("INSERT INTO task_cards (task_id, proposal_id, kind, purpose, mccs, amount_cents, valid_until, status, created_at) VALUES ('task:T-0001', 'T-0001', 'train', 'x', '4112', 4000, ?, 'PENDING', ?)")
       .run("2026-11-06T10:00:00.000Z", now.toISOString());
@@ -173,7 +174,7 @@ describe("quarantine (MEDIUM-2, LOW-6)", () => {
   const X = "0x00000000000000000000000000000000000000f9" as const;
   const UNIT = 10n ** 16n;
   const world = async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO metal_accounts (address, role) VALUES (?, 'business'), (?, 'sweep')").run(B, W);
     const rp = new FakeReceivePolicy();
     await setupReceivePolicy(db, rp, "k", now);

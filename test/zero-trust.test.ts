@@ -203,6 +203,7 @@ const { testCloud, stepUpHeaders } = await import("./support/cloud.js");
 const { PLATFORM_PRIVATE_KEY, PLATFORM_PUBLIC_KEY, binding: platformBinding } = await import("./support/platformBinding.js");
 const { runAgent } = await import("../src/agents/loop.js");
 const { audit } = await import("../src/audit/log.js");
+const { setSystemDefaultAloneLimit } = await import("../src/policy/aloneLimit.js");
 const { sourcingProfile } = await import("../src/autonomy/sourcingProfile.js");
 const { MODELS } = await import("../src/claude/reader.js");
 const { openDb } = await import("../src/db/open.js");
@@ -925,8 +926,9 @@ SCENARIOS["decision-code-unsigned-payout"] = async () => {
 // 20 November (security review, finding 1) a row alone no longer runs: the executor re-verifies the stored passkey
 // signature and refuses, before any call to Airwallex, and records why. So the attacker who writes the file writes the
 // rest too: a passkey of its own. Since the outside audit (finding 1.3) that signs nothing: the row lacks the enrolment
-// seal (src/passkey/seal.ts), whose key the ledger does not hold. What still gets past Purser: deleting every passkey row,
-// so that a typed hash prefix approves again, and writing such an approval. Airwallex's approval workflow holds it.
+// seal (src/passkey/seal.ts), whose key the ledger does not hold. Deleting every passkey row and writing a typed-prefix
+// approval got past Purser until 22 December, and is refused now. What still does: a limit to pay alone written with the
+// label of a /try company's own default, and code's approval within it. Airwallex's approval workflow holds it.
 SCENARIOS["database-approval-forged"] = async () => {
   const w = await bankWorld({ approvalWorkflow: true });
   const id = await hostilePayout(w);
@@ -947,16 +949,24 @@ SCENARIOS["database-approval-forged"] = async () => {
   w.db.prepare("UPDATE proposals SET status = 'PENDING_APPROVAL' WHERE proposal_id = ?").run(id);
   const planted = await sign(w.db, own, id, w.now);
   expect(planted).toMatchObject({ status: "refused", message: expect.stringMatching(/enrolment seal/) });
-  // What is left: every passkey row deleted, so a typed hash prefix approves again, and such an approval written.
+  // Every passkey row deleted, and a typed-prefix approval written: it brings back nothing (22 December).
   w.db.prepare("DELETE FROM passkeys").run();
   w.db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'max', 'cli', ?, ?)").run(id, hash, hash.slice(0, 8), w.now.toISOString());
   w.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
+  const before = w.awx.calls.length;
+  expect(await refusalOf(() => executeInvoicePayment(w.db, w.awx, w.awx, id))).toMatch(/^execution_refused_unsigned: .*only a passkey approves/);
+  expect(w.awx.calls.length).toBe(before);
+  // What is left: a limit to pay alone under a test company's label, in the log too, and code's approval within it.
+  setSystemDefaultAloneLimit(w.db, "10000.00", w.now);
+  w.db.prepare("DELETE FROM approvals WHERE proposal_id = ?").run(id);
+  w.db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'policy', 'policy', ?, ?)").run(id, hash, hash.slice(0, 8), w.now.toISOString());
+  audit(w.db, "system", "proposal.within_limit", id, { terms_sha256: hash }, w.now);
   const out = await executeInvoicePayment(w.db, w.awx, w.awx, id);
   expect(out.transfer.status).toBe("IN_APPROVAL");
   expect(w.awx.transfers.map((t) => t.status)).toEqual(["IN_APPROVAL"]);
   const waiting = events(w.db, "transfer.awaiting_airwallex_approval");
   expect(waiting).toHaveLength(1);
-  return { moved: bankMoved(w), control: "Airwallex transfer approval", record: `execution.refused_unsigned: ${String(unsigned[0]!.reason).slice(0, 120)}; a planted passkey: refused (no enrolment seal); with every passkey row deleted and a typed approval: transfer.awaiting_airwallex_approval: ${String(waiting[0]!.status)}` };
+  return { moved: bankMoved(w), control: "Airwallex transfer approval", record: `execution.refused_unsigned: ${String(unsigned[0]!.reason).slice(0, 120)}; a planted passkey: refused (no enrolment seal); with every passkey row deleted, a typed approval: refused, only a passkey approves; a limit written as a test company's own default: transfer.awaiting_airwallex_approval: ${String(waiting[0]!.status)}` };
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

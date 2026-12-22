@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { executeTaskCard, proposeTaskCard } from "../src/agents/askPurser.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { frozen } from "../src/policy/rules.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
@@ -13,7 +14,7 @@ import { FakeIssuing } from "../src/redteam/issuing.js";
 const NOW = new Date("2026-11-27T10:00:00Z");
 
 function approvedCard() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const p = proposeTaskCard(db, { kind: "flight", label: "Flight", purpose: "flight to Berlin", mccs: ["4511"], amountCents: 25_000, validUntil: new Date(NOW.getTime() + 3 * 86_400_000).toISOString() } as never, "Book a flight to Berlin, at most €250", NOW);
   decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
   return { db, id: p.proposal_id };

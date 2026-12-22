@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
@@ -22,7 +23,7 @@ const NOW = new Date("2026-11-20T10:00:00Z");
 
 describe("a batch, checked before it is approved", () => {
   function batchOfTwo() {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const ids: string[] = [];
     for (const [amount, vendor] of [["120.00", "Bergtex Textil GmbH"], ["130.00", "Ridgeline Outfitters"]] as const) {
       const id = nextProposalId(db);
@@ -79,17 +80,17 @@ describe("a card raise", () => {
   }
 
   it("a card that is no agent's, with no change on record, may not go up", async () => {
-    expect(await cardRaiseRefusal(openDb(":memory:"), "task:T-1", "per_tx", 100)).toBe("no signed change sets card.task:T-1.per_tx to 1.00");
+    expect(await cardRaiseRefusal(permitTypedApprovals(openDb(":memory:")), "task:T-1", "per_tx", 100)).toBe("no signed change sets card.task:T-1.per_tx to 1.00");
   });
 
   it("a change record that names no proposal", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "human", "policy.changed", KEY, { key: KEY, to: "60.00" }, NOW);
     expect(await cardRaiseRefusal(db, "sourcing", "per_tx", 6000)).toBe(`the last change of ${KEY} names no policy change on record`);
   });
 
   it("a proposal whose terms cannot be read, or no longer hash to their hash", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const id = raised(db);
     expect(await cardRaiseRefusal(db, "sourcing", "per_tx", 6000)).toBeNull(); // no passkey enrolled: the typed approval is all there is
     db.prepare("UPDATE proposals SET terms_json = replace(terms_json, '\"reason\":\"test\"', '\"reason\":\"other\"') WHERE proposal_id = ?").run(id);
@@ -99,7 +100,7 @@ describe("a card raise", () => {
   });
 
   it("once a passkey is enrolled, a typed approval is no signature", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const id = raised(db);
     const auth = new FakeAuthenticator();
     const { window, code } = openEnrolment(db, { rpId: "purser.example", origin: "https://purser.example" }, NOW);

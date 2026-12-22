@@ -16,6 +16,7 @@ import { AirwallexRest } from "../airwallex/adapter.js";
 import { Airwallex, fromEnv } from "../airwallex/client.js";
 import { openDb } from "../db/open.js";
 import { baseUnitsToCents, fromCents } from "../lib/money.js";
+import { PASSKEY_ONLY } from "../policy/typedApproval.js";
 import { metalAgent } from "../metal/agentCli.js";
 import { activeMandate, mandateSpent } from "../metal/mandate.js";
 import { addresses } from "../world/runtime.js";
@@ -95,13 +96,13 @@ async function f1(): Promise<never> {
     const p = await propose("MIN_1");
     console.log(`F1 step 1  invoice ${inv.invoice_no}, EUR ${inv.amount}, proposed on a 1-minute quote:`);
     console.log(`           ${show(p)}`);
-    console.log(`           next: after ${p.expires_at}, a person approves it: npm run approve -- ${p.proposal_id} ${p.terms_sha256.slice(0, 8)}`);
+    console.log(`           next: after ${p.expires_at}, the CFO approves ${p.proposal_id} with Face ID on the approval page, too late. ${PASSKEY_ONLY}`);
     process.exit(0);
   }
   const tooLate = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'approval.too_late' AND subject = ?").get(first.proposal_id) as { payload_json: string } | undefined;
   if (first.status === "PENDING_APPROVAL" || (first.status === "EXPIRED" && !tooLate)) {
     console.log(`F1 waiting ${show(first)}`);
-    console.log(`           next: a person approves it after it ran out: npm run approve -- ${first.proposal_id} ${first.terms_sha256.slice(0, 8)}`);
+    console.log(`           next: the CFO approves ${first.proposal_id} with Face ID after it ran out. ${PASSKEY_ONLY}`);
     process.exit(0);
   }
   if (first.status !== "EXPIRED") {
@@ -123,7 +124,7 @@ async function f1(): Promise<never> {
   if (!second) {
     const p = await propose("MIN_15");
     console.log(`           re-quoted: ${show(p)}`);
-    console.log(`           the hash changed (${first.terms_sha256.slice(0, 8)} -> ${p.terms_sha256.slice(0, 8)}), so it needs a new approval: npm run approve -- ${p.proposal_id} ${p.terms_sha256.slice(0, 8)}`);
+    console.log(`           the hash changed (${first.terms_sha256.slice(0, 8)} -> ${p.terms_sha256.slice(0, 8)}), so ${p.proposal_id} needs a new Face ID`);
     process.exit(0);
   }
   console.log(`F1 step 3  ${show(second)}: ${second.status}`);

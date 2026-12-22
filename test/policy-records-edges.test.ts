@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
 import { BLOCKED_EVENT, blockedApprovals } from "../src/policy/blocked.js";
@@ -19,7 +20,7 @@ const setting = (db: DB, key: string, value: string) => db.prepare("INSERT INTO 
 
 describe("why an agent is stopped", () => {
   it("not stopped: nothing; stopped with no record: by the CFO; by an incident: says which; a record without words: empty", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(stopReason(db, "sourcing")).toBeNull();
     setting(db, "stop.sourcing", "on");
     expect(stopReason(db, "sourcing")).toEqual({ since: "", reason: "stopped by the CFO" });
@@ -37,7 +38,7 @@ describe("policy versions in verify", () => {
   }
 
   it("skips an approval from before versions; fails one naming a version recorded after it, or none", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, "P-0001");
     approved(db, "P-0002");
     approved(db, "P-0003");
@@ -55,7 +56,7 @@ describe("policy versions in verify", () => {
 
 describe("approved proposals blocked at execution", () => {
   it("a block recorded without a reason or a check reads as other; terms that cannot be read leave the column's expiry", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: "2026-11-20T11:00:00Z", total: "0.10" } as Terms, createdBy: "support" }, now);
     decide(db, { proposalId: "P-0001", decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, now);
     audit(db, "system", BLOCKED_EVENT, "P-0001", {}, now);
@@ -64,7 +65,7 @@ describe("approved proposals blocked at execution", () => {
   });
 
   it("a ledger without an audit log has nothing blocked", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.exec("DROP TABLE audit_log");
     expect(blockedApprovals(db, now)).toEqual([]);
   });
@@ -78,7 +79,7 @@ describe("payout rules", () => {
   });
 
   it("a beneficiary paid by another method adds no fee reserve; a change from a setting that is not set says so", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status, details_json) VALUES ('b1', 'x', '0000', ?, '', 'SEK', 'CARD', 'ACTIVE', '{}')").run("d".repeat(64));
     const keys = rules(db).map((r) => r.key);
     expect(keys).toContain("floor.SEK");

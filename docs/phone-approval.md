@@ -16,7 +16,7 @@ It polls every 2 seconds, shows Live or Stale, and fits one screen on a laptop a
 | Agent activity | The audit log as sentences, newest first, with the agent, the Claude model where one was used, explorer links for chain transactions and Airwallex ids. |
 
 The dashboard opens the ledger read-only and holds no key, so it cannot approve or move money; "Review and approve"
-opens the approval page (`npm run approvals`). Every ledger text is rendered as text (agents read hostile documents),
+opens the local page (`npm run approvals`), which shows the exact terms and only rejects; the passkey page approves. Every ledger text is rendered as text (agents read hostile documents),
 and the page runs under a CSP that allows only its own script and style. The page uses relative URLs only, so the
 same file can be served from a phone-reachable host later.
 

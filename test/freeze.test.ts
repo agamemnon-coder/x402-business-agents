@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { buildSnapshot } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { proposePolicyChange, executePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { openCardWindow, setupCards, syncCardsAfterPolicy, syncCardsIfChanged } from "../src/policy/cards.js";
@@ -23,7 +24,7 @@ describe("the emergency stop", () => {
   let db: DB;
   let awx: FakeIssuing;
   beforeEach(async () => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeIssuing();
     awx.clock = () => now.getTime();
     await setupCards(db, awx, now);

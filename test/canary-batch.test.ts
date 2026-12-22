@@ -15,6 +15,7 @@ import { payApInvoices } from "../src/ap/batchPay.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeAsOneAirwallexBatch } from "../src/executors/airwallexBatch.js";
 import { decide, resuming } from "../src/policy/approvals.js";
 import { tripCanary } from "../src/policy/canary.js";
@@ -38,7 +39,7 @@ let batches: FakeBatchTransfers;
 let submits = 0;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "canary-batch-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   batches = new FakeBatchTransfers();
   submits = 0;

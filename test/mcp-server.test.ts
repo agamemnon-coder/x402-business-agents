@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { agentApiServer } from "../src/platform/mcpServer.js";
 import { agentId, executeAgentOnboard, requestCompanyCard } from "../src/platform/externalAgents.js";
@@ -16,7 +17,7 @@ const text = (r: unknown) => ((r as { content: { text: string }[] }).content[0]!
 
 describe("the agent API over MCP (P1)", () => {
   it("offers five tools, none of which can approve; the card comes only after the CFO's approval", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     const id = agentId("acme-research");
     const server = agentApiServer(db, id, awx);
@@ -54,7 +55,7 @@ describe("the agent API over MCP (P1)", () => {
 describe("an agent asking Purser for a task card over MCP (G)", () => {
   // Breaks if an agent's own request is issued at once: it is always a proposal for the CFO's Face ID.
   it("turns the agent's request into a proposal by that agent, never a card", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     const id = agentId("trail-bot");
     const server = agentApiServer(db, id, awx, new ClaudeReader(db, null));
@@ -70,7 +71,7 @@ describe("an agent asking Purser for a task card over MCP (G)", () => {
 
 /** A client connected as one outside agent whose company card the CFO has approved and the runner has issued. */
 async function withCard(name = "acme-research") {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeIssuing();
   const id = agentId(name);
   requestCompanyCard(db, id, { displayName: "Acme Research agent", purpose: "market reports", perTx: "25.00", monthly: "100.00" });

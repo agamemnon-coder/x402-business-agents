@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAuditReport } from "../src/audit/report.js";
 import { buildSnapshot } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { health } from "../src/ops/health.js";
@@ -119,7 +120,7 @@ const runs = (db: DB, id: string, at: Date) => { beginExecution(db, id, () => {}
 
 describe("blocked at execution, in any executor (beginExecution)", () => {
   it("records only for an APPROVED proposal: not for one waiting, a failed run's retry or a restart's resume", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     createProposal(db, { terms: terms("P-0001"), createdBy: "support" }, t0);
     expect(() => refuseAtFloor(db, "P-0001", t0)).toThrow(/not approved/);
     approved(db, terms("P-0002"), t0);
@@ -151,7 +152,7 @@ describe("blocked at execution, in any executor (beginExecution)", () => {
 
 describe("a blocked approval resolves, and the alarm clears", () => {
   it("when it expires", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, terms("P-0001"));
     expect(() => refuseAtFloor(db, "P-0001", t0)).toThrow(FLOOR);
     expect(visible(db, "P-0001", t0)).toMatchObject({ shown: BLOCKED_STATUS, alarm: "warning" });
@@ -164,7 +165,7 @@ describe("a blocked approval resolves, and the alarm clears", () => {
   });
 
   it("when a person closes it (rejects it after the approval): NEEDS_REAPPROVAL, with the reason, and nothing runs", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, terms("P-0001"));
     expect(() => refuseAtFloor(db, "P-0001", t0)).toThrow(FLOOR);
     expect(() => closeBlocked(db, "P-0001", "00000000", "max", t0)).toThrow(/typed prefix/);
@@ -179,7 +180,7 @@ describe("a blocked approval resolves, and the alarm clears", () => {
   });
 
   it("when it is re-approved with new terms: a new proposal and a new approval; the old signature never runs other terms", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, terms("P-0001", "0.60"));
     expect(() => refuseAtFloor(db, "P-0001", t0)).toThrow(FLOOR);
     // New terms written over the blocked proposal (a smaller amount that would fit) are refused: the signature was over 0.60.
@@ -197,7 +198,7 @@ describe("a blocked approval resolves, and the alarm clears", () => {
   });
 
   it("when it runs after all (a person's run once the cause is gone): the derived state goes with it", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, terms("P-0001"));
     expect(() => refuseAtFloor(db, "P-0001", t0)).toThrow(FLOOR);
     runs(db, "P-0001", t0);
@@ -210,10 +211,10 @@ describe("the local approval page", () => {
   afterEach(() => { while (servers.length) servers.pop()!.close(); });
 
   it("lists a blocked approval first, with its reason, and closes it with the hash prefix", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = { ...terms("P-0001"), expires_at: "2099-01-01T00:00:00Z" } as Terms;
     createProposal(db, { terms: t, createdBy: "support" });
-    const server = approvalsApp(db, { approver: "max", execute: async (d, id) => { refuseAtFloor(d, id, new Date()); } }).listen(0, "127.0.0.1");
+    const server = approvalsApp(db, { approver: "max" }).listen(0, "127.0.0.1");
     await new Promise<void>((r) => server.once("listening", () => r()));
     servers.push(server);
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -231,9 +232,8 @@ describe("the local approval page", () => {
       });
     };
     const prefix = termsHash(t).slice(0, 8);
-    const approve = await post({ prefix, decision: "approve" });
-    expect(approve.status).toBe(500);
-    expect(approve.text).toContain(FLOOR);
+    decide(db, { proposalId: "P-0001", decision: "APPROVED", typedPrefix: prefix, approver: "max", method: "web" });
+    expect(() => refuseAtFloor(db, "P-0001", new Date())).toThrow(FLOOR);
     const page = await (await fetch(base + "/")).text();
     expect(page).toContain("Approved, blocked at execution (1)");
     expect(page).toContain(`status-${BLOCKED_STATUS}">${BLOCKED_STATUS}<`);
@@ -256,7 +256,7 @@ describe("the dashboard page", () => {
   });
 
   it("keeps the expiry the alarm names", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, terms("P-0001"));
     expect(() => refuseAtFloor(db, "P-0001", t0)).toThrow(FLOOR);
     expect(blockedApprovals(db, t0)).toEqual([expect.objectContaining({ proposal_id: "P-0001", expires_at: expiresAt(db, "P-0001"), check: "eur_floor", severity: "warning", reason: FLOOR })]);

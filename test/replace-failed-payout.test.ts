@@ -12,6 +12,7 @@ import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { StandInAirwallex } from "../src/chaos/standInAirwallex.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { replaceFailedHook, replaceFailedPayout, replacementRequestId } from "../src/executors/replaceFailed.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
@@ -205,7 +206,7 @@ describe("over the real Airwallex client and adapter, against the REST stand-in"
   async function euroPayment() {
     const awx = new StandInAirwallex(() => Date.now());
     const rail = new AirwallexRest(new Airwallex({ clientId: "stand-in", apiKey: "stand-in", fetchImpl: awx.fetch, sleep: async () => {}, minGapMs: 0, timeoutMs: 1_000 }));
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await seedTreasury(db, rail, rail);
     const out = await proposeInvoicePayment(db, rail, parseInvoiceFallback(INVOICE), INVOICE, new Date());
     if (out.kind !== "proposed") throw new Error(out.kind);

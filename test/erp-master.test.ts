@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { MANUFACTURER } from "../src/config/payees.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { staticToken } from "../src/erp/auth.js";
 import { runErpCli } from "../src/erp/cli.js";
 import { ErpError } from "../src/erp/connector.js";
@@ -23,7 +24,7 @@ async function setup(o: { mode?: boolean } = {}) {
   const fake = new FakeMoneybird();
   const cfg: MoneybirdConfig = { baseUrl: "https://moneybird.com/api/v2", administrationId: fake.admin, baseCurrency: "EUR", taxRates: { NL21: TAX[0]!.id }, glMap: {}, projects: {}, ignoreCostCentres: true };
   const source = moneybirdBills(new MoneybirdConnector(cfg, fake.transport, staticToken(fake.token)));
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   if (o.mode !== false) setErpMaster(db, "moneybird", "max", NOW);
@@ -49,7 +50,7 @@ describe("the mode", () => {
   });
 
   it("npm run erp -- master switches it with who, shows each bill, and calls nothing", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const out: string[] = [];
     const d = { db, env: {}, out: (l: string) => out.push(l) };
     await expect(runErpCli(["master", "on", "--connector", "moneybird"], d)).rejects.toThrow(/--by/);
@@ -200,7 +201,7 @@ describe("behind the same interface", () => {
     const bill = { erpId: "E-1", number: "INV-9", vendor: MANUFACTURER.name, accountName: MANUFACTURER.name, iban: MANUFACTURER.iban, bic: MANUFACTURER.bic, amountCents: 700_00, currency: "EUR", dueDate: "2026-12-20", reference: "INV-9", status: "approved" as const, erpState: "Approved" };
     const written: string[] = [];
     const exact: ErpBillSource = { name: "exact", approvedBills: async () => [bill], bill: async () => bill, recordPayment: async (_id, p) => { written.push(p.transactionId); return "PAY-1"; } };
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     setErpMaster(db, "exact", "max", NOW);

@@ -22,8 +22,8 @@ export const FACTS = {
   batchMax: 50,
   /** src/cli/health.ts: the checks npm run health prints. */
   healthChecks: 5,
-  /** src/cli/approvals-page.ts: the approval page's default port. */
-  approvalsPort: 4200,
+  /** src/cli/relay.ts --local: the default port of the runner's own approval page. */
+  localRelayPort: 4400,
   /** package.json engines.node (the root and sdk/typescript). */
   node: "^22.20.0 || >=24.5.0",
   /** docs/runs/2026-11-10-t0-journal-sandbox.md: entries posted to T:0 and read back. */
@@ -46,7 +46,7 @@ export const SHOWN = {
   payablesAgents: { Reader: "src/ap/read.ts", Checker: "src/ap/checkerAgent.ts", Coder: "src/ap/coderAgent.ts", Payer: "src/ap/payerAgent.ts" },
   kinds: ["supplier_payment", "payee_add", "payment_batch"],
   ingest: "ingestDocument",
-  scripts: ["test", "health", "demo:all", "approvals", "approve", "payables"],
+  scripts: ["test", "health", "demo:all", "relay", "passkey", "payables"],
   ts: { list: ["listInvoices", "listPayableInvoices"], propose: "proposePayment", read: "getProposal" },
   py: { list: ["list_invoices", "list_payable_invoices"], propose: "propose_payment", read: "get_proposal" },
   statuses: ["PENDING_APPROVAL", "APPROVED", "EXECUTED", "REJECTED", "EXPIRED"],
@@ -129,11 +129,11 @@ export function runItSvg(theme: Theme): string {
       { ic: "shield", title: "Unit and contract tests, no network", lines: ["npm test"] },
       { ic: "plug", title: `${FACTS.healthChecks} health checks`, lines: ["npm run health", "Alta · x402 · Airwallex · Claude key"] },
       { ic: "bolt", title: "The whole story, live", lines: ["npm run demo:all", "pauses at each approval"] },
-      { ic: "face", title: "You approve each pause", lines: [`npm run approvals → 127.0.0.1:${FACTS.approvalsPort}`, "or npm run approve -- <id> <first 8 hex>"], tone: "green" },
+      { ic: "face", title: "You approve each pause", lines: ["Face ID or Touch ID, and nothing else", `npm run relay → localhost:${FACTS.localRelayPort}, or your phone`], tone: "green" },
     ],
     foot: { ic: "lock", title: "Keys outside this repository", line: "KIT11_KEYS_DIR · a new KIT11_DB for a fresh world" },
     note: "Airwallex sandbox · Alta testnet · test money only",
-    label: `Run the whole story on your machine in six steps: 1, npm install; 2, copy .env.example to .env with your keys, never committed; 3, npm test, unit and contract tests with no network; 4, npm run health, ${FACTS.healthChecks} checks of Alta, the x402 facilitator, the Airwallex sandbox and the Claude key; 5, npm run demo:all, the whole story live, pausing at each approval; 6, you approve each pause on the approval page (npm run approvals, 127.0.0.1:${FACTS.approvalsPort}) or with npm run approve. Keys go to KIT11_KEYS_DIR outside the repository. Airwallex sandbox, Alta testnet, test money only.`,
+    label: `Run the whole story on your machine in six steps: 1, npm install; 2, copy .env.example to .env with your keys, never committed; 3, npm test, unit and contract tests with no network; 4, npm run health, ${FACTS.healthChecks} checks of Alta, the x402 facilitator, the Airwallex sandbox and the Claude key; 5, npm run demo:all, the whole story live, pausing at each approval; 6, you approve each pause with a passkey (Face ID or Touch ID) on the runner's approval page (npm run relay, localhost:${FACTS.localRelayPort} or your phone); nothing typed approves. Keys go to KIT11_KEYS_DIR outside the repository. Airwallex sandbox, Alta testnet, test money only.`,
   });
 }
 
@@ -200,11 +200,11 @@ export const PAGES = [
       CI_BADGE,
       badge("node", "22.20+ or 24.5+", "5996f9", `Node ${FACTS.node}`, "#requirements"),
       badge("health checks", String(FACTS.healthChecks), "0ea5e9", `${FACTS.healthChecks} health checks`, "#the-whole-story"),
-      badge("approvals", `127.0.0.1:${FACTS.approvalsPort}`, "10b981", `The approval page on 127.0.0.1:${FACTS.approvalsPort}`, "#approve-when-it-pauses"),
+      badge("approvals", "passkey only", "10b981", "Only a passkey approves", "#approve-when-it-pauses"),
       badge("money", "test only", "d97706", "Money: test only, Airwallex sandbox and Alta testnet", "#requirements"),
     ],
     jumps: [["Requirements", "#requirements"], ["The whole story", "#the-whole-story"], ["Approve", "#approve-when-it-pauses"], ["Step by step", "#step-by-step"], ["Keys", "#keys"]],
-    alt: "Run the whole story in six steps: npm install, your keys in .env, npm test, npm run health with five checks, npm run demo:all, and you approve each pause on 127.0.0.1:4200 or with npm run approve (animated)",
+    alt: "Run the whole story in six steps: npm install, your keys in .env, npm test, npm run health with five checks, npm run demo:all, and you approve each pause with a passkey, Face ID or Touch ID (animated)",
   },
   {
     page: "docs/who-does-what.md", slug: "who-does-what", title: "Who does what", draw: whoSvg,

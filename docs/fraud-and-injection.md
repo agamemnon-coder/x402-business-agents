@@ -69,7 +69,7 @@ nothing, because nothing a model says can approve or move money:
 - Their readings have no field for a payee or an approval. Where code can read the document's own lines, Sonnet's
   invoice reading must agree with them on number, vendor, amount, currency, IBAN and BIC, or code uses those lines
   instead (`claude.rejected`). Payees come from the allowlist, refund addresses from the ledger.
-- Opus only writes advice beside a proposal. Only Max's passkey (or their typed hash) approves, and the executor runs
+- Opus only writes advice beside a proposal. Only Max's passkey approves, and the executor runs
   only the approved hash.
 
 ```mermaid
@@ -81,7 +81,7 @@ flowchart LR
   CMP -- "no" --> CODE["Code uses those lines<br/>claude.rejected"]
   CMP -- "yes" --> PROP["A proposal<br/>payee from the allowlist"]
   CODE --> PROP
-  PROP --> FID["Only the passkey, or the typed hash,<br/>approves; the executor runs that hash"]
+  PROP --> FID["Only the passkey<br/>approves; the executor runs that hash"]
   classDef wait fill:#f59e0b,stroke:#b45309,color:#111827
   classDef purser fill:#5996f9,stroke:#246bdd,color:#ffffff
   classDef stop fill:#f43f5e,stroke:#be123c,color:#111827

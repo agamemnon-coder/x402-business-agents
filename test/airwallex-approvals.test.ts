@@ -9,6 +9,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { describeTransferStatus, followTransfer, inAirwallexApproval, transferOfInvoice } from "../src/airwallex/approvals.js";
 import { TWO_LOCKS_DEFAULT_INVOICE, twoLocksLedgerRefusal, twoLocksRefusals } from "../src/cli/twoLocksRefusals.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { approvalOrigin } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { checkEvent } from "../src/policy/airwallexEvents.js";
@@ -20,7 +21,7 @@ const text = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt
 const FAST = { delaysMs: [15_000, 30_000, 60_000, 90_000, 120_000], sleep: async () => {} };
 
 async function paidWithWorkflow(workflow: boolean): Promise<{ db: DB; awx: FakeAirwallex; proposalId: string; transferId: string; status: string }> {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   awx.approvalWorkflow = workflow;
   await seedTreasury(db, awx, awx);
@@ -119,7 +120,7 @@ describe("two locks: which invoice the CLI follows, and when create refuses", ()
   });
 
   it("refuses create on a ledger that already has an active passkey, so no virtual passkey sits beside a person's", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(twoLocksLedgerRefusal("create", db)).toBeUndefined();
     db.prepare("INSERT INTO passkeys (credential_id, public_key, counter, rp_id, origin, label, registration_json, enrolled_at, status) VALUES ('c1', 'pk', 0, 'rp', 'https://rp', 'Max', '{}', 'now', 'ACTIVE')").run();
     expect(twoLocksLedgerRefusal("create", db)).toMatch(/already has an active passkey \(Max\)/);

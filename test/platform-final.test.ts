@@ -32,6 +32,7 @@ import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, 
 import { journal } from "../src/accounting/gl.js";
 import { batchesFor } from "../src/cloudsync/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { proposalCheck, proposalRun, type ProposalLike } from "../src/hub/runs.js";
 import { lockMonth } from "../src/ledger/core.js";
 import { syncLedger } from "../src/ledger/feed.js";
@@ -63,7 +64,7 @@ let awx: FakeAirwallex;
 let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "final-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

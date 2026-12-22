@@ -12,6 +12,7 @@ import { apInvoice } from "../src/ap/store.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { payoutBeneficiary, proposeSupplierPayment, type SupplierInvoice } from "../src/payouts/plan.js";
 import { setSetting } from "../src/world/settings.js";
@@ -32,7 +33,7 @@ const filed = () => (db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind 
 
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "plan-refusals-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

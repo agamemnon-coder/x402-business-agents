@@ -90,7 +90,7 @@ describe("the build group's page pictures and headers", () => {
       payableCurrencies: SWIFT_CURRENCIES.filter(payableCurrency).length,
       batchMax: BATCH_MAX_LINES,
       healthChecks: (read("src/cli/health.ts").match(/^ {4}name: "/gm) ?? []).length,
-      approvalsPort: Number(/KIT11_APPROVALS_PORT \?\? (\d+)/.exec(read("src/cli/approvals-page.ts"))![1]),
+      localRelayPort: Number(/KIT11_RELAY_PORT \?\? (\d+)/.exec(read("src/cli/relay.ts"))![1]),
       node: pkg.engines.node,
       t0Entries: Number(/\| Posted \| (\d+) of \1\./.exec(read("docs/runs/2026-11-10-t0-journal-sandbox.md"))![1]),
       clientOperations: Object.keys(OPERATIONS).length,

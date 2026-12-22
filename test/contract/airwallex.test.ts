@@ -23,6 +23,7 @@ import { Airwallex, AirwallexAmbiguous, AirwallexError } from "../../src/airwall
 import { IssuingRest, toCardTransaction } from "../../src/airwallex/issuing.js";
 import type { Conversion, MarketRate, NewTransfer, Quote, Transfer } from "../../src/airwallex/port.js";
 import { openDb, type DB } from "../../src/db/open.js";
+import { permitTypedApprovals } from "../../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../../src/executors/invoicePayment.js";
 import { decide } from "../../src/policy/approvals.js";
 import { eurInFlightCents } from "../../src/policy/available.js";
@@ -389,7 +390,7 @@ const FAST = fast();
 const persistently = (code: string) => Array.from({ length: 6 }, () => awxError(400, code, "/transfers/create"));
 
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new ErringAirwallex();
   await seedTreasury(db, awx, awx);
   return { db, awx };

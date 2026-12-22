@@ -28,7 +28,8 @@ import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
-import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
+import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, typedResumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
+import { typedApprovalRefusal } from "./typedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
@@ -214,19 +215,24 @@ export interface DecideArgs {
 }
 
 /**
- * The approver types the first 8 hex characters of the hash they saw, or (method passkey) their passkey signed
- * the full hash (or, to reject, the rejection hash derived from it). A wrong prefix or a signature over other
- * terms records nothing.
+ * A person's decision. To approve, their passkey signed the full hash of the exact terms (method passkey), and nothing
+ * else approves: no typed hash prefix, with a passkey enrolled or without one (./typedApproval.ts). To reject, a passkey
+ * signs the rejection hash derived from it, or the person types the first 8 hex characters of the hash they saw. A wrong
+ * prefix or a signature over other terms records nothing. What Purser's code pays alone within the CFO's signed limit is
+ * another decision (approveWithinLimit).
  */
 export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStatus {
   if (args.method === "passkey") {
     if (!args.signedSha256) throw new Error("a passkey decision needs the signed hash");
     if (!args.passkey) throw new Error("a passkey decision needs the signing credential");
   }
-  // Once a passkey is enrolled it is the only way to approve: a typed hash prefix is not a secret (the relay shows
-  // every pending hash), so the CLI and the local page may still reject, never approve (security review H1).
-  if (args.decision === "APPROVED" && args.method !== "passkey" && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE'").get()) {
-    throw new Error("a passkey is enrolled: approve with it (Face ID on the phone); a typed hash prefix can only reject");
+  // A passkey is the only way to approve: a typed hash prefix is not a secret (the relay shows every pending hash), so the
+  // CLI and the local page may still reject, never approve (security review H1; since 22 December also while no passkey is
+  // enrolled, so a ledger without one, or with its passkey rows deleted, approves nothing).
+  if (args.decision === "APPROVED" && args.method !== "passkey") {
+    if (db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE'").get()) throw new Error("a passkey is enrolled: approve with it (Face ID on the phone); a typed hash prefix can only reject");
+    const typed = typedApprovalRefusal(db);
+    if (typed) throw new Error(typed);
   }
   const passkey = args.passkey && { credential_id: args.passkey.credentialId, assertion_sha256: args.passkey.assertionSha256 };
   return db.transaction((): ProposalStatus => {
@@ -718,6 +724,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
       const recomputed = termsHash(terms);
       if (!approval || approval.decision !== "APPROVED") throw new Error(`${proposalId} has no approval`);
       if (recomputed !== p.terms_sha256 || recomputed !== approval.approved_sha256) throw new Error(`${proposalId}: terms do not match the approved hash ${approval.approved_sha256}`);
+      if (resume) {
+        const typed = typedResumeRefusal(db, proposalId);
+        if (typed) throw new Error(unsignedRefusal(typed));
+      }
       if (!resume) {
         // 20 Nov (security review, finding 1): the approval row is not enough, since it lives in the same database as the
         // terms. The stored passkey signatures behind it must verify, here, over these exact terms (or, for a payment code

@@ -66,7 +66,8 @@ declined for the limit, and the model no longer counts Purser's decision code as
 - whoever writes the database file can enrol a passkey of their own in it and sign a raise with it; the test shows
   this still raises the card;
 - before any passkey is enrolled (local development, approvals by typed hash prefix), the approval on record is all
-  that is checked, so whoever can write one can raise a limit;
+  that is checked, so whoever can write one can raise a limit (closed on 22 December: a typed prefix approves nothing,
+  and with no passkey row no limit goes up, `src/policy/typedApproval.ts`);
 - anyone with access to the company's Airwallex web app, or an API key with Issuing write access, can change a card's
   limit at Airwallex directly. Purser brings it back down to the policy only when it reads the card from Airwallex
   (`npm run cards -- sync` or `setup`); the runner's routine check compares its own rows and does not see it. Section 4 keeps

@@ -16,6 +16,7 @@ import { payApInvoice } from "../src/ap/pay.js";
 import { apInvoice } from "../src/ap/store.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
@@ -41,7 +42,7 @@ Betalingskenmerk: ${no}`;
 
 /** Zeeland on file as a verified supplier (its first invoice is used for that), and a EUR 500.00 limit to pay alone. */
 async function zeeland(now: Date, firstDate: string) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   testCompanyDefaults(db); // this test's own values: the split check is the rule under test
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
@@ -118,7 +119,7 @@ describe("a bill split into parts under the limit, with backdated printed dates 
 
 describe("approveWithinLimit adds up what was approved alone to one payee (runner finding 1)", () => {
   const NOW = new Date("2026-11-27T10:00:00Z");
-  const world = () => { const db = openDb(":memory:"); testCompanyDefaults(db); setSystemDefaultAloneLimit(db, "500.00", NOW); return db; };
+  const world = () => { const db = permitTypedApprovals(openDb(":memory:")); testCompanyDefaults(db); setSystemDefaultAloneLimit(db, "500.00", NOW); return db; };
   const file = (db: DB, id: string, amount: string, beneficiary_id: string, at: Date) =>
     createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: new Date(at.getTime() + 3_600_000).toISOString(), amount, currency: "EUR", vendor: "Zeeland Verpakkingen B.V.", beneficiary_id } as Terms, createdBy: "treasury" }, at);
   const approve = (db: DB, id: string, at: Date) => approveWithinLimit(db, { proposalId: id, limit: { currency: "EUR", amount: "500.00" }, rule: "within the EUR 500.00 limit", agent: "payer", invoice: { issueDate: "2026-08-01" } }, at);

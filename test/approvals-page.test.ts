@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { openDb, type DB } from "../src/db/open.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { openDb } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { createProposal } from "../src/policy/approvals.js";
 import { approvalsApp } from "../src/servers/approvals.js";
@@ -16,11 +16,10 @@ function mkTerms(over: Record<string, unknown> = {}): Terms {
 const servers: { close: () => void }[] = [];
 afterEach(() => { while (servers.length) servers.pop()!.close(); });
 
-async function setup(terms: Terms = mkTerms(), explanation?: string, execute: (db: DB, id: string) => Promise<void> = async () => {}) {
+async function setup(terms: Terms = mkTerms(), explanation?: string) {
   const db = openDb(":memory:");
   createProposal(db, { terms, createdBy: "support", explanation });
-  const exec = vi.fn(execute);
-  const server = approvalsApp(db, { approver: "max", execute: exec }).listen(0, "127.0.0.1");
+  const server = approvalsApp(db, { approver: "max" }).listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.once("listening", () => r()));
   servers.push(server);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -45,7 +44,7 @@ async function setup(terms: Terms = mkTerms(), explanation?: string, execute: (d
   };
   const post = async (id: string, form: Record<string, string>) => raw(id, { csrf: await token(), ...form });
   const status = () => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(terms.proposal_id) as { status: string }).status;
-  return { db, exec, base, post, raw, token, status, hash: termsHash(terms) };
+  return { db, base, post, raw, token, status, hash: termsHash(terms) };
 }
 
 describe("approvals page", () => {
@@ -69,52 +68,48 @@ describe("approvals page", () => {
   });
 
   it("refuses a wrong prefix and leaves the proposal pending", async () => {
-    const { base, post, status, exec } = await setup();
-    const res = await post("P-0001", { prefix: "00000000", decision: "approve" });
+    const { base, post, status } = await setup();
+    const res = await post("P-0001", { prefix: "00000000", decision: "reject" });
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("typed prefix does not match");
     expect(status()).toBe("PENDING_APPROVAL");
-    expect(exec).not.toHaveBeenCalled();
     expect(await (await fetch(base + "/")).text()).toContain('name="prefix"');
   });
 
-  it("approves on the right prefix and runs the executor once", async () => {
-    const { db, post, status, exec, hash } = await setup();
-    const res = await post("P-0001", { prefix: hash.slice(0, 8).toUpperCase(), note: "ok", decision: "approve" });
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toMatch(/^\/\?msg=/);
-    expect(status()).toBe("APPROVED");
-    expect(exec).toHaveBeenCalledTimes(1);
-    expect(exec).toHaveBeenCalledWith(db, "P-0001");
-    const a = db.prepare("SELECT decision, approver, method, note FROM approvals").get();
-    expect(a).toEqual({ decision: "APPROVED", approver: "max", method: "web", note: "ok" });
-    // A second decision on the same proposal is refused and runs nothing.
-    expect((await post("P-0001", { prefix: hash.slice(0, 8), decision: "approve" })).status).toBe(409);
-    expect(exec).toHaveBeenCalledTimes(1);
+  it("never approves: the right prefix, with no passkey enrolled, decides nothing and points to the passkey", async () => {
+    const { db, base, post, status, hash } = await setup();
+    const res = await post("P-0001", { prefix: hash.slice(0, 8), decision: "approve" });
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain("This page only rejects; nothing was decided. Only a passkey approves (Face ID)");
+    expect(status()).toBe("PENDING_APPROVAL");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });
+    const html = await (await fetch(base + "/")).text();
+    expect(html).not.toContain('value="approve"');
+    expect(html).toContain('value="reject"');
+    expect(html).toContain("npm run passkey");
   });
 
-  it("records a rejection without running the executor", async () => {
-    const { post, status, exec, hash } = await setup();
+  it("shows who is paid, how much and on which account right above the form that rejects", async () => {
+    const { base } = await setup(mkTerms({ kind: "invoice_payment", beneficiary_name: "Acme <GmbH>", amount: "12.50", currency: "EUR", iban_last4: "3000" }));
+    const html = await (await fetch(base + "/")).text();
+    const row = "<tr><td>Acme &lt;GmbH&gt;</td><td>EUR 12.50</td><td>…3000</td></tr>";
+    expect(html.indexOf(row)).toBeGreaterThan(0);
+    expect(html.indexOf(row)).toBeLessThan(html.indexOf("<form"));
+  });
+
+  it("records a rejection, once", async () => {
+    const { db, post, status, hash } = await setup();
     expect((await post("P-0001", { prefix: hash.slice(0, 8), decision: "reject" })).status).toBe(303);
     expect(status()).toBe("REJECTED");
-    expect(exec).not.toHaveBeenCalled();
+    expect(db.prepare("SELECT decision, approver, method FROM approvals").get()).toEqual({ decision: "REJECTED", approver: "max", method: "web" });
+    expect((await post("P-0001", { prefix: hash.slice(0, 8), decision: "reject" })).status).toBe(409);
   });
 
   it("answers 409 for an expired proposal and 404 for an unknown one", async () => {
-    const { post, status, exec, hash } = await setup(mkTerms({ expires_at: "2020-01-01T00:00:00Z" }));
-    expect((await post("P-0001", { prefix: hash.slice(0, 8), decision: "approve" })).status).toBe(409);
+    const { post, status, hash } = await setup(mkTerms({ expires_at: "2020-01-01T00:00:00Z" }));
+    expect((await post("P-0001", { prefix: hash.slice(0, 8), decision: "reject" })).status).toBe(409);
     expect(status()).toBe("EXPIRED");
-    expect((await post("P-9999", { prefix: hash.slice(0, 8), decision: "approve" })).status).toBe(404);
-    expect(exec).not.toHaveBeenCalled();
-  });
-
-  it("answers 500 with the escaped message when the executor fails", async () => {
-    const { post, hash } = await setup(mkTerms(), undefined, async () => { throw new Error("rail <down>"); });
-    const res = await post("P-0001", { prefix: hash.slice(0, 8), decision: "approve" });
-    expect(res.status).toBe(500);
-    const html = await res.text();
-    expect(html).toContain("rail &lt;down&gt;");
-    expect(html).not.toContain("rail <down>");
+    expect((await post("P-9999", { prefix: hash.slice(0, 8), decision: "reject" })).status).toBe(404);
   });
 
   it("rejects a bad decision value", async () => {
@@ -134,14 +129,13 @@ describe("approvals page", () => {
   });
 
   it("refuses a post without our own Origin: missing, null (sandboxed frame, data: URL) or another site (H2)", async () => {
-    const { raw, token, status, exec, hash } = await setup();
+    const { raw, token, status, hash } = await setup();
     for (const origin of [undefined, "null", "https://evil.example", "http://127.0.0.1:1"]) {
       const res = await raw("P-0001", { csrf: await token(), prefix: hash.slice(0, 8), decision: "approve" }, { origin });
       expect(res.status).toBe(403);
       expect(await res.text()).toContain("forbidden origin");
     }
     expect(status()).toBe("PENDING_APPROVAL");
-    expect(exec).not.toHaveBeenCalled();
   });
 
   it("refuses a post without a fresh form token from this page, and uses each token once (H2)", async () => {
@@ -158,13 +152,12 @@ describe("approvals page", () => {
   });
 
   it("cannot approve once a passkey is enrolled, only reject (H1)", async () => {
-    const { db, post, status, exec, hash } = await setup();
+    const { db, post, status, hash } = await setup();
     const { window } = openEnrolment(db, { rpId: "r.example", origin: "https://r.example" });
     recordPasskey(db, { window, credentialId: "cred-1", publicKey: "pk", counter: 0, transports: null, aaguid: null, registrationJson: "{}", label: "max" });
     const res = await post("P-0001", { prefix: hash.slice(0, 8), decision: "approve" });
     expect(res.status).toBe(403);
-    expect(await res.text()).toContain("a passkey is enrolled");
-    expect(exec).not.toHaveBeenCalled();
+    expect(await res.text()).toContain("only rejects");
     expect((await post("P-0001", { prefix: hash.slice(0, 8), decision: "reject" })).status).toBe(303);
     expect(status()).toBe("REJECTED");
   });

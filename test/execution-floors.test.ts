@@ -9,6 +9,7 @@ import { proposeInvoicePayment, seedTreasury, type InvoicePaymentTerms } from ".
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, type FeeRetry } from "../src/executors/invoicePayment.js";
 import { fromCents, toCents } from "../src/lib/money.js";
 import { decide } from "../src/policy/approvals.js";
@@ -22,7 +23,7 @@ afterEach(() => { chaos.at = null; });
 
 /** The seeded world of the euro bill: USD 25,000.00 over a USD floor of 20,000.00; EUR 1,500.00 free above floor and commitments. */
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   return { db, awx };

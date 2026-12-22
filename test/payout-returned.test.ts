@@ -21,14 +21,15 @@ import { apInvoice } from "../src/ap/store.js";
 import { insights } from "../src/ap/insights.js";
 import { towerView } from "../src/dashboard/tower.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { ledgerItems } from "../src/erp/source.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { toCents } from "../src/lib/money.js";
-import { decide } from "../src/policy/approvals.js";
 import { checkEvent } from "../src/policy/airwallexEvents.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { approveHere } from "./support/signedApproval.js";
 
 const now = new Date();
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
@@ -39,7 +40,7 @@ let awx: FakeAirwallex;
 let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "payout-returned-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   deps = { dir, reader: parserOnly, now: () => now };
@@ -54,8 +55,7 @@ async function paidInvoice(settle = true): Promise<{ id: string; proposalId: str
   const filed = await payApInvoice(db, awx, id, now);
   if (filed.kind !== "proposed") throw new Error(filed.reason);
   const proposalId = filed.proposal.proposal_id;
-  const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string };
-  decide(db, { proposalId, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+  approveHere(db, proposalId, now);
   const r = await executeInvoicePayment(db, awx, settle ? awx : null, proposalId);
   return { id, proposalId, transferId: r.transfer.id };
 }

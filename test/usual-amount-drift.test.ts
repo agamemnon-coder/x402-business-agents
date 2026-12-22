@@ -17,6 +17,7 @@ import { payApInvoice } from "../src/ap/pay.js";
 import { apInvoice } from "../src/ap/store.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { anomalyReasons } from "../src/policy/anomaly.js";
@@ -46,7 +47,7 @@ function payment(db: DB, amount: string, at: Date, paid = true): string {
 
 describe("a rising run of just-under-3x payments does not move what is usual", () => {
   it("the two-people rule measures against the median before the current window, not the drifted one", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     // Months of EUR 100.00, then, within the last 30 days, three payments just under 3x (each one person's signature).
     for (const d of [120, 100, 80, 60]) payment(db, "100.00", daysAgo(d));
     for (const d of [20, 15, 10]) payment(db, "290.00", daysAgo(d));
@@ -58,13 +59,13 @@ describe("a rising run of just-under-3x payments does not move what is usual", (
     const id = payment(db, "580.00", NOW, false);
     expect((JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string }).terms_json) as { two_people?: { usual: string } }).two_people).toMatchObject({ usual: "100.00" });
     // A payee whose history is all recent is measured as before: nothing older to compare with.
-    const fresh = openDb(":memory:");
+    const fresh = permitTypedApprovals(openDb(":memory:"));
     for (const d of [25, 20, 15, 10]) payment(fresh, "290.00", daysAgo(d));
     expect(usualAmountRule({ ...t, amount: "580.00" }, paidBefore(fresh), 3, NOW)).toBeNull();
   });
 
   it("the anomaly hold does too: code does not pay it alone", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, "1000.00", NOW);
     for (const d of [120, 100, 80, 60]) payment(db, "100.00", daysAgo(d));
     for (const d of [20, 15, 10]) payment(db, "290.00", daysAgo(d));
@@ -90,7 +91,7 @@ Betalingskenmerk: ${no}`;
 
 describe("a payee just added through payee_add, with no history", () => {
   it("its inflated first invoice, within the limit to pay alone, needs a person by default (the first-payment rule); a second within 30 days above EUR 1,000.00 too", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     setSetting(db, "human", "eur_obligations", "0.00");

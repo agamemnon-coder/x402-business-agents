@@ -2,6 +2,7 @@
 // network: the rail's clients are the zero-budget guards over a stand-in, and the CFO's approvals are stand-in decisions.
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { StandInAiriClient } from "../src/airi/standIn.js";
 import { decide } from "../src/policy/approvals.js";
 import { executePolicyChange } from "../src/executors/policyChange.js";
@@ -11,14 +12,14 @@ import {
   type Call, type RunnerEnv, type Vic2Deps,
 } from "../src/airi/vic2.js";
 import type { RunnerLock } from "../src/ops/runnerLock.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 const T0 = new Date("2026-11-08T10:00:00Z");
 afterEach(() => { delete process.env.KIT11_AIRI_RAIL; });
 
 const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 const approve = (db: DB, id: string) => {
-  const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
-  decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not the CFO)", method: "cli" }, T0);
+  approveSigned(db, id, T0, "dry-run stand-in (not the CFO)");
 };
 
 /** The dry run's wiring, with hooks to make a step go wrong. */

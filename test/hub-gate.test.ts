@@ -2,6 +2,7 @@
 // The hub is an EXTRA gate: it never replaces the person's approval. Every case runs against a fake hub (a fetch
 // stand-in); nothing here reaches a real hub, Airwallex, Alta or Anthropic.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const h = vi.hoisted(() => ({ refunds: [] as unknown[] }));
 // The refund executor's pull is a spy: if the gate ever let a refused run through, this records it (and no chain is called).
@@ -73,7 +74,7 @@ const runId = (id: string) => runIdOf(worldId(db), id);
 const deps = (hub: ReturnType<typeof fakeHub>, extra: { timeoutMs?: number } = {}) => ({ fetch: hub.fetch, env: process.env, log: () => {}, ...extra });
 
 beforeEach(() => {
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   n = 0;
   h.refunds = [];
   vi.stubEnv("HUB_DECISIONS_ENABLED", "on");

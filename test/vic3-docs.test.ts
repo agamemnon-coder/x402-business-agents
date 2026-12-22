@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { StandInAiriClient, StandInCheckout } from "../src/airi/standIn.js";
 import { AMOUNTS, BUDGETS, runVic3, standInClaude, type Vic3Record } from "../src/airi/vic3.js";
 import { openDb } from "../src/db/open.js";
-import { decide, resuming } from "../src/policy/approvals.js";
+import { resuming } from "../src/policy/approvals.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 const PLAN = readFileSync(new URL("../docs/runs/vic-3-plan.md", import.meta.url), "utf8");
 const STANDIN = readFileSync(new URL("../docs/runs/2026-11-12-vic-3-standin.md", import.meta.url), "utf8");
@@ -19,8 +20,7 @@ async function dry(): Promise<Vic3Record> {
     db, mode: "dry", airi: new StandInAiriClient(), checkout: new StandInCheckout(), claude: standInClaude(), env: { KIT11_AIRI_RAIL: "on" },
     tmpRoot: mkdtempSync(join(tmpdir(), "vic3-docs-")), sleep: async () => {}, showPasskeyUrl: () => {}, log: () => {},
     awaitCfo: async (id) => {
-      const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
-      decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not the CFO)", method: "cli" });
+      approveSigned(db, id, new Date(), "dry-run stand-in (not the CFO)");
       return "APPROVED";
     },
   });
