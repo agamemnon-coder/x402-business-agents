@@ -14,6 +14,7 @@ import { BadRequest } from "../cloud/src/read.js";
 import { storageUse } from "../cloud/src/storageQuota.js";
 import { STEP_UP_HEADER, stepUpToken, StepUpRequired } from "../cloud/src/stepUp.js";
 import type { TenantDb } from "../cloud/src/tenant.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 
 type Json = Record<string, unknown>;
 const TENANT = "t_routesunit1", TRY = "t_try_routes01";
@@ -112,6 +113,7 @@ describe("POST /v1/engine/documents", () => {
   it("decodes in pieces, passes the mime when given, and keeps a stored document's bytes in the quota; a duplicate gives them back", async () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
+    await recordTestAgreement(sql, TENANT, new Date("2026-11-20T10:00:00Z"));
     const seen: { bytes: Uint8Array; filename: string; mime?: string }[] = [];
     const body = Buffer.alloc(70_000, 7);
     const upload = async (doc: { bytes: Uint8Array; filename: string; mime?: string }) => { seen.push(doc); return seen.length === 1 ? { kind: "invoice", sha256: "s", invoice: null } : { kind: "duplicate_document", sha256: "s", invoice: null }; };
@@ -130,6 +132,7 @@ describe("POST /v1/engine/documents", () => {
   it("what the inbox refuses is a 400 in its own words; anything else fails the request; the quota is given back either way", async () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
+    await recordTestAgreement(sql, TENANT, new Date("2026-11-20T10:00:00Z"));
     const refused = { upload: async () => { throw new Error("x.txt is not a PDF, a photo (JPEG or PNG) or an e-mail (.eml); nothing was filed"); } } as unknown as Partial<EngineApi>;
     await expect(run({ method: "POST", path: "/v1/engine/documents", body: { filename: "x.txt", base64: pdf }, engine: refused, env: { sql } })).rejects.toThrow(BadRequest);
     const broken = { upload: async () => { throw new Error("the disk is full"); } } as unknown as Partial<EngineApi>;
