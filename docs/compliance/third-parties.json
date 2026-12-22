@@ -22,7 +22,7 @@
       "substitutes": "Another licensed payment provider with an API for payouts and issued cards; the executors call it through src/airwallex/ (adapter, client)",
       "exit_plan": "exit-plans.md#airwallex",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/airwallex/", "src/airi/", "src/policy/cardHooks.ts"]
+      "code": ["src/airwallex/", "src/airi/", "src/policy/cardHooks.ts", "cloud/src/engine/awxWire.ts", "worker/src/awxGateway.ts"]
     },
     {
       "id": "visa-airi",
@@ -181,7 +181,7 @@
       "contract": "none: a test administration",
       "substitutes": "Any other bookkeeping sink, or none",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/erp/moneybird.ts", "src/lib/oauth.ts"]
+      "code": ["src/erp/moneybird.ts", "src/lib/oauth.ts", "cloud/src/connect.ts"]
     },
     {
       "id": "xero",
@@ -209,7 +209,7 @@
       "contract": "none: a developer app",
       "substitutes": "Any other bookkeeping sink, or none",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/lib/oauth.ts"]
+      "code": ["src/lib/oauth.ts", "cloud/src/connect.ts"]
     },
     {
       "id": "exact",
@@ -223,7 +223,7 @@
       "contract": "none: a developer app",
       "substitutes": "Any other bookkeeping sink, or none",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/erp/exact.ts", "src/lib/oauth.ts"]
+      "code": ["src/erp/exact.ts", "src/lib/oauth.ts", "cloud/src/connect.ts"]
     },
     {
       "id": "odoo",

@@ -162,6 +162,54 @@ describe("a /try company's engine through its interface", { timeout: 60_000 }, (
     }
   });
 
+  // 22 Dec 2026 (claims review): a payment an outside AI asked for (via: Purser's MCP server, the only outside channel)
+  // is never paid alone, however far within the CFO's limit: it is filed for the CFO's Face ID, and nothing reaches the
+  // bank. The same invoice the CFO's own Pay files is paid alone (above).
+  it("refused: an outside AI's request within the limit is filed for the CFO, never paid alone, nothing at the bank (engine and MCP)", async () => {
+    const { mcpAnswer } = await import("../cloud/src/claude/mcp.js");
+    const { TenantDb } = await import("../cloud/src/tenant.js");
+    const { sqliteSql } = await import("../cloud/src/node.js");
+    const { ensureSchema } = await import("../cloud/src/app.js");
+    const w = world({ payout: true });
+    const { api } = await openHost(w.ctx, w.env, TENANT);
+    const bill = async (no: string, amount: string) => { const up = await api.compose({ supplier_key: "bergtex", invoice_no: no, amount, issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban }); if ("refused" in up) throw new Error(up.refused.message); return up.invoice!.id; };
+    const direct = await api.propose(await bill("INV-5001", "321.00"), { channel: "mcp", key_id: "k_agent42" });
+    if (!direct.ok) throw new Error(direct.reason);
+    expect(direct.proposal.status).toBe("PENDING_APPROVAL");
+    expect(direct).not.toHaveProperty("alone");
+    expect(direct).not.toHaveProperty("settled");
+    expect(direct).not.toHaveProperty("airwallex_payout");
+    // Through the MCP tool itself, with a key made to propose: filed, not paid, and the answer says so.
+    const sql = sqliteSql(":memory:"); await ensureSchema(sql);
+    const caller = { tenantId: TENANT, kind: "key", principal: "k_agent42", scopes: new Set(["read", "propose"]), user: null, purpose: "claude-propose" } as never;
+    const id = await bill("INV-5002", "187.40");
+    const r = await mcpAnswer({ origin: ORIGIN, company: "Walk Co", demo: false, engine: api, now: new Date(), db: new TenantDb(sql, TENANT), caller } as never, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "propose_invoice_payment", arguments: { invoice_id: id } } }), new Headers()) as { body: { result: { structuredContent: { paid: boolean; proposal: { id: string; status: string } } } } };
+    expect(r.body.result?.structuredContent, JSON.stringify(r.body)).toMatchObject({ paid: false, proposal: { status: "PENDING_APPROVAL" } });
+    expect((await api.proposal(r.body.result.structuredContent.proposal.id))!.status).toBe("PENDING_APPROVAL");
+  });
+
+  // 22 Dec 2026 (claims review, money path): a batch's line is never paid alone. Before, a line within the limit was
+  // approved by code while it was planned, createBatch then refused the batch, and a retry could run that line.
+  it("refused: a batch whose lines are within the limit files every line for the CFO, and a retry pays nothing", async () => {
+    const w = world({ payout: true });
+    const { api } = await openHost(w.ctx, w.env, TENANT);
+    const ids: string[] = [];
+    for (const [no, amount] of [["INV-6001", "120.00"], ["INV-6002", "130.00"]] as const) {
+      const up = await api.compose({ supplier_key: "bergtex", invoice_no: no, amount, issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban });
+      if ("refused" in up) throw new Error(up.refused.message);
+      ids.push(up.invoice!.id);
+    }
+    const b = await api.proposeBatch(ids);
+    if (!b.ok) throw new Error(b.reason);
+    expect(b.planned.map((x) => x.id).sort()).toEqual([...ids].sort());
+    for (const line of b.planned) {
+      expect((await api.proposal(line.proposal_id))!.status, line.proposal_id).toBe("PENDING_APPROVAL");
+      expect((await api.retry(line.proposal_id)).settled, line.proposal_id).toBeNull();
+      expect((await api.proposal(line.proposal_id))!.status, line.proposal_id).toBe("PENDING_APPROVAL");
+    }
+    expect(b.proposal.status).toBe("PENDING_APPROVAL");
+  });
+
   it("what the engine will not do comes back in its own words", async () => {
     const w = world();
     const { api } = await openHost(w.ctx, w.env, TENANT);

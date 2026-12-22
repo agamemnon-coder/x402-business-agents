@@ -62,7 +62,7 @@ export const API_SCHEMAS: Record<string, Schema> = {
   ProposalAnswer: { type: "object", required: ["proposal"], properties: { proposal: { $ref: "#/components/schemas/Proposal" } } },
   ProposeAnswer: {
     type: "object", required: ["proposal"], additionalProperties: true,
-    description: "The filed proposal. Nothing is paid until the CFO approves these exact terms with their passkey, except within a pay-alone limit the CFO set (off unless set), which `alone` then names.",
+    description: "The filed proposal. Nothing is paid until the CFO approves these exact terms with their passkey, except when a signed-in person files it within a pay-alone limit the CFO set (off unless set; never what a key files), which `alone` then names.",
     properties: { proposal: { $ref: "#/components/schemas/Proposal" }, alone: { type: "object" }, settled: nullable({ type: "object" }) },
   },
   EngineInvoice: {

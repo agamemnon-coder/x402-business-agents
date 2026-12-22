@@ -12,14 +12,18 @@ import type { DB } from "../db/open.js";
 
 export const PROPOSAL_REQUESTED = "proposal.requested";
 
-export interface ProposeVia { channel: "mcp"; key_id: string }
+/**
+ * Who outside asked: Purser's MCP server (an AI with a key or connector token), the API with a key ("rest"), or an AI's
+ * ask a person filed ("ask", key_id the ask's id). With any of them the payment is never paid alone (src/ap/pay.ts).
+ */
+export interface ProposeVia { channel: "mcp" | "rest" | "ask"; key_id: string }
 
 const KEY_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 /** Why `via` may not be recorded (nothing is to be filed on it), or null: no via, or a channel and a well-formed key id. */
 export function proposeViaRefusal(via: ProposeVia | undefined): string | null {
   if (via === undefined) return null;
-  if (via.channel !== "mcp") return "a proposal is requested from outside only through Purser's MCP server; nothing was filed";
+  if (!["mcp", "rest", "ask"].includes(via.channel)) return "a proposal is requested from outside only through Purser's MCP server, the API with a key, or an AI's ask; nothing was filed";
   if (typeof via.key_id !== "string" || !KEY_ID.test(via.key_id)) return "a requesting key id is letters, digits, _ and - only; nothing was filed";
   return null;
 }

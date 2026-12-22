@@ -53,7 +53,7 @@ export const AGENT_SKILLS: AgentSkill[] = [
   },
   {
     id: "propose-payment", name: "Propose an invoice's payment",
-    description: "File a supplier invoice's payment for the CFO's approval. Nothing is paid until the CFO signs the exact terms with their passkey (within a pay-alone limit the CFO set, off unless set, the CFO's policy pays). Needs a key with the propose scope. The agent can never approve.",
+    description: "File a supplier invoice's payment for the CFO's approval. Nothing is paid until the CFO signs the exact terms with their passkey, whatever the limit: a pay-alone limit is never used for what an agent or a key files. Needs a key with the propose scope. The agent can never approve.",
     tags: ["payments", "proposal", "human-approval"], examples: ["Propose paying invoice AP-0004."],
     inputModes: ["application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: ["propose_invoice_payment"], operations: ["proposePayment"], effect: "proposes" },

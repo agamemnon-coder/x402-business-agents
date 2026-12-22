@@ -269,7 +269,7 @@ const sec = (id: string, ic: string, title: string, inner: string) => `<section 
 // the rest of the page: the third-party register (what each service receives, where), the retention rules and the code.
 
 /** What goes where, as the register and the inventory say it; the drawing's own label repeats it for a screen reader. */
-const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps the books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads invoice text and Ask Purser's questions: on for the public demo, for your company only when switched on. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser never sees a card number.";
+const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps the books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads invoice text and Ask Purser's questions: on for the public demo, for your company only when switched on. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser asks for no card number; a supplier's document is read as it was sent.";
 const FLOW: Record<string, Omit<DNode, "x" | "y" | "w" | "h">> = {
   browser: { id: "browser", icon: "globe", title: "Your browser", sub: ["Sign-in, settings;", "no tracking cookie"] },
   cloud: { id: "cloud", icon: "database", title: "Purser Cloud", sub: ["Books, documents:", "EU jurisdiction"], tone: "key" },
@@ -277,7 +277,7 @@ const FLOW: Record<string, Omit<DNode, "x" | "y" | "w" | "h">> = {
   awx: { id: "awx", icon: "landmark", title: "Airwallex sandbox", sub: ["Payees, amounts,", "the signed terms' hash"], tone: "rail" },
   alta: { id: "alta", icon: "link-2", title: "Alta testnet", sub: ["Addresses, amounts:", "public, for good"], tone: "rail" },
   keys: { id: "keys", icon: "lock", title: "Keys and secrets", sub: ["Hashes or sealed;", "never in an export"], tone: "never" },
-  card: { id: "card", icon: "credit-card", title: "Card numbers", sub: "Purser never sees one", tone: "never" },
+  card: { id: "card", icon: "credit-card", title: "Card numbers", sub: "None asked; invoices read as sent", tone: "never" },
 };
 const fat = (id: string, x: number, y: number, w = 250, h = 74): DNode => ({ ...FLOW[id]!, x, y, w, h });
 export function dataFlowLayouts(): { wide: Layout; narrow: Layout } {
@@ -306,7 +306,7 @@ export const PRINCIPLES: readonly { icon: string; title: string; line: string }[
   { icon: "shield-check", title: "GDPR rights in the product", line: "Access, export and erasure, each a route" },
   { icon: "ban", title: "No tracking", line: "No tracking cookies, cookieless counting" },
   { icon: "lock", title: "Secrets never in the clear", line: "Hashes or sealed; never in an export" },
-  { icon: "credit-card", title: "No card numbers", line: "Purser never sees one" },
+  { icon: "credit-card", title: "No card numbers", line: "None asked; documents read as sent" },
 ];
 
 /** What is kept, where and for how long: the retention rules in one table. */

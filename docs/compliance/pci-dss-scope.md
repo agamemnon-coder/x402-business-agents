@@ -5,7 +5,7 @@ provider.** Re-assess before any change to the card rail.
 
 | Question | Answer | Where |
 |---|---|---|
-| Does Purser see a full card number (PAN), CVV or PIN? | No. Cards are issued and held by Airwallex Issuing; Purser keeps the card's id and last four digits only | `src/airi/`, data classification |
+| Does Purser see a full card number (PAN), CVV or PIN? | Not of its agents' cards: they are issued and held by Airwallex Issuing; Purser keeps the card's id and last four digits only. Purser asks for no card number, but a supplier's document is stored and read as it was sent, with whatever is printed on it | `src/airi/`, data classification |
 | Does Purser transmit card data? | No. Purser calls Airwallex's API with card ids and limits, never a PAN | `src/airi/` |
 | Card display to the cardholder | Airwallex's own hosted/secure display, not Purser's page | Airwallex Issuing |
 | Which SAQ, if any? | None for Purser while the above holds. A company issuing cards is Airwallex's customer; Airwallex carries PCI DSS Level 1 for issuing | Airwallex's attestation (partner's) |
