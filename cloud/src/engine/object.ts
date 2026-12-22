@@ -285,6 +285,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("INSERT INTO do_resume (key, due) VALUES ('reconciled', ?) ON CONFLICT(key) DO UPDATE SET due = excluded.due", Date.now());
     }
     await this.reconcileLater(done.h);
+    await this.readAgainLater(done.h);
   }
 
   /** Items D and E: the reconciliation due in RECONCILE_MS when the engine has a payout open at Airwallex (a row already there keeps its time). */
@@ -345,7 +346,10 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_state WHERE key = 'resume_tries'");
     }
     // Items D and E: a payment the resume made at Airwallex is reconciled within the hour.
-    await this.reconcileLater(await this.open(tenant));
+    const h = await this.open(tenant);
+    await this.reconcileLater(h);
+    // A supplier it added has invoices checked again: one whose PDF was not got to is due again.
+    await this.readAgainLater(h);
   }
 
   /** Whether the company is open, in the cloud's database (a test's object without one: open). */

@@ -18,7 +18,7 @@ import { d1Sql } from "../cloud/src/store.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[], notBegun: false }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[], notBegun: false, more: {} as Record<string, unknown> }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
@@ -40,7 +40,7 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => {
         // 30 Nov (security review item 2): a payment held for its confirmation, released by a person.
         releaseHold: async (a: { proposal_id: string }) => ({ ok: true, cooldown_until: host.windows[a.proposal_id] ?? null }),
         events: async (after: number) => ({ items: [], next: after }),
-      } };
+      }, ...host.more };
     },
   };
 });
@@ -496,5 +496,37 @@ describe("a payment whose cancel window ended, and an alarm that could not hand 
     await w.o.alarm();
     expect(host.retried).toEqual([]);
     expect(w.windows()).toHaveLength(1);
+  });
+});
+
+describe("a resume or a reconciliation that checked a held invoice again without its PDF (joined review, next to finding 28)", () => {
+  type WithAlarm = TestObject & { alarm(): Promise<void> };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { host.more = {}; vi.useRealTimers(); });
+
+  it("the alarm is set for when it is due, and reads it then: it does not wait for the next filing or a restart", async () => {
+    for (const by of ["resume", "reconcile"] as const) {
+      const { storage: s, db } = storage();
+      const alarms: (number | null)[] = [];
+      Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); }, deleteAlarm: async () => { alarms.push(null); } });
+      const due: { at: number | null; read: number } = { at: null, read: 0 };
+      const found = () => { due.at = Date.now() + 120_000; };
+      host.more = {
+        pending: () => ({ stuck: [], waiting: [] }), reconcilable: () => false,
+        resume: async () => { if (by === "resume") found(); return { stuck: [], waiting: [] }; },
+        reconcile: async () => { if (by === "reconcile") found(); return { adopted: 0 }; },
+        readAgainAt: () => due.at, readAgain: async () => { due.read++; due.at = null; },
+      };
+      const o = await object(s) as WithAlarm;
+      expect((await o.call(A, "status", [])).ok).toBe(true);
+      if (by === "resume") db.exec(`CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL); INSERT INTO do_resume (key, due) VALUES ('call:x', ${Date.now() - 1})`);
+      else db.prepare("INSERT INTO do_state (key, value) VALUES ('reconcile_at', ?)").run(String(Date.now() - 1));
+      await o.alarm();
+      expect(due.at, by).not.toBeNull();
+      expect(alarms.at(-1), by).toBe(due.at);
+      vi.setSystemTime(Date.now() + 120_000);
+      await o.alarm();
+      expect(due.read, by).toBe(1);
+    }
   });
 });
