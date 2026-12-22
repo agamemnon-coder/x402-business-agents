@@ -737,7 +737,8 @@ Cloud) sat on its integration branch, pull request #113, under the note "Do not 
   - It is not ready for real money; [go-live.md](go-live.md) lists what is missing.
   - It is built and tested against stand-ins, and it ran once end to end in the Airwallex sandbox on 10 November
     ([run record](runs/2026-11-10-platform-e2e.md)).
-  - A hosted preview exists but is private (behind an access key), and no customer uses it.
+  - A hosted preview exists but is private (behind an access key), and no customer uses it. (Since 16 December 2026 it
+    runs at app.purseragent.com for pilots, on test money; still no customer.)
   - The independent review of the integrated tree is still pending: a code and security review, and a red team on
     PDFs, e-mail, tokens and tenancy, before any go-live.
 - **If wrong:** a juror reads the product as part of the Kit 11 submission, or as finished. The README, the form text

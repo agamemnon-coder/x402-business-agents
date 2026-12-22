@@ -12,7 +12,7 @@ import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from ".
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
 import { TRY_URL, esc, icon } from "./ui.js";
-import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
+import { CLOUD_PREVIEW_LINE, DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
 
 // The agent API.
 
@@ -73,8 +73,8 @@ export const CLOUD_DEMO_URL: string | null = null;
 /** The OpenAPI document's route (cloud/src/app.ts builds it from its route table). */
 export const CLOUD_OPENAPI_PATH = "/v1/openapi.json";
 const CLOUD_DOC = "docs/cloud.md", CLOUD_ROUTES = "cloud/src/app.ts";
-/** One statement wherever Purser Cloud's status is said (jury check, 12 Nov): docs/cloud.md, this page, the form. */
-export const CLOUD_PREVIEW_LINE = "Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it.";
+/** One statement wherever Purser Cloud's status is said (jury check, 12 Nov; src/ui/more.ts). */
+export { CLOUD_PREVIEW_LINE };
 
 /** The demo's OpenAPI address; only an https address is ever linked. */
 function demoOpenApi(url: string): string {
@@ -307,7 +307,7 @@ ${buildCardsHtml()}
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",
       "The tools are read from the agent API's own code where this page is built.",
-      "Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it.",
+      CLOUD_PREVIEW_LINE,
     ],
   });
 }

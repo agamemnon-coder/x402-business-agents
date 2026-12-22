@@ -22,14 +22,13 @@ Every item the reviews named before real customers and real money, with where it
 - **Partly** says what is missing.
 - **Who** is Max (an account, a contract, a setting only the owner can make) or code.
 
-The cloud is not live: Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test
-companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key),
-no customer uses it, and nothing here is in production.
+No real money yet: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its public
+demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
 
 The rows are as written on 9 November, except "Live sandbox confirmation of fees and field limits" and "Airwallex
 accounts through Purser (platform)", which carry the sandbox runs of 10 November
 ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md),
-[three test companies end to end](runs/2026-11-10-platform-e2e.md)). The hosted preview is not worked into the rows yet.
+[three test companies end to end](runs/2026-11-10-platform-e2e.md)). The deployment at app.purseragent.com (since 16 December) is not worked into the rows yet.
 
 ## The items
 

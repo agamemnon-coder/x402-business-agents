@@ -254,7 +254,7 @@ describe("/docs: docs and API", () => {
     expect(numbers(ours(`${text} over 40 customers`))).toEqual([String(readToolCount()), "40"]);
   });
 
-  it("says what is real in its own words: sandbox and testnet only, and that the preview is private", () => {
+  it("says what is real in its own words: sandbox and testnet only, and where Purser Cloud runs", () => {
     const real = decode(/<details class="real" id="real">([\s\S]*?)<\/details>/.exec(html)?.[1] ?? "");
     expect(real).toContain("Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.");
     // 12 Nov (jury check): one statement on Purser Cloud everywhere (src/redesign/docs.ts CLOUD_PREVIEW_LINE).

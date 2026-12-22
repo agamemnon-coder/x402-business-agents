@@ -192,7 +192,7 @@ Running it live (sandbox keys, an Alta RPC): [run-it.md](run-it.md).
 | /try/sign | Your own test world on stand-in executors: your passkey's signature is real, no payment reaches a rail. |
 | Airi | Its own passkey step held a purchase; it has not refused one outright in a live run. |
 | Two locks | Purser's lock was a labelled virtual test passkey, not a person's Face ID. Airwallex held the transfer \`IN_APPROVAL\` until a person approved it at Airwallex; \`SENT\` and \`PAID\` came from the sandbox's simulation. |
-| Purser Cloud | A hosted preview behind an access key; no customer uses it; test money only. |
+| Purser Cloud | Runs at app.purseragent.com for pilots, on test money; no customer uses it yet. |
 | Tests | Run on stand-ins for Airwallex, Alta and Anthropic. |
 | Customers | Not validated with customers yet; no pilots, no revenue. |
 

@@ -105,14 +105,14 @@
       "claim": "Security and business checklist items done, of all tracked",
       "value": "569 of 1147",
       "record": "docs/security/master-checklist/tracker.json",
-      "record_sha256": "d1eda80979f2b03024487a4fca3e767723e7eb119612f6384ff4b1f72f019675"
+      "record_sha256": "e0c5c139e1dccb3cf4eaa605c7dcd390c0a92b0c81f5b382dedde83be9ab6342"
     },
     {
       "id": "brand",
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
+      "record_sha256": "776570b647471cea1c4695b27d8614153e6ce1d94d662936949fe9f136110bdb"
     },
     {
       "id": "awards",
@@ -133,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
+      "record_sha256": "776570b647471cea1c4695b27d8614153e6ce1d94d662936949fe9f136110bdb"
     }
   ],
-  "bundle_sha256": "fc9bcb2325335144a4656cfa0a99a3cef487eeac87f03c8e265cb785a2a0216e"
+  "bundle_sha256": "e9c3dde8dad286e48c913e39e60eb2208b29bed295fa7d98859302c03ee4f333"
 }
