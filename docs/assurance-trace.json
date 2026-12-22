@@ -674,7 +674,7 @@
       "files": [
         {
           "file": "src/agents/euroBill.ts",
-          "last_commit": "f557424893430e1a65fc6236013423de54faff0b",
+          "last_commit": "12c3576205cc5279beca2d79a854bdb59f526d4f",
           "release": null
         },
         {
@@ -694,7 +694,7 @@
         },
         {
           "file": "src/policy/callbackVerify.ts",
-          "last_commit": "847213156672ce7995bb7dd1d2989fec26a56197",
+          "last_commit": "3157e1ed88380ef3e8c3e2a23fdf60980f01a9d9",
           "release": null
         },
         {
@@ -859,7 +859,7 @@
       "files": [
         {
           "file": "src/payouts/ownBank.ts",
-          "last_commit": "8dc8a0a891e7a3cfb2c3d8d4f749f96f886472ca",
+          "last_commit": "9d804947cc6c2f0460bf3b211e63606441e5168d",
           "release": null
         },
         {

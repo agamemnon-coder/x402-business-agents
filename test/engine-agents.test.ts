@@ -7,6 +7,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { unmatchedWarning } from "../src/payouts/unmatchedLines.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { actionBudget, budgetedClient, type ClaudeAccess, type CappedReason } from "../src/engine/budget.js";
@@ -222,8 +223,18 @@ describe("the payables agents in the cloud engine (task A6)", () => {
       const p = await h.propose(up.invoice!.id);
       if (alone) { expect(p).toMatchObject({ ok: true, alone: { by: "agents" }, proposal: { status: "EXECUTED" } }); return; }
       expect(p).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: expect.stringMatching(/without Purser's reference, so a person checks it first/) as string } });
-      expect(h.proposal((p as { proposal: { id: string } }).proposal.id)!.warnings.join(" ")).toMatch(/^A line we could not match: EUR 120\.00\. Your bank statement shows/);
+      const id = (p as { proposal: { id: string } }).proposal.id, seen = h.proposal(id)!, line = { amount: "120.00", currency: "EUR", on: null };
+      expect(seen.warnings.join(" ")).toMatch(/^A line we could not match: EUR 120\.00\. Your bank statement shows/);
+      // A reader of the other language is told the same, in that language, and not in this one.
+      expect(seen.other_language).toMatchObject({ lang: "nl" });
+      expect(seen.other_language!.warnings).toContain(unmatchedWarning(line, "nl"));
+      expect(seen.other_language!.warnings).not.toContain(unmatchedWarning(line, "en"));
+      // Also where the terms read the same in both languages, and only that warning differs.
+      db.prepare("UPDATE proposals SET terms_json = '{}' WHERE proposal_id = ?").run(id);
+      expect(h.proposal(id)).toMatchObject({ facts: [], warnings: [unmatchedWarning(line, "en")], other_language: { lang: "nl", facts: [], warnings: [unmatchedWarning(line, "nl")] } });
       expect(h.invoice(up.invoice!.id)).toMatchObject({ status: "waiting_cfo", unmatched_lines: [{ amount: "120.00", currency: "EUR", on: null }] });
+      db.exec("DELETE FROM bank_statement_entries");
+      expect(h.proposal(id)!.other_language).toBeUndefined();
     });
   }
 

@@ -19,6 +19,7 @@ export const OPS_WORDS = {
     e_whole: "{field}: a whole number, 1 or more.", e_same: "Nothing changed: these are the limits now.", e_reason: "Say why in a few words: a limit goes up.", saved: "Saved. The owners have been told.",
     by_person: "It was signed with a passkey.", by_code: "Purser's code approved it, within the limit to pay alone. Nobody signed it.",
     again_h: "This payment did not leave", again_b: "Nothing was sent to the bank. Trying again pays exactly the approved terms, once, and every check runs again.", again_why: "Why it stopped: {why}", again_else: "Does the cause stay? Cancel this payment and pay the invoice again: it is then checked and approved again.", again: "Try again", again_who: "An owner can try it again.",
+    unchecked_b: "Purser could not check whether this invoice was already paid. Nothing was sent. Try again in a few minutes.", unchecked_still: "Still no answer. Nothing was sent.",
     over_b: "Nothing was paid. Your pilot has ended, so nothing is paid now. Everything stays readable. To go on, ask for more time in the Pilot desk, under Help.",
     dead_h: "This payment cannot go as it was approved", dead_b: "Nothing was paid. Cancel it, then pay the invoice again: it is then checked and approved again.",
     paid_h: "Another payment for this invoice exists", paid_b: "This one was not sent. The invoice is paid already, a payment of it is on its way, or Purser could not rule that out. Cancel this payment, and do not pay the invoice a second time.",
@@ -42,6 +43,7 @@ export const OPS_WORDS = {
     e_whole: "{field}: een heel getal, 1 of meer.", e_same: "Er is niets veranderd: dit zijn de limieten nu.", e_reason: "Zeg in een paar woorden waarom: er gaat een limiet omhoog.", saved: "Bewaard. De eigenaren hebben bericht gekregen.",
     by_person: "Er is getekend met een passkey.", by_code: "De code van Purser keurde haar goed, binnen de limiet om zelf te betalen. Niemand heeft getekend.",
     again_h: "Deze betaling is niet vertrokken", again_b: "Er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is goedgekeurd, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again_else: "Blijft de oorzaak bestaan? Annuleer deze betaling en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
+    unchecked_b: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw.", unchecked_still: "Nog steeds geen antwoord. Er is niets verstuurd.",
     over_b: "Er is niets betaald. Je pilot is afgelopen, dus er wordt nu niets betaald. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp.",
     dead_h: "Deze betaling kan niet zoals ze is goedgekeurd", dead_b: "Er is niets betaald. Annuleer haar en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.",
     paid_h: "Er is al een andere betaling voor deze factuur", paid_b: "Deze is niet verstuurd. De factuur is al betaald, een betaling ervan is onderweg, of Purser kon dat niet uitsluiten. Annuleer deze betaling en betaal de factuur niet nog een keer.",
@@ -112,6 +114,8 @@ const opsOver=(eng)=>!!(eng&&eng.pilot_ends_at&&!(Date.parse(eng.pilot_ends_at)>
 const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null,by=a&&a.by?opw(a.by==='code'?'by_code':'by_person'):null;
   // After a pilot's last day nothing is paid (cloud/src/pilotWindow.ts pilotOver): no second try and nothing to make payable.
   if(over&&['not_started','stopped','expired'].includes(s))return {h:opw(s==='expired'?'exp_h':'again_h'),b:opw('over_b'),by:s==='expired'?null:by,why:null,tone:'warn',go:null,who:null};
+  // The look-up for another payment gave no answer: nothing was found, so the same signed payment may be tried again later, and nobody pays it another way.
+  if(s==='stopped'&&a.check==='payment_unchecked')return {h:opw('again_h'),b:opw('unchecked_b'),by,why:null,tone:'warn',go:write?'retry':null,who:write?null:opw('again_who')};
   if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),by,why,tone:'warn',go:write?'retry':null,who:write?s==='stopped'?opw('again_else'):null:opw('again_who')};
   if(s==='dead'){const k=OP_OTHER.includes(a.check)?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
   if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),by:null,why:null,tone:'warn',go:write?'free':null,who:null};
@@ -128,7 +132,7 @@ function payAgain(o){const box=el('section','card panel op-again');box.id='pay-a
         // never_left: the server refuses it when the bank may have the payment after all, whatever this page still shows.
         const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/retry',{method:'POST',body:{never_left:true}}),err=r.settled&&r.settled.error;
         if(!err){await o.fresh();return}
-        const q=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal;look(q,bank,await engineStatus());if(!box.hidden)box.append(note(err,'bad'));else await o.fresh()}
+        const q=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal;look(q,bank,await engineStatus());if(!box.hidden)box.append(q.again.check==='payment_unchecked'?note(opw('unchecked_still'),'warn'):note(err,'bad'));else await o.fresh()}
         catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}}}
     box.replaceChildren(...[el('h2','',v.h),el('p',v.tone==='bad'?'op-bad':'',(v.by?v.by+' ':'')+v.b),v.why?el('p','fine',v.why):null,v.who?el('p','fine',v.who):null,b?el('div','op-acts',[b]):null,said].filter(Boolean))};
   box.look=look;return box}

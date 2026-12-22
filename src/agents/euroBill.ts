@@ -362,7 +362,7 @@ export async function proposeInvoicePayment(
   }
   // A file made for the company's own bank under this id that a restored ledger forgot (src/payouts/outside.ts), then a
   // payout this ledger closed that Airwallex may hold after all.
-  const still = await filedRefusal(outsideOf(rail), rid.requestId) ?? await closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  const still = (await filedRefusal(outsideOf(rail), rid.requestId))?.words ?? await closedPayoutRefusal(db, rail, inv.invoice_no, now);
   if (still) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: still }, now);
     return { kind: "escalated", reason: still };

@@ -5,7 +5,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
-import type { CorrectionFields } from "../src/ap/correct.js";
+import type { CorrectionFields } from "../src/lib/correctionFields.js";
 import { clearPossibleDuplicate, correctReading, recheck, releaseFlaggedWords } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";

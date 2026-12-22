@@ -5,7 +5,7 @@
 // payment reference that does not add up) is never paid alone; what the CFO signs for a bank file names each correction.
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
-import type { CorrectionFields } from "../src/ap/correct.js";
+import type { CorrectionFields } from "../src/lib/correctionFields.js";
 import { codeRequires, type Finding, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { holdAsked, standingClearance } from "../src/ap/holdClearance.js";
 import { clearPossibleDuplicate, clearReasons, correctReading, recheck } from "../src/ap/inbox.js";
@@ -195,6 +195,22 @@ describe("a corrected invoice paid from the company's own bank", { timeout: 60_0
     expect(t.document_corrected).toEqual(expect.arrayContaining([{ field: "total", read: "1850.00", now: "1700.00" }, { field: "invoice_no", read: "BTX-2026-21", now: "BTX-2026-22" }]));
     const page = JSON.stringify(r.proposal), phone = JSON.stringify(describeTerms(t, {}));
     for (const words of ["BTX-2026-21", "1850.00", "changed by a person to EUR 1700.00"]) { expect(page).toContain(words); expect(phone).toContain(words); }
+  });
+
+  it.each(["own_bank", undefined] as const)("each correction and each warning in both languages (paid from: %s)", async (from) => {
+    const e = await engine();
+    expect(setOwnAccount(e.db, OWN).ok).toBe(true);
+    const inv = await e.upload(EN);
+    await e.fix(inv.id, { total: "1700.00", subtotal: "", tax: "" });
+    release(e.db, inv.id);
+    const r = await e.host.propose(inv.id, undefined, from);
+    if (!r.ok) throw new Error(r.reason);
+    const p = e.host.proposal(r.proposal.id)!, fact = (facts: [string, string][], label: string) => facts.find(([k]) => k === label)?.[1];
+    expect(fact(p.facts, "Changed by a person: total")).toBe("\u201c1700.00\u201d; Purser read \u201c1850.00\u201d");
+    expect(p.other_language?.lang).toBe("nl");
+    expect(fact(p.other_language!.facts, "Door een persoon aangepast: totaal")).toBe("\u201c1700.00\u201d; Purser las \u201c1850.00\u201d");
+    expect(p.other_language!.warnings).toHaveLength(p.warnings.length);
+    expect(p.other_language!.facts).toHaveLength(p.facts.length);
   });
 
   it("nobody corrected it: the document's own total line, and no more", async () => {

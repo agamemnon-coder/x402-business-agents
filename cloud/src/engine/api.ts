@@ -18,7 +18,7 @@ import type { CallbackQueue, CallbackTaskView, ContactView } from "../../../src/
 import type { ContactErasure, ContactPerson } from "../../../src/policy/callbackVerify.js";
 export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
-import type { CorrectionFields } from "../../../src/ap/correct.js";
+import type { CorrectionFields } from "../../../src/lib/correctionFields.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 import type { PaymentDossier } from "../../../src/dossier/dossier.js";

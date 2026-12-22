@@ -6,7 +6,7 @@
 import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIX_JS, FIX_WORDS } from "../cloud/src/consoleFix.js";
-import { CorrectionSchema } from "../src/ap/correct.js";
+import { CorrectionSchema } from "../src/lib/correctionFields.js";
 import type { DB } from "../src/db/open.js";
 import { I18N_JS } from "../src/ui/i18n.js";
 import { EN } from "./fakes/apInvoices.js";

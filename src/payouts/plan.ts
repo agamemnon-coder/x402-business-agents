@@ -224,7 +224,7 @@ export async function proposeSupplierPayment(
   if (!rid.ok) return escalate(rid.reason);
   // A file made for the company's own bank under this id that a restored ledger forgot (./outside.ts).
   const filed = await filedRefusal(outsideOf(rail), rid.requestId);
-  if (filed) return escalate(filed);
+  if (filed) return escalate(filed.words);
   const paying = pp.paying;
   const feeBps = pp.feeBps;
   const feeTo = pp.feeTo;

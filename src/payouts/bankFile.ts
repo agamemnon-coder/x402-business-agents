@@ -306,7 +306,7 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   if (outside) {
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
     const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha });
-    if (why) { recordBlocked(db, proposalId, why, now, "paid_before_restore"); throw new Error(why); }
+    if (why) { recordBlocked(db, proposalId, why.words, now, why.check); throw new Error(why.words); }
   }
   let creditorIban = "";
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {

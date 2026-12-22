@@ -11,27 +11,18 @@
 //     (withCorrection below). What people said or began on the old values ends with them: their word that it is no copy,
 //     and a new supplier asked for with the old name or account. One already before the CFO is decided there first.
 //
-// This file: what may be typed, the refusals, the record, and what the checks add for a corrected invoice.
-import { z } from "zod";
+// This file: the refusals, the record, and what the checks add for a corrected invoice.
 import { ibanSha } from "../agents/invoice.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { pastExpiry } from "../policy/approvals.js";
 import { sameName } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
+import { CorrectionSchema, type CorrectionFields } from "../lib/correctionFields.js";
 import { asHeld, endClearance } from "./holdClearance.js";
 import { payableAccount, type ApStatus, type Finding } from "./checkerCore.js";
 import { cleanText, ibanValid, realDate, type ApReading } from "./reading.js";
 import { apInvoice, setStatus, type ApInvoiceRow } from "./store.js";
-
-/** What a person may type; a field left out stays as it was read. Anything else is refused. */
-export const CorrectionSchema = z.object({
-  vendor: z.string().max(200), invoice_no: z.string().max(80), issue_date: z.string().max(10), due_date: z.string().max(10), currency: z.string().max(8),
-  subtotal: z.string().max(40), tax: z.string().max(40), total: z.string().max(40), iban: z.string().max(60), bic: z.string().max(20), reference: z.string().max(140),
-  /** Only that it is a credit note: a credit note never becomes an invoice by a correction. */
-  credit_note: z.literal(true), credits_invoice_no: z.string().max(80),
-}).partial().strict();
-export type CorrectionFields = z.infer<typeof CorrectionSchema>;
 
 /** The fields in the order they are always named, with their words. */
 const NAMES = {

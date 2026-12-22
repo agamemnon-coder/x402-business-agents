@@ -24,7 +24,7 @@ import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
 import { pilotWindow } from "../pilotWindow.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
-import { CorrectionSchema } from "../../../src/ap/correct.js";
+import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";

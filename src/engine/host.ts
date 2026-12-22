@@ -28,7 +28,8 @@ import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
 import { clearPossibleDuplicate, clearReasons, correctReading, holdClearRefusal, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
-import { correctionOf, correctionRefused, correctionView, type CorrectionFields } from "../ap/correct.js";
+import { correctionOf, correctionRefused, correctionView } from "../ap/correct.js";
+import type { CorrectionFields } from "../lib/correctionFields.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -281,6 +282,8 @@ export interface ProposalView {
   facts: [string, string][];
   /** What the phone's approval page warns about (a payee that is not the supplier, an amount that is not on the invoice). */
   warnings: string[];
+  /** The same facts and warnings in the other language, for a reader who does not read the company's. Absent when they are the same. */
+  other_language?: { lang: "en" | "nl"; facts: [string, string][]; warnings: string[] };
   /**
    * A high-risk payment (src/policy/secondKey.ts), while it waits: why, what the page says, which security keys may sign
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
@@ -1115,7 +1118,8 @@ export class EngineHost {
     const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json FROM proposals WHERE proposal_id = ?").get(id) as
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string } | undefined;
     if (!p) return null;
-    const { facts, warnings } = termsFacts(JSON.parse(p.terms_json) as Record<string, unknown>, this.deps.company.lang);
+    const shownTerms = JSON.parse(p.terms_json) as Record<string, unknown>, other = this.deps.company.lang === "nl" ? "en" : "nl";
+    const { facts, warnings } = termsFacts(shownTerms, this.deps.company.lang), inOther = termsFacts(shownTerms, other);
     const reasons = p.status === "PENDING_APPROVAL" ? secondKeyReasons(this.deps.db, p, this.now()) : [];
     let second_key: ProposalView["second_key"];
     if (reasons.length) {
@@ -1144,10 +1148,12 @@ export class EngineHost {
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
     // Before it is signed, and while it can still be cancelled: the bank may show this bill paid already, outside Purser.
     const billId = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? (this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { id: string } | undefined)?.id : undefined;
-    const bill = billId ? apInvoice(this.deps.db, billId) : null, lang = this.deps.company.lang === "nl" ? "nl" : "en";
-    const strays = bill ? this.strayLines(bill).map((l) => unmatchedWarning(l, lang)) : [];
+    const bill = billId ? apInvoice(this.deps.db, billId) : null, lines = bill ? this.strayLines(bill) : [];
+    // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
+    const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
+    const said = { facts, warnings: [...warnings, ...held, ...strays(other === "en" ? "nl" : "en")] }, saidOther = { facts: inOther.facts, warnings: [...inOther.warnings, ...held, ...strays(other)] };
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held, ...strays], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
 
