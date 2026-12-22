@@ -15,6 +15,7 @@
 // line. A new row adds the optional fields: name, line, kind, rate (and product, for the one run that is the product).
 
 import { soaks } from "../airwallex/soakRecords.js";
+import { BADGE_INK, badgeColour, CI_SHIELD } from "../ui/badgeLook.js";
 import { altaLabel } from "../ui/formerly.js";
 import { readFileSync } from "node:fs";
 import { AIRI_RUN_FILE, AIRI_RUN_LOG, airiRun } from "./airiRun.js";
@@ -1134,7 +1135,7 @@ export function runsReadme(all: RunRow[] = liveRuns()): string {
   // 17 Nov (owner): the header every judge-facing README shares. 26 Nov (docs wave 2): the centred form, as the other
   // READMEs in docs/ (test/readme-headers.test.ts): the mark, the title, one bold sentence, badges read from the rows
   // below, and a jump row.
-  const shield = (label: string, msg: string, colour: string) => `https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${encodeURIComponent(msg.replace(/-/g, "--").replace(/ /g, "_"))}-${colour}?style=flat-square&labelColor=1f2937`;
+  const shield = (label: string, msg: string, colour: string) => `https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${encodeURIComponent(msg.replace(/-/g, "--").replace(/ /g, "_"))}-${badgeColour(colour)}?style=flat-square&labelColor=${BADGE_INK}`;
   const lastDate = lastLive(live).date;
   return `<div align="center">
 
@@ -1144,7 +1145,7 @@ export function runsReadme(all: RunRow[] = liveRuns()): string {
 
 **Every live run, newest first, with what ran, what was checked, its ids and its files; test money only.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Live runs: ${live.length}](${shield("live runs", String(live.length), "10b981")})](#every-live-run)&nbsp;[![Last live run: ${lastDate}](${shield("last live run", lastDate, "8b5cf6")})](#every-live-run)&nbsp;[![Partial runs: ${partial.length}; rehearsals and dry runs: ${rehearsals.length}](${shield("not counted as live", `${partial.length} partial · ${rehearsals.length} rehearsals`, "64748b")})](#partial-runs)&nbsp;[![Test money only](${shield("money", "test only", "f59e0b")})](../../README.md#built-with)
+[![CI](${CI_SHIELD})](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Live runs: ${live.length}](${shield("live runs", String(live.length), "10b981")})](#every-live-run)&nbsp;[![Last live run: ${lastDate}](${shield("last live run", lastDate, "8b5cf6")})](#every-live-run)&nbsp;[![Partial runs: ${partial.length}; rehearsals and dry runs: ${rehearsals.length}](${shield("not counted as live", `${partial.length} partial · ${rehearsals.length} rehearsals`, "64748b")})](#partial-runs)&nbsp;[![Test money only](${shield("money", "test only", "f59e0b")})](../../README.md#built-with)
 
 [Every live run](#every-live-run) · [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) · [/runs on the site](https://kit11.max-31b.workers.dev/runs)
 

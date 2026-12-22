@@ -32,8 +32,8 @@ describe("Purser's mark in the README and docs/assets", () => {
   // moved to the gallery (docs/gallery.md).
   it("opens the README, and is the feather in the banner (in the gallery) and in the link-preview card: the same as the site header", () => {
     // 13 Dec 2026 (Max: "really upgrade it"): the README opens with the hero banner (scripts/readme-visuals.ts), the mark in it.
-    expect(read("README.md").split("\n").slice(0, 3)).toEqual(['<div align="center">', "", heroLine()]);
-    for (const t of ["dark", "light"]) for (const d of paths(header)) expect(read(`${DIR}/hero-${t}.svg`)).toContain(d);
+    expect(read("README.md").split("\n").filter((l) => l.trim() && !l.startsWith("<!--")).slice(0, 2)).toEqual(['<div align="center">', heroLine()]);
+    for (const t of ["dark", "light"]) for (const d of paths(header)) expect(read(`${DIR}/hero-wide-${t}.svg`)).toContain(d);
     expect(readmeFull()).toContain('srcset="docs/assets/readme/banner-dark.png"><img src="docs/assets/readme/banner-light.png"');
     for (const d of paths(header)) expect(read("scripts/readme-banner.html")).toContain(d);
     for (const d of paths(header)) expect(read("docs/assets/social-preview.svg")).toContain(d);

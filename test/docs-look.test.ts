@@ -155,12 +155,13 @@ describe("the Markdown pages in the README's house style", () => {
   });
 
   // GitHub shows an SVG as an image: it strips scripts, so an animation is CSS inside the file; each one small.
-  for (const f of BADGED) it(`${f}: every SVG it shows exists, is under 30 KB and has no script`, () => {
+  // 22 Dec 2026: the words are outlines of the site's typeface (scripts/mona.ts), so a page of words is up to 64 KB.
+  for (const f of BADGED) it(`${f}: every SVG it shows exists, is small and has no script`, () => {
     for (const t of targets(read(f)).filter((x) => /\.svg(#.*)?$/.test(x) && !/^[a-z][a-z0-9+.-]*:/i.test(x))) {
       const u = decodeURIComponent(t.split("#")[0]!), p = u.startsWith("/") ? u.slice(1) : posix.join(posix.dirname(f), u);
       expect({ f, p, there: exists(p) }).toEqual({ f, p, there: true });
       const svg = read(p);
-      expect({ p, small: statSync(`${ROOT}${p}`).size < 30 * 1024 }).toEqual({ p, small: true });
+      expect({ p, small: statSync(`${ROOT}${p}`).size < 64 * 1024 }).toEqual({ p, small: true });
       expect({ p, script: /<script|\son[a-z]+=|javascript:/i.test(svg) }).toEqual({ p, script: false });
     }
   });

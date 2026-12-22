@@ -6,7 +6,7 @@
 
 **Een korte overeenkomst voor een onderneming die Purser met testgeld uitprobeert: 30 dagen en ten hoogste 100 facturen, kosteloos, geen garantie, een aansprakelijkheidsbeperking, geheimhouding, de verwerkersovereenkomst als bijlage, AI-uitvoer als advies, en de CFO van de onderneming die iedere betaling goedkeurt.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Getekend: met niemand](https://img.shields.io/badge/getekend-met_niemand-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-pilot_agreement-5996f9?style=flat-square&labelColor=1f2937)](pilot-agreement.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Getekend: met niemand](https://img.shields.io/badge/getekend-met_niemand-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-pilot_agreement-007f78?style=flat-square&labelColor=0b1c2c)](pilot-agreement.md)
 
 </div>
 

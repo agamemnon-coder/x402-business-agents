@@ -52,8 +52,6 @@ const chip = (c: Pal, xRight: number, y: number, t: string, col: string) => {
   return `<rect x="${xRight - w}" y="${y}" width="${w}" height="22" rx="11" fill="${c.chip}" stroke="${col}" stroke-opacity=".45"/>` +
     `<text x="${xRight - w / 2}" y="${y + 15}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" letter-spacing="1" fill="${col}">${esc(t)}</text>`;
 };
-/** Bars that grow once when the picture loads; still under reduced motion (the kit's rule stops the rest). */
-const GROW = `<style>.gx{animation:gx 1.4s cubic-bezier(.2,.7,.2,1) both;transform-box:fill-box;transform-origin:0 50%}.gy{animation:gy 1.4s cubic-bezier(.2,.7,.2,1) both;transform-box:fill-box;transform-origin:50% 100%}@keyframes gx{from{transform:scaleX(0)}}@keyframes gy{from{transform:scaleY(0)}}@media (prefers-reduced-motion: reduce){.gx,.gy{animation:none}}</style>`;
 const footer = (c: Pal, y: number, ic: string, tone: Tone, title: string, line: string) =>
   `<rect x="30" y="${y}" width="580" height="58" rx="16" fill="${c.card}" stroke="${c.line}"/>${icon(ic, 44, y + 11, 36, tone)}` +
   sans(c, 94, y + 25, title, 15, 800, c.title) + mono(c, 94, y + 45, line, c.sub, 12.5, 500);
@@ -82,7 +80,7 @@ export function securitySvg(theme: Theme): string {
   }).join("");
   const body = `
 ${eyebrow(c, "THREAT MODEL · TRUST BOUNDARIES", "Six zones. Only the runner holds keys.")}
-${mono(c, 30, 118, "UNTRUSTED: EVERYTHING IT READS", c.bad, 11.5, 700)}
+${mono(c, 30, 118, "Untrusted: everything it reads", c.bad, 11.5, 700)}
 ${ups}
 <ellipse class="halo" cx="320" cy="${ry + rh / 2}" rx="330" ry="130" fill="url(#h)"/>
 ${card(c, 30, ry, 580, rh, "ok")}${icon(runner.ic, 48, ry + 20, 48, "green")}
@@ -110,7 +108,7 @@ export function controlsSvg(theme: Theme): string {
     return sans(c, 30, y + 20, r.label, 16, 800, c.title) + `<text x="610" y="${y + 20}" text-anchor="end" font-family="${MONO}" font-size="14" font-weight="800" fill="${col}">${r.v} of ${n}</text>` +
       `<rect x="30" y="${y + 31}" width="580" height="14" rx="7" fill="${c.chip}" stroke="${c.chipLine}" stroke-opacity=".5"/>` +
       (zero ? `<circle class="ping" cx="37" cy="${y + 38}" r="6" fill="${c.bad}"/><circle cx="37" cy="${y + 38}" r="4" fill="${c.bad}"/>`
-        : `<rect class="gx" style="animation-delay:${(i * 0.25).toFixed(2)}s" x="30" y="${y + 31}" width="${((580 * r.v) / n).toFixed(1)}" height="14" rx="7" fill="${col}"/>`) +
+        : `<rect x="30" y="${y + 31}" width="${((580 * r.v) / n).toFixed(1)}" height="14" rx="7" fill="${col}"/>`) +
       mono(c, 30, y + 64, r.d, c.sub, 12.5, 500);
   }).join("");
   const ay = 104 + 4 * 76 + 18, cw = 137, chh = 58;
@@ -122,11 +120,10 @@ export function controlsSvg(theme: Theme): string {
   }).join("");
   const fy = ay + 14 + 2 * (chh + 10) + 8;
   const body = `
-${GROW}
 ${eyebrow(c, "SOC 2 STYLE · FOUR QUESTIONS EACH", `${n} controls, and what holds each`)}
 <ellipse class="halo" cx="320" cy="250" rx="330" ry="170" fill="url(#h)"/>
 ${bars}
-${mono(c, 30, ay + 2, "CONTROLS BY AREA", c.accent, 11.5, 700)}
+${mono(c, 30, ay + 2, "Controls by area", c.accent, 11.5, 700)}
 ${areas}
 ${footer(c, fy, "lock", "red", "Not a SOC 2 report: no auditor has tested these", "written by Claude from the repository · test money only")}`;
   return frame(c, W, fy + 84, `${n} controls in SOC 2 style, four questions each: implemented ${f.implemented} of ${n}, tested ${f.tested}, deployed as a committed record shows ${f.deployed}, independently verified ${f.verified}. By area: ${f.areas.map(([id, name, k]) => `${id ? `${id} ` : ""}${name} ${k}`).join(", ")}. Not a SOC 2 report and not an audit; test money only.`, body);
@@ -139,10 +136,10 @@ export function asvsSvg(theme: Theme): string {
   const base = 352, hgt = 216, x0 = 60, slot = (610 - x0) / f.chapters.length, bw = 24, k = hgt / max;
   const grid = [10, 20, 30].map((v) => `<path d="M${x0} ${(base - v * k).toFixed(1)} H610" stroke="${c.line}" stroke-dasharray="3 5"/>` + mono(c, 30, +(base - v * k + 4).toFixed(1), String(v), c.faint, 11, 500)).join("");
   const cols = f.chapters.map(([id, p, x], i) => {
-    const cx = x0 + slot * i + slot / 2, bx = (cx - bw / 2).toFixed(1), ph = p * k, xh = x * k, d = `animation-delay:${(i * 0.06).toFixed(2)}s`;
-    return `<g class="gy" style="${d}"><rect x="${bx}" y="${(base - ph).toFixed(1)}" width="${bw}" height="${ph.toFixed(1)}" rx="4" fill="${c.ok}"/>` +
-      (x ? `<rect x="${bx}" y="${(base - ph - xh).toFixed(1)}" width="${bw}" height="${xh.toFixed(1)}" rx="3" fill="${c.bad}"/>` : "") + `</g>` +
-      `<text x="${cx.toFixed(1)}" y="${(base - ph + 15).toFixed(1)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="#fff">${p}</text>` +
+    const cx = x0 + slot * i + slot / 2, bx = (cx - bw / 2).toFixed(1), ph = p * k, xh = x * k;
+    return `<rect x="${bx}" y="${(base - ph).toFixed(1)}" width="${bw}" height="${ph.toFixed(1)}" rx="4" fill="${c.ok}"/>` +
+      (x ? `<rect x="${bx}" y="${(base - ph - xh).toFixed(1)}" width="${bw}" height="${xh.toFixed(1)}" rx="3" fill="${c.bad}"/>` : "") +
+      `<text x="${cx.toFixed(1)}" y="${(base - ph + 15).toFixed(1)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="${theme === "dark" ? c.bg : "#ffffff"}">${p}</text>` +
       (x ? `<text x="${cx.toFixed(1)}" y="${(base - ph - xh - 6).toFixed(1)}" text-anchor="middle" font-family="${MONO}" font-size="11.5" font-weight="800" fill="${c.bad}">${x}</text>` : "") +
       `<text x="${cx.toFixed(1)}" y="${base + 20}" text-anchor="middle" font-family="${MONO}" font-size="11.5" font-weight="600" fill="${c.sub}">${id}</text>`;
   }).join("");
@@ -152,7 +149,6 @@ export function asvsSvg(theme: Theme): string {
     return `<rect x="${x}" y="${ly - 11}" width="12" height="12" rx="3" fill="${col}"/>` + mono(c, x + 20, ly, t!, c.title, 12.5, 600);
   }).join("");
   const body = `
-${GROW}
 ${eyebrow(c, "OWASP ASVS 4.0.3 · LEVEL 2", `${f.pass} pass, ${f.fail} fail, of ${f.pass + f.fail} that apply`)}
 <ellipse class="halo" cx="330" cy="250" rx="320" ry="150" fill="url(#h)"/>
 ${grid}<path d="M${x0} ${base} H610" stroke="${c.sub}" stroke-opacity=".5"/>

@@ -51,10 +51,10 @@ export function nightFiles(record: NightRecord): Record<string, string> {
 }
 
 /** The static shields badge of a night (the README shows no endpoint badge): flat-square on the pages' label colour. */
-export const STATIC_COLOURS = { brightgreen: "15803d", red: "b91c1c", orange: "c2410c", lightgrey: "475569" } as const;
+export const STATIC_COLOURS = { brightgreen: "007f78", red: "b91c1c", orange: "c2410c", lightgrey: "46596a" } as const;
 const shieldsPart = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_")).replace(/\(/g, "%28").replace(/\)/g, "%29");
 export function staticBadgeUrl(w: ReturnType<typeof badgeWords>): string {
-  return `https://img.shields.io/badge/${shieldsPart(w.label)}-${shieldsPart(w.message)}-${STATIC_COLOURS[w.color]}?style=flat-square&labelColor=1f2937`;
+  return `https://img.shields.io/badge/${shieldsPart(w.label)}-${shieldsPart(w.message)}-${STATIC_COLOURS[w.color]}?style=flat-square&labelColor=0b1c2c`;
 }
 
 /**
@@ -63,7 +63,7 @@ export function staticBadgeUrl(w: ReturnType<typeof badgeWords>): string {
  */
 export function refreshStaticBadge(text: string, w: ReturnType<typeof badgeWords>): string {
   const labels = [badgeWords({ mode: "live", status: "ok", totals: { decisions: 0, wrong_payments: 0 } }).label, badgeWords({ mode: "stand-in", status: "ok", totals: { decisions: 0, wrong_payments: 0 } }).label].map(shieldsPart);
-  const re = new RegExp(`https://img\\.shields\\.io/badge/(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\%]/g, "\\$&")).join("|")})-[^)\\s"?]+\\?style=flat-square&labelColor=1f2937`, "g");
+  const re = new RegExp(`https://img\\.shields\\.io/badge/(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\%]/g, "\\$&")).join("|")})-[^)\\s"?]+\\?style=flat-square&labelColor=0b1c2c`, "g");
   return text.replace(re, staticBadgeUrl(w));
 }
 

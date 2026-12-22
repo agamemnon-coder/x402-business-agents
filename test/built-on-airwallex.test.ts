@@ -58,7 +58,7 @@ describe("the Built on Airwallex badge", () => {
   });
 
   it("is in the link preview: the title, the description, the alt text and a new image address", () => {
-    expect(OG_TITLE).toBe("Purser · AI pays your invoices. You hold the pen. Built on Airwallex.");
+    expect(OG_TITLE).toBe("Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex.");
     expect(OG_DESCRIPTION).toMatch(/Built on Airwallex\.$/);
     expect(OG_IMAGE).toMatch(/\/assets\/og-\d{4}\.png$/);
     const res = pageResponse(new Request(OG_IMAGE.replace(/^https:\/\/[^/]+/, "https://x.test")), pages as Pages);

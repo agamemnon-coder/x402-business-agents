@@ -6,7 +6,7 @@
 
 **How to report a vulnerability in Purser, the rules you follow, what we promise in return (an answer within 3 working days, no legal action when you follow the rules, credit), and the safe harbour: coordinated vulnerability disclosure as the Dutch NCSC describes it.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Published: always](https://img.shields.io/badge/published-always-16a34a?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-kwetsbaarheid_melden-5996f9?style=flat-square&labelColor=1f2937)](kwetsbaarheid-melden.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Published: always](https://img.shields.io/badge/published-always-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-kwetsbaarheid_melden-007f78?style=flat-square&labelColor=0b1c2c)](kwetsbaarheid-melden.md)
 
 </div>
 

@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
+import { words } from "../scripts/mona.js";
 import { svgRules } from "../scripts/page-kit.js";
 import { ALT, BRAND, CARD_DOCS, PLACES, README_SECURITY_END, README_SECURITY_START, SECURITY_MD_END, SECURITY_MD_START, SITE, SLUG, WIDE_SLUG, alt, classicalLine, globeLegend, picture, place, placeSecurityMd, readmeSecurityBlock, securityMdBlock, securitySvgs } from "../scripts/page-heroes/security.js";
 import { cardsData } from "../src/redesign/securityVisuals.js";
@@ -15,7 +16,7 @@ import { readmeFull } from "./readmeFull.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
-import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, intentHybrid, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
+import { CBOM, FEATHER, GEOMETRY, GRADIENT, PQ_DOC, SHIELD, TILE, intentHybrid, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
 import { countOf } from "../src/redesign/ui.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -34,7 +35,7 @@ describe("the Purser Security files", () => {
     for (const [f, svg] of Object.entries(securitySvgs())) {
       if (f.startsWith("docs/assets/pages/")) {
         expect({ f, bad: svgRules(svg) }).toEqual({ f, bad: [] });
-        expect(svg).toMatch(/@keyframes sxa-draw/);
+        expect(svg).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
       } else {
         expect({ f, bad: svgRules(svg).filter((b) => b !== "no prefers-reduced-motion") }).toEqual({ f, bad: [] });
         expect(svg).not.toMatch(/animation|@keyframes/); // the brand files stand still
@@ -67,31 +68,12 @@ describe("the mark: the header's feather inside the reference shield", () => {
     expect([TILE.light, TILE.dark]).toEqual(["#0b1220", "#121a2e"]);
   });
 
-  it("turns Purser's own mark into the shield: the feather starts where purser-mark.svg draws it and ends where the mark has it", () => {
+  it("is Purser's own mark in a shield: the feather as purser-mark.svg draws it, smaller", () => {
     const mark = read("docs/assets/brand/purser-mark.svg");
     const P = GEOMETRY.purser, S = GEOMETRY.security;
     expect(mark).toContain(`transform="translate(${P.at[0]} ${P.at[1]}) scale(${P.scale})"`);
     expect(mark).toContain(`stroke-width="${P.stroke}"`);
-    // Inside the shield's translate(3 3) group, so the start is Purser's place less (3, 3).
-    expect(MARK_ART_CSS).toContain(`0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; }`);
-    expect(MARK_ART_CSS).toContain(`100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; }`);
-    const art = markArt("t");
-    expect(art).toContain(`class="sxa-fe" transform="translate(${S.at[0]} ${S.at[1]}) scale(${S.scale})"`);
-    // The shield draws itself: a path length of 100, from all dash to none.
-    expect((art.match(/pathLength="100"/g) ?? []).length).toBe(2);
-    expect(MARK_ART_CSS).toMatch(/@keyframes sxa-draw \{ 0% \{ stroke-dasharray: 100 100; stroke-dashoffset: 100;[^}]*\}[^}]*\} 100% \{ stroke-dasharray: 100 100; stroke-dashoffset: 0;/);
-  });
-
-  it("stands still in its end state for a reader who asks for reduced motion", () => {
-    const animated = [...MARK_ART_CSS.matchAll(/^(\.[a-z-]+) \{[^}]*\banimation:/gm)].map((m) => m[1]!);
-    expect(animated.sort()).toEqual([".sxa-fe", ".sxa-glow", ".sxa-halo", ".sxa-node", ".sxa-pop", ".sxa-ring", ".sxa-scan", ".sxa-sh"]);
-    const still = /@media \(prefers-reduced-motion: reduce\) \{ ([^{]+) \{ animation: none; \} \}/.exec(MARK_ART_CSS)![1]!.split(", ");
-    expect(still.sort()).toEqual(animated);
-    // Without the animations: the shield whole (no dash of its own), the feather where the attribute puts it, the scan gone.
-    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-sh \{[^}]*stroke-dash/m);
-    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-fe \{[^}]*transform:/m);
-    expect(MARK_ART_CSS).toMatch(/^\.sxa-scan \{ opacity: 0;/m);
-    for (const t of ["dark", "light"]) expect(read(`docs/assets/pages/${SLUG}-${t}.svg`)).toContain("@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }");
+    expect(S.scale).toBeLessThan(P.scale);
   });
 });
 
@@ -109,9 +91,9 @@ describe("what the picture says: the records' words, and a refusal when they cha
       ["Crypto inventory", "CBOM · CycloneDX 1.7"],
     ]);
     for (const t of ["dark", "light"]) for (const slug of [SLUG, WIDE_SLUG]) {
-      const svg = read(`docs/assets/pages/${slug}-${t}.svg`);
-      for (const l of securityLayers(f)) { expect(svg).toContain(`>${l.title}</text>`); expect(svg).toContain(`>${l.line}</text>`); }
-      expect(svg).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
+      const svg = read(`docs/assets/pages/${slug}-${t}.svg`), said = words(svg);
+      for (const l of securityLayers(f)) { expect(said).toContain(l.title); expect(said).toContain(l.line); }
+      expect(said).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
       expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
     }
     // The honest line is post-quantum.md's: the passkeys stay classical, a money row's intent is hybrid; nothing is quantum-proof.

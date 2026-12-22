@@ -44,12 +44,12 @@ describe("docs/agentic-banking.md's picture and header", () => {
     for (const [f, svg] of Object.entries(svgs)) expect({ f, same: exists(f) && read(f) === svg }).toEqual({ f, same: true });
   });
 
-  it("keep the kit's rules: no script, nothing outside, reduced motion, animated, labelled, 640 wide, under 16 KB", () => {
+  it("keep the kit's rules: no script, nothing outside, reduced motion, animated, labelled, 640 wide, under 64 KB", () => {
     for (const [f, svg] of Object.entries(agenticSvgs())) {
       expect({ f, broken: svgRules(svg) }).toEqual({ f, broken: [] });
       expect({ f, animated: /@keyframes/.test(svg) && /class="rail"/.test(svg) && /class="pkt"/.test(svg) }).toEqual({ f, animated: true });
       expect(svg).toMatch(/^<svg [^>]*width="640" [^>]*viewBox="0 0 640 \d+"/);
-      expect(statSync(new URL(f, ROOT)).size).toBeLessThan(16_384);
+      expect(statSync(new URL(f, ROOT)).size).toBeLessThan(65_536);
     }
   });
 

@@ -93,7 +93,7 @@ ${icon("face", 34, midY + 11, 38, "green")}
 <circle class="ping" cx="53" cy="${midY + 30}" r="18" fill="none" stroke="${c.ok}" stroke-width="1.6"/>
 <text x="${CX}" y="${midY + 26}" font-family="${FONT}" font-size="16.5" font-weight="800" fill="${c.title}">${esc(MIDDLE.title)}</text>
 ${mono(c, CX, midY + 46, MIDDLE.code, c.ok, 12.5, 600)}
-<text class="lock" x="594" y="${midY + 36}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="800" fill="${c.ok}">AI ADVISES</text>
+<text class="lock" x="594" y="${midY + 36}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="800" fill="${c.ok}">AI advises</text>
 ${group(c, top2 - 14, "AROUND THE CODE")}
 ${cards(c, AROUND, top2)}
 <text x="30" y="${end2 + 34}" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc("Forks never reach a model · the key is a repository secret · test money only")}</text>`;

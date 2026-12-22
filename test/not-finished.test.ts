@@ -34,9 +34,9 @@ describe("what is not finished", () => {
     expect(README.split("\n").length).toBeLessThan(160);
     expect(README.slice(0, README.indexOf("\n## Why\n"))).toContain("](#what-is-not-finished)");
     expect(JUDGES).toContain(notFinishedMarkdown());
-    const link = README.indexOf("| Judges | [JUDGES.md](JUDGES.md)");
+    const link = README.indexOf("- **Judges:** [JUDGES.md](JUDGES.md)");
     expect(link).toBeGreaterThan(0);
-    expect(link).toBeLessThan(at);
+    expect(link).toBeGreaterThan(at); // since 22 Dec 2026 the limits come before the links
     for (const h of ["## The 2-minute path", "## What is real, and what is sandbox", "## How to verify it yourself", "## The honest limits"]) expect(JUDGES).toContain(`\n${h}\n`);
   });
   it("is on /security as its own section, #not-finished, with the judges' questions", () => {

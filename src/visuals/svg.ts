@@ -323,13 +323,13 @@ export function refusalsSvg(items: RailRefusal[], href: (path: string) => string
 
 export const SOCIAL_SIZE = { width: 1200, height: 630 } as const;
 export const SOCIAL_SENTENCE = "AI agents spend company money only within limits the CFO signs with Face ID.";
-/** The line on the link preview: the site's own (HERO, src/config/brand.ts), one sentence a line (21 Dec 2026). */
+/** The line on the link preview: the site's own (HERO, src/config/brand.ts), one sentence a line, the second over two (22 Dec 2026). */
 export const SOCIAL_LINE = HERO.split(/(?<=\.) /) as [string, string];
 /** Purser's mark (a feather, the favicon's), as 24-unit paths. */
 const MARK_PATHS = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"];
 
-/** The small line under it: what Purser does, as docs/security.md says it ("nothing above the limits is paid"). */
-export const SOCIAL_SUB = ["Agents pay suppliers within your rules.", "The CFO signs with Face ID."] as const;
+/** The small line under it: why, in Home's own words (HOME_LEAD, src/redesign/home.ts). */
+export const SOCIAL_SUB = ["AI agents can make mistakes. So above your limit,", "nothing is paid until you sign the exact amount."] as const;
 /** The quiet tag, top right: everything Purser runs is test money. */
 export const SOCIAL_TEST = "Test money only";
 /**
@@ -382,9 +382,9 @@ export function socialSvg(_site?: string, logo?: string): string {
     text(156, 111, ["Purser"], "s-name", 0),
     `<rect class="s-tag" x="${tagX}" y="526" width="${tagW}" height="58" rx="29"/>`,
     text(tagX + 27, 561, [SOCIAL_TEST], "s-tagt", 0),
-    text(72, 264, [SOCIAL_LINE[0]], "s-line", 0),
-    text(72, 346, [SOCIAL_LINE[1]], "s-line s-line2", 0),
-    text(72, 416, [...SOCIAL_SUB], "s-sub", 42),
+    text(72, 228, [SOCIAL_LINE[0]], "s-line", 0),
+    text(72, 304, SOCIAL_LINE[1].split(/ (?=the big)/), "s-line s-line2", 76),
+    text(72, 432, [...SOCIAL_SUB], "s-sub", 38),
     ...(logo ? [builtOn(logo)] : []),
   ];
   const css = `.pv .s-bg { fill: #eef3f4; } .pv .s-veil { fill: url(#s-veil); }
@@ -393,8 +393,8 @@ export function socialSvg(_site?: string, logo?: string): string {
 .pv .s-mark { fill: #0b1c2c; }
 .pv .s-feather path { fill: none; stroke: #ffffff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .pv .s-name { font-size: 40px; font-weight: 720; letter-spacing: -.035em; fill: #0b1c2c; }
-.pv .s-line { font-size: 74px; font-weight: 760; letter-spacing: -.05em; fill: #0b1c2c; } .pv .s-line2 { fill: #1f3fd6; }
-.pv .s-sub { font-size: 30px; font-weight: 500; letter-spacing: -.012em; fill: #46596a; }
+.pv .s-line { font-size: 70px; font-weight: 760; letter-spacing: -.05em; fill: #0b1c2c; } .pv .s-line2 { fill: #1f3fd6; }
+.pv .s-sub { font-size: 27px; font-weight: 500; letter-spacing: -.012em; fill: #46596a; }
 .pv .s-pill { fill: #ffffff; }
 .pv .s-bw { font-size: 21px; font-weight: 600; letter-spacing: -.01em; fill: #0b1c2c; }
 .pv .s-tag { fill: none; stroke: #c5d1d6; stroke-width: 1.5; }

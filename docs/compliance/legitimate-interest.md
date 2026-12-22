@@ -6,7 +6,7 @@
 
 **For every processing activity on GDPR Art. 6(1)(f): the purpose test, the necessity test and the balancing test, and what follows.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-30](https://img.shields.io/badge/review_by-2027--05--30-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](https://img.shields.io/badge/GDPR-Art._6%281%29%28f%29-0ea5e9?style=flat-square&labelColor=1f2937)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-475569?style=flat-square&labelColor=1f2937)](#document-control)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-30](https://img.shields.io/badge/review_by-2027--05--30-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](https://img.shields.io/badge/GDPR-Art._6%281%29%28f%29-007f78?style=flat-square&labelColor=0b1c2c)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [How](#how-each-is-assessed) · [R1](#r1) · [R2](#r2) · [R5](#r5) · [R6](#r6) · [R8](#r8) · [R11](#r11) · [R12](#r12) · [R18](#r18) · [Not on (f)](#not-on-f)
 

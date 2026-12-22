@@ -6,7 +6,7 @@
 
 **Geen trackingcookies, geen advertenties, geen cookiebanner: de paar cookies die Purser plaatst zijn strikt noodzakelijk voor een inlog die u zelf start, bezoekers worden zonder cookies geteld, en uw browser bewaart uw instellingen op uw eigen apparaat.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Trackingcookies: geen](https://img.shields.io/badge/trackingcookies-geen-16a34a?style=flat-square&labelColor=1f2937)](#1-in-het-kort)&nbsp;[![English](https://img.shields.io/badge/English-cookie_statement-5996f9?style=flat-square&labelColor=1f2937)](cookie-statement.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Trackingcookies: geen](https://img.shields.io/badge/trackingcookies-geen-007f78?style=flat-square&labelColor=0b1c2c)](#1-in-het-kort)&nbsp;[![English](https://img.shields.io/badge/English-cookie_statement-007f78?style=flat-square&labelColor=0b1c2c)](cookie-statement.md)
 
 </div>
 

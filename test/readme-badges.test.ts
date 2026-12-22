@@ -5,6 +5,7 @@ import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { partnerTiles } from "../src/redesign/proofRuns.js";
 import { longRun } from "../src/redesign/run.js";
 import { README_WHAT } from "../src/config/brand.js";
+import { BADGE_SLATE, BADGE_TEAL, CI_SHIELD, restyleBadges } from "../src/ui/badgeLook.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkResolves, nextNonBlank, shieldsText } from "./support/docFacts.js";
 import { heroLine } from "../scripts/readme-visuals.js";
@@ -36,7 +37,7 @@ const lines = readme.split("\n");
 // Review, 21 Nov: the first screen keeps CI, OpenSSF, the partners' sandbox and testnet badges and test money first;
 // the rest (the tests, coverage, Claude with its scope, CodeQL, the licence and the quality badges) under the one-line
 // value, in one row.
-const topLine = lines.find((l) => l.includes("actions/workflows/ci.yml/badge.svg")) ?? "";
+const topLine = lines.find((l) => l.startsWith("[![CI](")) ?? "";
 const qualityLine = lines.find((l) => l.startsWith("[![Tests: from docs/assets/test-summary.json]")) ?? "";
 const names = (l: string) => [...l.matchAll(/\[!\[([^\]]+)\]/g)].map((m) => m[1]);
 /** A static badge on the quality row, decoded: what it says (label, message) and what it links. Its colour is the
@@ -99,22 +100,23 @@ const STANDARDS_ROW: Record<string, string> = {
 };
 
 describe("README badges", () => {
-  // 13 Dec 2026, later (Max: "really upgrade it"): the row sits under the hero banner, every badge in one style
-  // (flat-square, the dark label, Purser's blue #5996f9; the CI badge is shields.io's reading of the workflow, recoloured
-  // so no green shows, and still says passing or failing in words and links the runs).
-  it("is one row on the README's front page, under the hero banner: CI, the partners as they ran, test money, the licence (13 Dec 2026)", () => {
+  // 22 Dec 2026 (the owner: the README in the site's look): one row of five under the hero and the buttons, ink and teal
+  // (src/ui/badgeLook.ts); the CI badge is shields.io's reading of the workflow, and still says passing or failing in
+  // words. What each partner ran on is under "Built with".
+  it("is one row on the README's front page, under the hero and the buttons: CI, test money, releases, OpenSSF, the licence", () => {
     const fl = front.split("\n");
-    const hero = lineOf(fl, heroLine());
-    expect(fl.slice(0, hero).filter((l) => l.trim())).toEqual(['<div align="center">']);
-    const row = fl[nextNonBlank(fl, hero)]!;
+    const row = fl.find((l) => l.startsWith("[![CI]("))!;
+    expect(fl.indexOf(row)).toBeGreaterThan(lineOf(fl, heroLine()));
+    expect(fl.indexOf(row)).toBeLessThan(fl.indexOf("## Why"));
     expect(fl.filter((l) => /\[!\[[^\]]*\]\(https:\/\//.test(l))).toEqual([row]);
-    expect(names(row)).toEqual(["CI", "Airwallex: sandbox", "Alta (formerly Metal): testnet", "Visa via Airi: sandbox", "Test money only", "License: MIT"]);
-    const colour = Object.fromEntries([...row.matchAll(/\[!\[([^\]]+)\]\(https:\/\/img\.shields\.io\/badge\/[^)]*-([0-9a-f]{6})\?style=flat-square&labelColor=0b1730\)/g)].map((m) => [m[1], m[2]]));
-    expect(colour).toEqual({ "Airwallex: sandbox": "5996f9", "Alta (formerly Metal): testnet": "5996f9", "Visa via Airi: sandbox": "5996f9", "Test money only": "5996f9", "License: MIT": "5996f9" });
+    expect(names(row)).toEqual(["CI", "Test money only", "Releases: signed and reproducible", "OpenSSF Best Practices: silver", "License: MIT"]);
+    expect(restyleBadges(row)).toBe(row);
+    for (const b of badgesOn(row).slice(1)) expect(b.img).toMatch(/-007f78\?style=flat-square&labelColor=0b1c2c$/);
     const ci = badgeNamed(row, "CI");
-    expect(ci.img).toBe("https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1730&color=5996f9&label=CI");
+    expect(ci.img).toBe(CI_SHIELD);
     expect(ci.href).toBe("https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain");
     expect(linked(row)["Test money only"]).toBe("#what-is-not-finished");
+    expect(linked(row)["OpenSSF Best Practices: silver"]).toBe("https://www.bestpractices.dev/projects/16923");
     for (const b of badgesOn(row)) if (!/^https?:/.test(b.href)) expect({ href: b.href, resolves: linkResolves("README.md", b.href, read) }).toEqual({ href: b.href, resolves: true });
     // Sandbox or testnet for a partner: at least one live run of that partner in the run records.
     const live = Object.fromEntries(partnerTiles().map((t) => [t.name, t.runs]));
@@ -162,25 +164,25 @@ describe("README badges", () => {
   });
 
   // 29 Nov (Max: "the colours tight and well ordered, it is a bit too much, only blue"): one colour per meaning, one
-  // group per row. Where it runs, slate; test money, amber; what is measured and proven, green; how it is built and
-  // released, the brand's blue. The proof row and the standards row are one line, split by a <br>.
-  it("gives each group one colour: the rails slate, test money amber, the proof green, the standards blue", () => {
-    const colour = (l: string) => Object.fromEntries([...l.matchAll(/\[!\[([^\]]+)\]\(https:\/\/img\.shields\.io\/badge\/[^)]*-([0-9a-f]{6})\?style=flat-square&labelColor=0b1730\)/g)].map((m) => [m[1], m[2]]));
-    expect(colour(topLine)).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "T:0: sandbox ledger": "475569", "Test money only": "d97706" });
+  // group per row. Since 22 Dec 2026 two colours: where it runs and test money, slate; what is measured, proven, built
+  // and released, teal (src/ui/badgeLook.ts). The proof row and the standards row are one line, split by a <br>.
+  it("gives each group one colour: the rails, OpenSSF and test money slate, the proof and the standards teal", () => {
+    const colour = (l: string) => Object.fromEntries([...l.matchAll(/\[!\[([^\]]+)\]\(https:\/\/img\.shields\.io\/badge\/[^)]*-([0-9a-f]{6})\?style=flat-square&labelColor=0b1c2c\)/g)].map((m) => [m[1], m[2]]));
+    expect(colour(topLine)).toEqual({ "OpenSSF Best Practices": BADGE_SLATE, "Airwallex: sandbox": BADGE_SLATE, "Alta (formerly Metal): testnet": BADGE_SLATE, "Visa via Airi: sandbox": BADGE_SLATE, "T:0: sandbox ledger": BADGE_SLATE, "Test money only": BADGE_SLATE });
     const [proof, standards] = qualityLine.split("<br>");
     expect(qualityLine.split("<br>")).toHaveLength(2);
-    expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
+    expect(new Set(Object.values(colour(proof!)))).toEqual(new Set([BADGE_TEAL]));
     // Every badge of the proof row is a static badge in that green (none escapes the colour check), and each row holds
     // exactly the badges listed above (PROOF_ROW, STANDARDS_ROW), each linking its record.
     expect(Object.keys(colour(proof!)).sort()).toEqual(badgesOn(proof!).map((b) => b.name).sort());
     expect(linked(proof!)).toEqual(PROOF_ROW);
     expect(linked(standards!)).toEqual(STANDARDS_ROW);
-    expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
+    expect(new Set(Object.values(colour(standards!)))).toEqual(new Set([BADGE_TEAL]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
     const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
     const judgesColours = colour(judges);
     expect(Object.keys(judgesColours)).toHaveLength((judges.match(/img\.shields\.io\/badge\//g) ?? []).length);
-    expect(judgesColours).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "T:0: sandbox ledger": "475569", "Test money only": "d97706", "Tests: from docs/assets/test-summary.json": "15803d", "Verify: offline, no keys": "15803d", "License: MIT": "2563eb" });
+    expect(judgesColours).toEqual({ "Airwallex: sandbox": BADGE_SLATE, "Alta (formerly Metal): testnet": BADGE_SLATE, "Visa via Airi: sandbox": BADGE_SLATE, "T:0: sandbox ledger": BADGE_SLATE, "Test money only": BADGE_SLATE, "Tests: from docs/assets/test-summary.json": BADGE_TEAL, "Verify: offline, no keys": BADGE_TEAL, "License: MIT": BADGE_TEAL });
   });
 
   // 21 Nov, later (Max): "make sure the rest of the badges is there too, underneath"; and the Claude badge without its date.
@@ -201,7 +203,7 @@ describe("README badges", () => {
     // the site not serving GitHub's image proxy reliably): a static shields.io badge in the row's flat-square style, grey
     // and silver as before, still linking the project's entry; its "silver" is the level docs/security/openssf-gold.md
     // records ("at the *silver* level since 19 November 2026").
-    expect(topLine).toContain("[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-c0c0c0?style=flat-square&labelColor=555555)](https://www.bestpractices.dev/projects/16923)");
+    expect(topLine).toContain("[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-46596a?style=flat-square&labelColor=0b1c2c)](https://www.bestpractices.dev/projects/16923)");
     expect(topLine).not.toContain("bestpractices.dev/projects/16923/badge");
     expect(read("docs/security/openssf-gold.md")).toContain("at the *silver* level");
     expect(qualityLine).toContain("actions/workflows/github-code-scanning/codeql/badge.svg");
@@ -216,7 +218,7 @@ describe("README badges", () => {
     expect(read("scripts/release-provenance.ts")).toContain("`--source-tag=${tag}`");
     expect(verify).toContain("release-reproduce.sh");
     expect(verify).toMatch(/schedule:\n {4}- cron: /);
-    expect(qualityLine).toContain("[![Releases: Sigstore-signed, SLSA 3, reproducible](https://img.shields.io/badge/releases-Sigstore_%C2%B7_SLSA_3_%C2%B7_reproducible-2563eb?style=flat-square&labelColor=0b1730)](docs/security/release-verification.md)");
+    expect(qualityLine).toContain("[![Releases: Sigstore-signed, SLSA 3, reproducible](https://img.shields.io/badge/releases-Sigstore_%C2%B7_SLSA_3_%C2%B7_reproducible-007f78?style=flat-square&labelColor=0b1c2c)](docs/security/release-verification.md)");
     for (const h of ["#slsa-build-level-3", "#reproducible-build"]) expect(linkResolves("README.md", `docs/security/release-verification.md${h}`, read)).toBe(true);
     const rv = read("docs/security/release-verification.md");
     expect(rv).toContain("PASSED: SLSA verification passed");
@@ -229,7 +231,7 @@ describe("README badges", () => {
     // live reading waited on Mozilla's scan and GitHub's image proxy gave up; the nightly observatory.yml keeps it true.
     const obs = read("docs/evidence/observatory.md");
     for (const h of ["kit11", "purser-try"]) expect(obs).toMatch(new RegExp(`\\| https://${h.replace("-", "\\-")}\\.max-31b\\.workers\\.dev [^|]*\\| \\*\\*A\\+\\*\\* \\|`));
-    expect(qualityLine).toContain("[![Mozilla HTTP Observatory: A+ on both public sites](https://img.shields.io/badge/Mozilla_Observatory-A%2B_%C2%B7_A%2B-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/observatory.md)");
+    expect(qualityLine).toContain("[![Mozilla HTTP Observatory: A+ on both public sites](https://img.shields.io/badge/Mozilla_Observatory-A%2B_%C2%B7_A%2B-007f78?style=flat-square&labelColor=0b1c2c)](docs/evidence/observatory.md)");
     expect(read(".github/workflows/observatory.yml")).toContain('if (!["A+", "A"].includes(r.grade) || r.tests_failed !== 0)');
     // No accessibility badge until axe-core's nightly run has no serious or critical violation (docs/evidence/accessibility-axe.md).
     expect(readme).not.toMatch(/\[!\[axe/i);
@@ -238,7 +240,7 @@ describe("README badges", () => {
     // blue. Coverage stays a static badge from docs/badges/coverage.json (no endpoint badge, above).
     expect(read(".github/workflows/scorecard.yml")).toMatch(/publish_results: true/);
     expect(qualityLine).toContain("[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)");
-    expect(qualityLine).toContain("[![Latest release](https://img.shields.io/github/v/release/agamemnon-coder/x402-business-agents?style=flat-square&labelColor=0b1730&color=2563eb&label=latest%20release)](https://github.com/agamemnon-coder/x402-business-agents/releases/latest)");
+    expect(qualityLine).toContain("[![Latest release](https://img.shields.io/github/v/release/agamemnon-coder/x402-business-agents?style=flat-square&labelColor=0b1c2c&color=007f78&label=latest%20release)](https://github.com/agamemnon-coder/x402-business-agents/releases/latest)");
     // "More": the Releases line leads with the latest release and the changelog; the roadmap, Discussions and the
     // security advisories are linked.
     const releases = lines.find((l) => l.startsWith("- **Releases:**"))!;
@@ -248,7 +250,7 @@ describe("README badges", () => {
     for (const href of ["(ROADMAP.md)", "(https://github.com/agamemnon-coder/x402-business-agents/discussions)", "(https://github.com/agamemnon-coder/x402-business-agents/security/advisories)"]) expect(more).toContain(href);
     // 30 Nov (repo audit): mutation testing, every mutant that can change behaviour caught, from its record.
     const caught = mutationCaught().replaceAll(",", "%2C");
-    expect(qualityLine).toContain(`[![${mutationName}](https://img.shields.io/badge/mutation_tests-${caught}_of_${caught}_caught-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/mutation-testing.md)`);
+    expect(qualityLine).toContain(`[![${mutationName}](https://img.shields.io/badge/mutation_tests-${caught}_of_${caught}_caught-007f78?style=flat-square&labelColor=0b1c2c)](docs/evidence/mutation-testing.md)`);
     expect(readFileSync(new URL("../docs/evidence/mutation-testing.md", import.meta.url), "utf8")).toContain(`Every mutant that can change what the code does is caught: ${mutationCaught()} of\n${mutationCaught()}.`);
     // REUSE: reuse lint runs in CI (job reuse) over REUSE.toml.
     expect(qualityLine).toContain("(REUSE.toml)");
@@ -314,15 +316,15 @@ describe("README badges", () => {
     const imgs = [...row.matchAll(/\]\((https:\/\/img\.shields\.io\/[^)]+)\)/g)].map((m) => m[1]!);
     expect(imgs).toHaveLength(9);
     for (const u of imgs) {
-      expect(u).toContain("style=flat-square&labelColor=0b1730");
+      expect(u).toContain("style=flat-square&labelColor=0b1c2c");
       if (u.includes("/actions/workflow/status/")) expect({ u, recoloured: /[?&]color=/.test(u) }).toEqual({ u, recoloured: false });
-      else expect({ u, blue: /[?&]color=2563eb|-2563eb\?/.test(u) }).toEqual({ u, blue: true });
+      else expect({ u, teal: /[?&]color=007f78|-007f78\?/.test(u) }).toEqual({ u, teal: true });
       if (u.includes("/github/")) expect(u).toContain("/agamemnon-coder/x402-business-agents");
     }
     for (const w of [...row.matchAll(/\/actions\/workflow\/status\/agamemnon-coder\/x402-business-agents\/([\w.-]+\.yml)/g)].map((m) => m[1]!)) expect(existsSync(new URL(`../.github/workflows/${w}`, import.meta.url))).toBe(true);
     const engines = (JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node;
     const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
-    expect(row).toContain(`[![Node.js: package.json engines](https://img.shields.io/badge/node-${enc(engines)}-2563eb?style=flat-square&labelColor=0b1730)](package.json)`);
+    expect(row).toContain(`[![Node.js: package.json engines](https://img.shields.io/badge/node-${enc(engines)}-007f78?style=flat-square&labelColor=0b1c2c)](package.json)`);
     // Below the first screen: after the demo, the steps, the proof and How it works.
     expect(at).toBeGreaterThan(lines.indexOf("## Try it in 2 minutes"));
   });

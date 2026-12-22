@@ -27,8 +27,8 @@ export const GRADIENT = [["0", "#a8c6ff"], [".55", "#6ea0ff"], ["1", "#5996f9"]]
 /** The tile: Purser's dark tile on a light page; a navy one a step lighter on a dark page, so it stands off the background. */
 export const TILE = { light: "#0b1220", dark: "#121a2e" } as const;
 const S = GEOMETRY.security;
-export const tr = (at: readonly number[], scale: number) => `translate(${at[0]} ${at[1]}) scale(${scale})`;
-export const featherGroup = (attrs: string) => `<g ${attrs}>${FEATHER.map((d) => `<path d="${d}"/>`).join("")}</g>`;
+const tr = (at: readonly number[], scale: number) => `translate(${at[0]} ${at[1]}) scale(${scale})`;
+const featherGroup = (attrs: string) => `<g ${attrs}>${FEATHER.map((d) => `<path d="${d}"/>`).join("")}</g>`;
 /** The security mark as a still file: the tile, the gradient shield, the white feather. `line` outlines the tile (for a dark page). */
 export function securityMarkSvg(theme: "light" | "dark", size = 30): string {
   const id = `psm${theme === "dark" ? "d" : "l"}`;

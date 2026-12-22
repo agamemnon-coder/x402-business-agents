@@ -6,7 +6,7 @@
 
 **The rules behind the owner's hand-sent outreach (Telecommunicatiewet Art. 11.7, the GDPR, misleading advertising and LinkedIn's own terms), and a short do and don't list to keep beside the outbox.**
 
-[![B2B e-mail: Art. 11.7 Tw](https://img.shields.io/badge/B2B_e--mail-Art._11.7_Tw-5996f9?style=flat-square&labelColor=1f2937)](#e-mail)&nbsp;[![Eenmanszaak: treat as a person](https://img.shields.io/badge/eenmanszaak-treat_as_a_person-f59e0b?style=flat-square&labelColor=1f2937)](#e-mail)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-0ea5e9?style=flat-square&labelColor=1f2937)](#the-list)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)
+[![B2B e-mail: Art. 11.7 Tw](https://img.shields.io/badge/B2B_e--mail-Art._11.7_Tw-007f78?style=flat-square&labelColor=0b1c2c)](#e-mail)&nbsp;[![Eenmanszaak: treat as a person](https://img.shields.io/badge/eenmanszaak-treat_as_a_person-46596a?style=flat-square&labelColor=0b1c2c)](#e-mail)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-007f78?style=flat-square&labelColor=0b1c2c)](#the-list)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [The list](#the-list) · [E-mail](#e-mail) · [LinkedIn](#linkedin) · [Calls](#calls) · [Personal data](#personal-data-in-outreach) · [Claims](#what-the-message-may-claim) · [Sources](#sources)
 

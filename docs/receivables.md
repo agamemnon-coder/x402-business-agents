@@ -6,7 +6,7 @@
 
 **Invoices to customers, booked when issued, paid through an Airwallex payment link or a bank transfer, matched by code, and chased with reminder drafts a person sends.**
 
-[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-ff6b35?style=flat-square&labelColor=1f2937)](airwallex.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](#what-is-real-and-what-is-not)&nbsp;[![Double entry](https://img.shields.io/badge/books-double_entry-10b981?style=flat-square&labelColor=1f2937)](#the-books)&nbsp;[![Reminders: drafts only](https://img.shields.io/badge/reminders-drafts_only%2C_never_sent-f43f5e?style=flat-square&labelColor=1f2937)](#aged-debtors-and-reminders)
+[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-007f78?style=flat-square&labelColor=0b1c2c)](airwallex.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-is-real-and-what-is-not)&nbsp;[![Double entry](https://img.shields.io/badge/books-double_entry-007f78?style=flat-square&labelColor=0b1c2c)](#the-books)&nbsp;[![Reminders: drafts only](https://img.shields.io/badge/reminders-drafts_only%2C_never_sent-46596a?style=flat-square&labelColor=0b1c2c)](#aged-debtors-and-reminders)
 
 [Run it](#run-it) · [Matching rules](#matching-rules) · [The books](#the-books) · [Aged debtors and reminders](#aged-debtors-and-reminders) · [Treasury advisor](treasury.md)
 
