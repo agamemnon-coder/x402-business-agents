@@ -144,11 +144,11 @@ async function driveLostAnswers(browser: Browser, base: string, ok: Ok, shots: s
     ok(await state() === "error" && (await shown()).includes(said) && !/already paid/i.test(await shown()), `${tag}: the engine's own reason, not "already paid" (${(await shown()).slice(0, 110)})`);
   });
 
-  for (const [status, says] of [["SCHEDULED", "Paid on a simulated bank and sent to the Airwallex sandbox"], ["PAID", "Paid in the Airwallex sandbox"]] as const) {
+  for (const [status, says] of [["SCHEDULED", "Paid on a simulated bank and sent to the Airwallex sandbox"], ["FAILED", "Paid on a simulated bank, with test money. The Airwallex sandbox answered: the transfer failed."], ["PAID", "Paid in the Airwallex sandbox"]] as const) {
     tag = `Home, a sandbox transfer that is ${status}`;
     await run(tag, "light", async (page) => { await page.route(/\/proposals\/[^/]+\/pay$/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...(await a.json() as object), airwallex_payout: { source: "airwallex-sandbox", status } } }); }); }, async ({ page, state }) => {
       await toSign(page); await until(page, "paid");
-      ok(await state() === "paid" && (await words(page, "#d-note")).startsWith(says), `${tag}: "${(await words(page, "#d-note")).slice(0, 80)}"`);
+      ok(await state() === "paid" && (await words(page, "#d-note")).startsWith(says), `${tag}: "${(await words(page, "#d-note")).slice(0, 110)}"`);
     });
   }
 }

@@ -76,10 +76,13 @@ export const DEMO_COPY = {
   legSay: ["Now the second key.", "Confirm once more."], leg: "A key built to withstand quantum computers, locked by the same passkey.", legGo: "Add the second key", legSkip: "Sign with the passkey alone",
   signSay: ["To the account ending {iban},", "due {due}."], both: "Both signatures are given at once, with one confirmation.", noLeg: "This device can't add the post-quantum signature yet, so your passkey signs alone.",
   cancelledSay: ["Nothing was signed. The window", "was closed or timed out."],
+  // After an earlier signature that Purser may have: this time only (the review of 22 Dec 2026).
+  cancelledAgainSay: ["Nothing was signed this time.", "The window was closed or timed out."], brokenAgainSay: ["Nothing was signed this time.", "You can sign again."],
   payingSay: ["Checking your signature", "against the exact terms."], paying: "Paying",
   signedBoth: ["Signed with your passkey", "and a post-quantum key."], signedAlone: ["Signed with your", "passkey alone."], signedNative: ["Signed with a", "post-quantum passkey."],
   noLegYet: "This device can't add the post-quantum signature yet.",
   paidSandbox: "Paid in the Airwallex sandbox, with test money.", sentSandbox: "Paid on a simulated bank and sent to the Airwallex sandbox, with test money.", paidTest: "Paid on a simulated bank, with test money.",
+  sandboxFailed: "The Airwallex sandbox answered: the transfer failed.", sandboxCancelled: "The Airwallex sandbox answered: the transfer was cancelled.", sandboxNoStatus: "The Airwallex sandbox was asked too, and gave no status yet.",
   cheat: "Now change one cent", note: "See its note",
   tryingSay: ["Asking for {more}, with the", "signature you gave."], trying: "Asking",
   refusedSay: ["Refused. You signed {amount}.", "Nothing more was paid."], sides: ["What you signed", "What was asked"],
@@ -91,7 +94,7 @@ export const DEMO_COPY = {
   goneSay: ["Your test company", "was deleted."], gone: "Test companies last 24 hours. Start again for a new one.",
   failedSay: ["That didn't", "go through."],
   // What is said once the signature has been sent (the money-path review of 22 Dec 2026): only what the engine answered.
-  unsureSay: ["Purser can't see yet whether", "your signature arrived."], unsure: "The result is not known: no answer came back. Check again in a moment.", look: "Check again",
+  unsureSay: ["Purser can't see yet whether", "your signature arrived."], unsure: "The result is not known yet. Check again in a moment.", look: "Check again",
   missedSay: ["Purser has no signature", "from you for this payment."], missed: "Nothing was paid. Sign again when you're ready.",
   notTaken: "Purser did not accept this signature.",
   unseenSay: ["It was signed. Purser can't see", "yet whether it was paid."], unseen: "Check again: Purser asks with the same signature, and pays an invoice only once.",
@@ -256,9 +259,9 @@ export const DEMO_JS = `(() => {
 
   // --- the state, kept in this tab in the full demo's shape ---
   const KEY = "purser.try";
-  let S = {}, step = "idle", run = 0, eng = null, terms = null, making = null, abort = null, proof = null, leg = "none";
+  let S = {}, step = "idle", run = 0, eng = null, terms = null, making = null, abort = null, proof = null, leg = "none", sent = false; // sent: a signature on this payment went out
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-  const forget = () => { S = {}; eng = terms = making = proof = null; leg = "none"; PQ_WRAPS = null; try { sessionStorage.removeItem(KEY); } catch (e) {} };
+  const forget = () => { S = {}; eng = terms = making = proof = null; leg = "none"; sent = false; PQ_WRAPS = null; try { sessionStorage.removeItem(KEY); } catch (e) {} };
   function idle() { step = "idle"; show("idle", { say: C.idle, go: [C.sign[kind], begin], face: true, note: [C.live] }); }
 
   // --- requests: the session renewed once on a 401 ---
@@ -386,17 +389,19 @@ export const DEMO_JS = `(() => {
   async function sign() {
     if (step !== "sign") return; step = "signing"; const me = run; let c;
     try { c = await prompt((signal) => navigator.credentials.get({ signal, publicKey: { challenge: bytes(S.proposal.challenge), rpId: location.hostname, allowCredentials: [{ type: "public-key", id: bytes(passkey()) }], userVerification: "required", timeout: 120000, extensions: pqExt() } })); }
-    catch (e) { if (me === run) ready(C.cancelledSay); return; }
+    catch (e) { if (me === run) ready(sent ? C.cancelledAgainSay : C.cancelledSay); return; }
     show("paying", { say: C.payingSay, go: [C.paying] });
     // One confirmation, both signatures: the passkey's and, where a second key is bound, that key's (approvalBody).
-    let body; try { body = await approvalBody(c, { terms_sha256: S.proposal.terms_sha256, challenge: S.proposal.challenge }); } catch (e) { if (me === run) stopped(e); return; }
-    const at = new Date().toISOString();
-    await approve(me, await api("POST", P(S.proposal.id) + "/approve", body), body, at);
+    let body; try { body = await approvalBody(c, { terms_sha256: S.proposal.terms_sha256, challenge: S.proposal.challenge }); } catch (e) { if (me === run) { if (sent && !(e instanceof Stop && gone(e.r))) ready(C.brokenAgainSay); else stopped(e); } return; }
+    const at = new Date().toISOString(), before = sent; sent = true;
+    await approve(me, before, await api("POST", P(S.proposal.id) + "/approve", body), body, at);
   }
   // From here a signature has been sent. No answer is not "nothing happened": the proposal is read back, and what it does
   // not say is not said here either.
   const gone = (r) => r.status === 410;
-  async function approve(me, a, body, at) {
+  // before: an earlier signature went without an answer. It may have been taken, and this one is then refused as already
+  // approved: unless the proposal says so itself, what became of it is not known.
+  async function approve(me, before, a, body, at) {
     let yes = !!a && a.status === 200 && a.json.status === "approved", t = null;
     if (!yes) { t = await api("GET", P(S.proposal.id) + "/terms"); yes = t.status === 200 && t.json.approved === true; }
     if (me !== run) return;
@@ -406,10 +411,11 @@ export const DEMO_JS = `(() => {
       return pay(me, false);
     }
     if (gone(t) || (a && gone(a))) return stopped(new Stop({ status: 410, json: {} }));
-    if (a && !lost(a, "status")) { step = "error"; return show("error", { say: C.failedSay, go: [C.again, reset], note: [theirs(said(a)) || C.notTaken] }); }
-    if (t.status === 200 && t.json.approved === false) return ready(C.missedSay, [C.missed]);
+    const read = t && t.status === 200 && typeof t.json.approved === "boolean";
+    if (a && !lost(a, "status") && (read || !before)) { step = "error"; return show("error", { say: C.failedSay, go: [C.again, reset], note: [theirs(said(a)) || C.notTaken] }); }
+    if (read) return ready(C.missedSay, [C.missed]);
     step = "error"; sealBox.setAttribute("aria-label", C.seal.unsure);
-    show("error", { say: C.unsureSay, go: [C.look, () => { show("paying", { say: C.payingSay, go: [C.busy] }); approve(me, null, body, at); }], note: [C.unsure], links: [press(C.again, reset)] });
+    show("error", { say: C.unsureSay, go: [C.look, () => { show("paying", { say: C.payingSay, go: [C.busy] }); approve(me, true, null, body, at); }], note: [C.unsure], links: [press(C.again, reset)] });
   }
   /** Signed: the payment, with these terms and this signature. Without an answer the same is asked once more: the engine
    *  answers paid_once when it had paid. before: an earlier ask went without an answer. */
@@ -433,7 +439,14 @@ export const DEMO_JS = `(() => {
   const withPq = (b) => (S.pq ? Object.assign(b, { pq: S.pq }) : b);
   const signedWords = () => (S.leg === "bound" ? C.signedBoth : S.leg === "native" ? C.signedNative : C.signedAlone);
   // Paid at Airwallex only once its transfer is PAID there; until then the simulated bank paid and the sandbox was asked.
-  const where = () => (S.awx && S.awx.source === "airwallex-sandbox" ? (S.awx.status === "PAID" ? C.paidSandbox : C.sentSandbox) : C.paidTest);
+  // A transfer that failed, was cancelled or has no status yet is said as the bank answered it.
+  const where = () => {
+    if (!S.awx || S.awx.source !== "airwallex-sandbox") return C.paidTest;
+    const at = S.awx.status;
+    if (at === "PAID") return C.paidSandbox;
+    const odd = at === "FAILED" ? C.sandboxFailed : at === "CANCELLED" ? C.sandboxCancelled : typeof at === "string" && at ? "" : C.sandboxNoStatus;
+    return odd ? C.paidTest + " " + odd : C.sentSandbox;
+  };
   /** more: what the one-cent check answered instead of a refusal. */
   function paid(quiet, more) {
     step = "paid"; draw("signed", !quiet); tell();

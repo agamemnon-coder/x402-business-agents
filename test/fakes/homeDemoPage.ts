@@ -35,6 +35,7 @@ const credential = (response: Record<string, unknown>) => ({ id: "Y3JlZA", rawId
 /** A page with the demo on it. `on` answers an ask, or undefined for the engine's ordinary answer. */
 export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)") {
   const ids = Object.fromEntries(["d-am", "d-say", "d-go", "d-sides", "d-note", "d-seal"].map((i) => [i, new El()])) as Record<string, El>;
+  const device = { cancel: false, broken: false }; // the next signing window is closed without a signature, or its answer can't be read
   const root = new El(), asks: Ask[] = [], told: unknown[] = [], store = new Map<string, string>();
   root.querySelector = ((s: string) => ids[s.slice(1)] ?? new El()) as unknown as () => El;
   const usual = (a: Ask): Answer => {
@@ -62,7 +63,7 @@ export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, 
     document: { getElementById: (i: string) => (i === "demo" ? root : ids[i] ?? null), createElement: () => new El() },
     navigator: { userAgent: ua, maxTouchPoints: 0, credentials: {
       create: async () => credential({ clientDataJSON: buf("{}"), attestationObject: buf("a"), getTransports: () => ["internal"], getPublicKeyAlgorithm: () => -7 }),
-      get: async () => credential({ clientDataJSON: buf("{}"), authenticatorData: buf("d"), signature: buf("s"), userHandle: null }),
+      get: async () => { if (device.cancel) { device.cancel = false; throw Object.assign(new Error("closed"), { name: "NotAllowedError" }); } const bad = device.broken; device.broken = false; return credential(bad ? null as never : { clientDataJSON: buf("{}"), authenticatorData: buf("d"), signature: buf("s"), userHandle: null }); },
     } },
     PublicKeyCredential: class {}, PurserSeal: { micro: () => "", seal: () => ({ set: () => undefined, print: () => undefined }) },
     location: { hash: "", search: "", pathname: "/home", hostname: "localhost", origin: "http://localhost" }, history: { replaceState: () => undefined }, innerWidth: 390,
@@ -77,7 +78,7 @@ export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, 
   const text = (e: El) => e.textContent.replace(/\s+/g, " ").trim();
   const state = () => root.dataset.state ?? "";
   const page = {
-    asks, told, state, seal: () => ids["d-seal"]!.attrs["aria-label"] ?? "", button: () => text(ids["d-go"]!), say: () => text(ids["d-say"]!), note: () => ids["d-note"]!.children.map((c) => (typeof c === "string" ? c : text(c))).join(" "),
+    asks, told, state, device, seal: () => ids["d-seal"]!.attrs["aria-label"] ?? "", button: () => text(ids["d-go"]!), say: () => text(ids["d-say"]!), note: () => ids["d-note"]!.children.map((c) => (typeof c === "string" ? c : text(c))).join(" "),
     shown: () => `${page.say()} ${page.note()}`,
     asked: (end: string) => asks.filter((a) => a.path.endsWith(end) && a.method === "POST"),
     /** Press the button and wait until the page rests: a state with a button that does something. */

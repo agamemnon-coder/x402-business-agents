@@ -92,6 +92,27 @@ describe("the demo says only what the engine answered", () => {
     await p.press(); expect(p.shown()).toMatch(/not known/);
     back = true; await p.press(); expect(p.state()).toBe("paid"); expect(p.asked("/approve")).toHaveLength(1);
   });
+  // An unanswered signature may have been taken: the next one is then refused as already approved, which is no "didn't go through".
+  it("a second signature refused as already approved while the proposal can't be read: not known yet, and Check again pays", async () => {
+    let back = false;
+    const already = { status: 200, json: { status: "refused", message: "P-1 is APPROVED, not waiting for approval. Nothing was paid." } };
+    const p = homeDemoPage(all(on("/approve", "POST", (n) => (n === 1 ? "lost" : already)), on("/terms", "GET", (n) => (n <= 2 ? undefined : back ? TERMS(true) : "lost")))); await p.sign();
+    expect(p.shown()).toContain("Purser has no signature from you for this payment."); await p.press();
+    expect(p.state()).toBe("error"); expect(p.shown()).toMatch(/not known yet/); expect(p.shown()).not.toMatch(/didn't go through|nothing was/i); expect(p.button()).toBe("Check again"); expect(p.seal()).not.toMatch(/not signed/); expect(p.asked("/P-1/pay")).toHaveLength(0);
+    back = true; await p.press(); expect(p.state()).toBe("paid"); expect(p.asked("/approve")).toHaveLength(2);
+  });
+  it("a closed window: nothing was signed; after an earlier signature only that nothing was signed this time", async () => {
+    const p = homeDemoPage(on("/approve", "POST", (n) => (n === 1 ? "lost" : undefined))); await p.press(); await p.press(); expect(p.state()).toBe("sign");
+    p.device.cancel = true; await p.press(); expect(p.say()).toBe("Nothing was signed. The window was closed or timed out.");
+    await p.press(); expect(p.shown()).toContain("Purser has no signature from you for this payment.");
+    p.device.cancel = true; await p.press(); expect(p.say()).toBe("Nothing was signed this time. The window was closed or timed out."); expect(p.asked("/approve")).toHaveLength(1);
+    await p.press(); expect(p.state()).toBe("paid");
+  });
+  it("a second signature that can't be made: nothing this time, and it can be signed again", async () => {
+    const p = homeDemoPage(on("/approve", "POST", (n) => (n === 1 ? "lost" : undefined))); await p.sign();
+    p.device.broken = true; await p.press(); expect(p.say()).toBe("Nothing was signed this time. You can sign again."); expect(p.shown()).not.toMatch(/nothing was paid/i);
+    await p.press(); expect(p.state()).toBe("paid");
+  });
   it("/approve refused: the engine's own words", async () => {
     const said = "This passkey is not the company's. Nothing was paid.", p = homeDemoPage(on("/approve", "POST", () => ({ status: 200, json: { status: "refused", message: said } }))); await p.sign();
     expect(p.state()).toBe("error"); expect(p.note()).toContain(said); expect(p.asked("/P-1/pay")).toHaveLength(0);
@@ -136,7 +157,11 @@ describe("the demo says only what the engine answered", () => {
   it("says paid in the Airwallex sandbox only of a transfer that is PAID there", async () => {
     const paid = async (awx: unknown) => { const p = homeDemoPage(on("/pay", "POST", (_n, a) => (changed(a) ? undefined : PAID(awx ? { airwallex_payout: awx } : {})))); await p.sign(); expect(p.state()).toBe("paid"); return p.note(); };
     expect(await paid({ source: "airwallex-sandbox", status: "PAID" })).toContain("Paid in the Airwallex sandbox, with test money.");
-    for (const status of ["SCHEDULED", "SENT", "PROCESSING", "FAILED", "CANCELLED", undefined]) expect(await paid({ source: "airwallex-sandbox", status }), String(status)).toMatch(/^Paid on a simulated bank and sent to the Airwallex sandbox, with test money\./);
+    for (const status of ["SCHEDULED", "SENT", "PROCESSING"]) expect(await paid({ source: "airwallex-sandbox", status }), String(status)).toMatch(/^Paid on a simulated bank and sent to the Airwallex sandbox, with test money\./);
+    // What the bank answered, when it did not pay or said no status (the review of 22 Dec 2026).
+    for (const [status, says] of [["FAILED", "the transfer failed"], ["CANCELLED", "the transfer was cancelled"], [undefined, "no status yet"]] as const) {
+      const note = await paid({ source: "airwallex-sandbox", status }); expect(note, String(status)).toMatch(/^Paid on a simulated bank, with test money\./); expect(note).toContain(says); expect(note).not.toMatch(/sent to the Airwallex|Paid in the Airwallex/);
+    }
     for (const awx of [null, { source: "simulated", reason: "timeout" }]) expect(await paid(awx)).toMatch(/^Paid on a simulated bank, with test money\./);
   });
   it("names Face ID on the button only: what happened is told of your passkey", async () => {
