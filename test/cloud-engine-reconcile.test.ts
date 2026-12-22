@@ -57,7 +57,7 @@ function asAirwallex(fake: FakeAirwallex, calls: string[]): Rails3 {
 const creates = (calls: string[]) => calls.filter((c) => /^create(Payout)?Transfer$/.test(c)).length;
 
 function memoryGuard() {
-  const g = { off: null as string | null, blocked: async () => g.off, spend: async () => undefined, release: async () => undefined };
+  const g = { off: null as string | null, blocked: async () => g.off, sendable: async () => undefined, spend: async () => undefined, release: async () => undefined };
   return g satisfies ActGuard;
 }
 function memoryDocs(): DocStore {

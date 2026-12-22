@@ -18,7 +18,7 @@ import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
 import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { SEAL_CSS, SEAL_JS } from "../../../src/ui/seal.js";
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
-import { PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
+import { KEPT_WORDS, PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
 
 export const PILOT_PATH = "/pilot";
 export const REPORT_PATH = /^\/pilot\/r\/([A-Za-z0-9_.-]{20,200})$/;
@@ -90,6 +90,10 @@ export const COPY = {
   dataHead: "Your data",
   deleteNow: "Delete now",
   deleted: "Your trial is deleted. Thank you for trying Purser.",
+  // Re-review, 22 Dec 2026: "Delete now" when its data is kept (./pilotFive.ts KEPT_WORDS, the same keys): a legal hold, a
+  // hold that could not be checked, or either landing after the engine's part was already erased.
+  keptHead: { legal_hold: "Your trial is closed. Its data is kept because of a legal hold.", hold_unreadable: "Your trial is closed. Its data is kept for now.", legal_hold_after_wipe: "Your trial is closed. Part of its data is kept because of a legal hold.", hold_unreadable_after_wipe: "Your trial is closed. Part of its data is kept for now." },
+  kept: KEPT_WORDS,
   deleteSure: "Delete everything now? Your PDFs, the results and the report link.",
   sandbox: "Purser. Sandbox and test money only.",
 } as const;
@@ -423,7 +427,7 @@ function step5(){
   if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[sg.paid&&sg.paid.signed_sha256?sealSlot(sg.paid.signed_sha256,'signed',sigsOf(sg),sg.one_cent&&sg.one_cent.sent_sha256):null,el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
   main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
   main.append(el('div','lab',[el('span','',C.dataHead)]));
-  const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
+  const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(r.json&&r.json.deleted===false?head(C.keptHead[r.json.kept]||C.keptHead.hold_unreadable,C.kept[r.json.kept]||C.kept.hold_unreadable):head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
   main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link. '+C.linkEnds)]),del])));
   // One way to a pilot: the note's own "Ask for a pilot"; without a note (nothing signed yet), here.
   const ask=el('a','b big',C.askPilot);ask.href=CFG.site+'/business#pilot';

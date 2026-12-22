@@ -82,7 +82,7 @@ function guardOf(o: { blocked?: string | null; capAt?: number } = {}) {
   const released: string[] = [];
   const g: ActGuard & { blockedNow: string | null } = {
     blockedNow: o.blocked ?? null,
-    blocked: async () => g.blockedNow,
+    blocked: async () => g.blockedNow, sendable: async () => undefined,
     spend: async (a) => {
       if (o.capAt !== undefined && a.cents > o.capAt) throw new ActCapReached(`over the daily cap of ${o.capAt} cents`);
       spent.push(a);

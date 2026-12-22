@@ -40,7 +40,7 @@ import { companyMode, PILOT_DEFAULTS } from "../pilot.js";
 import type { TryEngineCtx } from "./engineRoutes.js";
 import { addressKey, TRY_PREFIX, TryRefused, type TryConfig } from "./start.js";
 import { on, readSwitches } from "./switches.js";
-import { wipeTryCompany } from "./sweep.js";
+import { keptByHold, wipeTryCompany } from "./sweep.js";
 import { centsToAmount, PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS, pilotFiveOf, type PilotFiveRow } from "./pilotFiveCompany.js";
 
 export const PILOT_FIVE_SWITCH = "pilot_five";
@@ -492,9 +492,10 @@ export async function shareReport(sql: Sql, engine: EngineApi, secret: string | 
   // The link ends with the trial: its own end, never later (the sweep and a delete erase the report too).
   const exp = Math.floor(Date.parse(state.expires_at) / 1000);
   const expiresAt = new Date(exp * 1000).toISOString();
-  // One report per trial: a new link replaces the one before (the older link stops working).
+  // One live report per trial: a new link ends the one before (the older link stops working; its row is ended, not
+  // deleted, and goes with the company or the sweep's pruning).
   await sql.batch([
-    { sql: "DELETE FROM pilot_five_reports WHERE tenant_id = ?", params: [tenantId] },
+    { sql: "UPDATE pilot_five_reports SET expires_at = ? WHERE tenant_id = ? AND expires_at > ?", params: [now.toISOString(), tenantId, now.toISOString()] },
     { sql: "INSERT INTO pilot_five_reports (id, tenant_id, created_at, expires_at, body_json) VALUES (?, ?, ?, ?, ?)", params: [id, tenantId, now.toISOString(), expiresAt, JSON.stringify(body)] },
   ]);
   return { path: `/pilot/r/${await shareToken(secret, id, exp)}`, expires_at: expiresAt };
@@ -519,12 +520,37 @@ export async function sharedReport(sql: Sql, secret: string | undefined, token: 
  * 410 from here on), then the engine is wiped and the rows erased. Anything that fails leaves the company past its time
  * and not yet swept, so the hourly sweep finishes it.
  */
-export async function deletePilotFive(a: { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; tenantId: string; now: Date }): Promise<void> {
+export async function deletePilotFive(a: { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; tenantId: string; now: Date }): Promise<{ deleted: true } | { deleted: false; kept: KeptWhy }> {
   await trialOf(a.sql, a.tenantId);
-  await a.sql.run("UPDATE try_companies SET expires_at = ? WHERE tenant_id = ? AND wiped_at IS NULL", [a.now.toISOString(), a.tenantId]);
+  // Closed first, and its public report link ended in the same write: the gate refuses its sessions, its engine does
+  // not open again (../engine/openable.ts), and nothing after this (a failure, a legal hold) can leave the link open.
+  // The report's row is ended, not deleted: it goes with the company.
+  const at = a.now.toISOString();
+  await a.sql.batch([
+    { sql: "UPDATE try_companies SET expires_at = ? WHERE tenant_id = ? AND wiped_at IS NULL", params: [at, a.tenantId] },
+    { sql: "UPDATE pilot_five_reports SET expires_at = ? WHERE tenant_id = ? AND expires_at > ?", params: [at, a.tenantId, at] },
+  ]);
+  // Re-review, 22 Dec 2026: under a legal hold (or when one cannot be read) nothing is erased; asked again just before
+  // each wipe. The sweep erases it all once the hold is released (./sweep.ts).
+  const before = await keptByHold(a.sql, a.tenantId);
+  if (before) return { deleted: false, kept: before };
   await a.engine(a.tenantId).wipe();
+  // A hold that lands after the engine was wiped keeps the rest; the answer says which part is gone.
+  const after = await keptByHold(a.sql, a.tenantId);
+  if (after) return { deleted: false, kept: `${after}_after_wipe` };
   await wipeTryCompany({ sql: a.sql, blobs: a.blobs, id: a.tenantId, now: a.now });
+  return { deleted: true };
 }
+
+type KeptWhy = "legal_hold" | "hold_unreadable" | "legal_hold_after_wipe" | "hold_unreadable_after_wipe";
+
+/** What "Delete now" says when its data is kept: a legal hold stands, or whether one stands could not be checked. */
+export const KEPT_WORDS = {
+  legal_hold: "Your trial is closed and its report link no longer works, but its data is not deleted: a legal hold stands on it, and while it stands no one's data is erased. It is deleted once the hold is released.",
+  hold_unreadable: "Your trial is closed and its report link no longer works, but its data is not deleted yet: Purser could not check whether its data is under a legal hold, and nothing is erased until that is checked. It is deleted then.",
+  legal_hold_after_wipe: "Your trial is closed and its report link no longer works. A legal hold was placed while it was being deleted: what Purser's engine held (your invoices as it read them, the results and the test copies) was already erased; the trial's other records are kept while the hold stands, and deleted once it is released.",
+  hold_unreadable_after_wipe: "Your trial is closed and its report link no longer works. What Purser's engine held (your invoices as it read them, the results and the test copies) is erased; the trial's other records are kept for now, because Purser could not check whether they are under a legal hold. They are deleted once that is checked.",
+} as const satisfies Record<KeptWhy, string>;
 
 // ---- Routes ----------------------------------------------------------------------------------------------------------
 
@@ -556,10 +582,10 @@ export function pilotFiveRoutes<C extends PilotFiveCtx>(kit: EngineKit<C>): Engi
       return json(200, await fileStandin(c.env.sql, e, c.caller!.tenantId, b.invoice_id, c.now));
     }) },
     { method: "POST", path: "/v1/pilot/share", summary: "A read-only link to the trial's report until the trial ends (signed; no PDF, IBAN, supplier name, invoice number or e-mail in it; deleted with the trial). A new link replaces the one before. Answers { path, expires_at }.", need: "admin", run: on(async (c, e) => json(200, await shareReport(c.env.sql, e, c.env.tryIt?.pilotShareKey, c.caller!.tenantId, c.now))) },
-    { method: "POST", path: "/v1/pilot/delete", summary: "Delete the trial now: { confirm: \"delete\" }. Its engine, documents, rows and shared report are erased; its sessions answer 410 from then on. Answers { deleted: true }.", need: "admin", run: on(async (c) => {
+    { method: "POST", path: "/v1/pilot/delete", summary: "Delete the trial now: { confirm: \"delete\" }. Its engine, documents, rows and shared report are erased; its sessions answer 410 from then on. Answers { deleted: true }; under a legal hold the trial is closed, its report link revoked and nothing erased: { deleted: false, closed: true, kept: \"legal_hold\" (or \"hold_unreadable\" when the hold could not be checked), message }.", need: "admin", run: on(async (c) => {
       await kit.body(c, Delete, 200);
-      await deletePilotFive({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, tenantId: c.caller!.tenantId, now: c.now });
-      return json(200, { deleted: true });
+      const out = await deletePilotFive({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, tenantId: c.caller!.tenantId, now: c.now });
+      return json(200, out.deleted ? out : { ...out, closed: true, message: KEPT_WORDS[out.kept] });
     }) },
   ];
 }

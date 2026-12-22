@@ -11,7 +11,16 @@ import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES } from "../tenant.js";
 import { pruneFeedback } from "./feedback.js";
 import { dropOldSalts } from "./start.js";
-import { LAZY_TENANT_TABLES } from "../privacy.js";
+import { LAZY_TENANT_TABLES, legalHold } from "../privacy.js";
+
+/**
+ * Why a test company's data must be kept (re-review, 22 Dec 2026), or null: "legal_hold" when a hold stands on it (POST
+ * /v1/admin/tenants/{id}/legal-hold promises no one's data is erased while it stands), "hold_unreadable" when whether one
+ * stands cannot be read (fail closed: kept). Asked just before every wipe, by the sweep and by "Delete now" (./pilotFive.ts).
+ */
+export async function keptByHold(sql: Sql, id: string): Promise<"legal_hold" | "hold_unreadable" | null> {
+  try { return (await legalHold(sql, id)) !== null ? "legal_hold" : null; } catch { return "hold_unreadable"; }
+}
 
 /**
  * Tables beside the tenant tables that hold a test company's rows, deleted with it (each on its own: a database may not
@@ -50,9 +59,16 @@ export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; no
   ]);
 }
 
-/** Shared trial reports past their end (./pilotFive.ts): deleted. */
+/**
+ * Shared trial reports past their end (./pilotFive.ts): deleted, except a company's under a legal hold (its link was
+ * revoked, its report kept). The holds unreadable: the whole delete fails and nothing is deleted (fail closed).
+ */
 async function pruneReports(sql: Sql, now: Date): Promise<number> {
-  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ?", [now.toISOString()])).changes; } catch { return 0; }
+  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes; } catch (e) {
+    // Logged without an id of a person or a report's content: the store's own words only, cut short.
+    logEvent("error", "try_report_prune_failed", { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+    return 0;
+  }
 }
 
 export const SWEEP_BATCH = 50;
@@ -63,9 +79,12 @@ export async function sweepTry(a: {
   settle?: (sql: Sql, now: Date) => Promise<unknown>;
 }): Promise<{ swept: string[]; salts_dropped: number; feedback_dropped: number }> {
   const { sql, blobs, now } = a;
-  const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
+  // A company under a legal hold is passed by (and asked again just before its wipe below): its data is kept until the
+  // hold is released, and the next sweep erases it then.
+  const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds) ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
   const swept: string[] = [];
   for (const { tenant_id: id } of due) {
+    if (await keptByHold(sql, id)) { logEvent("info", "try_sweep_legal_hold", { tenant: id }, now); continue; }
     if (a.engine) {
       try { await a.engine(id).wipe(); } catch (e) {
         logEvent("error", "try_sweep_wipe_failed", { tenant: id, error: e instanceof Error ? e.message : String(e) }, now);
@@ -74,6 +93,7 @@ export async function sweepTry(a: {
       }
     }
     try {
+      if (await keptByHold(sql, id)) { logEvent("info", "try_sweep_legal_hold", { tenant: id }, now); continue; }
       await wipeTryCompany({ sql, blobs, id, now });
       swept.push(id);
     } catch (e) {

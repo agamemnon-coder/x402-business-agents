@@ -263,7 +263,7 @@ describe("the rail asks the stop once more, immediately before every create", ()
     const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
     const spent: string[] = [], released: string[] = [];
     // As the Cloud's guard (cloud/src/engine/awxGuard.ts): true when this call newly spoke for the key (review C2).
-    const guard: ActGuard = { blocked: async () => null, spend: async (a) => { const fresh = !spent.includes(a.key); spent.push(a.key); return fresh; }, release: async (k) => { released.push(k); } };
+    const guard: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async (a) => { const fresh = !spent.includes(a.key); spent.push(a.key); return fresh; }, release: async (k) => { released.push(k); } };
     const rail = new RoutedRail(awx.rail, sim.rail, { get: (k) => routes.get(k) ?? null, set: (k, v) => { routes.set(k, v); } }, guard, undefined, () => undefined, railStop(db));
     const held = () => (db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'transfer.held_before_create'").all() as { subject: string; payload_json: string }[]).map((r) => ({ subject: r.subject, ...JSON.parse(r.payload_json) as object }));
     return { db, sim, awx, rail, spent, released, held, stopNow: () => setSetting(db, "human", "freeze", "on") };
@@ -305,7 +305,7 @@ describe("an executor on the routed rail, the stop landing after its own last ch
     // The stop lands at the very moment the payout reaches the rail: after the executor's own refuseIfHeld.
     const asked = railStop(db);
     const stop = (what: "conversion" | "transfer" | "batch", ref: string) => { if (what === "transfer") setSetting(db, "human", "freeze", "on"); return asked(what, ref); };
-    const guard: ActGuard = { blocked: async () => null, spend: async () => undefined, release: async () => undefined };
+    const guard: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async () => undefined, release: async () => undefined };
     const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
     const rail = new RoutedRail(awx as unknown as Rails3, awx as unknown as Rails3, { get: (k) => routes.get(k) ?? null, set: (k, v) => { routes.set(k, v); } }, guard, undefined, () => undefined, stop);
     await expect(executeInvoicePayment(db, rail, awx, id)).rejects.toBeInstanceOf(HeldBeforeCreate);
