@@ -121,7 +121,8 @@ export const plain = (s: string): string => s.toLowerCase().replace(/[“”„�
 const FIXED = new Set([...CLAIMS.flatMap((c) => [c.en, c.nl]), SANDBOX_LINE.en, SANDBOX_LINE.nl, NO_CUSTOMERS_LINE].flatMap(sentences).map(plain));
 
 /** The refusals of free words: what is said about Purser, the figures and the words no message may use. */
-export function wordRefusals(text: string, o: { known: string; fixed?: readonly string[] }): Refusal[] {
+/** `quoted`: the text is a passage of a committed page of Purser's (src/company/support.ts), so that page is its record; the forbidden words and the figures are read as ever. */
+export function wordRefusals(text: string, o: { known: string; fixed?: readonly string[]; quoted?: true }): Refusal[] {
   const known = plain(o.known);
   const fixed = new Set([...FIXED, ...(o.fixed ?? []).flatMap(sentences).map(plain)]);
   const out: Refusal[] = [];
@@ -131,7 +132,7 @@ export function wordRefusals(text: string, o: { known: string; fixed?: readonly 
     // Words quoted from the company's own page are theirs, not a claim of Purser's.
     const own = s.replace(/["“„]([^"“”„]{3,300})["”]/g, (m, q: string) => (known.includes(plain(q)) ? " " : m));
     for (const f of FORBIDDEN) if (f.re.test(own)) add({ rule: "Do 7", why: `${f.why} ("${clip(own.match(f.re)![0])}")` });
-    if ((/\?\W*$/.test(own) ? NAMES_PURSER : ABOUT_PURSER).test(own)) add({ rule: "Do 7", why: `No record in the list backs this sentence about Purser: "${clip(s, 120)}" Use a line from the list, or leave it out.` });
+    if (!o.quoted && (/\?\W*$/.test(own) ? NAMES_PURSER : ABOUT_PURSER).test(own)) add({ rule: "Do 7", why: `No record in the list backs this sentence about Purser: "${clip(s, 120)}" Use a line from the list, or leave it out.` });
     const left = own.replace(/https?:\/\/\S+/g, " ").replace(HARMLESS_FIGURE, " ");
     for (const n of [...left.matchAll(/\d[\d.,]*(?:\s?%)?/g)].map((m) => m[0].replace(/[.,]+$/, "")).concat(left.match(NUMBER_WORDS) ?? [])) {
       if (!hasFigure(known, plain(n))) add({ rule: "Do 7", why: `"${clip(n)}" is a figure no committed record and no page of theirs shows.` });

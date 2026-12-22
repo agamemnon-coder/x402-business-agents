@@ -57,10 +57,15 @@ describe("the deploy's rules (scripts/deploy.ts)", () => {
 
   it("after deploying, the live health must report the same commit and the baseline headers", () => {
     const headers = new Headers({ "strict-transport-security": "max-age=31536000; includeSubDomains", "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer" });
-    expect(liveProblems({ status: 200, headers, body: { build: { sha: SHA.slice(0, 12) } } }, SHA)).toEqual([]);
-    expect(liveProblems({ status: 200, headers, body: { build: { sha: "fedcba987654" } } }, SHA)).toEqual([expect.stringMatching(/reports fedcba987654, not 0123456789ab/)]);
-    expect(liveProblems({ status: 200, headers, body: { version: "dev" } }, SHA)).toEqual([expect.stringMatching(/reports no commit/)]);
-    expect(liveProblems({ status: 200, headers: new Headers(), body: { build: { sha: SHA.slice(0, 12) } } }, SHA)).toEqual([expect.stringMatching(/strict-transport-security/), expect.stringMatching(/x-content-type-options/)]);
+    expect(liveProblems({ status: 200, headers, body: { build: { sha: SHA.slice(0, 12) } } }, SHA, "purser-cloud")).toEqual([]);
+    expect(liveProblems({ status: 200, headers, body: { build: { sha: "fedcba987654" } } }, SHA, "purser-cloud")).toEqual([expect.stringMatching(/reports fedcba987654, not 0123456789ab/)]);
+    expect(liveProblems({ status: 200, headers, body: { version: "dev" } }, SHA, "purser-cloud")).toEqual([expect.stringMatching(/reports no commit/)]);
+    expect(liveProblems({ status: 200, headers: new Headers(), body: { build: { sha: SHA.slice(0, 12) } } }, SHA, "purser-cloud")).toEqual([expect.stringMatching(/strict-transport-security/), expect.stringMatching(/x-content-type-options/)]);
+    // The right commit in a wrong answer is still a wrong answer; only the site's 503 means an alarm, not a broken deploy.
+    const at = (status: number, name: Target["name"]) => liveProblems({ status, headers, body: { build: { sha: SHA.slice(0, 12) } } }, SHA, name);
+    for (const name of ["purser-cloud", "purser-try"] as const) for (const status of [500, 503, 302, 404]) expect(at(status, name)).toEqual([`the live health answers ${status}, not 200`]);
+    expect([at(503, "kit11"), at(200, "kit11")]).toEqual([[], []]);
+    expect(at(500, "kit11")).toEqual(["the live health answers 500, not 200"]);
   });
 });
 

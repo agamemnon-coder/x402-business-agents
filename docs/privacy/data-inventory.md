@@ -262,11 +262,12 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
-| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the two fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
+| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up). Since 22 December, while `PILOT_SEAL_KEY` is set, these columns are empty and the words are in `pilot_who`; older rows follow, a few an hour, each read back from its seal before its plain columns are emptied | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
+| `pilot_who` | Since 22 December, who sent a request: the name, the e-mail address and an older request's company and message, sealed as one value (AES-256-GCM, a key per request, [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)), with a keyed fingerprint of the address (HMAC-SHA-256) to find it again; only while `PILOT_SEAL_KEY` is set. Never the sample invoice's file name: that is on the file's own row (`pilot_files`) and goes with it | Personal: identity, contact | The same as its request | As long as its request | Deleted with its request by `prune` |
+| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a fingerprint of the two fields: keyed while `PILOT_SEAL_KEY` is set, else a SHA-256), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
 | `pilot_status` | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by its reference; nothing of the person | Technical; about a request | Answering the request (the owner keeps track of which were answered) | As long as its request | Deleted with its request by `prune` |
 | `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference. Since 21 December each value is sealed at rest while the Worker secret `PILOT_SEAL_KEY` is set (AES-256-GCM, a key per request and column by HKDF; [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); while it is not set the values are stored as they came, and /inbox says so | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
-| `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI. Since 21 December sealed at rest like `pilot_extra` while `PILOT_SEAL_KEY` is set, bound to its reference and SHA-256: a changed or moved file is refused, never served | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
+| `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its file name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI. Since 21 December sealed at rest like `pilot_extra` while `PILOT_SEAL_KEY` is set, bound to its reference and SHA-256: a changed or moved file is refused, never served; since 22 December its file name is sealed too, as a value of its own on this row | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
 | `pilot_signin` | Since 20 December, which provider (GitHub, Google or Microsoft) a person signed in with to fill in the form, by its reference; only when the e-mail sent is the one the provider gave. No token, id or other detail of the account is kept (`worker/src/pilotSignin.ts`) | Personal: about the request | The same as its request | As long as its request | Deleted with its request by `prune` |
 | `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started, and since 21 December 2026 how many times Home and `/pilot` were opened (the page's name and the day); counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
 | `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
@@ -275,13 +276,17 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
 request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.
 
-Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). Cloudflare
+Who reads them: the owner only, at `/inbox` or `GET /api/pilot-requests`, with the inbox key (`PILOT_INBOX_KEY`) or after
+signing in at Cloudflare Access with an address on `PILOT_OWNER_EMAILS`; never public. Only a deployment without an inbox
+key takes the relay's token here, and then opens nothing of the two desks below. Cloudflare
 stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
-at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice with the
-reference, the name and the work e-mail address goes there, and since 15 December the phone number, the place and the
-comment when given (also to the owner's Telegram, WhatsApp or Discord when set, and by e-mail through Cloudflare's Email
-Sending to the owner's own verified address, `PILOT_EMAIL_TO`, with Reply-To the visitor's address), and nothing else of the visitor; the Worker's log line for
-it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
+at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice goes there,
+and to the owner's Telegram, WhatsApp or Discord when set. Since 22 December 2026 it says that there is a new request, its
+reference and the link to /inbox, and nothing of the person (before that it named the person, with the phone number, the
+place and the comment when given; those older notices are deleted by hand). In full it goes only by e-mail, through
+Cloudflare's Email Sending, to the owner's own verified address (`PILOT_EMAIL_TO`), with Reply-To the visitor's address:
+the name, the work e-mail address, the phone number, the place, the comment and the sample invoice when given. The
+Worker's log line for it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
 Since 15 December the person also gets one confirmation e-mail at the address they gave, through Cloudflare's Email
 Sending: fixed words, the reference the only part that varies, nothing they typed, Reply-To `pilot@purseragent.com`
 (worker/src/pilotMail.ts `pilotConfirm`). No model reads a pilot request (an AI guess of its kind, by Cloudflare Workers AI, ran on 15 December and was
@@ -327,10 +332,52 @@ The record of processing names it (R18, [docs/compliance/gdpr.md](../compliance/
 
 Where it comes from (Art. 14): the company's own website, its KvK listing, LinkedIn as the owner read it, or the person's
 own invitation; every first message says which, and links [/privacy](../../src/redesign/privacy.ts). What people write
-back is read once, by code, for a request to stop, and is not kept. With the agents switched on (`GROWTH_AGENTS`), the
+back is read once, by code, for a request to stop, and is not kept, unless the owner ticks *Keep the whole message* on the
+company's record ([below](#the-company-desk-the-sites-worker)). With the agents switched on (`GROWTH_AGENTS`), the
 words of the one page the owner asked for go to Anthropic with e-mail addresses, phone numbers and account numbers taken
 out, and the company's name; the address, the messages and the answers never do. A person's rights: the export and the
 erasure by e-mail address above cover this desk too.
+
+## The company desk (the site's Worker)
+
+Since 22 December 2026, in the same store and behind the same sign-in: the owner's start page
+([docs/growth/company-desk.md](../growth/company-desk.md), [worker/src/companyDesk.ts](../../worker/src/companyDesk.ts)).
+Today itself holds nothing of a person. *Companies* does: the owner's records of who Purser talks to
+([worker/src/crmDesk.ts](../../worker/src/crmDesk.ts)). A record links the lead and the pilot requests of one company. It
+copies nothing of them until a pilot or a contract starts: then it takes over the company's name and website and each
+person's name and address, because it outlives them. Somebody with a free mailbox and no company gives the record their own
+name.
+Every word that names a company or a person is sealed, and search goes by keyed fingerprints. Without `PILOT_SEAL_KEY`
+none of it is stored. No model reads it, and it goes to no other company. Two ways out, both a file the owner takes: one
+person's copy, and everything at once, only within five minutes of a new sign-in. What a person writes back is read once, for a request to stop and for a question one of Purser's own pages answers, and not kept, unless the owner
+ticks *Keep the whole message*: then it is sealed and goes with the record. Log lines hold the action and whether it worked.
+
+When one person is erased, by *Erase* beside them or by e-mail address:
+
+- **Nobody else is on the record**: the conversation, the files, the next step and the answer about the second person go
+  too, and the whole record when its name was that person's. A company's own name stays.
+- **Others are on it**: their conversation stays, and it may name the person. The answer and the page count what stays
+  (lines, files, kept messages, answers), for the owner to read. A record that had the person's name gets another.
+- **The second person** is the owner's own words. Export and erasure by address reach an answer that holds the address or
+  the person's whole name, and say how many other records name somebody there.
+- **By reference alone** only the request goes. The answer says when the company's record still holds the person's copy.
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `company_watch` | What the last look read: the health of Purser's own Workers, alarm names, failed scheduled checks, dates of the domain and certificate, names of missing settings (never a value) | Technical | Seeing what is wrong | One row, replaced every hour | By the next look |
+| `company_later` | The id of an item the owner put off, and when it comes back | Technical | *Not now* | Until it comes back, a week at most | `prune` |
+| `crm_companies` | A company: its name and website where no lead or request says them, the next step the owner planned, the four answers from the first talk (the bookkeeping package, the direct debits, a G-account, and who the second person is: a name), where the agreement stands (sent or signed, version, day), and the agreed price with its first day; sealed | Business; personal where the company is a person's, and in the answer about the second person | Keeping up a conversation between businesses (f), a pilot they asked for (b) | [How long](../compliance/marketing-outreach.md#how-long): 90 days never written to, 12 months after the last contact, and while a pilot or contract runs | At each look and hourly; at once with *They said stop* or *Erase* |
+| `crm_people` | A person at that company: name, role, address, where it was found; sealed | Personal: identity, contact | The same | As its company | With it, or alone with *Erase* beside the person |
+| `crm_events` | What happened: the owner's one-line notes of answers and calls, a message only when the owner ticked that, the stage and the pilot's days; sealed | Personal: what was said | The same | As its company | With it, or one line at a time |
+| `crm_files` | A file the owner adds: at most 1.5 MB, its name and bytes sealed | Business, personal: what the file shows | The same | As its company | With it, or alone |
+| `crm_links`, `crm_index` | Which lead and request belong to which record; keyed fingerprints (HMAC-SHA-256) of the words a record is found by | Pseudonymous | Finding a record | As its company | With it |
+| `crm_audit` | What left or was erased: the kind, how many and when; no name | Technical | Showing that a right was honoured (Art. 5(2)) | A year | Hourly |
+| `company_morning` | Whether the owner wants the morning message, and the day of the last one; the message holds counts, no company and no name | Technical | Running the desk (f) | One row, written over | The next morning |
+| `company_cases` | A security report or a request about somebody's data that the owner pasted: which of the two and when; not whose it is or what it said | Technical | Keeping the law's term (c) | A year after it was handled; an open one stays | Hourly |
+| `company_ideas` | A question kept as an idea for an answer page; refused with an address, a number or a name from the records in it; sealed | Technical | Better answers on the site (f) | 180 days | Hourly, or *Remove* |
+
+A person's rights: beside each person the page says why their data is held and until when, gives a copy and erases them;
+the export and the erasure by e-mail address above cover these records too.
 
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 
@@ -400,7 +447,7 @@ For what Purser itself decides (its own activities, not a company's data; 21 Dec
 
 | Service | What it receives | When | Where in the code | Location |
 |---|---|---|---|---|
-| **ntfy**, **Telegram**, **CallMeBot** (WhatsApp), **Discord** | A pilot request's notice to Purser's owner: the reference, the name and the work e-mail address, and the phone number, place and comment when given (R10) | Only the channels the owner set as Worker secrets | [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts) | The provider's |
+| **ntfy**, **Telegram**, **CallMeBot** (WhatsApp), **Discord** | A pilot request's notice to Purser's owner: that there is one, its reference and the link to /inbox, nothing of the person (R10; since 22 December 2026) | Only the channels the owner set as Worker secrets | [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts) | The provider's |
 | **GitHub**, **Google**, **Microsoft** (pilot form sign-in) | The person's own sign-in at the provider they chose; Purser's Worker exchanges the one-time code and reads back the account's name and verified e-mail address, then drops the token. The provider is the source of that data (Art. 14), not a recipient of the request | Opt-in: the person clicks Continue with … | [worker/src/pilotSignin.ts](../../worker/src/pilotSignin.ts) | The provider's |
 | **GitHub** (security reports) | A private vulnerability report and the reporter's account (R16) | When someone reports one there ([SECURITY.md](../../SECURITY.md)) | outside the product | not documented in this repository |
 | **Cloudflare** (Email Routing), **Microsoft** (Outlook.com) | A message to `privacy@purseragent.com` or `security@purseragent.com`, routed to the owner's mailbox (R13, R16) | When someone writes | outside the product | The provider's |

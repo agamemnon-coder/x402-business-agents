@@ -325,6 +325,10 @@ Built and tested; each needs a secret only the owner sets, and each fails visibl
 6. **Pilot requests to your phone** (10 December): on the kit11 Worker (from `worker/`), `npx wrangler secret put
    PILOT_NTFY_URL` (an ntfy topic's https URL; pick a topic name nobody can guess, or a reserved topic) and, if the topic
    needs one, `PILOT_NTFY_TOKEN`. Unset, the uptime monitor's `UPTIME_NTFY_URL` topic gets them (the owner's choice, 10
-   December: the same topic), so nothing is needed when that is set. Each request stored from /business then sends one notice with its reference, the name
-   and the work e-mail address (worker/src/pilotDesk.ts). Unset, requests are stored and answered all the same; read them
-   at `GET /api/pilot-requests` with the relay token.
+   December: the same topic), so nothing is needed when that is set. Each request stored from /business then sends one notice with its reference and the
+   link to /inbox, nothing of the person (worker/src/pilotDesk.ts). Unset, requests are stored and answered all the same; read them
+   at `/inbox`.
+7. **Who may open `/inbox`** (22 December): before the next deploy of the kit11 Worker, from `worker/`, `npx wrangler secret
+   put PILOT_OWNER_EMAILS` with your own address (more than one: commas between them). From that deploy on, nobody can sign
+   in through Cloudflare Access while it is unset; the typed inbox key still opens the desk. Check: open `/inbox`, sign in,
+   and *How this desk is set up* says "Only the addresses in PILOT_OWNER_EMAILS".

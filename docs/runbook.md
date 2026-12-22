@@ -832,7 +832,10 @@ too), `npm run reconcile`, and a person accepts the restored ledger ("The audit 
 The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
 independently, from GitHub Actions every 15 minutes (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
 the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
-`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
+`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. An address that stays
+down is told again after 15 minutes and then every half hour, one message for all of them, until it answers or you tap
+*I saw it* on Today in `/inbox` (since 22 December; from the Worker only: when that Worker itself is down, GitHub's one
+message is all there is). State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
 GitHub, the open issue labelled `uptime-down`.
 
 | Alert | Means | First steps |

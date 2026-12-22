@@ -49,6 +49,20 @@ describe("the rule", () => {
     expect(held(out)).toEqual([IBAN, "de89370400440532013000"]);
   });
 
+  it("takes out a Dutch number without a + where a task asks for it, and there only", () => {
+    const dutch = (t: string) => minimiseForModel(t, { phones: "dutch" });
+    for (const n of ["06 1234 5678", "06-12345678", "0612345678", "06 12 34 56 78", "06.12345678", "0118-123456", "0118 123 456", "(020) 123 45 67", "010-123 45 67", "0031 6 12345678", "0031 (0)6 1234 5678"]) {
+      expect(dutch(`Bel ons: ${n}.`), n).toBe("Bel ons: [phone].");
+      expect(dutch(`Kantoor ${n}, Tilburg`), n).toBe("Kantoor [phone], Tilburg");
+      expect(minimiseForModel(`Kantoor ${n}, Tilburg`), n).toContain(n);
+    }
+    expect(dutch("Telefoonnummer: 0118123456")).toBe("Telefoonnummer: [phone]");
+    // An amount, an invoice number, a date with its hour, a trade register number and an account are no phone number.
+    for (const t of ["EUR 0.612.345.678,90", "Totaal 1 012 345 678", "0123456789,50", "Factuurnummer: 0612345678", "Factuur 0118123456", "INV-0612345678", "2026-0118-123456", "Op 06-12-2026 10:30", "KvK 01234567", "order 0001234567"]) expect(dutch(t), t).toBe(t);
+    for (const t of [`Rekening ${IBAN}`, "Rekening NL00 ABNA 0417 1640 00"]) expect(dutch(t)).toMatch(/^Rekening …\d{4}$/);
+    expect(minimiseForModel("NL00 ABNA 0417 1640 00", { phones: "dutch", accounts: "keep" })).toBe("NL00 ABNA 0417 1640 00");
+  });
+
   it("minimises a request's system and messages, and leaves the model, tools, schemas and a file's bytes as they are", () => {
     const body = { model: "m", tools: [{ name: "t", description: "d", input_schema: {} }], system: [{ type: "text", text: PERSONAL, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: [{ type: "text", text: PERSONAL }, { type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0x" } }] },
