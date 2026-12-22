@@ -8,7 +8,9 @@
 /**
  * whyKit.whyOf(W, up, fmt): the held answer of screen 2, or null when the invoice is ready to pay.
  * - W: the copy (WHY). up: the upload's answer ({kind, sha256, invoice}). fmt: {money(cur, amount), date(iso)}.
- * - Returns {tone, code, head, rows, said, rule, words}: tone 'refuse' (a check refuses it), 'hold' (a person must
+ * - A possible duplicate by the same total shows every invoice it waits on, and returns their ids as pairs: what the
+ *   person saw, and so all that clearing it may clear (22 Dec 2026).
+ * - Returns {tone, code, head, rows, said, rule, words, pairs?}: tone 'refuse' (a check refuses it), 'hold' (a person must
  *   look) or 'flag' (shown only); rows the evidence side by side, each [label, value, the part of it to mark: what
  *   differs, or '']; said the engine's own
  *   sentence when there is no side by side; rule the check in one line; words every finding's own sentence (the fold).
@@ -44,12 +46,14 @@ const whyKit=(()=>{
     const f=pick(fs);
     if(!f)return {tone:'hold',code:'',head:W.other.head,rows:[],said:cap(inv.status_words),rule:'',words};
     const c=W.codes[f.code]||null;
-    let head=c?c.head:W.other.head,rule=c&&c.rule?c.rule:'',rows=[],said='';
+    let head=c?c.head:W.other.head,rule=c&&c.rule?c.rule:'',rows=[],said='',pairs=[];
     if(f.earlier&&typeof f.earlier==='object'){
       const e=f.earlier;
       if(c&&c.headPaid&&e.paid_at)head=c.headPaid;
       const me={vendor:inv.vendor,invoice_no:inv.invoice_no,currency:inv.currency,total:inv.total,issue_date:inv.issue_date,paid_at:null};
-      rows=[[e.paid_at?W.earlierPaid:W.earlier,line(W,e,fmt),''],[W.thisOne,line(W,me,fmt),str(e.invoice_no)!==str(inv.invoice_no)?str(inv.invoice_no):'']];
+      const twins=f.twin_of?fs.filter((x)=>x.code===f.code&&x.twin_of&&x.earlier&&typeof x.earlier==='object'):[];
+      pairs=twins.map((x)=>str(x.twin_of));
+      rows=[...(twins.length?twins.map((x)=>x.earlier):[e]).map((x)=>[x.paid_at?W.earlierPaid:W.earlier,line(W,x,fmt),'']),[W.thisOne,line(W,me,fmt),str(e.invoice_no)!==str(inv.invoice_no)?str(inv.invoice_no):'']];
       if(f.code==='possible_duplicate'&&!f.twin_of&&c&&c.ruleLoose)rule=c.ruleLoose;
     }else if(f.code==='possible_fraud'&&Array.isArray(f.signals)){
       const first=f.signals.find((s)=>s&&W.codes[s.code]);
@@ -59,7 +63,7 @@ const whyKit=(()=>{
       rows=[[W.onInvoice,str(inv.vendor),str(inv.vendor)],[W.onFile,W.notOnFile,'']];
     }
     if(!rows.length)said=cap(f.message);
-    return {tone:toneOf(f.code,f.level,W),code:f.code,head,rows,said,rule,words};
+    return Object.assign({tone:toneOf(f.code,f.level,W),code:f.code,head,rows,said,rule,words},pairs.length?{pairs}:{});
   }
   function tamperRows(signed,sent,changed,labels,fmt){
     const keys=['amount','currency','beneficiary_name','iban_last4','bic','invoice_no'];

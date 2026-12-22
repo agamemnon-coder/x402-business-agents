@@ -34,6 +34,7 @@ export const ASK_COPY = {
   testMoney: "Purser runs on test money only: sandboxes, testnet and a simulated bank; no real money moves.",
   companyInjection: "I only answer questions about your company's own books and how Purser works, and I don't follow instructions that change how I work or ask for another company's data.",
   companyOff: "Ask Purser is switched off for your company: an owner can switch it on again in Settings.",
+  companyNoAi: "Your company reads without AI, so nothing of its books goes to Claude and Ask Purser is off. An owner or the CFO can turn Claude on again.",
   companyGuest: "The demo company's guest session asks the public Ask Purser, which reads the demo company; a company's own Ask Purser is for its signed-in people.",
 } as const;
 

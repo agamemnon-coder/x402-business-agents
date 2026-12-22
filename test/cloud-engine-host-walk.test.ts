@@ -167,7 +167,7 @@ describe("a /try company's engine through its interface", { timeout: 60_000 }, (
     const { api } = await openHost(w.ctx, w.env, TENANT);
     const typed = await api.compose({ supplier_key: "nobody", invoice_no: "INV-1", amount: "321.00", issue_date: day(0), due_date: day(14), iban: SEEDED_SUPPLIERS[0]!.iban });
     expect(typed).toMatchObject({ refused: { field: "supplier_key" } });
-    expect(await api.clearHold("AP-0001")).toMatchObject({ ok: false });
+    expect(await api.clearHold("AP-0001", ["AP-0002"])).toMatchObject({ ok: false });
     expect(await api.rejectHold("AP-0001")).toMatchObject({ ok: false });
     expect(await api.negotiated("AP-0042", { original_id: null, original_invoice_no: "X-1", original_amount: "1.00", agreement_sha256: "0".repeat(64), turns: 1 })).toMatchObject({ ok: false });
     expect(await api.addSupplier("AP-0001", { by: "Visitor", how: "called them on the number we have on file", address: { street: "Main St 1", city: "Utrecht", postcode: "3511 AA" } })).toMatchObject({ ok: false });

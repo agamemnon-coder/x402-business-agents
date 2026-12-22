@@ -1281,7 +1281,8 @@ function drawResult(box,r,ms){
       // the same total can be cleared here (the inbox's own person's path), then signed as always; every hold can be
       // rejected. Other holds (a number match, new bank details, a new supplier) are never cleared this way.
       const id=encodeURIComponent(inv.id);
-      const clearable=inv.status==='needs_review'&&Array.isArray(inv.findings)&&inv.findings.some((f)=>f&&f.code==='possible_duplicate'&&f.twin_of);
+      // Only the pairs shown above are cleared (why.pairs); one that is not on this screen is asked about on its own.
+      const clearable=inv.status==='needs_review'&&Array.isArray(why.pairs)&&why.pairs.length>0;
       const rejectable=['blocked','needs_review','needs_vendor'].indexOf(inv.status)>=0;
       const said=el('div','');said.setAttribute('role','status');
       const another=btn(C.work.another,!clearable);another.addEventListener('click',()=>show('invoice'));
@@ -1289,10 +1290,12 @@ function drawResult(box,r,ms){
       const reject=rejectable?btn(C.work.reject):null;
       if(clear)clear.addEventListener('click',async()=>{
         clear.disabled=true;if(reject)reject.disabled=true;said.replaceChildren();
-        const r2=await api('POST','/v1/engine/invoices/'+id+'/clear');
+        const r2=await api('POST','/v1/engine/invoices/'+id+'/clear',{twins:why.pairs});
         if(S.screen!=='work')return;
         const next=r2.json&&r2.json.invoice;
         if(r2.status===200&&next&&next.status==='ready'){show('approve',{invoice:next});return}
+        // Cleared, and still waiting on something else (another invoice nobody was asked about yet): shown as it stands now.
+        if(r2.status===200&&next){show('work',{kind:'reload',invoice:next});return}
         clear.disabled=false;if(reject)reject.disabled=false;said.replaceChildren(note(words(r2.json,C.work.failed)));
       });
       if(reject)reject.addEventListener('click',async()=>{

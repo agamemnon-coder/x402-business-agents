@@ -209,7 +209,7 @@ const envOf = (): Record<string, string | undefined> => (globalThis as { process
 
 /** What ingestDocument stores of an invoice, in the order it gives them. */
 const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
-  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines"] as const;
+  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines", "own_issue_date"] as const;
 
 export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: IngestOptions = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
@@ -344,7 +344,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
   if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
-  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
+  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules = readFully ? ruleSignals(checkText) : { credit_note: false, reminder: false };
@@ -410,7 +410,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.slice(1).map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
-      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);
+      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
   // be checked against the same receipt: the second is checked after the first has drawn on it.
@@ -616,8 +616,12 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * audit log, then the invoice is checked again; every other check still applies. Only a person ("human") may do this,
  * and never for a match on the invoice number itself (a lookalike or re-punctuated number stays with the person who
  * rejects or pays it by hand). Throws before anything changes.
+ *
+ * `twins` (22 Dec 2026): the earlier (or later) invoices the person was shown beside this one. One clearing answers for
+ * all of them, each pair recorded; a pair this invoice waits on that was not shown is not cleared and holds it still,
+ * and a shown one it does not wait on refuses the whole clearing: what was on the screen is no longer what stands.
  */
-export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
+export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can say an invoice is not a duplicate; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -630,7 +634,11 @@ export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "si
   if (possible.length === 0) throw new Error(`${id} is not waiting as a possible duplicate`);
   if (possible.some((x) => !x.twin_of)) throw new Error(`${id} matches an earlier invoice by its number, written differently: a number match is never cleared this way; a person rejects it or pays it by hand`);
   const now = (deps.now ?? (() => new Date()))();
-  const twins = possible.map((x) => x.twin_of!);
+  const stand = [...new Set(possible.map((x) => x.twin_of!))];
+  const twins = [...new Set(by.twins)];
+  if (!twins.length) throw new Error(`say which invoices ${id} was compared with: it waits on ${stand.join(", ")}`);
+  const unknown = twins.filter((x) => !stand.includes(x));
+  if (unknown.length) throw new Error(`${id} does not wait on ${unknown.map((x) => x.slice(0, 40)).join(", ")}: it waits on ${stand.join(", ")}; look at it again`);
   db.transaction(() => {
     for (const twin of twins) {
       db.prepare("INSERT OR IGNORE INTO ap_duplicate_clearances (invoice_id, twin_id, cleared_by, note, cleared_at) VALUES (?, ?, ?, ?, ?)").run(id, twin, who, note, now.toISOString());

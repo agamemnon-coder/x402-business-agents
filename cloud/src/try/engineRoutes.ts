@@ -79,6 +79,9 @@ const field = (max: number) => z.string().max(max);
 const Compose = z.object({ supplier_key: field(40), invoice_no: field(64), amount: field(32), issue_date: field(32), due_date: field(32), iban: field(64),
   payee_name: z.string().max(120).optional(), currency: z.string().max(8).optional(), note: z.string().max(400).optional() }).strict();
 
+/** The invoices the page showed beside the held one: only these pairs are cleared (src/ap/inbox.ts clearPossibleDuplicate). */
+const Clear = z.object({ twins: z.array(field(40)).min(1).max(500) }).strict();
+
 /** This block's routes, by method and path (the engine's own block is cloud/src/engine/routes.ts). */
 export const TRY_ENGINE_ROUTES = ["GET /v1/engine/samples", "POST /v1/engine/samples/{key}", "GET /v1/engine/suppliers", "POST /v1/engine/compose",
   "GET /v1/engine/proposals/{id}/terms", "POST /v1/engine/proposals/{id}/pay", "POST /v1/engine/proposals/{id}/payout/simulate", "GET /v1/engine/export", "GET /v1/engine/export.pdf",
@@ -99,10 +102,11 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       await counted(c, out);
       return out ? json(200, out) : err(404, "no such sample");
     }) },
-    { method: "POST", path: "/v1/engine/invoices/{id}/clear", summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path (kept per pair and in the audit log), then checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 409 with the engine's reason for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/invoices/{id}/clear", summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path: { twins } names the invoices the page showed beside it (each finding's twin_of), one clearing answers for all of them, kept per pair and in the audit log, and a pair not named stays held; then it is checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 400 without { twins }; 409 with the engine's reason when it does not wait on one of them, or for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected).", need: "admin", run: on(async (c, e) => {
       if (!c.caller!.tenantId.startsWith("t_try_")) return err(404, "only a test company of the hands-on demo");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
-      const out = await e.clearHold(c.params[0]!);
+      const b = await kit.body(c, Clear, 32_000);
+      const out = await e.clearHold(c.params[0]!, b.twins);
       return out.ok ? json(200, { invoice: out.invoice }) : err(409, out.reason);
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/reject", summary: "Reject a held invoice (a test company of the hands-on demo only): the inbox's own rejection, its reason kept; nothing is paid. Answers { invoice }; 409 with the engine's reason when it cannot be rejected (paid, or waiting for the passkey).", need: "approve", run: on(async (c, e) => {
