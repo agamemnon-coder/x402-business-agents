@@ -21,7 +21,7 @@ import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from ".
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
 import { legalRegion } from "../lib/legalEntity.js";
-import { CLOUD_PREVIEW_LINE } from "../ui/more.js";
+import { CLOUD_RUNS_LINE } from "../ui/more.js";
 
 /** What Anthropic itself says about how long it keeps what the API receives (read 22 Dec 2026). */
 export const ANTHROPIC_KEPT_URL = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
@@ -397,7 +397,7 @@ export function privacyPage(): string {
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
-    ${foldHtml("The trial, with your own invoices", TRIAL_PRIVACY_LINES.map((l) => esc(l)))}
+    ${foldHtml("The trial", TRIAL_PRIVACY_LINES.map((l) => esc(l)))}
     ${foldHtml("When we wrote to you", WRITTEN_TO_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
@@ -441,7 +441,7 @@ export function privacyPage(): string {
     real: [
       `Test money only. ${HELD_LINE}`,
       `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser, and no data processing agreement with the services above is recorded yet.`,
-      CLOUD_PREVIEW_LINE,
+      CLOUD_RUNS_LINE,
     ],
   });
 }

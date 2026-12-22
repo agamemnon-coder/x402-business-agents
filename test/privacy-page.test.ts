@@ -112,8 +112,10 @@ describe("/privacy", () => {
   // three fold summaries), the rest folded; the leaving line and lane (item 4); the accessibility statement (448 as built).
   // 13 Dec 2026 (the owner: "upgrade the ... privacy ... page"): +90 for the hero's three buttons, six principles as cards
   // and the table of what is kept, where and how long (in place of the three lanes); the data flow is a drawing (532 as built).
-  it("stays within 540 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(540);
+  // 22 Dec 2026 (findings 2 and 10): +25 for where the demo's and the trial's data is, Claude said apart from the alerts,
+  // and the trial's fold (561 as built).
+  it("stays within 565 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(565);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
     // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps. Eleven, the same day: when we wrote to you. Twelve: the trial.

@@ -69,7 +69,8 @@ export const LOGIN_URL = "https://app.purseragent.com/";
  * Where Purser Cloud runs, in one statement for every page, document and agent file (12 Nov, jury check; 22 Dec 2026:
  * app.purseragent.com is public since 16 December, no longer a private preview). test/claims-true.test.ts holds each place to it.
  */
-export const CLOUD_PREVIEW_LINE = "Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its public demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.";
+export const CLOUD_RUNS_LINE = "Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail.";
+export const CLOUD_PREVIEW_LINE = `${CLOUD_RUNS_LINE} Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.`;
 export const LOGIN_LABEL = "Log in";
 
 /** The header's own words on a page drawn in Dutch; "Purser", the partners' names and Purser Cloud stay as they are. */

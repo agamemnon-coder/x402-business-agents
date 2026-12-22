@@ -17,7 +17,7 @@
 One place for everything a company's finance runs on: supplier invoices and their documents, suppliers, payments, the
 ledger, its reports and the audit log. The company's apps, its accountant and its ERP read it through one JSON API, so
 nobody exports a CSV. Design: [the spec](archive/superpowers/specs/2026-11-08-backend-design.md). **Purser Cloud runs at
-app.purseragent.com for pilots, on test money, with no real-money rail. Its public demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet. Not ready for real money: test money only.** What is missing
+app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet. Not ready for real money: test money only.** What is missing
 before real money: [go-live.md](go-live.md).
 
 ## How it fits
@@ -1000,7 +1000,7 @@ What the code does not do yet, and must be in place before a company's real data
 > **Not ready for real money.** Purser Cloud is a test preview on test money; what is missing before real money is in
 > [go-live.md](go-live.md).
 
-- No real money: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its public demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
+- No real money: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
   The automated tests run through the Worker's own handler over SQLite and a folder (`test/cloud-*.test.ts`) and on
   local D1 (`npm run test:d1`); none runs against a deployed copy.
 - The ERP connectors (`src/erp`, [erp.md](erp.md)) run on the company's runner, not in the cloud; the cloud only shows

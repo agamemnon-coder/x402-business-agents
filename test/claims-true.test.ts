@@ -22,7 +22,7 @@ import { NEW_SECURITY_DAY, securityPage } from "../src/redesign/security.js";
 import { pqFacts } from "../src/redesign/securityHero.js";
 import { TRUST_ANSWERS } from "../src/redesign/trust.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { LOGIN_URL } from "../src/ui/more.js";
+import { CLOUD_RUNS_LINE, LOGIN_URL } from "../src/ui/more.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const flat = (s: string) => s.replace(/\*\*/g, "").replace(/\s+/g, " ");
@@ -117,7 +117,8 @@ describe("where Purser Cloud runs (finding 12)", () => {
     for (const f of ["docs/cloud.md", "docs/go-live.md", "docs/runbook.md", "docs/after-the-kit.md", "docs/claims.md", "llms.txt"]) {
       expect(flat(read(f)), f).toMatch(/runs at app\.purseragent\.com for pilots, on test money, with no real-money rail/);
     }
-    expect(privacy).toContain(CLOUD_PREVIEW_LINE);
+    expect(privacy).toContain(CLOUD_RUNS_LINE);
+    expect(CLOUD_PREVIEW_LINE.startsWith(CLOUD_RUNS_LINE)).toBe(true);
     expect(statusFile().live.map((l) => l.url)).toContain(LOGIN_URL);
     expect(statusFile().built_not_live).toEqual(["a live bank rail with real money"]);
     expect(saying(/configured, not live|private \(behind an access key\)|hosted preview behind an access key|product console is a private preview/)).toEqual([]);
@@ -171,7 +172,7 @@ describe("figures and dates that go stale (findings 40, 41)", () => {
     expect(NEW_SECURITY_DAY).toBe("11 December 2026");
     const page = text(securityPage());
     expect(page).toContain(`What changed on ${NEW_SECURITY_DAY}`);
-    expect(page).not.toMatch(/this week/i);
+    expect(page).not.toMatch(/changed this week|this week's/i); // "an invoice you got this week" is the reader's own
   });
 });
 

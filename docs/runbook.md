@@ -426,7 +426,7 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
 
 Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company, the
 documents, raw mail and staged exports in it too while there is no R2 bucket. Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. The runner's ledger
-stays the source, and the cloud holds a copy the runner pushes. **No real money yet:** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its public demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
+stays the source, and the cloud holds a copy the runner pushes. **No real money yet:** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
 No step below is recorded as exercised against
 Cloudflare. Each step says whether it is **tested** (an automated test against the Worker's own handler, on SQLite
 and, with `npm run test:d1`, on local D1 under workerd) or **not yet exercised**.

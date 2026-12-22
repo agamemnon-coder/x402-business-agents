@@ -22,7 +22,7 @@ Every item the reviews named before real customers and real money, with where it
 - **Partly** says what is missing.
 - **Who** is Max (an account, a contract, a setting only the owner can make) or code.
 
-No real money yet: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its public
+No real money yet: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on
 demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
 
 The rows are as written on 9 November, except "Live sandbox confirmation of fees and field limits" and "Airwallex
