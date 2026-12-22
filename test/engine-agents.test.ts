@@ -17,6 +17,9 @@ import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { eventLine } from "../cloud/src/tryEvents.js";
 import { TRY_ALONE_LIMIT } from "../src/config/policy.js";
+import { ensureSchema } from "../cloud/src/app.js";
+import { sqliteSql } from "../cloud/src/node.js";
+import { claudeReadsUsed, withPilotAllowance } from "../cloud/src/pilotReads.js";
 import { ALONE_SAMPLE, SAMPLE_SOURCES, samplePdf } from "../src/engine/tryWorld.js";
 
 type Block = { type: "tool_use"; id: string; name: string; input: unknown } | { type: "text"; text: string };
@@ -265,6 +268,43 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     await budgetedClient(s.client, roomy).beta.messages.create({ model: "claude-haiku-5-5", max_tokens: 16_000, messages: [{ role: "user", content: "x" }] });
     expect(s.seen[0]!.max_tokens).toBe(2_000);
     expect(roomy.left()).toBeLessThan(100_000);
+  });
+});
+
+describe("AI first in the pilot in 5 minutes (22 Dec 2026)", () => {
+  it("a test copy, after the last allowed read: the model checks, codes and proposes; code refuses a wrong VAT code and holds a changed account whatever the model says", async () => {
+    const sql = sqliteSql();
+    await ensureSchema(sql);
+    const T = "t_try_00000000000000ab", s = standInClaude({ checker: "pay" });
+    const held = withPilotAllowance(access({ client: s.client }).access, sql, T, undefined, async () => ({ limit: 1, usedWords: "used" }));
+    const { db, host: h } = host(held);
+    await h.seed();
+    // The one read allowed is used by the visitor's own invoice.
+    await sql.run("INSERT INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) VALUES (?, ?, 'claude', NULL, '2026-12-22T10:00:00.000Z', 5, 0)", [T, "0".repeat(16)]);
+    const sup = h.suppliers()[0]!, day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const write = async (invoice_no: string, iban: string) => {
+      const r = await h.compose({ supplier_key: sup.key, invoice_no, amount: "1850.00", issue_date: day(0), due_date: day(14), iban } as never);
+      if ("refused" in r) throw new Error(JSON.stringify(r));
+      return r.invoice!;
+    };
+    const copy = await write("T-INV-8807", sup.iban);
+    expect(decided(db, "claude.capped")).toEqual([]);
+    expect(decided(db, "ap.checker_decided")[0]!.fields).toMatchObject({ source: "claude", action: "pay" });
+    // The Coder's model answered first (21% VAT on an invoice that charges 19%); code refused that coding and says why.
+    const coded = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.coded'").get() as { payload_json: string }).payload_json) as { agent_coding: unknown };
+    expect(coded).toMatchObject({ source: "fallback", overridden_by: "vat_mismatch", run: { status: "done" } });
+    expect(coded.agent_coding).toMatchObject({ lines: [{ vat_code: "P21" }] });
+    expect(await h.propose(copy.id)).toMatchObject({ ok: true });
+    expect(decided(db, "ap.payer_proposed")[0]!.fields).toMatchObject({ source: "claude" });
+    expect(await claudeReadsUsed(sql, T)).toBe(1);
+
+    // The model says pay to an account that is not the supplier's: code holds it, and nothing can be proposed.
+    const forged = await write("T-INV-8808", "DE44 5001 0517 5407 3249 31");
+    const check = decided(db, "ap.checker_decided").at(-1)!;
+    expect(check.fields).toMatchObject({ source: "claude", action: "pay" });
+    expect(check.fields.outcome).not.toBe("pay");
+    expect(forged.payable).toBe(false);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE terms_json LIKE '%T-INV-8808%'").get() as { n: number }).n).toBe(0);
   });
 });
 

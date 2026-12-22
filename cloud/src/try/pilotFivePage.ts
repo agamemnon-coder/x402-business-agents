@@ -49,7 +49,7 @@ export const COPY = {
   companyHint: "Shown on your report. Nothing else about you is.",
   readerHead: "Who reads your invoices",
   readerClaude: "Read with Claude",
-  readerClaudeLine: `Claude, by Anthropic in the United States, reads each invoice's text to find the supplier, amount, due date and bank account. Up to ${PILOT_FIVE_READS} invoices.`,
+  readerClaudeLine: `Claude, by Anthropic in the United States, reads each invoice's text to find the supplier, amount, due date and bank account. Up to ${PILOT_FIVE_READS} invoices, and the test copies you make of them.`,
   readerParser: "Read without AI",
   readerParserLine: "Purser's own parser reads the text. Nothing leaves Purser. It reads plain invoices well and holds what it can't read.",
   create: "Create my sandbox",
