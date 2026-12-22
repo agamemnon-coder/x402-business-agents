@@ -10,3 +10,11 @@ export const CorrectionSchema = z.object({
   credit_note: z.literal(true), credits_invoice_no: z.string().max(80),
 }).partial().strict();
 export type CorrectionFields = z.infer<typeof CorrectionSchema>;
+
+/**
+ * Why code never approves this payment by itself, read from its terms: a person corrected the invoice it pays
+ * (document_corrected). Null: nobody did. Asked where code approves without a person, whichever agent, mandate or batch
+ * brought the payment there, and again before it is paid (src/policy/approvals.ts, src/policy/signedApproval.ts).
+ */
+export const correctedStop = (terms: unknown): string | null =>
+  (terms as { document_corrected?: unknown } | null)?.document_corrected === undefined ? null : "a person corrected this invoice, so the CFO signs it";

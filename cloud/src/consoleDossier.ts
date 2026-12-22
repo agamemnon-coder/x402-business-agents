@@ -12,7 +12,7 @@ function dossierLines(d,t,ma,dy){
   const human=(x)=>String(x||'').replace(/\b(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?/g,(m,d0,tm)=>{const v=typeof dy==='function'?dy(d0):d0;return v?(tm?v+', '+tm:v):m});
   const out=[],p=d.payment||{},inv=((d.checks||{}).invoices||[])[0]||null,ap=(d.approvals||[]).filter((a)=>a&&a.decision);
   const money=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
-  const said=(x)=>{x=human(String(x||'').trim().slice(0,160));return x?x[0].toUpperCase()+x.slice(1)+(/[.!?]$/.test(x)?'':'.'):x};
+  const said=(x)=>{x=human(String(x||'').trim().replace(/^([\s\S]{1,320})\s[\s\S]*$/,(m,h)=>m.length>330?h+' …':m));return x?x[0].toUpperCase()+x.slice(1)+(/[.!?…]$/.test(x)?'':'.'):x};
   // What was read, and by what: a model only when the record names one (read_by); Purser's code, a structured
   // e-invoice or no reading at all said as such.
   const by=inv&&inv.read_by?String(inv.read_by):'';

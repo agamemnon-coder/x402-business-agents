@@ -6,6 +6,8 @@
 import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIX_JS, FIX_WORDS } from "../cloud/src/consoleFix.js";
+import { syncPayments } from "../src/ap/pay.js";
+import { cancelApproved } from "../src/policy/approvals.js";
 import { CorrectionSchema } from "../src/lib/correctionFields.js";
 import type { DB } from "../src/db/open.js";
 import { I18N_JS } from "../src/ui/i18n.js";
@@ -19,6 +21,9 @@ const file = async (bytes: Uint8Array | Buffer, key = A.session) => ((await c.re
 const correct = (invoice: string, body: Record<string, unknown>, key?: string) => c.req("POST", `/v1/engine/invoices/${invoice}/correction`, { ...(key ? { key } : {}), body });
 const again = (invoice: string, key?: string) => c.req("POST", `/v1/engine/invoices/${invoice}/read-again`, { ...(key ? { key } : {}), body: {} });
 const row = (invoice: string, t = A) => ledgers.get(t.id)!.prepare("SELECT * FROM ap_invoices WHERE id = ?").get(invoice) as Record<string, unknown>;
+
+/** The invoice as the page gets it, for a person who may correct it. */
+const seen = async (invoice: string) => ((await c.req("GET", "/v1/engine/invoices", { key: clerk.session })).json.items as { id: string; status: string; fix?: object }[]).find((x) => x.id === invoice)!;
 
 beforeAll(async () => {
   c = testCloud({ engine: true, onLedger: (t, db) => { ledgers.set(t, db); } });
@@ -74,6 +79,26 @@ describe("who may correct an invoice through the cloud", () => {
     expect(r.status).toBe(409);
     expect(String(r.json.error)).toMatch(/waits for a signature/);
     expect(row(no)).toMatchObject({ status: "waiting_cfo", total: "1190.00" });
+    // And the page is told so by that same answer: not possible, and nothing that would make it so, as a rejection closes it.
+    expect((await seen(no)).fix).toBeUndefined();
+  });
+
+  it("the server says whether it can be corrected, and what comes first only where that is true", async () => {
+    const no = await file(await pdfOf(EN.replaceAll("BTX-2026-21", "BTX-2026-23").replace("1,850.00", "1,785.00").replace("1,554.62", "1,500.00").replace("295.38", "285.00")));
+    expect(await seen(no)).toMatchObject({ status: "ready", fix: { can: true } });
+    expect((await seen(no)).fix).not.toHaveProperty("first");
+    const pid = ((await c.req("POST", `/v1/engine/invoices/${no}/pay`, { key: A.session, body: {} })).json.proposal as { id: string }).id;
+    const db = ledgers.get(A.id)!;
+    const at = (status: string) => db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(status, pid);
+    for (const s of ["PENDING_APPROVAL", "EXECUTING", "EXECUTED", "FAILED"]) { at(s); expect((await seen(no)).fix, s).toBeUndefined(); }
+    at("APPROVED");
+    expect((await seen(no)).fix).toMatchObject({ can: false, first: "cancel_payment" });
+    expect(String((await correct(no, { total: "10.00" }, clerk.session)).json.error)).toMatch(/cancel the payment first/);
+    // It is true: cancelled, it can be corrected.
+    expect(cancelApproved(db, pid, { by: "the CFO", how: "test" })).toMatchObject({ ok: true });
+    await syncPayments(db);
+    expect(await seen(no)).toMatchObject({ status: "ready", fix: { can: true } });
+    expect((await correct(no, { due_date: "2026-12-30" }, clerk.session)).status).toBe(200);
   });
 
   it("read again says so when no model may read here", async () => {
@@ -86,8 +111,8 @@ describe("who may correct an invoice through the cloud", () => {
 
 describe("the card's own script", () => {
   const toCents = (v: unknown) => { const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(v || "")); if (!m) return 0; const n = Number(m[2]) * 100 + Number((m[3] ?? "").padEnd(2, "0")); return m[1] ? -n : n; };
-  const page = (lang: "en" | "nl") => runInNewContext(`const L=${JSON.stringify({ lang, m: {}, data: {} })};${I18N_JS};${FIX_JS};({fxChanged,fxNow,inC,maI,fixSaid,fxw})`, { toCents, document: {}, location: { hash: "" } }) as {
-    fxChanged(was: object, typed: object): Record<string, string>; fxNow(i: object, mine: object): Record<string, string>; inC(i: object): number; maI(i: object): string; fixSaid(f: object): [string, string]; fxw(k: string, v?: object): string;
+  const page = (lang: "en" | "nl") => runInNewContext(`const L=${JSON.stringify({ lang, m: {}, data: {} })};${I18N_JS};${FIX_JS};({fxChanged,fxNow,inC,maI,fixSaid,fxw,fixPlace})`, { toCents, document: {}, location: { hash: "" } }) as {
+    fxChanged(was: object, typed: object): Record<string, string>; fxNow(i: object, mine: object): Record<string, string>; inC(i: object): number; maI(i: object): string; fixSaid(f: object): [string, string]; fxw(k: string, v?: object): string; fixPlace(mine: object, may: boolean): string | null;
   };
   const inv = { vendor: "Bergtex", invoice_no: "B-1", issue_date: "2026-11-02", due_date: "", currency: "EUR", total: "119.00" }, mine = { reading: { subtotal: "100.00", tax: "19.00", bic: "" } };
 
@@ -102,6 +127,17 @@ describe("the card's own script", () => {
       expect(Object.keys(was).filter((k) => !(`f_${k}` in FIX_WORDS[lang]))).toEqual([]);
     }
     expect(page("nl").fxNow(inv, mine).total).toBe("119,00");
+  });
+
+  it("a card while it is held, one line while nothing is wrong, what comes first, or nothing", () => {
+    const at = (status: string, fix: object | undefined, may = true) => page("en").fixPlace({ status, ...(fix ? { fix: { unread: false, times: [], fields: [], ...fix } } : {}) }, may);
+    expect(["needs_review", "blocked"].map((s) => at(s, { can: true }))).toEqual(["card", "card"]);
+    expect(["ready", "needs_vendor"].map((s) => at(s, { can: true }))).toEqual(["quiet", "quiet"]);
+    expect([at("waiting_cfo", { can: false, first: "cancel_payment" }), at("needs_vendor", { can: false, first: "reject_supplier" })]).toEqual(["first", "first"]);
+    // Not possible: nothing, also where a person changed it before; the status alone never brings it back.
+    expect([at("waiting_cfo", undefined), at("paid", { can: false, times: [{}] }), at("needs_review", { can: false }), at("waiting_cfo", { can: false, first: "a_word_of_tomorrow" })]).toEqual([null, null, null, null]);
+    // Who may not correct it reads what was changed while it is held, and no more.
+    expect([at("ready", { can: true }, false), at("waiting_cfo", { can: false, first: "cancel_payment" }, false), at("needs_review", { can: true }, false), at("needs_review", { can: true, times: [{}] }, false)]).toEqual([null, null, null, "card"]);
   });
 
   it("a credit note is a minus on its row and in every sum", () => {

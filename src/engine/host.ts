@@ -28,7 +28,7 @@ import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
 import { clearPossibleDuplicate, clearReasons, correctReading, holdClearRefusal, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
-import { correctionOf, correctionRefused, correctionView } from "../ap/correct.js";
+import { correctionOf, correctionState, correctionView, type CorrectFirst } from "../ap/correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
@@ -455,7 +455,8 @@ export interface InvoiceView {
    * Purser could not read the document and nobody typed it; again: a model may be asked to read it again. fields: each
    * field a person changed, as it was read and as it is now (an account by its last four); times: who corrected it, when.
    */
-  fix?: { can: boolean; unread: boolean; again: boolean; fields: { field: string; read: string; now: string }[]; times: { by: string; at: string }[] };
+  /** can: a person may correct it now; first: what makes that possible, where something does (src/ap/correct.ts correctionState). */
+  fix?: { can: boolean; first?: CorrectFirst; unread: boolean; again: boolean; fields: { field: string; read: string; now: string }[]; times: { by: string; at: string }[] };
   /** What a correction starts from: the fields as they stand that no other field here carries (never the account). */
   reading?: { subtotal: string; tax: string; bic: string; reference: string };
 }
@@ -1046,10 +1047,10 @@ export class EngineHost {
 
   /** What a person may do about the reading, and did (InvoiceView.fix); nothing where neither is so. */
   private fixOf(inv: ApInvoiceRow): Pick<InvoiceView, "fix" | "reading"> {
-    const c = correctionOf(this.deps.db, inv.id), can = correctionRefused(this.deps.db, inv, this.now()) === null, unread = unreadYet(this.deps.db, inv);
-    if (!c && !can) return {};
+    const c = correctionOf(this.deps.db, inv.id), { why, first } = correctionState(this.deps.db, inv, this.now()), can = why === null, unread = unreadYet(this.deps.db, inv);
+    if (!c && !can && !first) return {};
     return {
-      fix: { can, unread, again: unread && this.modelReads(), ...(c ? correctionView(c) : { fields: [], times: [] }) },
+      fix: { can, ...(first ? { first } : {}), unread, again: unread && this.modelReads(), ...(c ? correctionView(c) : { fields: [], times: [] }) },
       reading: { subtotal: inv.subtotal, tax: inv.tax, bic: inv.bic, reference: inv.reading.reference },
     };
   }

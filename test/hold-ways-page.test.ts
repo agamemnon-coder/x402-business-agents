@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { AWX_JS } from "../cloud/src/awxActUi.js";
+import { FIX_JS } from "../cloud/src/consoleFix.js";
 import { HOLD_WORDS, HOLDS_JS } from "../cloud/src/consoleHolds.js";
 import { WAYS_JS, WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import type { HoldReason } from "../src/lib/holdClear.js";
@@ -41,6 +42,34 @@ describe("which way out the card offers", () => {
       { say: "clear", go: null, carry: true, stop: true }, { say: "clear_who", go: null, carry: false, stop: true }, { say: "clear_read", go: null, carry: false, stop: false },
     ]);
     expect(plain(waysOf(hold({ next: "callback" }), READER))).toEqual({ say: "callback", go: "callback", carry: false, stop: false });
+  });
+
+  it("what a person changed is compared with the document: said so to the owner and to the clerk, and only then", () => {
+    const fixed = hold({ clear: true, reasons: [{ code: "corrected", detail: "x", of: null }] });
+    expect([OWNER, CLERK, READER].map((o) => waysOf(fixed, o).say)).toEqual(["fixed", "fixed_who", "clear_read"]);
+    expect(waysOf({ ...fixed, clear: false, next: "callback" }, OWNER)).toMatchObject({ say: "callback", carry: false });
+    expect(waysOf(fixed, { ...OWNER, stopped: true })).toMatchObject({ say: "stopped", carry: false });
+  });
+
+  it("the fields shown are read out of the words that are signed, every one or none", () => {
+    const { fxSigned } = runInNewContext(`${FIX_JS};({fxSigned})`, { ...base, document: {}, location: { hash: "" } }) as { fxSigned(s: string): { typed: boolean; fields: { field: string; read: string; now: string }[] } | null };
+    const tail = ". What was read stays beside it. A person compares it with the document before anything is paid";
+    const head = "a person changed what was read: ", each = 'total: read \u201c1190.00\u201d, now \u201c119.00\u201d; bank account: read nothing, now \u201c\u20264300\u201d';
+    expect(plain(fxSigned(`${head}${each} (3 corrections)${tail}`))).toEqual({ typed: false, fields: [{ field: "total", read: "1190.00", now: "119.00" }, { field: "iban", read: "", now: "\u20264300" }] });
+    expect(fxSigned(`Purser could not read this document, and a person typed what is on it: total: read nothing, now \u201c5.00\u201d${tail}`)).toMatchObject({ typed: true });
+    // Anything beside the fields, an unknown field, or one left half: the page shows the whole text as it is instead.
+    for (const s of [`${head}${each}; and more${tail}`, `${head}${each}; colour: read nothing, now nothing${tail}`, `${head}total: read \u201c1\u201d${tail}`, `${head}${each}`, `x ${head}${each}${tail}`, ""]) expect(fxSigned(s), s).toBeNull();
+  });
+
+  it("the exact words are folded where every field is read out of them, and open where they are not", () => {
+    const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids, open: false });
+    const { wyReason } = runInNewContext(`${FIX_JS};${HOLDS_JS};${WAYS_JS};({wyReason})`, { ...base, document: {}, location: { hash: "" }, NL: true, el, t: (k: string) => k, cap: (s: string) => s, finding: () => "in het Nederlands", day: (s: string) => s, amount: (s: string) => s }) as { wyReason(r: object): { tag?: string; open?: boolean; kids?: { kids: string }[] }[] };
+    const whole = "a person changed what was read: due date: read \u201c2026-11-16\u201d, now \u201c2026-12-31\u201d. What was read stays beside it. A person compares it with the document before anything is paid";
+    const fold = (code: string, detail: string) => { const d = wyReason({ code, detail, of: null }).find((x) => x.tag === "details")!; return { open: d.open, words: d.kids!.map((k) => k.kids) }; };
+    const label = WAYS_WORDS.nl.recorded;
+    expect(fold("corrected", whole)).toEqual({ open: false, words: [label, whole] });
+    expect(fold("corrected", `${whole}, and more`)).toEqual({ open: true, words: [label, `${whole}, and more`] });
+    expect(fold("read_from_scan", "Read from a picture")).toEqual({ open: true, words: [label, "Read from a picture"] });
   });
 
   it("every sentence is there in both languages", () => {

@@ -15,7 +15,6 @@ import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
-import { CLEARABLE_HOLDS, holdWays } from "../src/lib/holdClear.js";
 import { clientI18n } from "../src/ui/i18n.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
@@ -622,7 +621,7 @@ describe("the hold of a corrected invoice says what was read and what it is now"
   });
 });
 
-describe("no way to clear a corrected invoice yet", () => {
+describe("the older ways to end a hold do not end this one", () => {
   it("the ways a person ends a hold refuse it, and it stays held", async () => {
     const e = await engine();
     const inv = await e.upload(EN);
@@ -633,13 +632,5 @@ describe("no way to clear a corrected invoice yet", () => {
     await recheck(e.db, {}, [inv.id]);
     expect(finding(e.db, inv.id, "corrected")).toMatchObject({ level: "review" });
     await expect(payApInvoice(e.db, e.bank, inv.id)).rejects.toThrow(/not ready to pay/);
-  });
-
-  it("the clearing with a passkey does not offer it", async () => {
-    const e = await engine();
-    const inv = await e.upload(EN);
-    await e.fix(inv.id, { due_date: "2026-11-30" });
-    expect(CLEARABLE_HOLDS.has("corrected")).toBe(false);
-    expect(holdWays(found(e.db, inv.id))).toMatchObject({ clear: false, because: "corrected" });
   });
 });

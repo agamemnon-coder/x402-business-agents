@@ -22,6 +22,7 @@
 
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { DB } from "../db/open.js";
+import { correctedStop } from "../lib/correctionFields.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
@@ -203,6 +204,8 @@ export function policyApprovalCheck(db: DB, proposalId: string, opts: { signatur
   // 30 Nov: terms that ask for two people (an amount far above what the payee is usually paid, src/policy/usualAmount.ts)
   // are never paid on code's approval; approveWithinLimit refuses them, and so does execution.
   if (signedTwoPeople(JSON.parse(p.terms_json) as { two_people?: unknown })) return no("its signed terms need two people's passkeys (an amount far above what the payee is usually paid), so code never approves it alone");
+  const corrected = correctedStop(JSON.parse(p.terms_json));
+  if (corrected) return no(corrected);
   const rec = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(WITHIN_LIMIT, proposalId) as { seq: number; payload_json: string } | undefined;
   let recorded: string | undefined;
   try { recorded = rec ? (JSON.parse(rec.payload_json) as { terms_sha256?: string }).terms_sha256 : undefined; } catch { recorded = undefined; }

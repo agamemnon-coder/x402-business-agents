@@ -15,6 +15,8 @@ export const WAYS_WORDS = {
     clear: "Look at the reasons below. If you checked them and it is right, carry on. The payment still needs its own signature.",
     clear_who: "If this is right after all, an owner can carry on with their passkey. You can say it is not paid.",
     clear_read: "An owner can carry on with this, with their passkey.",
+    fixed: "Compare what was changed with the document. If it is right, carry on. The payment then always needs its own signature.",
+    fixed_who: "An owner compares what was changed with the document and carries on with their passkey. You can say it is not paid.", see: "See the document",
     callback: "This bank account is not the one Purser knows. Call the supplier on a number you already had. Nobody can skip that, because this is how invoice fraud works.", callback_go: "Go to call-backs",
     compare: "Another supplier's invoice has the same number and total. Compare the two and decide there.", compare_go: "Compare the two",
     supplier: "Purser does not know this supplier yet. Its bank account is checked and signed first.",
@@ -23,7 +25,7 @@ export const WAYS_WORDS = {
     over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
     stopped: "All payments are stopped. Start them again first, then you can carry on with this one.", stopped_go: "Start payments again",
     carry_s: "This ends the hold, not more. Say how you checked it; that is kept with the invoice.", carry_f: "How you checked it (10 characters or more)",
-    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "On record",
+    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "The exact words you confirm",
     carry_done: "Recorded. {id} is no longer held; its payment still needs a signature.", carry_now: "{id} now reads: {status}.",
     stop_s: "This is final: the invoice is never paid here. Say why; that is kept with it. Every owner is told.", stop_f: "Why it is not paid", stop_go: "Yes, do not pay this", stop_done: "{id} is not paid. That is final.",
     e_short: "Say in a few words why.",
@@ -33,6 +35,8 @@ export const WAYS_WORDS = {
     clear: "Bekijk de redenen hieronder. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
     clear_who: "Klopt het toch, dan kan een eigenaar doorgaan met een passkey. Jij kunt zeggen dat hij niet betaald wordt.",
     clear_read: "Een eigenaar kan hiermee doorgaan, met een passkey.",
+    fixed: "Vergelijk wat er is aangepast met het document. Klopt het, ga dan door. De betaling vraagt daarna altijd haar eigen handtekening.",
+    fixed_who: "Een eigenaar vergelijkt wat er is aangepast met het document en gaat door met een passkey. Jij kunt zeggen dat hij niet betaald wordt.", see: "Bekijk het document",
     callback: "Dit is niet het rekeningnummer dat Purser kent. Bel de leverancier op een nummer dat je al had. Niemand kan dat overslaan, want zo werkt factuurfraude.", callback_go: "Naar terugbellen",
     compare: "Een factuur van een andere leverancier heeft hetzelfde nummer en totaal. Vergelijk ze en beslis daar.", compare_go: "Vergelijk de twee",
     supplier: "Purser kent deze leverancier nog niet. Eerst wordt het rekeningnummer gecontroleerd en getekend.",
@@ -41,7 +45,7 @@ export const WAYS_WORDS = {
     over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
     stopped: "Alle betalingen zijn gestopt. Start ze eerst weer, dan kun je met deze doorgaan.", stopped_go: "Start betalingen weer",
     carry_s: "Dit heft alleen het aanhouden op. Zeg hoe je het nakeek; dat blijft bij de factuur bewaard.", carry_f: "Hoe je het nakeek (10 tekens of meer)",
-    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "Vastgelegd als",
+    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "De precieze woorden die je bevestigt",
     carry_done: "Vastgelegd. {id} wordt niet meer aangehouden; de betaling vraagt nog een handtekening.", carry_now: "{id} staat nu op: {status}.",
     stop_s: "Dit is definitief: de factuur wordt hier nooit betaald. Zeg waarom; dat blijft erbij bewaard. Elke eigenaar krijgt bericht.", stop_f: "Waarom hij niet betaald wordt", stop_go: "Ja, niet betalen", stop_done: "{id} wordt niet betaald. Dat is definitief.",
     e_short: "Zeg in een paar woorden waarom.",
@@ -54,6 +58,8 @@ export const WAYS_JS = String.raw`
 // --- A held invoice's two ways out (cloud/src/consoleWays.ts) -------------------------------------------------------------
 const WY_W=` + json(WAYS_WORDS) + String.raw`;
 const wyw=(k,v)=>{let s=WY_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+/** Whether a person changed what was read: then the card stands beside the document, with each field in it (./consoleFix.ts). */
+const waysFixed=(h)=>!!h&&h.reasons.some((r)=>r.code==='corrected');
 /** What the card offers: which sentence, which step ends the hold, and whether "do not pay this" is offered. Pure.
  *  h: the engine's hold; o.may: may handle invoices; o.owner; o.stopped: all payments are stopped. */
 function waysOf(h,o){
@@ -62,7 +68,8 @@ function waysOf(h,o){
   if(!h.clear){const k=h.because==='over_cap'?'over_cap':h.next||'paid_before';
     return {say:k,go:k==='callback'||k==='over_cap'||compare?k:null,carry:false,stop:!!o.may&&!compare}}
   if(o.stopped)return {say:'stopped',go:o.owner?'stopped':null,carry:false,stop:!!o.may};
-  return {say:o.owner?'clear':o.may?'clear_who':'clear_read',go:null,carry:!!o.owner,stop:!!o.may}}
+  const fixed=waysFixed(h);
+  return {say:o.owner?(fixed?'fixed':'clear'):o.may?(fixed?'fixed_who':'clear_who'):'clear_read',go:null,carry:!!o.owner,stop:!!o.may}}
 /** The card: v is the engine's view of the invoice; o.may, o.owner, o.stopped; o.moved(): the page is read again. Null when nothing holds it. */
 function waysCard(v,o){
   const h=v&&v.hold;if(!h||(!h.next&&!h.reasons.length))return null;
@@ -88,15 +95,26 @@ function waysCard(v,o){
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
   box.replaceChildren(...[el('h2','',wyw('h')),el('p','lead',wyw(w.say)),
     h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',[ic('triangle-alert'),el('span','',wyReason(r))]))):null,
+    waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
   return box}
-/** One reason in words, and in Dutch the engine's own recorded text under it: that text is what is signed. */
-const wyReason=(r)=>{const s=finding(r);return s===r.detail?[cap(s)]:[cap(s),el('span','ways-rec',wyw('recorded')+': '+r.detail)]};
+/** On a phone the document is under the card: one tap to it. */
+function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-see');b.onclick=()=>{const d=$('#as-received');if(d){d.tabIndex=-1;d.scrollIntoView({block:'start'});d.focus({preventScroll:true})}};return b}
+/**
+ * One reason in words, and the engine's own recorded text under it wherever the words are not that text: it is what is
+ * signed. What a person changed is a line for each field, read out of that very text and out of nothing else: then the
+ * text is folded, one tap away. Where the lines are not the whole of it, it is open.
+ */
+const wyReason=(r)=>{const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
+  return s===r.detail?[cap(s)]:[cap(s)+(x?'.':''),x?fxList(x.fields):null,wyExact(r.detail,!x)].filter(Boolean)};
+const wyExact=(text,open)=>{const d=el('details','ways-rec',[el('summary','',wyw('recorded')),el('p','',text)]);d.open=open;return d};
 `;
 
 export const WAYS_CSS = `
 .ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; }
 .ways-why { list-style: none; margin: 14px 0 0; padding: 0; } .ways-why li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ways-why li:last-child { border-bottom: 1px solid var(--border); } .ways-why .ic { flex: none; margin-top: 2px; } .ways-why li > span:last-child { min-width: 0; }
-.ways-rec { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+.ways .fx-was { margin: 6px 0; } .ways .fx-was li { display: block; padding: 7px 0; } .ways .fx-was li:first-child { border-top: 0; } .ways .fx-was li:last-child { border-bottom: 0; } .ways .fx-was .sub { display: block; }
+#as-received { scroll-margin-top: 76px; } .ways > .ways-see { margin-top: 14px; width: 100%; min-height: 44px; } @media (min-width: 981px) { .ways > .ways-see { display: none; } }
+.ways-rec { margin-top: 3px; color: var(--muted); font-size: 13px; } .ways-rec summary { cursor: pointer; padding: 6px 0; width: max-content; max-width: 100%; list-style: none; display: inline-flex; align-items: center; gap: 8px; } .ways-rec summary::-webkit-details-marker { display: none; } .ways-rec summary::before { content: ""; flex: none; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); } .ways-rec[open] summary::before { transform: rotate(45deg); } .signed-in #view .ways .ways-rec p { margin: 2px 0 6px; font-size: 13px; }
 @media (max-width: 760px) { .ways .acts .btn { width: 100%; min-height: 44px; } }
 `;

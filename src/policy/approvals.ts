@@ -11,6 +11,7 @@ import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
 import { loosens } from "./loosens.js";
 import type { DB } from "../db/open.js";
+import { correctedStop } from "../lib/correctionFields.js";
 import { prefixMatches, rejectionSha256, termsHash, type Terms } from "../lib/terms.js";
 import { fourEyes } from "./fourEyes.js";
 import { proposerOf, sodChanges, sodThreshold } from "./policySod.js";
@@ -369,6 +370,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     let same: boolean;
     try { same = terms.kind === p.kind && termsHash(terms as Terms) === p.terms_sha256; } catch { same = false; }
     if (!same) return no(`${p.proposal_id}'s stored terms are not the ones filed`);
+    // 22 Dec 2026: an invoice a person corrected, from the terms themselves: whoever asks, the CFO signs it.
+    const corrected = correctedStop(terms);
+    if (corrected) return no(`${p.proposal_id}: ${corrected}`);
     // The canary tripwire (src/policy/canary.ts), again on the stored terms and on their document (a trip recorded after
     // the proposal was filed holds it too): never approved alone, recorded with the refusal.
     const canary = canaryHold(db, terms);

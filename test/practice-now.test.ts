@@ -456,7 +456,7 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
       const r = await c.req("POST", `/v1/engine/invoices/${id}/correction`, { key: A.session, body: { due_date: due } });
       expect(r.status, JSON.stringify(r.json)).toBe(200);
       expect(r.json.invoice).toMatchObject({ status: "needs_review", payable: false }); expect(made(id)).toBe(1); expect(await first()).not.toBe(id);
-      // No route lets a corrected invoice go yet: its row as such a release would leave it.
+      // As a clearing with the passkey leaves it, and as a row nobody marked: the log alone says it (the whole way: test/clear-corrected.test.ts).
       db().prepare("UPDATE ap_invoices SET status = 'ready', findings_json = ? WHERE id = ?").run(JSON.stringify(findings), id);
       expect(await first()).not.toBe(id);
       const p = await pay(id);

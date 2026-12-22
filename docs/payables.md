@@ -247,10 +247,14 @@ Points the documentation leaves open; each is a setting or a single line, not a 
 - **A person corrects what was read** (since 22 December, `src/ap/correct.ts`): supplier, number, dates, currency,
   amounts, IBAN, BIC, payment reference, or that it is a credit note. What was read stays beside what the person made of
   it, with who and when, in `ap_corrections` and the audit log (`ap.corrected`); the file is never changed. Every check
-  then runs again on the new values, and the invoice is held for a person: a correction never clears a hold. Another
+  then runs again on the new values, and the invoice is held for a person: a correction never clears a hold. An
+  owner compares the fields with the document and carries on with their passkey over exactly those fields; another
+  correction ends that, and the payment then always takes the CFO's signature, never the agent's alone
+  ([fraud-defense.md, section 8](security/fraud-defense.md)). Another
   account counts as changed bank details, so it is held for a call to the supplier. An account that was wrong for the
   supplier first read stays held under another supplier's name too; only a mistaken name may end, since its account is
-  then compared with the file under the right one. A person's word that the invoice is no copy ends with a correction, and
+  then compared with the file under the right one. A typed account that was blocked stays blocked while it is the one to
+  be paid. A person's word that the invoice is no copy ends with a correction, and
   a new supplier asked for on the old values is closed (`payee.add_closed`) and asked for again. It is refused once the
   payment waits for a signature or is under way, and while a new supplier from this invoice is before the CFO, approved
   or failed; one past its expiry no longer counts. The hold itself lists each field as "read X, now Y" (an account by its

@@ -113,6 +113,7 @@ const EN = {
   "finding.corrected_read": "read",
   "finding.corrected_now": "now",
   "finding.corrected_nothing": "nothing",
+  "finding.corrected_earlier": "differs earlier in the number",
   "finding.corrected_tail": "A person compares it with the document before anything is paid",
   "finding.corrected_f.supplier": "supplier",
   "finding.corrected_f.invoice_number": "invoice number",
@@ -2322,6 +2323,7 @@ const EN = {
   "ph.corrected": "Changed by a person: {field}",
   "ph.corrected_value": "{now}; Purser read {read}",
   "ph.corrected_none": "nothing",
+  "ph.corrected_earlier": "differs earlier in the number",
   "ph.corrected.vendor": "supplier",
   "ph.corrected.invoice_no": "invoice number",
   "ph.corrected.issue_date": "invoice date",
@@ -3037,6 +3039,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.corrected_read": "gelezen",
   "finding.corrected_now": "nu",
   "finding.corrected_nothing": "niets",
+  "finding.corrected_earlier": "verschilt eerder in het nummer",
   "finding.corrected_tail": "Een mens vergelijkt het met het document voordat er iets betaald wordt",
   "finding.corrected_f.supplier": "leverancier",
   "finding.corrected_f.invoice_number": "factuurnummer",
@@ -5226,6 +5229,7 @@ const NL: { readonly [K in Key]: string } = {
   "ph.corrected": "Door een persoon aangepast: {field}",
   "ph.corrected_value": "{now}; Purser las {read}",
   "ph.corrected_none": "niets",
+  "ph.corrected_earlier": "verschilt eerder in het nummer",
   "ph.corrected.vendor": "leverancier",
   "ph.corrected.invoice_no": "factuurnummer",
   "ph.corrected.issue_date": "factuurdatum",
@@ -6051,7 +6055,7 @@ const cap=(s)=>s?String(s).charAt(0).toUpperCase()+String(s).slice(1):'';
 const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').replace(/_/g,' '));
 // A corrected invoice's hold in Dutch, field by field, read out of the engine's own words (src/ap/correct.ts correctedFinding,
 // where no value can hold a curly quotation mark, so none can pass for a field). Null: not in that form.
-const fixedNl=(s)=>{const v=(x)=>x==='nothing'?t('finding.corrected_nothing'):x,q='(nothing|\\u201c[^\\u201d]*\\u201d)';
+const fixedNl=(s)=>{const v=(x)=>x==='nothing'?t('finding.corrected_nothing'):x.replace(/^(\\u201c\\u2026\\w{4} \\()differs earlier in the number(\\)\\u201d)$/,'$1'+t('finding.corrected_earlier')+'$2'),q='(nothing|\\u201c[^\\u201d]*\\u201d)';
   const each=[...String(s||'').matchAll(new RegExp('([A-Za-z ]+): read '+q+', now '+q,'g'))].map((m)=>tk('finding.corrected_f.'+m[1].trim().toLowerCase().replace(/ /g,'_'),m[1].trim())+': '+t('finding.corrected_read')+' '+v(m[2])+', '+t('finding.corrected_now')+' '+v(m[3]));
   return each.length?t(/^Purser could not/.test(s)?'finding.corrected_typed':'finding.corrected_head')+': '+each.join('; ')+'. '+t('finding.corrected_tail'):null};
 const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
