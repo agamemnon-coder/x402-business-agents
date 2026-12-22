@@ -35,7 +35,7 @@ const ON_FILE = "DE89370400440532013000", OTHER = "NL91ABNA0417164300", SAME_END
 /** EUR 119.00: within the limit to pay alone. */
 const SMALL = EN.replace("1,554.62", "100.00").replace("295.38", "19.00").replace("1,850.00", "119.00");
 const TYPED = { vendor: "Bergtex Textil GmbH", invoice_no: "BTX-P-9", issue_date: "2026-11-02", due_date: "2026-12-02", currency: "EUR", total: "119.00" };
-interface F { code: string; level: string; detail: string }
+interface F { code: string; level: string; detail: string; signals?: { code: string }[] }
 
 async function engine(o: { alone?: boolean } = {}) {
   const db = openDb(":memory:"), docs = new Map<string, Buffer>();
@@ -61,6 +61,13 @@ async function engine(o: { alone?: boolean } = {}) {
 const row = (db: DB, id: string) => apInvoice(db, id)!;
 const finding = (db: DB, id: string, code: string) => (row(db, id).findings as F[]).find((f) => f.code === code);
 const held = (db: DB, id: string) => (row(db, id).findings as F[]).filter((f) => f.level !== "warn").map((f) => f.code).sort();
+/** The invoice as if nobody could make out who sent it. */
+const unnamed = (db: DB, id: string, over: Record<string, string> = {}) => {
+  const reading = { ...row(db, id).reading, vendor: "", ...over };
+  db.prepare("UPDATE ap_invoices SET vendor = '', reading_json = ? WHERE id = ?").run(JSON.stringify(reading), id);
+};
+/** An invoice with that account and its holder on the page. */
+const printed = (s: { name: string; iban: string; bic: string }) => EN.replace("DE89 3704 0044 0532 0130 00", s.iban).replace("BIC: COBADEFFXXX", `Account holder: ${s.name}\nBIC: ${s.bic}`);
 const sent = (db: DB) => (db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
 
 describe("an account that was blocked stays blocked while it is the one to be paid", { timeout: 60_000 }, () => {
@@ -102,7 +109,9 @@ describe("an account that was blocked stays blocked while it is the one to be pa
   });
 
   // Review of 22 Dec 2026, M1: in another currency nothing says how the account is paid, so nothing is checked about it.
-  it.each(starts)("%s: another currency in between ends nothing", async (_what, start, fields) => {
+  // On a readable invoice its own BIC line, of another bank than the typed account's, blocks as well: once more without one.
+  const noBic: (typeof starts)[number] = ["typed over the one that was read, with no BIC line", async (e) => (await e.upload(EN.replace(/^BIC.*\n/m, ""))).id, { iban: OTHER }];
+  it.each([...starts, noBic])("%s: another currency in between ends nothing", async (_what, start, fields) => {
     const e = await engine();
     const id = await start(e);
     await e.fix(id, { ...fields, vendor: "Bergtex Textil GmbH", iban: THEIRS.iban });
@@ -124,6 +133,44 @@ describe("an account that was blocked stays blocked while it is the one to be pa
     await e.fix(id, { vendor: THEIRS.name });
     expect(finding(e.db, id, "possible_fraud")).toMatchObject({ level: "block" });
     await expect(e.clear(id)).rejects.toThrow(/called back on a number already on file/);
+  });
+
+  // M3: one UK account is one account, as a sort code with a number and as its IBAN.
+  it("the account the document prints as a sort code and a number, typed as its IBAN, is still that account", async () => {
+    const e = await engine();
+    const UK = { name: "Harbour Rope Ltd", iban: "GB:202015:55555555", bic: "BUKBGB22" };
+    onFile(e.db, UK);
+    const { id } = await e.upload(EN.replaceAll("EUR", "GBP").replace(/^IBAN.*$/m, "Sort code: 20-20-15\nAccount number: 55555555").replace(/^BIC.*\n/m, ""));
+    unnamed(e.db, id, { bank_country: "GB" });
+    expect(row(e.db, id).reading).toMatchObject({ iban: "", account_number: "55555555", routing_type: "sort_code", routing_value: "202015", currency: "GBP" });
+    await e.fix(id, { vendor: "Bergtex Textil GmbH" });
+    expect(finding(e.db, id, "possible_fraud")).toMatchObject({ level: "block", signals: [expect.objectContaining({ code: "bank_details_changed" })] });
+    await e.fix(id, { vendor: UK.name, iban: "GB33BUKB20201555555555" });
+    expect(finding(e.db, id, "possible_fraud")).toMatchObject({ level: "block" });
+    await expect(e.clear(id)).rejects.toThrow(/called back on a number already on file/);
+  });
+
+  // M4: only the printed holder told the two suppliers apart.
+  it("a supplier that is not on file over an account with another holder printed: blocked, and still so under the holder's name", async () => {
+    const e = await engine();
+    const { id } = await e.upload(printed(THEIRS));
+    unnamed(e.db, id);
+    await e.fix(id, { vendor: NEW });
+    expect(finding(e.db, id, "possible_fraud")!.signals!.map((x) => x.code)).toEqual(["account_name_mismatch"]);
+    await e.fix(id, { vendor: THEIRS.name });
+    expect(finding(e.db, id, "possible_fraud")).toMatchObject({ level: "block" });
+    await expect(e.clear(id)).rejects.toThrow(/called back on a number already on file/);
+  });
+
+  it("the supplier's own name typed wrong, with it printed as the holder, then right: that block ends", async () => {
+    const e = await engine();
+    const { id } = await e.upload(printed({ name: "Bergtex Textil GmbH", iban: ON_FILE, bic: "COBADEFFXXX" }));
+    unnamed(e.db, id);
+    await e.fix(id, { vendor: "Bergtex Textll GmbH" });
+    expect(finding(e.db, id, "possible_fraud")!.signals!.map((x) => x.code)).toContain("lookalike_vendor");
+    await e.fix(id, { vendor: "Bergtex Textil GmbH" });
+    expect(finding(e.db, id, "possible_fraud")).toBeUndefined();
+    expect((await e.clear(id)).cleared).toBe(true);
   });
 
   it("a document that could not be checked for want of a currency: its own supplier's name over that account still counts once there is one", async () => {

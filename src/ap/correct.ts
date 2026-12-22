@@ -22,7 +22,7 @@ import { sameName } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
 import { CorrectionSchema, type CorrectionFields } from "../lib/correctionFields.js";
 import { asHeld, endClearance } from "./holdClearance.js";
-import { payableAccount, type ApStatus, type Finding } from "./checkerCore.js";
+import { accountOfReading, payableAccount, type ApStatus, type Finding } from "./checkerCore.js";
 import { cleanText, ibanValid, realDate, type ApReading } from "./reading.js";
 import { apInvoice, setStatus, type ApInvoiceRow } from "./store.js";
 
@@ -296,8 +296,11 @@ const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "ne
 const ACCOUNT_SIGNALS = new Set(["bank_details_changed", "account_name_mismatch"]);
 const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals?.some((s) => ACCOUNT_SIGNALS.has(s.code))) || (f.code === "bank_details_changed" && f.level === "review");
 
-/** The account a reading asks for, whatever its currency: how it is paid depends on the currency, whose it is does not. */
-const accountIn = (r: ApReading): string => (r.iban || r.account_number).replace(/\s+/g, "").toUpperCase();
+/**
+ * The account a reading asks for, whatever its currency: how it is paid depends on the currency, whose it is does not. One
+ * account is one, however it is written: a sort code with a number, or the IBAN of the same.
+ */
+const accountIn = (r: ApReading): string => accountOfReading(r) ?? (r.iban || r.account_number).replace(/\s+/g, "").toUpperCase();
 /** Whether it asks for the very account the document was read to ask for: a person changed what stands around it, not the account. */
 const asksAsRead = (c: Correction): boolean => !!accountIn(c.now.reading) && accountIn(c.now.reading) === accountIn(c.first.reading);
 
@@ -337,7 +340,7 @@ export function typedWithThisAccount(c: Correction): ApReading[] {
  * type. Only a name that was wrong may end, since its account is then compared with the file under the right name.
  * `typed`: code's checks on what people made of it earlier with the account it has now (typedWithThisAccount): an account
  * that was blocked stays blocked while it is the one to be paid; typing the account on file ends it. For the account the
- * document itself asks for that is the block for being another than the supplier's on file; a name alone may be typed right.
+ * document itself asks for, a version counts unless it was only the name of the supplier it has now, typed wrong.
  *
  * Not done yet: a first-read copy names the invoice it is of (`of`), not always the pair a person can clear (`twin_of`);
  * the words an agent held it for before the correction are in the audit log only.
@@ -359,7 +362,7 @@ export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, finding
   const onFile = !!sha && suppliersOnFile(db).some((s) => s.iban_sha256 === sha && sameName(s.name, inv.vendor));
   const read = asksAsRead(c);
   for (const f of typed) {
-    if (read && !f.signals?.some((x) => x.code === "bank_details_changed") && f.code !== "bank_details_changed") continue;
+    if (read && f.signals?.some((x) => x.code === "lookalike_vendor" && !!x.on_file && sameName(x.on_file, inv.vendor)) && !f.signals.some((x) => x.code === "bank_details_changed")) continue;
     // A name typed wrong over the supplier's own account on file was only a wrong name.
     if (!aboutAccount(f) && (onFile || (f.code !== "possible_fraud" && f.code !== "payee_blocked"))) continue;
     if (!out.some((x) => x.code === f.code && x.level === f.level)) out.push({ ...f, detail: `as a person typed it before, with this account: ${f.detail}` });
