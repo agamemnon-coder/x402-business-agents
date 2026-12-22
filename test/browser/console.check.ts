@@ -1165,6 +1165,7 @@ async function guestPass() {
     await p.waitForSelector("#claude");
     ok(/purser-demo-read-only/.test((await p.textContent("#claude")) ?? "") && await p.locator("#claude-make").count() === 0, `${tag}: Connect Claude shows the demo's read-only token and makes none`);
     ok(await p.locator("button", { hasText: /upload|new key|invite/i }).count() === 0, `${tag}: a guest has no button that writes`);
+    await p.goto(`${ORIGIN}/#/connections`); await p.waitForSelector(".cx-logos img");
     // 21 Nov (the owner): the products' own logos on Connections, the agents as passes, the charts on Books.
     const logos = await p.locator(".cx-logos img").count();
     ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);

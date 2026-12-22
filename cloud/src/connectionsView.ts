@@ -86,7 +86,7 @@ function connectionsViewOf(cat,t,tk,el,o){
       el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
     return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
   // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
-  const product=([pid,name,ids])=>{
+  const product=([pid,own,ids])=>{const name=tk('cs.cx.p.'+pid,own);
     const ways=ids.map((id)=>items.find((it)=>it.x.id===id)).filter(Boolean);if(!ways.length)return null;
     const sts=ways.map(statusOf);
     // A file beside a live link: "File download works. Live link built, not tried live yet." Each way's own state, the weakest included.
