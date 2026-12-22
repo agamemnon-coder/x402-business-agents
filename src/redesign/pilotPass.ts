@@ -37,7 +37,7 @@ export const KEEP_WORDS = {
   invoice: "Name, e-mail and the details you added, kept 12 months; the sample invoice at most 90 days.",
 } as const;
 /** The fold that opens the e-mail fields when sign-in buttons are shown. */
-export const PILOT_WITH_MAIL = "or with e-mail";
+export const PILOT_WITH_MAIL = "Continue with e-mail";
 /** The form's words for the states the Worker answers (./business.ts PILOT_JS). */
 export const PILOT_ALREADY = "Already received: this is the request you sent before. We'll reply to it.";
 export const PILOT_TOO_MANY = "Too many tries for now. Please wait ten minutes, then send it again.";
@@ -81,15 +81,15 @@ button.bzx:hover { color: var(--text); background: var(--raise); }
 /* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts); the portal's look. */
 .pr-sso { display: grid; gap: 10px; margin: 22px 0 0; }
 .pr-sso[hidden], .pr-sso a[hidden], .pr-who[hidden] { display: none; }
-.pr-sso a { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; text-decoration: none; transition: border-color .15s, background .15s; }
-.pr-sso a:hover { border-color: var(--muted); background: var(--raise); }
+.pr-sso a, button.pr-or { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; text-decoration: none; transition: border-color .15s, background .15s; }
+.pr-sso a:hover, button.pr-or:hover { border-color: var(--muted); background: var(--raise); }
 .pr-sso svg { flex: none; width: 20px; height: 20px; }
-button.pr-or { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin: 2px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
-button.pr-or::before, button.pr-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-button.pr-or:hover { color: var(--text); }
+/* The e-mail way looks like the other three, so nobody without such an account takes it for a line of text; once open it is the fields' heading. */
+button.pr-or { width: 100%; font: inherit; font-weight: 600; cursor: pointer; }
+button.pr-or[aria-expanded="true"] { border-color: transparent; background: none; }
 p.pr-sso-note { margin: 2px 0 0; font-size: 14px; text-align: center; color: var(--muted); }
 p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 14px; }
-/* With sign-in buttons the e-mail fields wait behind "or with e-mail" (script only: without it they show at once). */
+/* With sign-in buttons the e-mail fields wait behind "Continue with e-mail" (script only: without it they show at once). */
 .pp-sso:not(.pp-mail) #pilot-form { display: none; }
 form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .bzf-g label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
@@ -237,7 +237,7 @@ export const PASS_JS = `(function () {
   }
   form.addEventListener("change", kept);
   function named() { if (!nameEl) return; var on = !!(show && show.checked) && !!v("name").trim(); nameEl.hidden = !on; nameEl.textContent = on ? v("name").trim() : ""; }
-  // With sign-in buttons the e-mail fields wait behind "or with e-mail"; anything typed or filled in opens them.
+  // With sign-in buttons the e-mail fields wait behind "Continue with e-mail"; anything typed or filled in opens them.
   function openMail() { if (pop) pop.classList.add("pp-mail"); if (mail) mail.setAttribute("aria-expanded", "true"); }
   if (mail) mail.addEventListener("click", function () { openMail(); var n = form.elements.namedItem("name"); if (n && n.focus) { try { n.focus(); } catch (x) {} } });
   form.addEventListener("input", function () { if (v("name") || v("email")) openMail(); named(); kept(); clearTimeout(timer); timer = setTimeout(engrave, 160); });
