@@ -30,7 +30,7 @@ import { INVITE_CSS } from "../ui/siteFlow.js";
 import { PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
 import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
 import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
-import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
+import { TRY_URL, esc, icon, page } from "./ui.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { webMcpJs } from "./webMcp.js";
 

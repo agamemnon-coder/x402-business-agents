@@ -1362,7 +1362,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (!(await page.locator(".pwatch a", { hasText: FILM_LINK }).isVisible())) fail(`/proof ${tag}: no visible "${FILM_LINK}"`);
       if (!(await cfo.isVisible()) || (await cfo.getAttribute("href")) !== "./?autonomy") fail(`/proof ${tag}: no visible "See the CFO's view" to ./?autonomy among the utility links`);
       // The utility links end the page: nothing of <main> comes after them but the testnet note (22 Dec 2026, src/ui/testnetNote.ts).
-      if (!(await page.evaluate(`(() => { const u = document.querySelector("main .util"); const n = u && u.parentElement.nextElementSibling; const after = u && u.nextElementSibling; return !!u && (!after || (after.id === "testnet-note" && !after.nextElementSibling)) && (!n || (n.classList.contains("sf-invite") && !n.nextElementSibling)); })()`))) fail(`/proof ${tag}: the utility links are not the last thing on the page (but the pilot's invitation, src/ui/siteFlow.ts)`);
+      if (!(await page.evaluate(`(() => { const u = document.querySelector("main .util"); let n = u && u.parentElement.nextElementSibling; if (n && n.id === "testnet-note") n = n.nextElementSibling; return !!u && !u.nextElementSibling && (!n || (n.classList.contains("sf-invite") && !n.nextElementSibling)); })()`))) fail(`/proof ${tag}: the utility links are not the last thing on the page (but the pilot's invitation, src/ui/siteFlow.ts)`);
       await page.locator(".util").screenshot({ path: join(shots, `proof-head-${tag}.png`) });
       if (w === 390 || w === 1440) {
         await cfo.click();

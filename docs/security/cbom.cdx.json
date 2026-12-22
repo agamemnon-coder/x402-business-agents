@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:d43a00e2-72e7-59f5-96c0-89f337276d70",
+  "serialNumber": "urn:uuid:7eb7a1b6-b702-5cde-90bf-fc98bb45cf1f",
   "version": 1,
   "metadata": {
     "component": {
@@ -531,6 +531,12 @@
             "location": "src/redesign/business.ts"
           },
           {
+            "location": "src/redesign/home.ts"
+          },
+          {
+            "location": "src/redesign/homeDemo.ts"
+          },
+          {
             "location": "src/redesign/legal.ts"
           },
           {
@@ -622,6 +628,9 @@
           },
           {
             "location": "src/try/verify.ts"
+          },
+          {
+            "location": "src/ui/sealMotion.ts"
           },
           {
             "location": "src/vault/data.ts"
@@ -2009,6 +2018,9 @@
             "location": "src/passkey/pqShared.ts"
           },
           {
+            "location": "src/passkey/pqWorker.ts"
+          },
+          {
             "location": "src/passkey/purserKeyPair.ts"
           },
           {
@@ -2233,6 +2245,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "src/passkey/pqWorker.ts"
           },
           {
             "location": "src/passkey/purserKeyPair.ts"

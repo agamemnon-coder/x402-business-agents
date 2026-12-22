@@ -394,7 +394,8 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
     expect(words(hist)).toContain(`The main run, ${day(agentRun().recordedAt)}`);
     expect(main.lastIndexOf("</details>")).toBeLessThan(at[7]!);
     // 12 Dec 2026: then only the site's pilot invitation, which ends every page (src/ui/siteFlow.ts).
-    expect(main.slice(at[7]).replace(/<section class="sf-invite"[\s\S]*?<\/section>/, "").replace(/\s+/g, "").endsWith("</nav></div>")).toBe(true);
+    // 22 Dec 2026: and the line on Alta's testnet (src/ui/testnetNote.ts).
+    expect(main.slice(at[7]).replace(/<p class="wrap tnote"[\s\S]*?<\/p>/, "").replace(/<section class="sf-invite"[\s\S]*?<\/section>/, "").replace(/\s+/g, "").endsWith("</nav></div>")).toBe(true);
   });
 
   it("is titled \"Purser · Proof\", the name not doubled in the link preview, and describes what it opens with, no number typed", () => {
