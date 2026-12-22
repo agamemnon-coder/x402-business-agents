@@ -68,8 +68,7 @@ import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
 
-/** What the host needs of the object: its storage. */
-/** sync: the writes so far are on disk (absent in tests' storage). */
+/** What the host needs of the object: its storage (sync: the writes so far are on disk; absent in tests' storage). */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void>; sync?(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
