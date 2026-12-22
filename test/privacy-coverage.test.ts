@@ -37,6 +37,8 @@ const EXPORTED = new Set<string>([...TENANT_TABLES, ...EXPORT_EXTRA_TABLES, "dev
 
 /** Restricted tables with a company's id that are not in its export, and why. */
 const NOT_EXPORTED: Record<string, string> = {
+  pilot_five: "a 7-day trial's own row: its company, limit and end are on the trial's page; the account's hash only keeps one trial per person; erased with the trial",
+  pilot_five_reports: "the report the visitor made and holds the link to, shown on that page; erased with the trial",
   challenges: "single-use passkey challenges, spent in minutes and deleted a day after they expire: no record of the company",
   sessions: "a person's own sign-ins (network cut short, browser): shown to that person in their security settings, not the company's records",
   recovery_requests: "the platform admins' recovery of an owner's access: the platform's process, answered to the owner directly",

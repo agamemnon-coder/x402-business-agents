@@ -451,10 +451,12 @@ export const INTERNAL_TAGS: ReadonlySet<string> = new Set(["Platform", "Hands-on
 /** Whether a route is outside the public API (x-internal: true; left out of openapi/purser.public.yaml). */
 export const isInternal = (path: string, need: string): boolean => INTERNAL_TAGS.has(tagOf(path, need));
 
+/** The pilot in 5 minutes' own routes (cloud/src/try/pilotFive.ts): served by the hands-on demo's Worker only, for its own page. */
+const PILOT_FIVE_PATH = /^\/v1\/pilot\/(?:start|state|reader|standin|share|delete)$/;
 /** The group a route belongs to, for the document's tags and the reference page. */
 export function tagOf(path: string, need: string): string {
   if (need === "platform" || path.startsWith("/v1/admin/")) return "Platform";
-  if (path.startsWith("/v1/try")) return "Hands-on demo";
+  if (path.startsWith("/v1/try") || PILOT_FIVE_PATH.test(path)) return "Hands-on demo";
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path === "/mcp/headless" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";

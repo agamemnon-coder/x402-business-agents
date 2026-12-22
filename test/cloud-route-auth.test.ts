@@ -64,6 +64,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/try/start": "the hands-on demo's own test company (test money, 24 hours)",
   "POST /v1/try/challenge": "the hands-on demo's bot check",
   "POST /v1/try/session": "the visitor's token is the credential",
+  "POST /v1/pilot/start": "the pilot in 5 minutes: the site's signed sign-in ticket (15 minutes, for one person's account) is the credential; refused while the pilot_five switch is off",
   "GET /v1/try/counter": "the demo's public counter",
   "GET /v1/try/negotiate/recorded": "the recorded negotiation, written in advance and labelled, for a visitor the live path turned away: no company, no Claude, nothing to sign",
   "GET /v1/try/stage/stats": "stage mode's wall: counts of the event pool only, no names, ids or addresses (cloud/src/try/stage.ts)",
