@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 34](https://img.shields.io/badge/providers-34-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
+[![providers: 35](https://img.shields.io/badge/providers-35-007f78?style=flat-square&labelColor=0b1c2c)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-46596a?style=flat-square&labelColor=0b1c2c)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-is)
 
 </div>
 
@@ -64,7 +64,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-34 providers the product's code calls (the register's 35 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+35 providers the product's code calls (the register's 36 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
@@ -95,6 +95,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Sigstore (Rekor) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Google Cloud KMS (a company's own key) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | crt.sh (Sectigo) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| Verisign (the .com registry's RDAP) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | OpenTimestamps calendars | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Blockstream Esplora | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | npm registry | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
@@ -134,6 +135,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | Sigstore (Rekor) | TODO(owner): proposed S19 (a public transparency log) | Records and returns the transparency log entries of Purser's releases (npm run transparency) | optional | none: Sigstore's public-good service on its terms of use | yes (Public) | Sigstore's public-good instance (docs/transparency/) | no | TODO(owner): the register names a kind of substitute, not a provider (Another transparency log, or the signed digests in the repository alone) | none: no provider has been audited by Purser |
 | Google Cloud KMS (a company's own key) | TODO(owner) | Wraps and unwraps the company's data keys (cryptoKeys.encrypt and decrypt); Signs with a key that stays in Cloud KMS (asymmetricSign) | optional | none: the company's own Google Cloud account; Purser holds no contract | yes (Secret, Internal) | The region of the company's own key ring, in the company's own Google Cloud project | no | TODO(owner): the register names a kind of substitute, not a provider (The company's AWS KMS key, or Purser's own key (the default)) | none: no provider has been audited by Purser |
 | crt.sh (Sectigo) | TODO(owner) | Lists the certificates issued for Purser's domains, so one from an unexpected issuer raises an alert (npm run domain-check) | optional | none: a public service, used without an account | yes (Public) | Sectigo's public service | no | TODO(owner): the register names a kind of substitute, not a provider (Another CT log monitor, or the logs' own APIs) | none: no provider has been audited by Purser |
+| Verisign (the .com registry's RDAP) | TODO(owner) | Says until when Purser's own domain is registered, for the owner's company desk (Watch) | optional | none: a public service, used without an account | yes (Public) | Verisign's public service | no | TODO(owner): the register names a kind of substitute, not a provider (The registrar's own page, read by a person) | none: no provider has been audited by Purser |
 | OpenTimestamps calendars | TODO(owner) | Takes the SHA-256 of a ledger head and returns its timestamp proof once it is in a block (npm run witness) | optional | none: public calendars, used without an account | yes (Public) | The calendar operators' public servers | no | TODO(owner): the register names a kind of substitute, not a provider (Another calendar, or the ledger head's other witnesses alone) | none: no provider has been audited by Purser |
 | Blockstream Esplora | TODO(owner) | Returns the 80-byte headers of the blocks a timestamp proof names, so the proof is then checked offline (npm run witness -- upgrade) | optional | none: a public API, used without an account | yes (Public) | Blockstream's public service | no | TODO(owner): the register names a kind of substitute, not a provider (Any other Esplora instance (--esplora), or a Bitcoin node of one's own) | none: no provider has been audited by Purser |
 | npm registry | TODO(owner) | Reads each published package's visibility, publishers and how its latest version was published (npm run owner-account-check: src/ops/ownerAccounts.ts) | optional | none: the public registry on its terms of use | yes (Public) | npm's public registry | no | TODO(owner): the register names a kind of substitute, not a provider (Another registry or a git dependency; the check itself is optional) | none: no provider has been audited by Purser |
