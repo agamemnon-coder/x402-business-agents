@@ -40,6 +40,8 @@ export interface WatchReport { at: string; checks: Check[]; items: Item[] }
 export type DeadlineKind = "sanctions" | "review" | "access" | "key" | "expiry" | "exception" | "law" | "legal_clock";
 export interface Deadline {
   id: string; kind: DeadlineKind; title: Words;
+  /** What happens when it is not done, in plain words, where the kind alone does not say it. */
+  miss?: Words;
   /** YYYY-MM-DD, or a whole ISO time for a clock that runs in hours; null when the source names no date. */
   due: string | null;
   /** What the source says of when, word for word. */

@@ -28,11 +28,13 @@ export interface WatchInput {
   /** Scheduled workflows whose last run on main failed. */
   failed: readonly FailedRun[] | null;
   domainEnds: string | null; certificateEnds: string | null;
+  /** Since when each Worker was seen without a sanctions list, in ms. */
+  listMissingSince?: Partial<Record<SiteName, number>>;
   settings: Settings;
 }
 
 const Sanctions = z.object({ status: z.enum(["fresh", "stale", "missing"]), updated_at: z.string().max(40).nullable() });
-const Cloud = z.object({ ok: z.boolean(), build: z.object({ sha: z.string().max(60).nullable() }).optional(), security: z.object({ ok: z.boolean() }).optional(), integrity: z.object({ ok: z.boolean() }).optional(), sanctions: Sanctions.optional() });
+const Cloud = z.object({ ok: z.boolean(), build: z.object({ sha: z.string().max(60).nullable(), built_at: z.string().max(40).nullable().optional() }).optional(), security: z.object({ ok: z.boolean() }).optional(), integrity: z.object({ ok: z.boolean() }).optional(), sanctions: Sanctions.optional() });
 const Site = z.object({ status: z.string().max(60), alerts: z.array(z.string().max(100)).max(50), build: z.object({ sha: z.string().max(60).nullable() }).optional(), security: z.object({ ok: z.boolean() }).optional() });
 const parse = <T>(schema: z.ZodType<T>, s: SiteAnswer): T | null => { try { return schema.safeParse(JSON.parse(s.answer?.body ?? "")).data ?? null; } catch { return null; } };
 
@@ -41,10 +43,26 @@ const DASHBOARD: Record<SiteName, string> = { portal: "purser-cloud", demo: "pur
 const dashboard = (s: SiteName, tab: "settings" | "observability/logs"): string => `https://dash.cloudflare.com/?to=/:account/workers/services/view/${DASHBOARD[s]}/production/${tab}`;
 export const UPDATE_LIST = "npm run sanctions:update";
 /** Days before the hold on which Watch starts to say so, as .github/workflows/sanctions-age.yml does. */
-const LIST_WARN_DAYS = 2, BEHIND_DAYS = 3, DOMAIN_DAYS = 45, CERTIFICATE_DAYS = 14, SILENT_MS = 30 * 60_000;
+const LIST_WARN_DAYS = 2, BEHIND_DAYS = 3, DOMAIN_DAYS = 21, CERTIFICATE_DAYS = 14, SILENT_MS = 30 * 60_000;
 
 /** The moment from which payments above the limit are held for the list's age. */
 export const heldFrom = (updatedAt: string): number => Date.parse(updatedAt) + Number(SANCTIONS_MAX_AGE_DEFAULT) * DAY_MS;
+
+/** The daily run that loads a missing list: 03:17 UTC (cloud/wrangler.jsonc). The first one after `since`. */
+const LOAD_MIN = 3 * 60 + 17, LOAD_GRACE_MS = 30 * 60_000;
+function nextLoad(since: number): number { const day = since - (since % DAY_MS) + LOAD_MIN * 60_000; return day > since ? day : day + DAY_MS; }
+const noList = (l: z.infer<typeof Sanctions>): boolean => l.status === "missing" || !l.updated_at || !Number.isFinite(Date.parse(l.updated_at));
+/** Which Workers have no list, and since when: from the first look that saw it, or from the live build when that is older. */
+export function listMissing(sites: readonly SiteAnswer[], before: WatchInput["listMissingSince"], now: number): NonNullable<WatchInput["listMissingSince"]> {
+  const out: NonNullable<WatchInput["listMissingSince"]> = {};
+  for (const s of sites) {
+    const c = s.name === "site" ? null : parse(Cloud, s), built = Date.parse(c?.build?.built_at ?? "");
+    if (c?.sanctions && noList(c.sanctions)) out[s.name] = Math.min(before?.[s.name] ?? now, Number.isFinite(built) ? built : now);
+    // No answer is no news: what was seen before stands.
+    else if (!c?.sanctions && before?.[s.name] !== undefined) out[s.name] = before[s.name]!;
+  }
+  return out;
+}
 
 export function watch(w: WatchInput): WatchReport {
   const checks: Check[] = [], items: Item[] = [];
@@ -75,11 +93,16 @@ export function watch(w: WatchInput): WatchReport {
     const list = cloud.sanctions, name: Words = { en: `Sanctions list, ${lower(n.en)}`, nl: `Sanctielijst, ${lower(n.nl)}` };
     const also: Act = { do: "copy", text: UPDATE_LIST, label: { en: "Copy the command", nl: "Kopieer het commando" } }, health = open(s.url, "See what it says", "Bekijk wat er staat"), steps = open(`${REPO_URL}/blob/main/docs/security/sanctions-screening.md#owner-steps-weekly`, "Open the steps", "Open de stappen");
     if (!list) check(`sanctions:${s.name}`, name, "unknown", "Its health page does not say.", "De gezondheidspagina zegt er niets over.");
-    else if (list.status === "missing" || !list.updated_at || !Number.isFinite(Date.parse(list.updated_at))) {
-      check(`sanctions:${s.name}`, name, "bad", "There is none. Payments above the limit are held.", "Er is er geen. Betalingen boven de limiet staan stil.");
-      item(`sanctions:${s.name}:missing`, { title: { en: `${n.en} has no sanctions list`, nl: `${n.nl} heeft geen sanctielijst` }, why: { en: "Every payment above the limit is held now. A deploy should bring the list by itself. If it did not, upload it: the steps are on the page.", nl: "Elke betaling boven de limiet staat nu stil. Een deploy hoort de lijst vanzelf mee te brengen. Gebeurde dat niet, upload hem dan: de stappen staan op de pagina." }, due: new Date(w.now).toISOString(), act: steps, also: health });
+    else if (noList(list)) {
+      // It loads by itself at the next daily run. Until that has passed nobody has to do anything, and Today stays quiet.
+      const load = nextLoad(w.listMissingSince?.[s.name] ?? w.now), h = hourWords(load);
+      if (w.now < load + LOAD_GRACE_MS) check(`sanctions:${s.name}`, name, "soon", `There is none yet. It loads by itself on ${h.en}. Nothing to do.`, `Er is er nog geen. Hij laadt vanzelf op ${h.nl}. Niets te doen.`);
+      else {
+        check(`sanctions:${s.name}`, name, "bad", `There is none. It should have loaded on ${h.en}.`, `Er is er geen. Hij had op ${h.nl} moeten laden.`);
+        item(`sanctions:${s.name}:missing`, { title: { en: `${n.en} still has no sanctions list`, nl: `${n.nl} heeft nog steeds geen sanctielijst` }, why: { en: `Every payment above the limit waits until there is one. It should have loaded by itself on ${h.en}. That did not happen, so upload it: the steps are on the page.`, nl: `Elke betaling boven de limiet wacht tot er een is. Hij had vanzelf moeten laden op ${h.nl}. Dat is niet gebeurd, dus upload hem: de stappen staan op de pagina.` }, due: new Date(load).toISOString(), act: steps, also: health });
+      }
     } else {
-      const at = heldFrom(list.updated_at), h = hourWords(at), days = Math.floor((w.now - Date.parse(list.updated_at)) / DAY_MS), held = at <= w.now || list.status === "stale", soon = at - w.now <= LIST_WARN_DAYS * DAY_MS;
+      const at = heldFrom(list.updated_at!), h = hourWords(at), days = Math.floor((w.now - Date.parse(list.updated_at!)) / DAY_MS), held = at <= w.now || list.status === "stale", soon = at - w.now <= LIST_WARN_DAYS * DAY_MS;
       check(`sanctions:${s.name}`, name, held ? "bad" : soon ? "soon" : "good", `${days} days old. ${held ? "Payments above the limit are held since" : "Payments above the limit are held from"} ${h.en}.`, `${days} dagen oud. ${held ? "Betalingen boven de limiet staan stil sinds" : "Betalingen boven de limiet staan stil vanaf"} ${h.nl}.`);
       if (held || soon) item(`sanctions:${s.name}:${held ? "held" : "soon"}`, { title: held ? { en: `${n.en} holds payments: the sanctions list is too old`, nl: `${n.nl} houdt betalingen tegen: de sanctielijst is te oud` } : { en: "Update the sanctions list", nl: "Werk de sanctielijst bij" }, why: { en: `${n.en}'s list is ${days} days old. Payments above the limit are held ${held ? "since" : "from"} ${h.en}. Update it, merge and deploy.`, nl: `De lijst van ${lower(n.nl)} is ${days} dagen oud. Betalingen boven de limiet staan stil ${held ? "sinds" : "vanaf"} ${h.nl}. Werk hem bij, merge en deploy.` }, due: new Date(at).toISOString(), act: also, also: health });
     }
@@ -121,20 +144,22 @@ export function watch(w: WatchInput): WatchReport {
 
   // ── The domain and its certificate ──
   for (const [id, ends, days, name, en, nl, url] of [
-    ["domain", w.domainEnds, DOMAIN_DAYS, { en: "Domain", nl: "Domein" }, "Renew the domain purseragent.com", "Verleng het domein purseragent.com", "https://dash.cloudflare.com/?to=/:account/domains/view/purseragent.com"],
+    ["domain", w.domainEnds, DOMAIN_DAYS, { en: "Domain", nl: "Domein" }, "The domain purseragent.com is not renewed", "Het domein purseragent.com is niet verlengd", "https://dash.cloudflare.com/?to=/:account/domains/view/purseragent.com"],
     ["certificate", w.certificateEnds, CERTIFICATE_DAYS, { en: "Certificate", nl: "Certificaat" }, "The site's certificate is not renewed", "Het certificaat van de site is niet vernieuwd", "https://dash.cloudflare.com/?to=/:account/purseragent.com/ssl-tls/edge-certificates"],
   ] as const) {
     if (!ends || !Number.isFinite(Date.parse(ends))) { check(id, name, "unknown", "Its public record did not answer.", "Het openbare register gaf geen antwoord."); continue; }
     const d = dayWords(ends), left = Date.parse(ends) - w.now, near = left < days * DAY_MS;
     check(id, name, left <= 0 ? "bad" : near ? "soon" : "good", `Until ${d.en}.`, `Tot ${d.nl}.`);
-    if (near) item(`${id}:${left <= 0 ? "ended" : "soon"}`, { title: { en, nl }, why: { en: `It ${left <= 0 ? "ended" : "ends"} on ${d.en}. ${id === "domain" ? "Without it the site, the portal and every e-mail address stop." : "Cloudflare renews it by itself weeks ahead; that did not happen."}`, nl: `Het ${left <= 0 ? "liep af" : "loopt af"} op ${d.nl}. ${id === "domain" ? "Zonder domein stoppen de site, het portaal en elk e-mailadres." : "Cloudflare vernieuwt het vanzelf, weken vooraf; dat is niet gebeurd."}` }, due: new Date(Date.parse(ends)).toISOString(), act: open(url, "Open Cloudflare", "Open Cloudflare") });
+    // Both renew by themselves, weeks ahead: this near to the end, that did not happen.
+    if (near) item(`${id}:${left <= 0 ? "ended" : "soon"}`, { title: { en, nl }, why: { en: `${id === "domain" ? "Without it the site, the portal and every e-mail address stop." : "Without it browsers warn everyone away from the site and the portal."} It ${left <= 0 ? "ended" : "ends"} on ${d.en}. Cloudflare should have renewed it by itself, and did not.`, nl: `${id === "domain" ? "Zonder domein stoppen de site, het portaal en elk e-mailadres." : "Zonder certificaat waarschuwen browsers iedereen voor de site en het portaal."} Het ${left <= 0 ? "liep af" : "loopt af"} op ${d.nl}. Cloudflare had het vanzelf moeten verlengen, en deed dat niet.` }, due: new Date(Date.parse(ends)).toISOString(), act: open(url, "Open Cloudflare", "Open Cloudflare") });
   }
 
   // ── Settings: names only ──
   const m = w.settings.missing, off = w.settings.off, listed = (l: Settings["missing"], k: "en" | "nl") => l.map((s) => `${s.name} (${s.for[k]})`).join(", ");
-  check("settings", { en: "Settings", nl: "Instellingen" }, m.length ? "soon" : "good", m.length ? `Not set: ${listed(m, "en")}.` : "Every setting a feature needs is set.", m.length ? `Niet ingesteld: ${listed(m, "nl")}.` : "Elke instelling die een functie nodig heeft is gezet.");
+  check("settings", { en: "Settings", nl: "Instellingen" }, m.length ? "soon" : "good", m.length ? `Not set: ${m.map((s) => s.name).join(", ")}.` : "Every setting a feature needs is set.", m.length ? `Niet ingesteld: ${m.map((s) => s.name).join(", ")}.` : "Elke instelling die een functie nodig heeft is gezet.");
   if (off.length) check("settings:off", { en: "Off until you want it", nl: "Uit tot jij het wilt" }, "off", `${listed(off, "en")}.`, `${listed(off, "nl")}.`);
-  if (m.length) item(`settings:${m.map((s) => s.name).join("+")}`.slice(0, 190), { group: "other", title: m.length === 1 ? { en: `Set ${m[0]!.name}`, nl: `Zet ${m[0]!.name}` } : { en: `Set ${m.length} missing settings`, nl: `Zet ${m.length} ontbrekende instellingen` }, why: { en: `Without ${m.length === 1 ? "it" : "them"}: ${listed(m, "en")}.`, nl: `Zonder: ${listed(m, "nl")}.` }, due: null, act: open(dashboard("site", "settings"), "Open the settings", "Open de instellingen"), also: { do: "copy", text: m.map((s) => `npx wrangler secret put ${s.name}`).join("\n"), label: m.length === 1 ? { en: "Copy the command", nl: "Kopieer het commando" } : { en: "Copy the commands", nl: "Kopieer de commando's" } } });
+  // First what goes wrong without it, then its name.
+  if (m.length) item(`settings:${m.map((s) => s.name).join("+")}`.slice(0, 190), { group: "other", title: m.length === 1 ? { en: "One setting is missing", nl: "Er ontbreekt een instelling" } : { en: `${m.length} settings are missing`, nl: `Er ontbreken ${m.length} instellingen` }, why: { en: `Until you set ${m.length === 1 ? "it" : "them"}: ${m.map((s) => `${s.for.en} (${s.name})`).join("; ")}.`, nl: `Zolang ${m.length === 1 ? "die" : "ze"} niet gezet ${m.length === 1 ? "is" : "zijn"}: ${m.map((s) => `${s.for.nl} (${s.name})`).join("; ")}.` }, due: null, act: open(dashboard("site", "settings"), "Open the settings", "Open de instellingen"), also: { do: "copy", text: m.map((s) => `npx wrangler secret put ${s.name}`).join("\n"), label: m.length === 1 ? { en: "Copy the command", nl: "Kopieer het commando" } : { en: "Copy the commands", nl: "Kopieer de commando's" } } });
   return { at: new Date(w.now).toISOString(), checks, items };
 }
 

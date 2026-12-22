@@ -12,6 +12,7 @@ export const TODAY_CSS = `
 .td-item h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; overflow-wrap: anywhere; } .td-now > li:first-child h2 { font-size: 28px; letter-spacing: -.025em; line-height: 1.15; }
 .td-item .td-why { color: var(--gm); font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
 .td-item .gw-acts { margin-top: 8px; } .td-more a.gw-b, .td-item a.gw-b { color: var(--gt); text-decoration: none; } .td-item a.gw-b.solid { color: var(--gb); }
+.td-more li a.gw-lab { color: var(--gt); text-decoration-color: var(--gi); text-underline-offset: 4px; }
 .td-later { border-color: transparent; color: var(--gm); padding: 0 12px; }
 .td-item h2:focus { outline: none; }
 .td-none { padding: 40px 20px; display: grid; gap: 8px; } .td-none h2 { margin: 0; font-size: 28px; letter-spacing: -.025em; line-height: 1.15; } .td-none p { color: var(--gm); font-size: 17px; }

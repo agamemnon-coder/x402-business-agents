@@ -70,11 +70,11 @@ export async function readCertificateEnds(get: Get): Promise<string | null> {
   return ends.length ? new Date(Math.max(...ends)).toISOString() : null;
 }
 
-/** The settings a feature on the site's Worker needs. A name and what it is for; whether it is set is all that is read. */
+/** The settings a feature on the site's Worker needs. A name and what goes wrong without it; whether it is set is all that is read. */
 const NEEDED: readonly { names: readonly string[]; for: Words }[] = [
-  { names: ["PILOT_SEAL_KEY"], for: { en: "stores what companies tell you, sealed", nl: "bewaart versleuteld wat bedrijven je vertellen" } },
-  { names: ["PURSER_LEGAL_ENTITY"], for: { en: "publishes the terms", nl: "publiceert de voorwaarden" } },
-  { names: ["PILOT_TICKET_KEY"], for: { en: "starts a pilot after signing in", nl: "start een pilot na het inloggen" } },
+  { names: ["PILOT_SEAL_KEY"], for: { en: "names and invoices people send you are stored unsealed", nl: "namen en facturen die mensen je sturen worden onversleuteld bewaard" } },
+  { names: ["PURSER_LEGAL_ENTITY"], for: { en: "a pilot starts without the terms being accepted", nl: "een pilot start zonder dat iemand de voorwaarden accepteert" } },
+  { names: ["PILOT_TICKET_KEY"], for: { en: "nobody can start the five-minute pilot by signing in", nl: "niemand kan met inloggen de pilot van vijf minuten starten" } },
 ];
 const CHOICE: readonly { name: string; for: Words }[] = [
   { name: "GROWTH_AGENTS", for: { en: "Claude writes the openings", nl: "Claude schrijft de openingen" } },
@@ -85,8 +85,8 @@ const PAIRS = ["GITHUB", "GOOGLE", "MICROSOFT"].map((p) => [`OAUTH_${p}_CLIENT_I
 export function settingsFrom(env: Record<string, unknown>, told: number): Settings {
   const on = (n: string) => typeof env[n] === "string" && env[n].trim() !== "";
   const missing = NEEDED.flatMap((s) => s.names.filter((n) => !on(n)).map((name) => ({ name, for: s.for })));
-  if (!told) missing.unshift({ name: "PILOT_NTFY_URL", for: { en: "tells you of a new pilot request", nl: "meldt je een nieuwe pilotaanvraag" } });
+  if (!told) missing.unshift({ name: "PILOT_NTFY_URL", for: { en: "you are not told of a new pilot request", nl: "je krijgt geen bericht van een nieuwe pilotaanvraag" } });
   // Half a sign-in is a button that fails.
-  for (const [id, secret] of PAIRS) if (on(id) !== on(secret)) missing.push({ name: on(id) ? secret : id, for: { en: "its other half is set, so that sign-in fails", nl: "de andere helft is gezet, dus dat inloggen mislukt" } });
+  for (const [id, secret] of PAIRS) if (on(id) !== on(secret)) missing.push({ name: on(id) ? secret : id, for: { en: "that sign-in button fails", nl: "die inlogknop werkt niet" } });
   return { missing, off: CHOICE.filter((c) => !on(c.name)) };
 }

@@ -13,7 +13,7 @@ import { inboxSessionRequest, mintSession } from "../worker/src/inboxSession.js"
 import { COMPANY_PATH, CompanyAction, type CompanyState, type Deadline, type Item, type Words } from "../src/company/api.js";
 import { addMonths, dateIn, DEADLINES_FILE, deadlinesFrom, dueItems, ends, periodDays, type DeadlineSources } from "../src/company/deadlines.js";
 import { inOrder, laterUntil, today, TODAY_MAX } from "../src/company/today.js";
-import { watch, watchSilent, type WatchInput } from "../src/company/watch.js";
+import { listMissing, watch, watchSilent, type WatchInput } from "../src/company/watch.js";
 import { readFailedRuns, readSites, settingsFrom } from "../src/company/watchReads.js";
 import { DAY_MS, dayOf, hourWords, nextMorning } from "../src/company/when.js";
 import { deadlinesText } from "../scripts/company-deadlines.js";
@@ -37,12 +37,28 @@ describe("Watch", () => {
     const answer = await fakeGet({ portal: NO_LIST })("https://app.purseragent.com/v1/health", {}), body = await answer.clone().text();
     // Why nobody saw it: the probe of that day calls this very answer good.
     expect(UPTIME_TARGETS.find((t) => t.key === "app_health")!.pass(200, "application/json", body)).toBe(true);
-    const r = await look({ portal: NO_LIST, failed: ["badges"] }), first = today(r.items, new Map(), NOW).today[0]!;
-    expect(first).toMatchObject({ id: "watch:sanctions:portal:missing", group: "security", title: { en: "The portal has no sanctions list" } });
-    expect(first.why.en).toContain("held now");
+    // Without a list since the build of 21 December; the run of 03:17 UTC on the 22nd should have loaded it, and did not.
+    const portal = { ...NO_LIST, build: { sha: SHA, built_at: "2026-12-21T14:05:00Z" } }, sites = await readSites(fakeGet({ portal }));
+    const r = await look({ portal, failed: ["badges"] }, { listMissingSince: listMissing(sites, undefined, NOW) }), first = today(r.items, new Map(), NOW).today[0]!;
+    expect(first).toMatchObject({ id: "watch:sanctions:portal:missing", group: "security", title: { en: "The portal still has no sanctions list" } });
+    expect(first.why.en).toMatch(/^Every payment above the limit waits .* on Tuesday 22 December, 04:17/);
     expect(state(r, "sanctions:portal")).toBe("bad");
     // The portal itself answers: only the list is wrong.
     expect(state(r, "up:portal")).toBe("good");
+  });
+
+  it("asks nothing of anyone while a missing list still loads by itself, and does once that moment has passed", async () => {
+    const at = async (iso: string, since: string) => look({ portal: NO_LIST }, { now: Date.parse(iso), uptime: { ...WELL!, last_run_at: iso }, listMissingSince: { portal: Date.parse(since) } });
+    const waits = await at("2026-12-22T11:00:00Z", "2026-12-22T09:39:21Z");
+    expect(waits.items).toEqual([]);
+    expect(waits.checks.find((c) => c.id === "sanctions:portal")).toMatchObject({ state: "soon", says: { en: "There is none yet. It loads by itself on Wednesday 23 December, 04:17. Nothing to do.", nl: expect.stringContaining("Niets te doen.") } });
+    expect((await at("2026-12-23T03:40:00Z", "2026-12-22T09:39:21Z")).items).toEqual([]);
+    expect((await at("2026-12-23T03:48:00Z", "2026-12-22T09:39:21Z")).items.map((i) => i.id)).toEqual(["watch:sanctions:portal:missing"]);
+    // A new deploy does not start the wait again, no answer does not end it, and a list does.
+    const sites = await readSites(fakeGet({ portal: { ...NO_LIST, build: { sha: SHA, built_at: "2026-12-22T09:00:00Z" } } })), seen = Date.parse("2026-12-21T14:00:00Z");
+    expect(listMissing(sites, { portal: seen }, NOW)).toEqual({ portal: seen });
+    expect(listMissing(await readSites(fakeGet({ portal: null })), { portal: seen }, NOW)).toEqual({ portal: seen });
+    expect(listMissing(await readSites(fakeGet()), { portal: seen }, NOW)).toEqual({});
   });
 
   it("names the hour from which payments are held, from day 5, and says so when they are", async () => {
@@ -96,8 +112,9 @@ describe("Watch", () => {
     expect(late.items.find((i) => i.id === "watch:version")).toMatchObject({ group: "other", why: { en: "Waiting since 22 December 2026: 1 change (the portal)." } });
   });
 
-  it("warns before the domain or its certificate ends", async () => {
-    expect((await look({}, { domainEnds: "2027-01-20T09:57:44Z" })).items[0]).toMatchObject({ id: "watch:domain:soon", due: "2027-01-20T09:57:44.000Z" });
+  it("trusts the automatic renewal of the domain and the certificate, and warns only when it did not happen", async () => {
+    expect((await look({}, { domainEnds: "2027-01-20T09:57:44Z" })).items).toEqual([]);
+    expect((await look({}, { domainEnds: "2027-01-06T09:57:44Z" })).items[0]).toMatchObject({ id: "watch:domain:soon", title: { en: "The domain purseragent.com is not renewed" }, due: "2027-01-06T09:57:44.000Z" });
     expect((await look({}, { certificateEnds: "2026-12-30T10:00:00Z" })).items[0]!.id).toBe("watch:certificate:soon");
     expect((await look({}, { certificateEnds: "2026-12-20T10:00:00Z" })).items[0]!.id).toBe("watch:certificate:ended");
   });
@@ -107,6 +124,7 @@ describe("Watch", () => {
     expect(s.missing.map((m) => m.name)).toEqual(["PILOT_NTFY_URL", "PILOT_TICKET_KEY", "OAUTH_GOOGLE_CLIENT_SECRET"]);
     const r = await look({}, { settings: s });
     expect(JSON.stringify(r)).not.toMatch(/a-secret-value|another-secret|third-secret/);
+    expect(r.items[0]!.why.en).toMatch(/^Until you set them: you are not told of a new pilot request \(PILOT_NTFY_URL\)/);
     expect(r.items[0]!.also).toMatchObject({ do: "copy", text: expect.stringContaining("npx wrangler secret put PILOT_TICKET_KEY") });
   });
 
@@ -176,11 +194,13 @@ describe("Deadlines", () => {
   it("puts a legal clock first, makes one sitting of the pages of one day, and leaves the sanctions list to Watch", () => {
     const items = inOrder(dueItems(made(), NOW));
     expect(items.slice(0, 3).map((i) => [i.group, i.title.en])).toEqual([["legal", "Tell the companies about BR-2026-002"], ["legal", "Tell the Autoriteit Persoonsgegevens about BR-2026-001"], ["legal", "Answer a request about someone's data"]]);
+    // What happens if it is not done comes first, in plain words.
+    for (const i of dueItems(list, Date.parse("2027-01-20T10:00:00Z")).filter((x) => /law:/.test(x.id))) expect(i.title.en + i.why.en.split(".")[0]!).not.toMatch(/ENISA|CSIRT|CRA|AMLR/);
     expect(items.some((i) => /sanctions/.test(i.id))).toBe(false);
     const may = dueItems(list, Date.parse("2027-05-20T10:00:00Z")).filter((i) => i.id.startsWith("deadlines:review:2027-05-26"));
     expect(may).toHaveLength(1);
     expect(may[0]!.title.en).toMatch(/^Read \d+ policy pages again$/);
-    expect(dueItems(list, Date.parse("2027-05-27T10:00:00Z")).find((i) => i.id === "deadlines:review:2027-05-26:late")!.why.nl).toMatch(/^Dit moest op 26 mei 2027/);
+    expect(dueItems(list, Date.parse("2027-05-27T10:00:00Z")).find((i) => i.id === "deadlines:review:2027-05-26:late")!.why.nl).toMatch(/^De pagina kan .* Dit moest op 26 mei 2027/);
   });
   it("reads dates and periods as the pages write them", () => {
     expect(dateIn("After the first drill, and at least on 30 May 2027")).toBe("2027-05-30");
@@ -224,7 +244,7 @@ describe("the desk", () => {
     expect((await s.state()).today.map((i) => i.id)).toEqual(["watch:sanctions:portal:missing", "watch:scheduled:badges"]);
     const off = await s.post({ action: "later", id: "watch:sanctions:portal:missing" });
     expect(off.j.today.map((i) => i.id)).toEqual(["watch:scheduled:badges"]);
-    // Its moment is now, so it rests an hour, no more.
+    // Its moment has passed, so it rests an hour, no more.
     expect(off.j.later).toMatchObject([{ until: new Date(NOW + 3_600_000).toISOString() }]);
     s.wait(3_600_001);
     expect((await s.state()).today[0]!.id).toBe("watch:sanctions:portal:missing");

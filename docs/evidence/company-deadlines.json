@@ -17,11 +17,15 @@
       "id": "law:2027-01-31",
       "kind": "law",
       "title": {
-        "en": "Register on ENISA's Single Reporting Platform; note the coordinating CSIRT for the Netherlands",
-        "nl": "Meld Purser aan bij het Single Reporting Platform van ENISA en noteer het coördinerende CSIRT voor Nederland"
+        "en": "Sign Purser up where security holes must be reported",
+        "nl": "Meld Purser aan waar beveiligingslekken gemeld moeten worden"
+      },
+      "miss": {
+        "en": "Without it you cannot report a hole that is being abused within the 24 hours the law gives. It is ENISA's Single Reporting Platform; note the Dutch contact point (CSIRT) too.",
+        "nl": "Zonder aanmelding kun je een misbruikt lek niet binnen de wettelijke 24 uur melden. Het is het Single Reporting Platform van ENISA; noteer ook het Nederlandse meldpunt (CSIRT)."
       },
       "due": "2027-01-31",
-      "when": "By 31 January 2027",
+      "when": "By 31 January 2027: Register on ENISA's Single Reporting Platform; note the coordinating CSIRT for the Netherlands",
       "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
     },
     {
@@ -468,44 +472,60 @@
       "id": "law:2027-06-30",
       "kind": "law",
       "title": {
-        "en": "Go or no-go on selling the Purser Key (CRA class, RED, conformity route)",
-        "nl": "Besluit of de Purser Key verkocht wordt (CRA-klasse, RED, conformiteitsroute)"
+        "en": "Decide whether you will sell the Purser Key",
+        "nl": "Besluit of je de Purser Key gaat verkopen"
+      },
+      "miss": {
+        "en": "Decide later, and there may be no time left for the tests a device needs before it may be sold in the EU.",
+        "nl": "Besluit je later, dan is er misschien geen tijd meer voor de keuringen die een apparaat nodig heeft voor verkoop in de EU."
       },
       "due": "2027-06-30",
-      "when": "By 30 June 2027",
+      "when": "By 30 June 2027: Go or no-go on selling the Purser Key (CRA class, RED, conformity route)",
       "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
     },
     {
       "id": "law:2027-07-10",
       "kind": "law",
       "title": {
-        "en": "Check again whether anything Purser does by then makes it an obliged entity under the AMLR",
-        "nl": "Controleer of Purser onder de antiwitwasverordening (AMLR) valt"
+        "en": "Check whether the money-laundering rules reach Purser",
+        "nl": "Ga na of de witwasregels voor Purser gaan gelden"
+      },
+      "miss": {
+        "en": "If they do and you missed it, Purser would have duties to check its customers that it does not carry out.",
+        "nl": "Gelden ze en heb je dat gemist, dan heeft Purser plichten om klanten te controleren die het niet nakomt."
       },
       "due": "2027-07-10",
-      "when": "10 July 2027",
+      "when": "10 July 2027: Check again whether anything Purser does by then makes it an obliged entity under the AMLR",
       "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
     },
     {
       "id": "law:2027-12-11",
       "kind": "law",
       "title": {
-        "en": "CRA product rules: conformity assessment, technical documentation and CE marking for anything placed on the market from then",
-        "nl": "Productregels van de CRA: conformiteitsbeoordeling, technische documentatie en CE-markering voor alles wat vanaf dan op de markt komt"
+        "en": "Have the EU product papers ready",
+        "nl": "Zorg dat de EU-productpapieren klaar zijn"
+      },
+      "miss": {
+        "en": "From this day software and devices without them may not be put on the EU market (the Cyber Resilience Act).",
+        "nl": "Vanaf deze dag mogen software en apparaten zonder die papieren niet op de EU-markt komen (de Cyber Resilience Act)."
       },
       "due": "2027-12-11",
-      "when": "11 December 2027",
+      "when": "11 December 2027: CRA product rules: conformity assessment, technical documentation and CE marking for anything placed on the market from then",
       "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
     },
     {
       "id": "law:2030-07-01",
       "kind": "law",
       "title": {
-        "en": "E-invoicing in EN 16931 for Purser's own invoices and for what Purser Cloud sends",
-        "nl": "E-facturen in EN 16931 voor Pursers eigen facturen en voor wat Purser Cloud verstuurt"
+        "en": "Send Purser's own invoices as e-invoices",
+        "nl": "Stuur Pursers eigen facturen als e-factuur"
+      },
+      "miss": {
+        "en": "After this day an ordinary PDF is no longer a valid invoice between businesses in two EU countries.",
+        "nl": "Na deze dag is een gewone pdf geen geldige factuur meer tussen bedrijven in twee EU-landen."
       },
       "due": "2030-07-01",
-      "when": "Before 1 July 2030",
+      "when": "Before 1 July 2030: E-invoicing in EN 16931 for Purser's own invoices and for what Purser Cloud sends",
       "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
     },
     {

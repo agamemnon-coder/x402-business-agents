@@ -8,7 +8,7 @@
 import { COMPANY_PATH, CompanyAction, type CompanyState, type Deadline, type Item, type WatchReport } from "../../src/company/api.js";
 import { dueItems } from "../../src/company/deadlines.js";
 import { laterUntil, today } from "../../src/company/today.js";
-import { watch, watchSilent, type FailedRun, type MainCommit, type Settings, type WatchInput } from "../../src/company/watch.js";
+import { listMissing, watch, watchSilent, type FailedRun, type MainCommit, type Settings, type WatchInput } from "../../src/company/watch.js";
 import { readCertificateEnds, readDomainEnds, readFailedRuns, readMain, readSites, type Get } from "../../src/company/watchReads.js";
 import { DAY_MS } from "../../src/company/when.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
@@ -26,7 +26,7 @@ export interface CompanyOptions {
   githubToken?: string;
   deadlines: readonly Deadline[];
 }
-interface Slow { at: number; main: MainCommit[] | null; failed: FailedRun[] | null; failed_at: number; domain: string | null; domain_at: number; certificate: string | null; certificate_at: number }
+interface Slow { at: number; main: MainCommit[] | null; failed: FailedRun[] | null; failed_at: number; domain: string | null; domain_at: number; certificate: string | null; certificate_at: number; list_missing?: WatchInput["listMissingSince"] }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
@@ -57,8 +57,9 @@ export class CompanyDesk {
     // A reading that did not answer this time stands as it was for three days, then it is unknown.
     const keep = <T>(fresh: T | null, old: T | null | undefined, at: number | undefined): { v: T | null; at: number } => (fresh !== null ? { v: fresh, at: now } : old != null && at !== undefined && now - at < KEEP_MS ? { v: old, at } : { v: null, at: now });
     const f = keep(failed, was?.failed, was?.failed_at), d = keep(domain, was?.domain, was?.domain_at), c = keep(certificate, was?.certificate, was?.certificate_at);
-    const slow: Slow = { at: slowly ? now : was.at, main, failed: f.v, failed_at: f.at, domain: d.v, domain_at: d.at, certificate: c.v, certificate_at: c.at };
-    const report = watch({ now, sites, uptime, main, failed: f.v, domainEnds: d.v, certificateEnds: c.v, settings: this.o.settings });
+    const list_missing = listMissing(sites, was?.list_missing, now);
+    const slow: Slow = { at: slowly ? now : was.at, main, failed: f.v, failed_at: f.at, domain: d.v, domain_at: d.at, certificate: c.v, certificate_at: c.at, list_missing };
+    const report = watch({ now, sites, uptime, main, failed: f.v, domainEnds: d.v, certificateEnds: c.v, listMissingSince: list_missing, settings: this.o.settings });
     this.sql.exec("INSERT INTO company_watch (id, at, report, slow) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at, report = excluded.report, slow = excluded.slow", now, JSON.stringify(report), JSON.stringify(slow));
     this.o.log({ level: "info", event: "company_watch", wrong: report.checks.filter((x) => x.state === "bad").length, unknown: report.checks.filter((x) => x.state === "unknown").length });
   }
