@@ -15,7 +15,8 @@ afterEach(() => c.close());
 
 const up = (session: string, p: TestPerson["passkey"]) => stepUpHeaders(c, session, p);
 type Review = { people: { id: string; role: string; status: string; passkeys: number }[]; keys: { id: string; name: string; last_used_at: string | null }[]; agents: { kind: string; name: string; can: string }[]; fingerprint: string; last_sign_off: { by: string; fingerprint: string } | null; due_at: string };
-const review = async (key = A.session) => (await c.req("GET", "/v1/access-review", { key })).json as Review;
+/** The review as an owner reads it: after a fresh passkey check (as the CSV). */
+const review = async (key = A.session, pk?: Pk) => (await c.req("GET", "/v1/access-review", { key, headers: await stepUpHeaders(c, key, pk ?? (key === B.session ? B.ownerPasskey : A.ownerPasskey)) })).json as Review;
 const signed = async (tenant = A.id) => c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'access_review.signed'", [tenant]);
 const DAY = 86_400_000;
 type Pk = TestPerson["passkey"];
@@ -156,5 +157,52 @@ describe("someone removed is out at once", () => {
     expect(after.keys.map((x) => x.name)).not.toContain("bea's key");
     expect(after.agents.map((a) => a.name)).not.toContain("Bea's Claude");
     expect(after.fingerprint).not.toBe(before.fingerprint);
+  });
+});
+
+describe("review fixes (a6246, 22 Dec 2026)", () => {
+  it("the reminder is told once per due date, though the housekeeping (purgeExpired) runs between the days", async () => {
+    const { purgeExpired } = await import("../cloud/src/privacy.js");
+    await c.env.sql.run("UPDATE tenants SET created_at = '2026-08-01T00:00:00Z' WHERE id = ?", [A.id]);
+    const seen: number[] = [];
+    for (const d of ["10-30", "10-31", "11-01", "11-02", "11-03"]) {
+      const now = new Date(`2026-${d}T03:00:00Z`);
+      await remindDueReviews({ sql: c.env.sql }, now);
+      await purgeExpired(c.env.sql, c.env.blobs, now);
+      seen.push((await c.env.sql.all("SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'access_review.due'", [A.id])).length);
+    }
+    expect(seen).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("every live key is listed with its purpose, and a swapped passkey or a linked account changes the fingerprint", async () => {
+    const { accessList, fingerprintOf } = await import("../cloud/src/accessReviewSign.js");
+    const f0 = await fingerprintOf(await accessList(c.env.sql, A.id, c.clock.now));
+    for (const p of ["recovery", "auditor", "a2a-supplier:zeeland", "first-owner"]) await c.env.sql.run("INSERT INTO api_keys (id, tenant_id, name, scopes, secret_sha256, created_by, created_at, expires_at, purpose) VALUES (?, ?, ?, 'read admin', ?, 'x', ?, '2099-01-01T00:00:00Z', ?)", [`k${p.slice(0, 5)}`, A.id, p, "c".repeat(64), c.clock.now.toISOString(), p]);
+    const l1 = await accessList(c.env.sql, A.id, c.clock.now);
+    expect(l1.keys.map((k) => k.purpose).filter(Boolean).sort()).toEqual(["auditor", "first-owner", "recovery"]);
+    expect(l1.agents.map((a) => [a.kind, a.can])).toContainEqual(["supplier_agent", "ask as zeeland"]);
+    const f1 = await fingerprintOf(l1);
+    expect(f1).not.toBe(f0);
+    await c.env.sql.run("UPDATE credentials SET credential_id = 'swapped' WHERE tenant_id = ? AND user_id = ?", [A.id, A.owner]);
+    const f2 = await fingerprintOf(await accessList(c.env.sql, A.id, c.clock.now));
+    expect(f2).not.toBe(f1);
+    await c.env.sql.run("INSERT INTO identity_links (tenant_id, provider, issuer, subject, user_id, email, account, linked_at) VALUES (?, 'google', 'https://accounts.google.com', 'sub-1', ?, NULL, NULL, ?)", [A.id, A.owner, c.clock.now.toISOString()]);
+    const l3 = await accessList(c.env.sql, A.id, c.clock.now);
+    expect(l3.people.find((p) => p.id === A.owner)!.linked.map((x) => x.provider)).toEqual(["google"]);
+    expect(await fingerprintOf(l3)).not.toBe(f2);
+  });
+
+  it("the list itself is read after a fresh passkey check, as the CSV; a key is refused", async () => {
+    const bare = await c.req("GET", "/v1/access-review", { key: A.session });
+    expect([bare.status, bare.json.code]).toEqual([403, "step_up_required"]);
+    expect((await c.req("GET", "/v1/access-review", { key: A.key })).status).toBe(403);
+  });
+
+  it("an expired challenge is refused", async () => {
+    const r = await review();
+    const ch = await challengeFor(A.session, r.fingerprint);
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+    const so = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body: { challenge_id: ch.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, await accessReviewChallengeOf(ch.json.statement as string)) } });
+    expect([so.status, so.json.code]).toEqual([401, "challenge"]);
   });
 });

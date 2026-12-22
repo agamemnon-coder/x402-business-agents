@@ -11,7 +11,6 @@
 // The fingerprint covers who has access and how (ids, roles, status, passkey counts, scopes, expiry, revocation), not
 // when each was last used: a key used between the look and the signature does not change who has access.
 // Every query carries the tenant id (TenantDb). Nothing here approves, pays or changes anyone's access.
-import { bump } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { ACCESS_REVIEW_TAG, accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
@@ -25,35 +24,58 @@ const DAY_MS = 86_400_000;
 export const SIGNED_KIND = "access_review.signed";
 export const DUE_KIND = "access_review.due";
 
-export interface ReviewKey { id: string; name: string; scopes: string; created_by: string | null; created_at: string; expires_at: string | null; last_used_at: string | null }
-export interface ReviewAgent { kind: "connector" | "passport"; id: string; name: string; can: string; since: string; until: string | null; last_used_at: string | null }
-export interface AccessList { people: AccessRow[]; keys: ReviewKey[]; agents: ReviewAgent[] }
+export interface ReviewKey { id: string; name: string; purpose: string | null; scopes: string; created_by: string | null; created_at: string; expires_at: string | null; last_used_at: string | null }
+export interface ReviewAgent { kind: "connector" | "passport" | "supplier_agent"; id: string; name: string; can: string; since: string; until: string | null; last_used_at: string | null }
+/** A person's sign-in means: each passkey's id and when it was made, each linked outside account's provider. */
+export interface ReviewPerson extends AccessRow { credentials: { id: string; since: string }[]; linked: { provider: string; account: string; since: string }[] }
+export interface AccessList { people: ReviewPerson[]; keys: ReviewKey[]; agents: ReviewAgent[] }
 export interface SignOff { at: string; by: string; fingerprint: string; people: number; keys: number; agents: number }
 
 const CONNECTOR = new Set(["claude", "claude-propose", "claude-submit"]);
-/** What a connector token may do, in words (./claude.ts: read; read and propose; read, propose and submit). */
+/** What a connector token may do, in words (./claude.ts: read; read and propose; submit test invoices only). */
 const CAN: Record<string, string> = { claude: "read", "claude-propose": "read, propose", "claude-submit": "submit test invoices" };
+/** A supplier's agent key for agent-to-agent asks (./a2aCounterparty.ts): purpose "a2a-supplier:<supplier>". */
+const SUPPLIER_AGENT = /^a2a-supplier:/;
 
-/** Everyone and everything that can reach the company now: live keys only (not revoked, not past their expiry). */
+/**
+ * Everyone and everything that can reach the company now: every live key (not revoked, not past its expiry), whatever
+ * its purpose (a recovery key, a new company's starter key, an auditor's, a supplier agent's and the company's own),
+ * every person with their passkeys and linked sign-in accounts, the AI connectors and the agent passports.
+ */
 export async function accessList(sql: Sql, tenantId: string, now: Date): Promise<AccessList> {
   const t = new TenantDb(sql, tenantId);
   const iso = now.toISOString();
-  const people = await accessReview(sql, tenantId);
+  const rows = await accessReview(sql, tenantId);
+  const creds = await t.select<{ credential_id: string; user_id: string; created_at: string }>("credentials", {}, { order: ["created_at", "credential_id"] });
+  const links = await t.select<{ provider: string; issuer: string; subject: string; user_id: string; account: string | null; email: string | null; linked_at: string }>("identity_links", {}, { order: ["linked_at", "provider"] });
+  const people: ReviewPerson[] = rows.map((p) => ({ ...p,
+    credentials: creds.filter((c) => c.user_id === p.id).map((c) => ({ id: c.credential_id, since: c.created_at })),
+    linked: links.filter((l) => l.user_id === p.id).map((l) => ({ provider: l.provider, account: `${l.issuer}|${l.subject}`, since: l.linked_at })) }));
   const names = new Map(people.map((p) => [p.id, p.person]));
   const keys = (await t.select<{ id: string; name: string; scopes: string; purpose: string | null; created_by_user: string | null; created_at: string; expires_at: string | null; revoked_at: string | null; last_used_at: string | null }>("api_keys", { revoked_at: null }, { order: ["created_at", "id"] }))
     .filter((k) => !k.expires_at || k.expires_at > iso);
-  const own = keys.filter((k) => !k.purpose).map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created_by: k.created_by_user ? names.get(k.created_by_user) ?? k.created_by_user : null, created_at: k.created_at, expires_at: k.expires_at, last_used_at: k.last_used_at }));
+  const own = keys.filter((k) => !(k.purpose && (CONNECTOR.has(k.purpose) || SUPPLIER_AGENT.test(k.purpose)))).map((k) => ({ id: k.id, name: k.name, purpose: k.purpose, scopes: k.scopes, created_by: k.created_by_user ? names.get(k.created_by_user) ?? k.created_by_user : null, created_at: k.created_at, expires_at: k.expires_at, last_used_at: k.last_used_at }));
   const connectors = keys.filter((k) => k.purpose && CONNECTOR.has(k.purpose)).map((k) => ({ kind: "connector" as const, id: k.id, name: k.name, can: CAN[k.purpose!]!, since: k.created_at, until: k.expires_at, last_used_at: k.last_used_at }));
-  const passports = (await t.select<{ passport_id: string; agent_id: string; issued_at: string; revoked_at: string | null }>("agent_passports", { revoked_at: null }, { order: ["issued_at", "passport_id"] }))
-    .map((p) => ({ kind: "passport" as const, id: p.passport_id, name: p.agent_id, can: "pay within its passport's limits", since: p.issued_at, until: null, last_used_at: null }));
-  return { people, keys: own, agents: [...connectors, ...passports] };
+  const suppliers = keys.filter((k) => k.purpose && SUPPLIER_AGENT.test(k.purpose)).map((k) => ({ kind: "supplier_agent" as const, id: k.id, name: k.name, can: `ask as ${k.purpose!.slice("a2a-supplier:".length).slice(0, 60)}`, since: k.created_at, until: k.expires_at, last_used_at: k.last_used_at }));
+  const passports = (await t.select<{ passport_id: string; agent_id: string; issued_at: string; revoked_at: string | null; body_json: string }>("agent_passports", { revoked_at: null }, { order: ["issued_at", "passport_id"] }))
+    .map((p) => {
+      let until: string | null = null;
+      try { const v = (JSON.parse(p.body_json) as { mandate?: { valid_until?: unknown } }).mandate?.valid_until; until = typeof v === "string" ? v : null; } catch { until = null; }
+      return { kind: "passport" as const, id: p.passport_id, name: p.agent_id, can: "pay within its passport's limits", since: p.issued_at, until, last_used_at: null };
+    })
+    // A passport past its end date reaches nothing any more.
+    .filter((p) => !p.until || p.until > iso);
+  return { people, keys: own, agents: [...connectors, ...suppliers, ...passports] };
 }
 
-/** SHA-256 of who has access and how, in a fixed order (not when each was last used). */
+/**
+ * SHA-256 of who has access and how, in a fixed order: each person's role, status, passkey ids and linked accounts;
+ * each key's purpose, scopes and expiry; each outside agent and its end. Not when each was last used.
+ */
 export async function fingerprintOf(l: AccessList): Promise<string> {
   const canon = {
-    people: l.people.map((p) => [p.id, p.role, p.status, p.passkeys]),
-    keys: l.keys.map((k) => [k.id, k.scopes, k.expires_at]),
+    people: l.people.map((p) => [p.id, p.role, p.status, p.credentials.map((c) => c.id), p.linked.map((x) => [x.provider, x.account])]),
+    keys: l.keys.map((k) => [k.id, k.purpose, k.scopes, k.expires_at]),
     agents: l.agents.map((a) => [a.kind, a.id, a.can, a.until]),
   };
   return sha256Hex(JSON.stringify(canon));
@@ -138,7 +160,10 @@ export async function remindDueReviews(env: OwnerNoticeEnv, now: Date): Promise<
     const last = await lastSignOff(env.sql, id);
     const due = await dueAt(env.sql, id, last);
     if (Date.parse(due) > now.getTime()) continue;
-    if ((await bump(env.sql, `accessreview:${id}:${due.slice(0, 10)}`, Math.floor(Date.parse(due) / 1000), 1)) !== 1) continue;
+    // The due notice itself is the lasting marker (a security event, kept with the company): once per due date, however
+    // often the job runs and whatever the housekeeping clears.
+    const before = await new TenantDb(env.sql, id).select<{ detail_json: string }>("security_events", { kind: DUE_KIND }, { order: ["at"], desc: true, limit: 20 });
+    if (before.some((r) => { try { return (JSON.parse(r.detail_json) as { due?: unknown }).due === due; } catch { return false; } })) continue;
     await tellEveryOwner(env, id, { kind: DUE_KIND, actor: "purser", hook: "security.access_review_due", detail: { due, last_signed: last?.at ?? null, where: "Records, Access" }, say: "The access review is due: look at who can reach the company and sign it off (Records, Access)." }, now);
     told++;
   }

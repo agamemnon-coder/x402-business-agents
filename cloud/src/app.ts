@@ -1920,7 +1920,9 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
     return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
-  { method: "GET", path: "/v1/access-review", summary: "The access review (an owner): everyone who can reach the company now (people with their role, status, passkeys and last sign-in; live API keys with their last use; outside agents: AI connector tokens and agent passports), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it).", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/access-review", summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it).", need: "admin", run: async (c) => {
+    // Who has access is itself sensitive (as the CSV is): a signed-in owner, with a fresh passkey assertion.
+    ownerPersonOnly(c, "reads the access review");
     const tenantId = c.caller!.tenantId;
     const list = await accessList(c.env.sql, tenantId, c.now);
     const last = await lastSignOff(c.env.sql, tenantId);
