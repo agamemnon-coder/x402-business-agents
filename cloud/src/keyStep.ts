@@ -4,6 +4,8 @@
 // the console (./consolePayment.ts) and the approval page (./approveView.ts); it decides which of the reader's keys the
 // browser asks for first, never what the engine counts.
 export const KEY_STEP_JS = String.raw`
+/** A payment's facts and warnings in the reader's language (lang; else this page's), the company's own when the engine sent no other. Never what is signed. Pure. */
+const factsIn=(p,lang)=>{const o=p&&p.other_language;return o&&o.lang===(lang||(NL?'nl':'en'))?o:p||{}};
 /** This person's own entry among those with a key in, by any of their approval passkeys (ids); null when none is theirs. Pure. */
 const keysIn=(p,ids)=>(p&&p.second_key&&p.second_key.people||[]).find((x)=>[x.passkey].concat(x.passkeys||[]).some((k)=>k&&(ids||[]).includes(k)))||null;
 /** 'mine': this person's Face ID is in, their security key is next. 'other': only a colleague's is. '': neither. Pure. */

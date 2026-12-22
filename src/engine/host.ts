@@ -276,6 +276,8 @@ export interface ProposalView {
   facts: [string, string][];
   /** What the phone's approval page warns about (a payee that is not the supplier, an amount that is not on the invoice). */
   warnings: string[];
+  /** The same facts and warnings in the other language, for a reader who does not read the company's. Absent when they are the same. */
+  other_language?: { lang: "en" | "nl"; facts: [string, string][]; warnings: string[] };
   /**
    * A high-risk payment (src/policy/secondKey.ts), while it waits: why, what the page says, which security keys may sign
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
@@ -1001,7 +1003,8 @@ export class EngineHost {
     const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json FROM proposals WHERE proposal_id = ?").get(id) as
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string } | undefined;
     if (!p) return null;
-    const { facts, warnings } = termsFacts(JSON.parse(p.terms_json) as Record<string, unknown>, this.deps.company.lang);
+    const shownTerms = JSON.parse(p.terms_json) as Record<string, unknown>, other = this.deps.company.lang === "nl" ? "en" : "nl";
+    const { facts, warnings } = termsFacts(shownTerms, this.deps.company.lang), inOther = termsFacts(shownTerms, other);
     const reasons = p.status === "PENDING_APPROVAL" ? secondKeyReasons(this.deps.db, p, this.now()) : [];
     let second_key: ProposalView["second_key"];
     if (reasons.length) {
@@ -1029,7 +1032,7 @@ export class EngineHost {
     // CFO signs; the execution guard refuses it until a person decides (src/policy/cloneHold.ts).
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(JSON.stringify(inOther) === JSON.stringify({ facts, warnings }) ? {} : { other_language: { lang: other, facts: inOther.facts, warnings: [...inOther.warnings, ...held] } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
 

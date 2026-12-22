@@ -49,7 +49,8 @@ own bank, and again before its file is made, Purser asks what a restore does not
 - Airwallex, by the bill's request id and its next three attempts, when the payee on file is one Airwallex holds; and,
   whoever holds the payee, Purser's own record of what this company sent to Airwallex.
 
-A hit means no plan, no file and no payment, and a person looks. So does no answer. A company whose payees are all at the
+A hit means no plan, no file and no payment, and a person looks. No answer stops it too, but is no sign of another
+payment: a signed payment stays signed (`payment_unchecked`), and an owner can try it again once the look-up answers. A company whose payees are all at the
 stand-in bank never waits for Airwallex. Not covered: D1 itself restored to before the file, and the runner on a company's
 own machine, which keeps no such register ([backup-and-restore.md](../ops/backup-and-restore.md)).
 

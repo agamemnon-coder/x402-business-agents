@@ -63,7 +63,16 @@ export const FILED_WORDS = `a file for this bill was already made for your own b
 export const FILED_UNREAD = "Purser could not check whether this bill was already paid, or put in a file for your own bank. Nothing is planned or paid until it can; try again in a few minutes";
 const SENT_WORDS = `this bill was already sent to Airwallex, and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
 const HELD_WORDS = (status: string) => `Airwallex already holds a payment of this bill (${status}), and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
-const AWX_UNREAD = "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again later, or pay this bill on Purser's usual route";
+export const AWX_UNREAD = "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again in a few minutes";
+
+/**
+ * Why a payment may not be planned or made, with the refusing check's own code for the record (src/policy/blocked.ts):
+ * payment_unchecked when the look-up gave no answer, which is no sign of another payment, so it may be tried again; the
+ * others when it found one. The code comes with the words, never read from them.
+ */
+export interface OutsideRefusal { words: string; check: "payment_unchecked" | "filed_at_own_bank" | "paid_before_restore" }
+const unchecked = (words: string): OutsideRefusal => ({ words, check: "payment_unchecked" });
+const sent = (words: string): OutsideRefusal => ({ words, check: "paid_before_restore" });
 
 /** The request ids to ask about: the payment's own and the bill's next attempts, as the Airwallex executors look ahead. */
 const idsOf = (requestId: string): string[] => [requestId, ...laterAttemptIds(requestId)];
@@ -73,26 +82,26 @@ const idsOf = (requestId: string): string[] => [requestId, ...laterAttemptIds(re
  * the bank file payment asking, which may finish its own file (a crash between the note and the file), and only while
  * that file was never made: once it was, a ledger that does not hold it was restored, and no second file is made.
  */
-export async function filedRefusal(outside: OutsidePayouts | null, requestId: string, own?: string): Promise<string | null> {
+export async function filedRefusal(outside: OutsidePayouts | null, requestId: string, own?: string): Promise<OutsideRefusal | null> {
   if (!outside) return null;
   let rows: FiledPayout[];
-  try { rows = await outside.filed(idsOf(requestId)); } catch { return FILED_UNREAD; }
-  return rows.some((r) => !(own && r.request_id === requestId && r.terms_sha256 === own && r.made_at === null)) ? FILED_WORDS : null;
+  try { rows = await outside.filed(idsOf(requestId)); } catch { return unchecked(FILED_UNREAD); }
+  return rows.some((r) => !(own && r.request_id === requestId && r.terms_sha256 === own && r.made_at === null)) ? { words: FILED_WORDS, check: "filed_at_own_bank" } : null;
 }
 
 /** Why a file for the own bank may not be planned or made under `requestId`, or null: a file made before, then Airwallex. */
-export async function ownBankRefusal(outside: OutsidePayouts | null, a: { requestId: string; beneficiaryId: string; own?: string }): Promise<string | null> {
+export async function ownBankRefusal(outside: OutsidePayouts | null, a: { requestId: string; beneficiaryId: string; own?: string }): Promise<OutsideRefusal | null> {
   if (!outside) return null;
   const filed = await filedRefusal(outside, a.requestId, a.own);
   if (filed) return filed;
   const ids = idsOf(a.requestId);
-  try { if ((await outside.sentToAirwallex(ids)).length) return SENT_WORDS; } catch { return FILED_UNREAD; }
+  try { if ((await outside.sentToAirwallex(ids)).length) return sent(SENT_WORDS); } catch { return unchecked(FILED_UNREAD); }
   if (!outside.payeeAtAirwallex(a.beneficiaryId)) return null;
   for (const id of ids) {
     try {
       const held = await outside.findAtAirwallex(id);
-      if (held) return HELD_WORDS(held.status);
-    } catch { return AWX_UNREAD; }
+      if (held) return sent(HELD_WORDS(held.status));
+    } catch { return unchecked(AWX_UNREAD); }
   }
   return null;
 }
@@ -104,12 +113,12 @@ export async function ownBankRefusal(outside: OutsidePayouts | null, a: { reques
 export async function refuseIfFiled(db: DB, outside: OutsidePayouts | null, proposalId: string): Promise<void> {
   const why = await filedLineRefusal(db, outside, proposalId);
   if (!why) return;
-  recordBlocked(db, proposalId, why, new Date(), "filed_at_own_bank");
-  throw new Error(why);
+  recordBlocked(db, proposalId, why.words, new Date(), why.check);
+  throw new Error(why.words);
 }
 
 /** The same question for one payment, a batch line among them, as an answer. */
-export async function filedLineRefusal(db: DB, outside: OutsidePayouts | null, proposalId: string): Promise<string | null> {
+export async function filedLineRefusal(db: DB, outside: OutsidePayouts | null, proposalId: string): Promise<OutsideRefusal | null> {
   if (!outside) return null;
   const p = db.prepare("SELECT json_extract(terms_json, '$.transfer_request_id') AS id FROM proposals WHERE proposal_id = ?").get(proposalId) as { id: string | null } | undefined;
   return p?.id ? filedRefusal(outside, p.id) : null;
