@@ -90,3 +90,12 @@ export const MODEL_CALL_SITES: Readonly<Record<string, string>> = {
   // 21 Dec 2026: the base URL's helper names the Messages API's paths in its comments; it sends nothing itself.
   "src/lib/anthropicBase.ts": "gives the base URL (Anthropic's API or the owner's AI Gateway) and names the Messages API's paths only in its comments; sends no prompt",
 };
+
+/**
+ * Every file that calls a Cloudflare Workers AI model (the binding's run method, the fallback hop (c) of ./aiChain.ts), held
+ * to the same rule (21 Dec 2026). test/model-minimise.test.ts fails on a call site not listed here, and on one listed
+ * as minimised that does not use this module.
+ */
+export const WORKERS_AI_CALL_SITES: Readonly<Record<string, string>> = {
+  "cloud/src/ask/fallback.ts": "minimised (Ask Purser's fallback model: the system prompt and every turn, tool answers included)",
+};

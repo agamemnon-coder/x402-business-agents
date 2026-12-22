@@ -28,6 +28,8 @@ import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE, type VersionedAsset } from "../../src/ui/assetVersions.js";
 import { tryPageResponse, VERIFY_URL } from "./tryPage.js";
 import { TRY_FULL_PATH, tryRedirect } from "../../src/lib/tryRedirect.js";
+import { pilotFivePageResponse } from "./try/pilotFivePage.js";
+import { sharedReport } from "./try/pilotFive.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
 import { stagePageResponse } from "./try/stagePage.js";
 import { NEGOTIATE_PATH, negotiatePageResponse } from "./try/negotiatePage.js";
@@ -2876,6 +2878,9 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   // answers /try itself; this is Purser Cloud's own host.
   if (url.pathname === "/try") return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${tryRedirect(url.search)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
   if (url.pathname === TRY_FULL_PATH) return tryPageResponse(req, url, env);
+  // The pilot in 5 minutes (cloud/src/try/pilotFive.ts): /pilot, and a shared report at /pilot/r/<link>.
+  const trial = await pilotFivePageResponse(url, env, env.now?.() ?? new Date(), (token) => sharedReport(env.sql, env.tryIt?.pilotShareKey, token, env.now?.() ?? new Date()));
+  if (trial) return trial;
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
   // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.
   if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {
@@ -2911,16 +2916,17 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   }
   // Site audit, 19 Nov: a file asked for with its content version (src/ui/assetVersions.ts) is cached for a year; else a day.
   const cacheFor = (name: VersionedAsset) => (url.searchParams.get("v") === ASSET_VERSIONS[name] ? IMMUTABLE_CACHE : DAY_CACHE);
-  // The fonts (the console's Inter; the full demo's Mona Sans, the site's own since 21 Dec 2026), not base64 in the Worker
-  // (26 Nov: the bundle reached Cloudflare's 3 MiB compressed limit): env.asset serves them from the site Worker (the SITE
-  // binding, cloud/src/worker.ts).
-  const fontName = url.pathname === "/assets/inter.woff2" ? "inter.woff2" : url.pathname === "/assets/mona-sans.woff2" ? "mona-sans.woff2" : null;
-  if (fontName) {
-    const headers = { "content-type": "font/woff2", "cache-control": cacheFor(fontName), "x-content-type-options": "nosniff" };
-    const r = env.asset ? await env.asset(`/assets/${fontName}`) : null;
-    if (r && r.ok) return new Response(r.body, { status: 200, headers });
-    const localFont = localAsset(`/assets/${fontName}`);
-    if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers });
+  // The console's font (Inter, src/ui/inter.woff2), not base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB
+  // compressed limit): env.asset serves it from the site Worker (the SITE binding, cloud/src/worker.ts).
+  // The public pages' headline face (Mona Sans, src/ui/mona-sans.woff2, served by the site): the trial's pages on this
+  // deployment's own address read it through the site too (/pilot, cloud/src/try/pilotFivePage.ts).
+  if (url.pathname === "/assets/mona-sans.woff2" && env.asset) {
+    const r = await env.asset("/assets/mona-sans.woff2");
+    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("mona-sans.woff2"), "x-content-type-options": "nosniff" } });
+  }
+  if (url.pathname === "/assets/inter.woff2" && env.asset) {
+    const r = await env.asset("/assets/inter.woff2");
+    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
   }
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.

@@ -34,6 +34,8 @@ export const WORKER_FIRST: readonly string[] = [
   "/companies/*",
   // pdf.js (its own CORS headers) and the fonts (the console's and the full demo's, from the site Worker): the Worker reads them and answers.
   "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2",
+  // The committed sanctions list, for the Worker itself (cloud/src/sanctionsList.ts seedSanctionsList): never served.
+  "/assets/sanctions-list.json",
 ];
 
 /** Whether a path is one the Worker answers first, as Cloudflare matches run_worker_first. */

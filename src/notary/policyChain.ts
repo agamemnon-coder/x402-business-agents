@@ -34,7 +34,7 @@ import { z } from "zod";
 import type { DB } from "../db/open.js";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import { pinnedProblem, verifyReceipt, type PolicyReceipt } from "./cosignature.js";
-import { NotaryKeyHistory, partnersDocSchema, partnersProblem, type NotaryKeyEvent, type PartnerStanding } from "./partners.js";
+import { bandOf, NotaryKeyHistory, partnersDocSchema, partnersProblem, type NotaryKeyEvent, type PartnerEntry, type PartnerStanding } from "./partners.js";
 
 const MONEY = /^(0|[1-9]\d{0,14})\.\d{2}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
@@ -195,6 +195,18 @@ export type ChainResult =
     keyEvents: Omit<NotaryKeyEvent, "log" | "seq" | "v">[];
     /** The genesis pin the chain starts from. */
     genesis: string;
+    /**
+     * Every verified version before the last: its hash and the owner notaries it pinned (sentinel-notary: a co-signature
+     * under one of these, from a key it pinned, is old, not forged).
+     */
+    earlier: { sha256: string; notaries: NotaryPolicyDoc["quorum"]["notaries"] }[];
+    /**
+     * Every partner entry a verified version named (each key with each enrolment it had), and every partner band a verified
+     * version's tiers gave: to tell an old co-signature (a since revoked partner, a renewed enrolment, a moved threshold)
+     * from a forged one.
+     */
+    pastPartners: PartnerEntry[];
+    pastBands: string[];
   }
   | { ok: false; reason: string };
 
@@ -233,6 +245,10 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
   let last: ChainResult | null = null;
   let first = "";
   const history = new NotaryKeyHistory();
+  const earlier: { sha256: string; notaries: NotaryPolicyDoc["quorum"]["notaries"] }[] = [];
+  const pastPartners = new Map<string, PartnerEntry>();
+  const pastBands = new Set<string>();
+  let lastSha = "";
   for (const l of [...links].sort((a, b) => a.version - b.version)) {
     const at = `version ${l.version}`;
     let doc: NotaryPolicyDoc;
@@ -261,8 +277,12 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
     // Partners: each active one's receipt of its own enrolment, its cooling-off from first registration, no revoked key back.
     const partnerProblem = history.step(doc, sha, from, receipts);
     if (partnerProblem) return no(partnerProblem);
-    last = { ok: true, doc, terms: l.policy_terms, sha256: sha, receipts, activeFrom: from, partners: history.standing, keyEvents: history.events, genesis: first };
+    if (prev !== null) earlier.push({ sha256: lastSha, notaries: prev.quorum.notaries });
+    for (const e of doc.quorum.partners?.notaries ?? []) if (e.status !== "revoked") pastPartners.set(`${e.key_id}|${e.enrolment_sha256}`, e);
+    for (const t of doc.quorum.partners?.tiers ?? []) pastBands.add(bandOf(doc.policy.currency, t));
+    last = { ok: true, doc, terms: l.policy_terms, sha256: sha, receipts, activeFrom: from, partners: history.standing, keyEvents: history.events, genesis: first, earlier: [...earlier], pastPartners: [...pastPartners.values()], pastBands: [...pastBands] };
     prev = doc;
+    lastSha = sha;
   }
   return last!;
 }

@@ -16,6 +16,7 @@ import { pickLang, type Lang } from "../ui/i18n.js";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { spcTermsOf, type SpcTerms } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
+import { cloneHoldWarnings } from "../policy/cloneHold.js";
 
 export interface RelayProposal {
   proposal_id: string;
@@ -151,8 +152,10 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
       const e: unknown = JSON.parse(p.evidence_json ?? "null") ?? (JSON.parse(p.terms_json) as { evidence?: unknown }).evidence;
       if (Array.isArray(e)) evidence = e as { sha256?: string }[];
     } catch { /* no evidence */ }
-    const warnings = evidence.flatMap((e) => (e.sha256 && planted.has(e.sha256)
-      ? [`Code found a line aimed at the AI in the document behind this proposal, and ignored it: "${planted.get(e.sha256)}"`] : []));
+    const warnings = [...evidence.flatMap((e) => (e.sha256 && planted.has(e.sha256)
+      ? [`Code found a line aimed at the AI in the document behind this proposal, and ignored it: "${planted.get(e.sha256)}"`] : [])),
+    // Round 7: an invoice this pays held as a possible copy of another supplier's (src/policy/cloneHold.ts).
+    ...cloneHoldWarnings(db, p.proposal_id)];
     let canonical = p.terms_json;
     let group = p.proposal_id;
     let advice: RelayProposal["agent_advice"];

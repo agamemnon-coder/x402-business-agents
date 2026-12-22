@@ -13,6 +13,7 @@
 // Nothing here falls back on its own after a signature: the signed terms name the bank's own ids (payee, quote), so a
 // payment whose Airwallex call fails stays failed, with its reason; a new plan may go to the simulated bank, labelled.
 
+import { frozenBeforeSend } from "../lib/platformFreeze.js";
 import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currency, Deposit, MarketRate, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, Quote, SandboxSim, Transfer } from "./port.js";
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "./batchTransfers.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -39,11 +40,25 @@ export interface ActGuard {
   spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<boolean | void>;
   /** Airwallex refused the call outright: the key's amount is free again. */
   release(key: string): Promise<void>;
+  /**
+   * Whether money may be sent for this company at all (Purser Cloud, 22 Dec 2026: a closed company sends nothing more):
+   * throws CompanyClosed when it is closed or that cannot be read. Asked by spend() and before a batch is created or
+   * submitted; reads and a batch's deletion stay open. Optional: a guard without it has no such companies.
+   */
+  sendable?(): Promise<void>;
 }
 
 export class ActCapReached extends Error {
   readonly code = "awx_cap_reached";
   constructor(readonly reason: string) { super(reason); this.name = "ActCapReached"; }
+}
+
+/**
+ * The company is closed, or whether it is cannot be read (ActGuard.sendable): nothing was sent. A first transfer refused
+ * so becomes HeldBeforeCreate at the rail (its row closed CANCELLED "not sent" by the executor); a resend stays SUBMITTING.
+ */
+export class CompanyClosed extends ActCapReached {
+  constructor(reason: string) { super(reason); this.name = "CompanyClosed"; }
 }
 /**
  * The CFO's emergency stop, asked at the rail immediately before a create reaches either bank (src/policy/emergencyStop.ts
@@ -81,6 +96,18 @@ const DUPLICATE_CODES: ReadonlySet<string> = new Set(["duplicate_request_id", "r
 export const refusedOutright = (e: unknown): boolean =>
   e instanceof AirwallexError && e.status >= 400 && e.status < 500 && !(e.code && DUPLICATE_CODES.has(e.code))
   && !(e.code === "invalid_argument" && e.path.endsWith("/fx/conversions/create"));
+
+/**
+ * The platform freeze's definite refusal before the bank was called (the Cloud's guard, or kit11's gateway): nothing was
+ * sent, so it is HeldBeforeCreate, and the executor closes a first send's row instead of leaving it under way (review 1.5).
+ * A resend after an ambiguous answer keeps its row SUBMITTING whatever it is told (the executors decide that).
+ */
+async function heldIfFrozen<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (e) {
+    if (frozenBeforeSend(e)) throw new HeldBeforeCreate(String((e as { reason?: unknown }).reason ?? (e as Error).message));
+    throw e;
+  }
+}
 
 /** Words for an Airwallex-side failure: its code or reason, never Airwallex's own message (it can name a payee). */
 export function failureWords(e: unknown): string {
@@ -176,11 +203,19 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   /** A money call at Airwallex: spoken for first; freed only when Airwallex refused it outright (or it was never sent). */
   private async money<T>(key: string, kind: SpendKind, currency: string, cents: number, fn: () => Promise<T>): Promise<T> {
     if (!ACT_CURRENCIES.has(currency)) { const e = new ActOff(`${currency} is not moved at the Airwallex sandbox from Cloud (EUR, USD, GBP only)`); this.ctx.failure ??= e.reason; throw e; }
-    try { await this.guard.spend({ key, kind, currency, cents }); } catch (e) { this.ctx.failure ??= failureWords(e); throw e; }
+    let fresh: boolean;
+    try { fresh = (await this.guard.spend({ key, kind, currency, cents })) === true; } catch (e) {
+      this.ctx.failure ??= failureWords(e);
+      // Nothing was sent: as the freeze's refusal before the bank, the executor closes a first send's row (never a resend's).
+      if (e instanceof CompanyClosed) throw new HeldBeforeCreate(e.reason);
+      throw e;
+    }
     try {
       return await fn();
     } catch (e) {
-      if (refusedOutright(e) || e instanceof HeldBeforeCreate) await this.guard.release(key);
+      // Held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the batch
+      // path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted.
+      if (refusedOutright(e) || (e instanceof HeldBeforeCreate && fresh)) await this.guard.release(key);
       throw e;
     }
   }
@@ -225,8 +260,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   private async convert(requestId: string, quoteId: string, sell: string, sellCents: number, fn: (r: Rails3) => Promise<Conversion>): Promise<Conversion> {
     const bank = this.bankOfId("quote", quoteId);
     this.routes.set(`req:${requestId}`, { bank, twin: null });
-    const r = await this.on(bank);
-    const send = () => { this.halt("conversion", requestId); return fn(r); };
+    const r = await heldIfFrozen(() => this.on(bank));
+    const send = () => { this.halt("conversion", requestId); return heldIfFrozen(() => fn(r)); };
     const c = bank === "airwallex" ? await this.money(requestId, "conversion", sell, sellCents, send) : await send();
     this.routes.set(`conv:${c.conversionId}`, { bank, twin: null });
     return c;
@@ -287,8 +322,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const bank = this.routes.get(`req:${requestId}`)?.bank ?? this.ctx.bank;
     const payee = this.payeeAt(bank, beneficiaryId);
     this.routes.set(`req:${requestId}`, { bank, twin: null });
-    const r = await this.on(bank);
-    const send = () => { this.halt("transfer", requestId); return fn(r, payee); };
+    const r = await heldIfFrozen(() => this.on(bank));
+    const send = () => { this.halt("transfer", requestId); return heldIfFrozen(() => fn(r, payee)); };
     const tr = bank === "airwallex" ? await this.money(requestId, "transfer", currency, cents, send) : await send();
     this.routes.set(`tr:${tr.id}`, { bank, twin: null });
     // The signed payee, as the ledger knows it, whichever bank's id paid it.
@@ -348,7 +383,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const routes = this.routes;
     return {
       payingAccount: b.payingAccount ?? null,
-      createBatch: async (a) => { await open(); return b.createBatch(a); },
+      createBatch: async (a) => { await open(); await guard.sendable?.(); return b.createBatch(a); },
       findBatchByRequestId: async (id) => { await open(); return b.findBatchByRequestId(id); },
       getBatch: async (id) => { await open(); return b.getBatch(id); },
       addItems: async (id: string, items: BatchItemIn[]): Promise<AwxBatch> => {
@@ -379,7 +414,9 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
       },
       quoteBatch: async (id, v) => { await open(); return b.quoteBatch(id, v); },
       listItems: async (id): Promise<AwxBatchItem[]> => { await open(); return b.listItems(id); },
-      submitBatch: async (id) => { await open(); this.halt("batch", id); return b.submitBatch(id); },
+      // A closed company submits nothing, also a batch made before it closed (its lines spoken for): the mark is read
+      // right before the submission. Reading the batch and deleting it stay open.
+      submitBatch: async (id) => { await open(); await guard.sendable?.(); this.halt("batch", id); return b.submitBatch(id); },
       deleteBatch: async (id) => {
         await open();
         // Deleted before submit: nothing it held was paid, so its lines are free again.

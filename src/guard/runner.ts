@@ -16,6 +16,7 @@ import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { frozen } from "../policy/rules.js";
 import { canaryDue, canaryMissed, runCanary, type CanaryResult } from "./canary.js";
 import { auditRowEvent, type AuditRowIn } from "./events.js";
+import { parseWorkHours, WORK_HOURS_SETTING } from "./detectors.js";
 import { readGuardRecords } from "./records.js";
 import { onRandomnessFailure } from "../crypto/random.js";
 import { onPqDisagreement } from "../crypto/pqVerify.js";
@@ -170,7 +171,7 @@ export async function runnerGuardPass(db: DB, o: { now?: Date; run?: ((spec: Age
   if (drift.missed) audit(db, "purser-guard", "sentinel.drift_alarm", "guard-canary", { severity: "high", why: drift.why }, now);
   const m = guardModel(o.modelSetting ?? process.env.GUARD_MODEL, now);
   const records = readGuardRecords(RUNNER_TENANT, new Date(now.getTime() - RUNNER_WINDOW_HOURS * 3_600_000), o.recordsPath);
-  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model });
+  const report = await guardPass(port, runnerEvents(db, now).concat(records, drift.missed ? [toGuardEvent({ id: `drift:${now.getTime()}`, tenant: RUNNER_TENANT, at: now.toISOString(), source: "record", kind: "sentinel.drift_alarm", severity: "high" })!] : []), now, { ask: o.run ? loopAsk(o.run) : null, model: m.model, workHours: () => parseWorkHours((db.prepare("SELECT value FROM settings WHERE key = ?").get(WORK_HOURS_SETTING) as { value: string } | undefined)?.value) });
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift };
 }

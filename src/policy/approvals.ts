@@ -29,7 +29,7 @@ import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
-import { notaryRefusal } from "../notary/guard.js";
+import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -45,7 +45,8 @@ import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine
 import { BANK_KEY_REFUSED, bankKeyRefusal, bankKeyResumeRefusal } from "../bankkey/vault.js";
 import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
-import { VOP_HELD, vopHold } from "./vop.js";
+import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
+import { cloneHoldRefusal } from "./cloneHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -359,6 +360,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const canary = canaryHold(db, terms);
     if (canary) return no(`${p.proposal_id}: ${canary.hit ? recordCanaryTrip(db, { agent: args.agent, where: "approve_alone", documentSha256: canary.doc, hit: canary.hit, subject: p.proposal_id }, now) : canary.words}`, "canary");
     if (BATCHABLE.has(p.kind) && openBatchOf(db, p.proposal_id)) return no(`${p.proposal_id} is in a batch: the CFO signs the batch`);
+    // Round 7: an invoice held as a possible clone of another supplier's is never approved by code (src/policy/cloneHold.ts).
+    const clone = cloneHoldRefusal(db, p.proposal_id);
+    if (clone) return no(`${p.proposal_id}: ${clone}`, "clone");
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
@@ -487,7 +491,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "sanctions" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -679,7 +683,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // preconditions: the EUR floor, a hold, a changed payee) is recorded with its reason and time (src/policy/blocked.ts),
   // so the CFO sees it blocked and /health raises approved_blocked, instead of it waiting silently until it expires.
   // Nothing is recorded for a failed run's retry or a restart's resume (not APPROVED), nor for the hub gate (a wait).
-  let run: { terms: T } | { unsigned: string };
+  let run: { terms: T } | { unsigned: string; check: string };
   try {
     run = guard();
   } catch (e) {
@@ -689,13 +693,13 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     throw e;
   }
   if ("unsigned" in run) {
-    recordBlocked(db, proposalId, unsignedRefusal(run.unsigned), now);
+    recordBlocked(db, proposalId, unsignedRefusal(run.unsigned), now, run.check);
     throw new Error(unsignedRefusal(run.unsigned));
   }
   return run.terms;
 
-  function guard(): { terms: T } | { unsigned: string } {
-    return db.transaction((): { terms: T } | { unsigned: string } => {
+  function guard(): { terms: T } | { unsigned: string; check: string } {
+    return db.transaction((): { terms: T } | { unsigned: string; check: string } => {
       const p = get(db, proposalId);
       // A restart resumes an action a crash left EXECUTING: same hash checks and preconditions, no new transition.
       const resume = p.status === "EXECUTING" && resuming.has(db, proposalId);
@@ -713,10 +717,14 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // refusal is recorded and committed, as a ledger-tamper refusal is, and nothing moves to EXECUTING.
         // 4 Dec: above the first tier of the company's notary policy, the co-signatures of enough distinct approval
         // notaries over exactly these terms too (src/notary/guard.ts; off unless the company adopted a notary policy).
-        const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
+        const sig = approvalSignatureRefusal(db, proposalId);
+        const notary = sig ? null : notaryRefusalDetail(db, proposalId, now);
+        const unsigned = sig ?? notary?.reason ?? null;
         if (unsigned) {
-          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed }, now);
-          return { unsigned };
+          // Its check code says which (src/policy/blocked.ts): a missing or bad approval signature, or notaries that did not
+          // co-sign (an outage looks the same), so Sentinel Guard does not read a notary outage as tampering.
+          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : notary!.check }, now);
+          return { unsigned, check: sig ? "unsigned" : notary!.check };
         }
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
@@ -749,6 +757,14 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // denial on its known contact stands.
         const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
         if (callback) throw new Error(`${proposalId}: ${callback}`);
+        // Round 7 (docs/security/fraud-defense.md): with payee.vop on, an account whose latest Verification of Payee
+        // answer is a no match is paid nothing, signed or not (src/policy/vop.ts vopRefusal); a newer match lifts it.
+        const vop = vopRefusal(db, terms as unknown as Record<string, unknown>);
+        if (vop) throw new Error(`${proposalId}: ${vop}`);
+        // Round 7 (second review B3): an invoice this pays that another supplier's invoice copies (the same number and
+        // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts).
+        const clone = cloneHoldRefusal(db, proposalId);
+        if (clone) throw new Error(`${proposalId}: ${clone}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).

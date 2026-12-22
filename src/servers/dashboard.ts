@@ -486,7 +486,8 @@ export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": 
 // 14 Nov: Metal is now Alta; /metal answers 301 to /alta (old links, the README, the form and the walkthrough point there).
 // 21 Nov (the owner: "merge them: the books page, with T:0 in it"): /t0 answers 301 to /books, where T:0 now lives.
 // Review, 21 Nov: /judge opens the judge tour on Home (src/redesign/tour.ts TOUR_START_HREF), not Home's top.
-// /pilot (15 Dec 2026, results day): the short address for a post or a slide, to the pilot form on /business.
+// /pilot is the trial (22 Dec 2026, cloud/src/try/pilotFivePage.ts): the Worker passes it to purser-try before this list is
+// read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
 export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";

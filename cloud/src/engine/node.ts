@@ -6,7 +6,7 @@
 //
 // This file loads the whole engine. The Worker's entry point never imports it (test/cloud-engine.test.ts holds that).
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
-import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
+import { CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TRIAL_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { openDb, type DB } from "../../../src/db/open.js";
 import { feedCloud } from "../../../src/engine/feed.js";
@@ -37,6 +37,8 @@ import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
+import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
+import { openableCompany } from "./openable.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -87,13 +89,14 @@ function memoryDocs(): DocStore {
   };
 }
 
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string> }
+/** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
+interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; trial: boolean }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const tenant = new TenantDb(env.sql, tenantId);
-  const company = await env.sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
-  if (!company) throw new Error("no such company");
+  // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
+  const company = await openableCompany(env.sql, tenantId, env.now ? env.now() : new Date());
   const db = env.ledgerFor?.(tenantId) ?? openDb(":memory:");
   useDocStore(db, memoryDocs());
   const kept = { text: null as string | null };
@@ -109,6 +112,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
   const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: railStop(db) });
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
+  const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,
@@ -119,6 +123,9 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
     demoCompany: isDemoCompany(tenantId),
     notaryGenesis: notaryGenesisFor(env.notaryGenesisByTenant, tenantId),
+    // The pilot in 5 minutes (../try/pilotFiveCompany.ts), last so it wins: its document cap, no seeded history, the
+    // visitor's own limit, and a real company's "require Face ID and a post-quantum key".
+    ...pilotFive,
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
   const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
@@ -126,7 +133,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known };
+  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, trial: "maxDocuments" in pilotFive };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -135,10 +142,13 @@ export const TRY_MAX_DOCUMENTS = 8;
 export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi {
   const engines = new Map<string, Promise<Engine>>();
   const ready = new Map<string, Engine>();
+  /** Companies whose wipe is under way: every call is refused until it has finished, as in the Durable Object. */
+  const wiping = new Set<string>();
   const sanctions = env.sanctionsFromCloud ? cloudSanctionsList(env.sql) : null;
   return (tenantId) => sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId);
   function engineFor(tenantId: string): EngineApi {
     const host = async (): Promise<EngineHost> => {
+      if (wiping.has(tenantId)) throw new Error("this company's engine is being wiped: nothing more is taken in");
       let e = engines.get(tenantId);
       if (!e) {
         e = start(env, tenantId);
@@ -161,9 +171,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
         const out = await (await acts()).propose(invoiceId, via);
-        const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
+        const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
-          company: tenantId, proposalId, termsSha256, terms, source: env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
+          company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
           keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },
         }));
       },
@@ -209,12 +219,18 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       samples: async () => (await host()).samples(),
       uploadSample: async (key) => (await host()).uploadSample(key),
       clearHold: async (id) => (await host()).clearHold(id),
-      rejectHold: async (id) => (await host()).rejectHold(id),
+      rejectHold: async (id, credential) => (await host()).rejectHold(id, credential),
+      rejectInvoice: async (a) => (await host()).rejectInvoice(a),
+      rejectionFrees: async (id) => (await host()).rejectionFrees(id),
+      releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
+      askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
-      fileSandbox: async (doc, inbox) => (await host()).fileSandbox(doc, inbox),
+      fileSandbox: async (doc, inbox, sha) => (await host()).fileSandbox(doc, inbox, sha),
+      sandboxDocument: async (doc, earlier) => (await host()).sandboxDocument(doc, earlier),
+      readFiled: async (sha) => (await host()).readFiled(sha),
       sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();
@@ -227,7 +243,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         const h0 = await host();
         const out = await (await acts()).runAt(id, () => h0.paySigned(id, sent, credential, pq));
         if (!env.livePayout || !out || "bad" in out || (out.outcome !== "paid" && out.outcome !== "paid_once")) return out;
-        const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
+        const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
+        if (trial) return out;
         const t = h.terms(id);
         if (!t) return out;
         const note = await sandboxPayout({
@@ -262,10 +279,13 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackRecord: async (a) => (await host()).callbackRecord(a),
       keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
-        const e = engines.get(tenantId);
-        engines.delete(tenantId);
-        ready.delete(tenantId);
-        if (e) await e.then((x) => x.db.close(), () => undefined);
+        wiping.add(tenantId);
+        try {
+          const e = engines.get(tenantId);
+          engines.delete(tenantId);
+          ready.delete(tenantId);
+          if (e) await e.then((x) => x.db.close(), () => undefined);
+        } finally { wiping.delete(tenantId); }
       },
     };
     // After each action, any revocation it made is mirrored to D1 before it answers (../keylog/revocations.ts).

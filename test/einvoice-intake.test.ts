@@ -89,7 +89,7 @@ describe("the payables inbox takes structured invoices in without the model", ()
     const doc = db.prepare("SELECT mime, meta_json, path FROM ap_documents").get() as { mime: string; meta_json: string; path: string };
     expect(doc.mime).toBe("application/xml");
     expect(JSON.parse(doc.meta_json)).toMatchObject({ format: "ksef-fa2" });
-    expect((await documentText(readFileSync(doc.path))).text).toContain("Total due EUR 738.00");
+    expect((await documentText(readFileSync(doc.path), {})).text).toContain("Total due EUR 738.00");
   });
 
   it("files a UBL / Peppol BIS 3 invoice the same way, the model never called", async () => {

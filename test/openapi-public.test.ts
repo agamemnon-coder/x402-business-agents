@@ -16,7 +16,7 @@ const ops = (doc: Record<string, unknown>) => Object.entries(doc.paths as Record
 describe("the public API surface", () => {
   it("marks the demo's, the platform's and the site's routes x-internal, and no other", () => {
     const internal = ops(openApi("https://x.test")).filter((o) => o.op["x-internal"] === true).map((o) => o.key);
-    const want = ROUTES.filter((r) => r.path.startsWith("/v1/try") || r.path.startsWith("/v1/admin/") || r.need === "platform" || !(r.path.startsWith("/v1/") || r.path.startsWith("/.well-known/") || r.path.startsWith("/oauth/") || r.path.startsWith("/mcp") || r.path.startsWith("/companies/") || ["/connect-ai", "/openapi.json", "/api"].includes(r.path))).map((r) => `${r.method} ${r.path}`);
+    const want = ROUTES.filter((r) => r.path.startsWith("/v1/try") || /^\/v1\/pilot\/(start|state|reader|standin|share|delete)$/.test(r.path) || r.path.startsWith("/v1/admin/") || r.need === "platform" || !(r.path.startsWith("/v1/") || r.path.startsWith("/.well-known/") || r.path.startsWith("/oauth/") || r.path.startsWith("/mcp") || r.path.startsWith("/companies/") || ["/connect-ai", "/openapi.json", "/api"].includes(r.path))).map((r) => `${r.method} ${r.path}`);
     expect(internal.sort()).toEqual(want.sort());
     expect(internal).toContain("GET /favicon.svg");
     expect(internal.some((k) => k.includes("/v1/try"))).toBe(true);

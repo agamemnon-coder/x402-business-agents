@@ -8,10 +8,11 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildRequest } from "../appliance/shell/src/assistant.js";
 import { buildAsk } from "../appliance/workstation/src/claude.js";
-import { askBody } from "../cloud/src/ask/model.js";
+import { askBody, type AskModel } from "../cloud/src/ask/model.js";
+import { askWithFallback, workersAiAskModel, type WorkersAi } from "../cloud/src/ask/fallback.js";
 import { runAgent, type AgentTool } from "../src/agents/loop.js";
 import { openDb } from "../src/db/open.js";
-import { MODEL_CALL_SITES, minimiseForModel, minimiseModelBody } from "../src/lib/modelMinimise.js";
+import { MODEL_CALL_SITES, WORKERS_AI_CALL_SITES, minimiseForModel, minimiseModelBody } from "../src/lib/modelMinimise.js";
 import { actionBudget, claudeSpeak } from "../src/negotiate/claude.js";
 import { claudeAgentAsk, claudeReadInvoice } from "../src/try/claude.js";
 import { claudeTalk } from "../worker/src/talkRound.js";
@@ -100,6 +101,26 @@ describe("every call site sends the minimised prompt", () => {
     for (const p of client.prompts) expect(held(p)).toEqual([]);
   });
 
+  it("Ask Purser's fallback model on Workers AI (cloud/src/ask/fallback.ts): the system, the question and every tool answer", async () => {
+    const calls: { input: unknown }[] = [];
+    const ai: WorkersAi = { run: async (_m, input) => { calls.push({ input }); return { response: "ok" }; } };
+    // Claude unreachable (an overloaded 529, before a word): the chain hands the same request to the fallback model.
+    const down: AskModel = () => ({ text: { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(Object.assign(new Error("overloaded"), { status: 529 })) }) }, done: async () => ({ micros: 0, stop: "stopped", content: [] }) });
+    const m = askWithFallback(down, workersAiAskModel(ai, "@cf/meta/llama-3.3-70b-instruct-fp8-fast"), () => undefined);
+    const s = m({ system: `You answer about Purser. ${PERSONAL}`, maxTokens: 100, messages: [
+      { role: "user", content: PERSONAL },
+      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: PERSONAL }, { type: "text", text: PERSONAL }] },
+    ] });
+    let out = "";
+    for await (const p of s.text) out += p;
+    expect(out).toContain("ok");
+    expect(calls.length).toBe(1);
+    const sent = JSON.stringify(calls[0]!.input);
+    expect(sent).toContain("INV-2026-118");
+    expect(held(sent)).toEqual([]);
+  });
+
   it("Purser OS: the desk's Ask and the shell's assistant", () => {
     expect(held(buildAsk({ question: PERSONAL, model: "m", state: { note: PERSONAL }, notes: [{ id: "n1", text: PERSONAL }] }))).toEqual([]);
     expect(held(buildRequest({ id: "q-12345678", question: PERSONAL, model: "m", context: { note: PERSONAL } }))).toEqual([]);
@@ -130,6 +151,30 @@ describe("the call sites: every call to the Messages API is listed, and each lis
     expect(sites.filter((p) => !Object.hasOwn(MODEL_CALL_SITES, p)).map((p) => `${p}: a model call site not in MODEL_CALL_SITES (src/lib/modelMinimise.ts)`)).toEqual([]);
     for (const [p, how] of Object.entries(MODEL_CALL_SITES)) {
       expect(sites, `${p} is listed but calls no model any more`).toContain(p);
+      if (how.startsWith("minimised")) expect(readFileSync(p, "utf8"), p).toMatch(/\bminimise(?:ModelBody|ForModel)\(/);
+      else expect(how.length, `${p}: a site that is not minimised says why`).toBeGreaterThan(40);
+    }
+  });
+});
+
+describe("the Workers AI call sites: every call to a Workers AI model is listed, and each listed as minimised uses the rule", () => {
+  const ROOTS = ["src", "cloud/src", "worker/src", "appliance", "scripts", "ops", "packages"];
+  const CALL = /\b(?:ai|AI)\??\.run\(/;
+  const files = (dir: string): string[] => {
+    let names: string[];
+    try { names = readdirSync(dir); } catch { return []; }
+    return names.flatMap((n) => {
+      if (n === "node_modules" || n.startsWith(".") || n === "test" || n === "fixtures") return [];
+      const p = join(dir, n);
+      try { if (statSync(p).isDirectory()) return files(p); } catch { return []; }
+      return /\.ts$/.test(n) && !/\.d\.ts$/.test(n) ? [p] : [];
+    });
+  };
+  it("finds them and holds each one to its entry", () => {
+    const sites = ROOTS.flatMap(files).filter((p) => CALL.test(readFileSync(p, "utf8"))).sort();
+    expect(sites.filter((p) => !Object.hasOwn(WORKERS_AI_CALL_SITES, p)).map((p) => `${p}: a Workers AI call site not in WORKERS_AI_CALL_SITES (src/lib/modelMinimise.ts)`)).toEqual([]);
+    for (const [p, how] of Object.entries(WORKERS_AI_CALL_SITES)) {
+      expect(sites, `${p} is listed but calls no Workers AI model any more`).toContain(p);
       if (how.startsWith("minimised")) expect(readFileSync(p, "utf8"), p).toMatch(/\bminimise(?:ModelBody|ForModel)\(/);
       else expect(how.length, `${p}: a site that is not minimised says why`).toBeGreaterThan(40);
     }

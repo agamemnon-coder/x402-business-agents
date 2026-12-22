@@ -35,7 +35,11 @@ import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQU
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
+import { GROWTH_PATH } from "../../src/growth/api.js";
+import { mondayOf } from "../../src/growth/content.js";
+import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
+import { PilotSealer, SEALED_TEXT_PREFIX, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
@@ -122,7 +126,7 @@ const MAX_BODY_BYTES = 3_000_000;
 export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
 export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; terms_accepted?: { version: string; sha256: string; at: string } }
@@ -130,8 +134,8 @@ export interface PilotOptions {
   adminToken: string;
   /**
    * The owner's inbox key (14 Dec 2026, the owner: "our own platform to receive these requests on the website"): the
-   * Worker secret PILOT_INBOX_KEY, read by /inbox. It reads the requests only, as the relay token does here; at least
-   * INBOX_KEY_MIN characters, else it opens nothing.
+   * Worker secret PILOT_INBOX_KEY, read by /inbox. It reads the requests only. At least INBOX_KEY_MIN
+   * characters, else it opens nothing; with one, the relay token no longer reads them.
    */
   inboxKey?: string;
   now?: () => Date;
@@ -159,9 +163,32 @@ export interface PilotOptions {
    * (pilot_terms); nothing else of the person. Missing or null, as before: no acceptance asked, none stored.
    */
   terms?: LegalTermsStamp | null;
+  /**
+   * The Growth desk (21 Dec 2026, ./growthDesk.ts): its agents, its page reader and who sends. Its tables are this
+   * instance's, its one path is behind this desk's own key check. Missing (the local relay): the path answers 404.
+   */
+  growth?: GrowthOptions;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
+  /**
+   * PILOT_SEAL_KEY (21 Dec 2026, ./pilotSeal.ts): the Worker secret the sample invoices and the optional fields are sealed
+   * under at rest when it is set (AES-256-GCM, a key per row by HKDF). Missing or shorter than SEAL_KEY_MIN: nothing is
+   * sealed or rewritten, and the owner's read of the desk says so (sealing, channel_problems).
+   */
+  sealKey?: string;
+  /** PILOT_SEAL_KEY_PREVIOUS: the key before a rotation; it opens what it sealed, and the hourly sweep re-seals that under PILOT_SEAL_KEY. */
+  sealKeyPrevious?: string;
 }
+
+/** Rows the hourly sweep (re)seals per table in one run: a few, so a run stays short whatever is pending. */
+export const SEAL_BATCH = 10;
+
+/** The optional fields sealed at rest (pilot_extra), each under its own key. */
+const EXTRA_COLUMNS = ["phone", "residence", "comments"] as const;
+/** What the owner reads in place of a sealed field that does not open: never the stored bytes. */
+export const UNREADABLE = "[unreadable: failed its integrity check]";
+/** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
+export const INVOICE_REFUSED = "the stored sample invoice failed its integrity check and is not served";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -179,10 +206,13 @@ async function sha256Hex(text: string): Promise<string> {
 export class PilotDesk {
   private readonly now: () => Date;
   private readonly reference: () => string;
+  private readonly growth: GrowthDesk | null;
+  private readonly sealer: PilotSealer;
 
   constructor(private readonly sql: Sql, private readonly o: PilotOptions) {
     this.now = o.now ?? (() => new Date());
     this.reference = o.reference ?? (() => newReference());
+    this.sealer = new PilotSealer({ seal: o.sealKey, previous: o.sealKeyPrevious });
     // The table keeps its columns of 30 Nov, so a Durable Object that already holds it needs no migration: since 10 Dec a
     // request stores the empty string in company and message (nothing of the visitor), and older rows keep theirs until
     // their 12 months are up.
@@ -210,6 +240,16 @@ export class PilotDesk {
     // The terms accepted with a request (21 Dec 2026): their version, the SHA-256 of the accepted set and the time; a row
     // only while the terms are live, deleted with its request.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
+    this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting(), sealer: this.sealer }) : null;
+  }
+
+  /** For the Growth desk's Monday brief: the pilot requests not answered yet, and this week's. Counts only. */
+  private waiting(): { new: number; this_week: number } {
+    const n = (q: string, ...b: (string | number)[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
+    return {
+      new: n("SELECT COUNT(*) AS n FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref WHERE COALESCE(s.status, 'new') = 'new'"),
+      this_week: n("SELECT COUNT(*) AS n FROM pilot_requests WHERE at >= ?", Date.parse(`${mondayOf(this.now().getTime())}T00:00:00Z`)),
+    };
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -226,8 +266,91 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
     this.sql.exec("DELETE FROM pilot_pow_used WHERE at <= ?", t - POW_TTL_MS);
     this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
+    // The Growth desk's own deletions: a fault there never stops a pilot request.
+    try { this.growth?.prune(); } catch { (this.o.log ?? ((l) => console.error(JSON.stringify(l))))({ level: "error", event: "growth_desk", action: "prune", ok: false, status: 500 }); }
     return { requests: old.n };
   }
+
+  /**
+   * The hourly sweep (21 Dec 2026; review: never on a visitor's request): with PILOT_SEAL_KEY set, seals up to SEAL_BATCH
+   * sample invoices and SEAL_BATCH optional-field rows still stored unsealed or under PILOT_SEAL_KEY_PREVIOUS, in place.
+   * Each value is opened (an unsealed file checked against its SHA-256), sealed, opened again and compared before the
+   * stored value is replaced, and only while it is still the one read. A row that fails is left as it was and logged by
+   * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all. The
+   * Growth desk's rows go along (./growthDesk.ts resealPending), counted as `growth`.
+   */
+  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number; growth?: number }> {
+    const done = { files: 0, fields: 0, failed: 0 };
+    if (!this.sealer.on) return done;
+    const { previous } = await this.sealer.ids();
+    const fail = (ref: string, column: string, e: unknown) => { done.failed++; this.logLine({ level: "warn", event: "pilot_seal_sweep_failed", reference: ref, column, error: e instanceof SealRefused ? "SealRefused" : (e as Error)?.name ?? "Error" }); };
+    // An unsealed PDF starts "%PDF-" (hex 255044462D); one under the previous key starts "PSL2" and that key's id.
+    const prevFile = previous ? sealedFileHead(previous) : "-";
+    const files = this.sql.exec("SELECT ref, sha256, data FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D' OR hex(substr(data, 1, 8)) = ? ORDER BY random() LIMIT ?", prevFile, limit).toArray() as { ref: string; sha256: string; data: ArrayBuffer | Uint8Array }[];
+    for (const r of files) {
+      const place = { table: "pilot_files", column: "data", ref: r.ref, sha256: r.sha256 } as const;
+      try {
+        const old = r.data instanceof Uint8Array ? new Uint8Array(r.data) : new Uint8Array(r.data);
+        const plain = await this.sealer.openFile(old, place);
+        const sealed = await this.sealer.sealFile(plain, place);
+        if (!sameBytes(await this.sealer.openFile(sealed, place), plain)) throw new SealRefused("the sealed file did not open to the same bytes");
+        this.sql.exec("UPDATE pilot_files SET data = ? WHERE ref = ? AND data = ?", sealed, r.ref, old.slice().buffer);
+        done.files++;
+      } catch (e) { fail(r.ref, "data", e); }
+    }
+    const fresh = `${SEALED_TEXT_PREFIX}%`, prevText = previous ? `${SEALED_TEXT_PREFIX}${previous}:%` : "-";
+    const due = (c: string) => `(${c} IS NOT NULL AND (${c} NOT LIKE ? OR ${c} LIKE ?))`;
+    const rows = this.sql.exec(`SELECT ref, phone, residence, comments FROM pilot_extra WHERE ${EXTRA_COLUMNS.map(due).join(" OR ")} ORDER BY random() LIMIT ?`, ...EXTRA_COLUMNS.flatMap(() => [fresh, prevText]), limit).toArray() as ({ ref: string } & Record<(typeof EXTRA_COLUMNS)[number], string | null>)[];
+    for (const r of rows) {
+      for (const c of EXTRA_COLUMNS) {
+        const v = r[c];
+        if (v === null || (v.startsWith(SEALED_TEXT_PREFIX) && textKeyId(v) !== previous)) continue;
+        const place = { table: "pilot_extra", column: c, ref: r.ref } as const;
+        try {
+          const plain = await this.sealer.openText(v, place);
+          const sealed = await this.sealer.sealText(plain, place);
+          if (plain === null || sealed === null || (await this.sealer.openText(sealed, place)) !== plain) throw new SealRefused("the sealed field did not open to the same text");
+          this.sql.exec(`UPDATE pilot_extra SET ${c} = ? WHERE ref = ? AND ${c} = ?`, sealed, r.ref, v);
+          done.fields++;
+        } catch (e) { fail(r.ref, c, e); }
+      }
+    }
+    if (this.growth) {
+      const g = await this.growth.resealPending(limit);
+      return { ...done, failed: done.failed + g.failed, growth: g.rows };
+    }
+    return done;
+  }
+
+  /**
+   * Whether what the desk stores is sealed, for the owner (GET /api/pilot-requests: `sealing`, and its problem among
+   * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
+   * previous key. Counts only, never a value.
+   */
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number; growth?: number } | null }> {
+    const { previous } = await this.sealer.ids();
+    const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
+    const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
+    const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)) };
+    // Counted in SQL by the key id after the magic, as the sweep finds them (re-review: no file is read into memory).
+    const underPrevious = previous ? {
+      files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous)),
+      fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
+      ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}),
+    } : null;
+    return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
+  }
+
+  /** One optional field as the owner reads it: opened, or UNREADABLE when its seal does not hold. */
+  private async extraField(ref: string, column: (typeof EXTRA_COLUMNS)[number], stored: string | null): Promise<string | null> {
+    try { return await this.sealer.openText(stored, { table: "pilot_extra", column, ref }); } catch (e) {
+      if (!(e instanceof SealRefused)) throw e;
+      this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column });
+      return UNREADABLE;
+    }
+  }
+
+  private logLine(l: Record<string, unknown>): void { (this.o.log ?? ((x: Record<string, unknown>) => console.log(JSON.stringify(x))))(l); }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -239,6 +362,7 @@ export class PilotDesk {
     if (url.pathname === PILOT_INVOICE_PATH) return req.method === "GET" ? this.invoice(req, url) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === PILOT_SUBJECT_PATH) return req.method === "POST" ? this.subject(req) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === GROWTH_PATH) return this.growth ? (await this.refuseUnlessOwner(req)) ?? this.growth.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
@@ -316,7 +440,7 @@ export class PilotDesk {
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
     const fileSha = v.invoice ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", v.invoice.bytes))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
-    this.store(ref, v, at, fileSha);
+    await this.store(ref, v, at, fileSha);
     if (terms) this.sql.exec("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)", ref, terms.version, terms.sha256, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
@@ -385,13 +509,22 @@ export class PilotDesk {
     log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
   }
 
-  private store(ref: string, v: PilotRequest, at: number, fileSha = ""): void {
+  /**
+   * Stores a request. With PILOT_SEAL_KEY set, the sample invoice and the optional fields are sealed before they are
+   * written (./pilotSeal.ts); without it they are stored as they came, as before sealing, a warning logged by the
+   * reference only, and the owner's read of the desk says so.
+   */
+  private async store(ref: string, v: PilotRequest, at: number, fileSha = ""): Promise<void> {
+    const seal = this.sealer.on;
+    const place = (column: string): SealPlace => ({ table: "pilot_extra", column, ref });
+    const text = (x: string | undefined, column: string) => (seal ? this.sealer.sealText(x, place(column)) : Promise.resolve(storedUnsealed(x)));
+    const file = v.invoice ? (seal ? await this.sealer.sealFile(v.invoice.bytes, { table: "pilot_files", column: "data", ref, sha256: fileSha }) : v.invoice.bytes.slice().buffer) : null;
+    const extra = v.phone || v.residence || v.comments ? [await text(v.phone, "phone"), await text(v.residence, "residence"), await text(v.comments, "comments")] : null;
+    if (!seal && (file || extra)) this.logLine({ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" });
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
-    if (v.invoice) {
-      this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.invoice.name, v.invoice.bytes.length, fileSha, v.invoice.bytes.slice().buffer, at);
-    }
+    if (v.invoice && file) this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.invoice.name, v.invoice.bytes.length, fileSha, file, at);
     if (v.signedInWith) this.sql.exec("INSERT OR REPLACE INTO pilot_signin (ref, provider) VALUES (?, ?)", ref, v.signedInWith);
-    if (v.phone || v.residence || v.comments) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, v.phone ?? null, v.residence ?? null, v.comments ?? null);
+    if (extra) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, ...extra);
   }
 
   /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
@@ -415,7 +548,7 @@ export class PilotDesk {
     return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message });
   }
 
-  /** The owner's key (the relay token or the inbox key), or the refusal; a wrong key counts toward FAILS_MAX. */
+  /** The owner's key (the inbox key; the relay token only while there is none), or the refusal; a wrong key counts toward FAILS_MAX. */
   private async refuseUnlessOwner(req: Request): Promise<Response | null> {
     const fail = `fail:${this.addr(req)}`;
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
@@ -425,7 +558,9 @@ export class PilotDesk {
     // the minimum length counts the key itself, never the whitespace around it.
     const key = this.o.inboxKey?.trim() ?? "";
     const inbox = key.length >= INBOX_KEY_MIN ? key : null;
-    if (!given || !((await sameSecret(given, this.o.adminToken)) || (inbox !== null && (await sameSecret(given, inbox))))) {
+    // 21 Dec 2026 (security audit): once there is an inbox key, only it reads people's requests; the relay token, which
+    // sits on the runner's machine, does so only on a deployment without one.
+    if (!given || !(await sameSecret(given, inbox ?? this.o.adminToken))) {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
       return json(401, { error: "the key is missing or wrong" });
     }
@@ -435,8 +570,9 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.name AS file_name, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
-      .map((r): PilotRow => ({
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.name AS file_name, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[]);
+    for (const r of rows) for (const c of EXTRA_COLUMNS) r[c] = await this.extraField(r.ref, c, r[c]);
+    const requests = rows.map((r): PilotRow => ({
         reference: r.ref, name: r.name, email: r.email, ...(r.provider ? { signed_in_with: r.provider } : {}), ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
         ...(r.file_name && r.file_size ? { invoice: { name: r.file_name, size: r.file_size } } : {}),
         ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
@@ -444,8 +580,9 @@ export class PilotDesk {
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       }));
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
-    for (const r of rows) counts[r.status]++;
-    return json(200, { requests: rows, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
+    for (const r of requests) counts[r.status]++;
+    const sealing = await this.sealStatus();
+    return json(200, { requests, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: [...(this.o.channels?.problems ?? []), ...(sealing.problem ? [sealing.problem] : [])], sealing });
   }
 
   /** A request's sample invoice for the owner: the PDF as a download, never shown inline, or a 404. */
@@ -454,9 +591,15 @@ export class PilotDesk {
     if (refused) return refused;
     const ref = url.searchParams.get("ref") ?? "";
     if (!/^PR-[A-Z0-9]{10}$/.test(ref)) return json(400, { error: "ref: a reference such as PR-ABCDEFGHJK" });
-    const row = this.sql.exec("SELECT name, data FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; data: ArrayBuffer } | undefined;
+    const row = this.sql.exec("SELECT name, sha256, data FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; sha256: string; data: ArrayBuffer | Uint8Array } | undefined;
     if (!row) return json(404, { error: "no sample invoice for this request" });
-    return new Response(row.data, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(row.name)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    let pdf: Uint8Array;
+    try { pdf = await this.sealer.openFile(row.data, { table: "pilot_files", column: "data", ref, sha256: row.sha256 }); } catch (e) {
+      if (!(e instanceof SealRefused)) throw e;
+      this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "data" });
+      return json(500, { error: INVOICE_REFUSED, code: "integrity" });
+    }
+    return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(row.name)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */
@@ -483,7 +626,7 @@ export class PilotDesk {
    * the owner, with the inbox key, asks for everything held for one e-mail address (compared without case) or one
    * reference, as a copy (`export`, JSON: the person's portable copy) or to be erased (`erase`: the request, its status,
    * its optional fields, its sign-in provider, its sample invoice and its key against duplicates, in one go, before the
-   * 12 months). Nothing of another person is read or touched. The log line names the action and how many requests,
+   * 12 months). By e-mail address the Growth desk's outreach to it goes with it (./growthDesk.ts). Nothing of another person is read or touched. The log line names the action and how many requests,
    * never the address. Copies outside this desk (the notices already sent to the owner's own channels and mailbox) are
    * listed in the answer for the owner to delete by hand.
    */
@@ -505,10 +648,11 @@ export class PilotDesk {
     const elsewhere = "Copies outside this desk: each notice already sent to the owner's own channels (ntfy, Telegram, WhatsApp, Discord) and the owner's e-mail copy and the confirmation e-mail; delete those by hand in each place.";
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     if (ask.action === "export") {
-      const requests = refs.map(({ ref }) => {
+      const requests = await Promise.all(refs.map(async ({ ref }) => {
         const r = this.sql.exec("SELECT ref, name, company, email, message, at FROM pilot_requests WHERE ref = ?", ref).toArray()[0] as { ref: string; name: string; company: string; email: string; message: string; at: number };
         const st = this.sql.exec("SELECT status, at FROM pilot_status WHERE ref = ?", ref).toArray()[0] as { status: string; at: number } | undefined;
         const x = this.sql.exec("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?", ref).toArray()[0] as { phone: string | null; residence: string | null; comments: string | null } | undefined;
+        if (x) for (const c of EXTRA_COLUMNS) x[c] = await this.extraField(ref, c, x[c]);
         const g = this.sql.exec("SELECT provider FROM pilot_signin WHERE ref = ?", ref).toArray()[0] as { provider: string } | undefined;
         const f = this.sql.exec("SELECT name, size, sha256, at FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; size: number; sha256: string; at: number } | undefined;
         const tm = this.sql.exec("SELECT version, sha256, at FROM pilot_terms WHERE ref = ?", ref).toArray()[0] as { version: string; sha256: string; at: number } | undefined;
@@ -521,9 +665,9 @@ export class PilotDesk {
           invoice: f ? { name: f.name, size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
           deleted_after: new Date(r.at + PILOT_RETENTION_DAYS * DAY_MS).toISOString(),
         };
-      });
+      }));
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
-      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, elsewhere });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), elsewhere });
     }
     const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0 };
     // Counted, then deleted, table by table: the Sql interface answers rows, not how many a statement changed.
@@ -535,8 +679,9 @@ export class PilotDesk {
         this.sql.exec(`DELETE FROM ${table} WHERE ref = ?`, ref);
       }
     }
+    const outreach = this.growth && ask.email !== undefined ? await this.growth.eraseFor(ask.email) : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
-    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, elsewhere });
+    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...outreach, elsewhere });
   }
 
   /** One test notice to every channel set (no person's data in it), and what each answered; TEST_MAX a window. */
@@ -552,3 +697,5 @@ export class PilotDesk {
     return json(200, { sent: sent.some((d) => d.ok), deliveries: sent.map((d) => ({ channel: d.channel, ok: d.ok, status: d.status, error: d.error })), channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
   }
 }
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);

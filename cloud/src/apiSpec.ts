@@ -151,6 +151,10 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/agents/verify": "verifyAgentPassport",
   "GET /v1/agents/asks": "listAgentAsks",
   "POST /v1/agents/a2a": "agentToAgentMessage",
+  // A2A for a company's counterparties (21 Dec 2026, cloud/src/a2aCounterparty.ts).
+  "POST /v1/a2a": "counterpartyAgentMessage",
+  "POST /v1/a2a/counterparties": "createSupplierAgentKey",
+  "GET /v1/a2a/counterparties": "listSupplierAgentKeys",
   "GET /v1/agents/receipts": "getAgentReceipt",
   "POST /v1/agents/asks/{id}/approve": "approveAgentAsk",
   "POST /v1/agents/asks/{id}/reject": "rejectAgentAsk",
@@ -177,6 +181,11 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/callbacks/open": "openCallbackTask",
   "GET /v1/engine/callbacks/{id}/statement": "getCallbackStatement",
   "POST /v1/engine/callbacks/{id}/outcome": "recordCallbackOutcome",
+  // A person ends a possible invoice clone's hold, or asks the payee's bank again (round 7).
+  "POST /v1/engine/hold-actions/challenge": "startHoldActionConfirmation",
+  "POST /v1/engine/invoices/{id}/rejection": "rejectInvoiceAsOwner",
+  "POST /v1/engine/invoices/{id}/release-copy": "releaseCopyMatch",
+  "POST /v1/engine/payees/{id}/ask-bank": "askPayeeBankAgain",
   "GET /v1/security/settings": "getSecuritySettings",
   "GET /v1/security/sync-pq": "getSyncPqSetting",
   "POST /v1/security/sync-pq": "setSyncPqSetting",
@@ -442,15 +451,17 @@ export const INTERNAL_TAGS: ReadonlySet<string> = new Set(["Platform", "Hands-on
 /** Whether a route is outside the public API (x-internal: true; left out of openapi/purser.public.yaml). */
 export const isInternal = (path: string, need: string): boolean => INTERNAL_TAGS.has(tagOf(path, need));
 
+/** The pilot in 5 minutes' own routes (cloud/src/try/pilotFive.ts): served by the hands-on demo's Worker only, for its own page. */
+const PILOT_FIVE_PATH = /^\/v1\/pilot\/(?:start|state|reader|standin|share|delete)$/;
 /** The group a route belongs to, for the document's tags and the reference page. */
 export function tagOf(path: string, need: string): string {
   if (need === "platform" || path.startsWith("/v1/admin/")) return "Platform";
-  if (path.startsWith("/v1/try")) return "Hands-on demo";
+  if (path.startsWith("/v1/try") || PILOT_FIVE_PATH.test(path)) return "Hands-on demo";
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path === "/mcp/headless" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
   // A company's did:web document (/companies/{company}/did.json), the issuer of its agents' credentials (20 Dec 2026).
-  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/")) return "Agent passports (A2A)";
+  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/") || path === "/v1/a2a" || path.startsWith("/v1/a2a/")) return "Agent passports (A2A)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";
   return "Company";

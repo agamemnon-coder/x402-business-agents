@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { constants, inflateSync } from "node:zlib";
+import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText } from "./pdfHidden.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
@@ -18,12 +19,22 @@ export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(byte
 export const PDF_MAX_PAGES = 200;
 /** The longest a PDF may take to read; the worker reading it is then terminated. */
 export const PDF_MAX_MS = 10_000;
+/**
+ * With a host's own reader: the most PDFs read at once in this process, whatever companies they are of. Together they
+ * never decode to more than PDF_MAX_DECODED_BYTES: a Worker's isolate has 128 MB for every company in it.
+ */
+export const PDF_READS_AT_ONCE = 4;
 /** The most bytes a PDF's compressed streams may decode to, all together (a few pages of a scan fit). */
 export const PDF_MAX_DECODED_BYTES = 64 * 1024 * 1024;
 /** The reading worker's heap limit. Decoded streams live outside the heap: PDF_MAX_DECODED_BYTES bounds those. */
 export const PDF_WORKER_HEAP_MB = 256;
 
-export interface PdfTextOptions { timeoutMs?: number; maxDecodedBytes?: number }
+export interface PdfTextOptions {
+  timeoutMs?: number;
+  maxDecodedBytes?: number;
+  /** The ledger of the company whose PDF this is: with a host's own reader, one PDF at a time per ledger. */
+  ledger?: object;
+}
 
 const mb = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
 
@@ -82,9 +93,9 @@ const fromA85 = (b: Buffer): Buffer => {
  * Throws when the PDF's compressed streams (and deflate inside deflate) decode to more than `max` bytes together. A
  * stream's whole filter chain is followed (red team round 4: Flate behind ASCIIHex counted as nothing, and decoded to
  * gigabytes in the reader): ASCIIHex and ASCII85 are decoded here, LZW and RunLength are refused. A stream that is
- * not deflate, or is damaged, is left for the reader; a stream cut short counts what it gives.
+ * not deflate, or is damaged, is left for the reader; a stream cut short counts what it gives. Returns what they decode to.
  */
-export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): void {
+export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): number {
   let left = max;
   const tooBig = () => new Error(`the PDF's compressed streams decoded would be more than ${mb(max)} (a compression bomb?); it was not read`);
   for (const st of streams(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))) {
@@ -112,6 +123,7 @@ export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODE
       data = out;
     }
   }
+  return max - left;
 }
 
 // The worker's code, as plain JavaScript (it runs outside any TypeScript loader): it imports unpdf by its file URL.
@@ -148,13 +160,14 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true }
 export type PdfReader = (bytes: Uint8Array, maxPages: number) => Promise<PdfRead>;
 let reader: PdfReader | null = null;
+let readerMs = PDF_MAX_MS;
 /**
  * A runtime without worker threads (the engine in a Durable Object) sets its own reader once at start
- * (src/ap/pdfTextInline.ts); null puts the worker thread back. The decode budget is checked first either way. What
- * bounds a reader set here is that runtime's own limit on a request (CPU time, memory), not PDF_MAX_MS and
- * PDF_WORKER_HEAP_MB.
+ * (src/ap/pdfTextInline.ts); null puts the worker thread back. The decode budget is checked first either way. A read
+ * is waited for at most `maxMs`, and keeps its place among PDF_READS_AT_ONCE no longer; what bounds its CPU time and
+ * memory is that runtime's own limit on a request, not PDF_WORKER_HEAP_MB.
  */
-export function usePdfReader(r: PdfReader | null): void { reader = r; }
+export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS): void { reader = r; readerMs = maxMs; places.clear(); }
 
 /**
  * Purser OS (P06-022, docs/security/purser-os-hardening.md 1): an invoice's PDF is read only in the DisposableVM, never
@@ -171,8 +184,51 @@ type Reply = { id: number; ok: true; text: string; pages: number; hidden?: Hidde
 let worker: Worker | null = null;
 let pending: { id: number; owner: Worker; resolve: (r: Reply) => void; reject: (e: Error) => void } | null = null;
 let nextId = 1;
-/** One PDF at a time: a later one waits for the earlier one (or its timeout). */
-let queue: Promise<unknown> = Promise.resolve();
+/** The worker thread (Node only) reads one PDF at a time: a later one waits for the earlier one, or its timeout. */
+let threadQueue: Promise<unknown> = Promise.resolve();
+/**
+ * With a host's own reader several companies' engines share one isolate (Purser Cloud's Durable Objects): one PDF at a
+ * time per ledger, as src/policy/payoutLock.ts, so a stuck PDF of one company (its object was reset in the middle) never
+ * stops another's; and a few of all companies together (place, below). A read that names no ledger has no queue.
+ */
+const queues = new WeakMap<object, Promise<unknown>>();
+/**
+ * The host's reads under way, of every company. Plain records with an end, never a promise: one company must not wait on
+ * another's promise, which never settles when the request that made it has ended. Each waiter looks again on its own
+ * timer, and a place whose time is over is free, whether or not its reader ever comes back.
+ */
+const places = new Set<{ until: number; bytes: number }>();
+
+/** Waits for a place, for at most three reads' time; past it the PDF is not read, and its invoice waits for a person. */
+async function place(bytes: number): Promise<{ until: number; bytes: number }> {
+  const waitMs = 3 * readerMs, giveUp = Date.now() + waitMs;
+  for (;;) {
+    const now = Date.now();
+    let held = 0;
+    for (const p of places) { if (p.until <= now) places.delete(p); else held += p.bytes; }
+    if (!places.size || (places.size < PDF_READS_AT_ONCE && held + bytes <= PDF_MAX_DECODED_BYTES)) {
+      const mine = { until: now + readerMs, bytes };
+      places.add(mine);
+      return mine;
+    }
+    if (now >= giveUp) throw new Error(`other PDFs were being read for ${waitMs / 1000} s; this one was not read`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+/** One PDF through the host's reader: in a place of its own, for at most its time. */
+async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number): Promise<PdfRead> {
+  const mine = await place(decoded), ms = readerMs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([read(bytes, PDF_MAX_PAGES), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`reading the PDF took longer than ${ms / 1000} s; it was given up`)), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+    places.delete(mine);
+  }
+}
 
 function spawn(): Worker {
   const w = new Worker(WORKER, { eval: true, workerData: { unpdf: UNPDF() }, resourceLimits: { maxOldGenerationSizeMb: PDF_WORKER_HEAP_MB, maxYoungGenerationSizeMb: 32 } });
@@ -219,12 +275,16 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<PdfRe
  * the budget, has too many pages, needs too much memory or takes too long; the process itself is never stopped.
  */
 export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<PdfRead> {
-  const run = queue.then(() => {
-    checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES);
-    if (reader) return reader(bytes, PDF_MAX_PAGES);
+  const read = reader, ledger = opts.ledger && ledgerKey(opts.ledger);
+  const before = read ? (ledger && queues.get(ledger)) ?? Promise.resolve() : threadQueue;
+  const run = before.then(() => {
+    const decoded = checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES);
+    if (read) return readByHost(read, bytes, decoded);
     if (onPurserOs()) throw new Error("on Purser OS a PDF is read only in the DisposableVM, and no DisposableVM reader is installed in this process (src/ap/pdfTextPurserOs.ts); nothing was parsed");
     return readInWorker(bytes, opts.timeoutMs ?? PDF_MAX_MS);
   });
-  queue = run.catch(() => undefined);
+  const done = run.catch(() => undefined);
+  if (!read) threadQueue = done;
+  else if (ledger) queues.set(ledger, done);
   return run;
 }

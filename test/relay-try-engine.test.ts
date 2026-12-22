@@ -40,6 +40,11 @@ const PAGE_CALLS: [string, string][] = [
   ["POST", `/v1/try/agents/asks/ask_${"0".repeat(32)}/invite`], ["POST", "/v1/try/agents/rule"], ["POST", "/v1/try/second/open"], ["POST", "/v1/try/second/approve"],
   // 15 Nov: /try/negotiate, linked from /try's finish, its route, and the start's bot check it may need.
   ["GET", "/try/negotiate"], ["HEAD", "/try/negotiate"], ["POST", "/v1/try/negotiate"], ["POST", "/v1/try/challenge"], ["GET", "/v1/try/negotiate/recorded?why=limit"], ["POST", "/v1/try/negotiate/agreed"],
+  // 21 Dec 2026: the pilot in 5 minutes (cloud/src/try/pilotFive.ts): its page, a shared report, its routes and the
+  // upload of the visitor's own invoices (the gate lets only a trial company's session upload).
+  ["GET", "/pilot"], ["HEAD", "/pilot"], ["GET", `/pilot/r/${"a".repeat(32)}.1800000000.${"B".repeat(43)}`], ["GET", "/v1/pilot/state"],
+  ["POST", "/v1/pilot/start"], ["POST", "/v1/pilot/reader"], ["POST", "/v1/pilot/standin"], ["POST", "/v1/pilot/share"], ["POST", "/v1/pilot/delete"], ["POST", "/v1/engine/documents"],
+  ["POST", "/v1/engine/passkey/pq/start"], ["POST", "/v1/engine/passkey/pq/finish"], ["GET", "/v1/engine/passkey/pq/wraps"], ["GET", "/assets/pq-approval-worker.mjs?v=abc"],
 ];
 
 /** The site's own: never passed on, bound or not. */
@@ -48,7 +53,9 @@ const SITE_OWN: [string, string][] = [
   ["POST", "/api/try-sign/sign"], ["POST", "/api/try-sign/passkey"], ["POST", "/api/try"], ["GET", "/api/state"], ["POST", "/hooks/airwallex"], ["GET", "/health"], ["GET", "/health/live"],
   ["GET", "/go"], ["POST", X402_PATH], ["GET", METAL_INSPECTOR_PATH], ["GET", "/assets/inter.woff2"], ["GET", "/assets/approve.js"], ["GET", "/favicon.ico"],
   // The cloud's other routes: not the demo page's, so not on the site's address.
-  ["GET", "/v1/me"], ["POST", "/v1/admin/tenants"], ["POST", "/v1/try/admin"], ["GET", "/v1/try/ops"], ["POST", "/v1/engine/documents"], ["POST", "/v1/engine/sync"],
+  ["GET", "/v1/me"], ["POST", "/v1/admin/tenants"], ["POST", "/v1/try/admin"], ["GET", "/v1/try/ops"], ["POST", "/v1/engine/sync"],
+  // The trial's sign-in is the site's own (worker/src/pilotSignin.ts), and so are /pilot's neighbours.
+  ["GET", "/api/pilot-signin"], ["GET", "/auth/pilot/google/start"], ["GET", "/auth/pilot/google/callback"], ["GET", "/pilot/"], ["GET", "/pilot-scope"], ["GET", "/pilot.json"], ["POST", "/pilot"], ["GET", "/pilot/r/short"],
   ["GET", "/v1/openapi.json"], ["GET", "/v1/engine/proposals/P-0001/terms/x"], ["GET", "/v1/engine/invoices/AP-0001/pay"], ["DELETE", "/v1/engine"],
 ];
 

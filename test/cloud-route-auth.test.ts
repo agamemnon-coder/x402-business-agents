@@ -7,7 +7,7 @@
 // always), so a sensitive write added without it fails here too.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
-import { ALWAYS_STEP_UP_ROUTES, SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
+import { ALWAYS_STEP_UP_ROUTES, BOUND_ACTION_ROUTES, SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
 
 // 30 Nov (the merge): "ap", the AP clerk's work on invoices (upload, notes, call-backs; cloud/src/auth.ts hasScope: an
@@ -64,6 +64,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/try/start": "the hands-on demo's own test company (test money, 24 hours)",
   "POST /v1/try/challenge": "the hands-on demo's bot check",
   "POST /v1/try/session": "the visitor's token is the credential",
+  "POST /v1/pilot/start": "the pilot in 5 minutes: the site's signed sign-in ticket (15 minutes, for one person's account) is the credential; refused while the pilot_five switch is off",
   "GET /v1/try/counter": "the demo's public counter",
   "GET /v1/try/negotiate/recorded": "the recorded negotiation, written in advance and labelled, for a visitor the live path turned away: no company, no Claude, nothing to sign",
   "GET /v1/try/stage/stats": "stage mode's wall: counts of the event pool only, no names, ids or addresses (cloud/src/try/stage.ts)",
@@ -139,7 +140,14 @@ describe("sensitive settings are step-up routes", () => {
     for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : "admin");
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe("ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
-    for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
+    // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
+    // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
+    for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);
+    for (const k of BOUND_ACTION_ROUTES) {
+      expect(table.get(k)?.need, k).toBe("admin");
+      expect(SESSION_ONLY_ROUTES.has(k), k).toBe(true);
+      expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(false);
+    }
   });
 
   it("covers every write to alert targets, the webhook, connector tokens, keys and team members", () => {

@@ -64,6 +64,17 @@ export const TRY_DEMO_DEFAULTS: CompanyDefaults = {
 };
 
 /**
+ * The trial's own values (21 Dec 2026, cloud/src/try/pilotFiveCompany.ts): a signed-in visitor's sandbox company, test
+ * money only. The demo's values (no cancel window, one approver), except that Face ID and a post-quantum key are
+ * required as in a real company (the owner: "Face ID combined with PQC was the thing"): approval.pq_required on, in force
+ * from the company's first post-quantum leg, so a passkey without PRF approves alone until then, labelled classical.
+ */
+export const TRIAL_DEFAULTS: CompanyDefaults = {
+  label: "the trial's own value for a signed-in visitor's sandbox company (test money only): the demo's, with the post-quantum key required as in a real company",
+  values: { ...TRY_DEMO_DEFAULTS.values, [PQ_REQUIRED_KEY]: REAL_COMPANY_PQ_REQUIRED_DEFAULT },
+};
+
+/**
  * The demo's values without the post-quantum requirement: a test's own company keeps the ledger's own rule for it (on
  * from its first passkey, src/passkey/pqLegGuard.ts markNewCompanyHybrid), as before X-PLAN-029, so the tests of the
  * hybrid approval run against a company that requires it.

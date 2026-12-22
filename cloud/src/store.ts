@@ -83,7 +83,8 @@ function makeD1Sql(db: D1Like, retry: ReadRetry = {}): Sql {
     first: <T>(sql: string, params?: SqlValue[]) => readOnce(sql, () => stmt(sql, params).first<T>(), retry),
     run: async (sql, params) => ({ changes: (await stmt(sql, params).run()).meta.changes }),
     batch: async (s) => { await db.batch(s.map((x) => stmt(x.sql, x.params))); },
-    exec: async (script) => { for (const part of splitScript(script)) await db.prepare(part).run(); },
+    // One round trip, all or nothing: one statement at a time took a cold start 15 seconds (21 Dec 2026).
+    exec: async (script) => { const parts = splitScript(script); if (parts.length) await db.batch(parts.map((p) => db.prepare(p))); },
   };
 }
 

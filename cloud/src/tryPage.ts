@@ -1297,7 +1297,14 @@ function drawResult(box,r,ms){
       });
       if(reject)reject.addEventListener('click',async()=>{
         reject.disabled=true;if(clear)clear.disabled=true;said.replaceChildren();
-        const r2=await api('POST','/v1/engine/invoices/'+id+'/reject');
+        let r2=await api('POST','/v1/engine/invoices/'+id+'/reject');
+        // Round 7: this rejection sets another supplier's invoice free, so the demo passkey (Face ID) confirms it.
+        if(r2.status===409&&r2.json&&r2.json.code==='passkey_needed'&&typeof r2.json.challenge==='string'){
+          said.replaceChildren(note(words(r2.json,C.work.failed)));
+          const st=await api('GET','/v1/engine');const pk=st.json&&st.json.passkey&&st.json.passkey.credential_id;
+          let cred=null;try{if(pk)cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}
+          if(cred)r2=await api('POST','/v1/engine/invoices/'+id+'/reject',{credential:cred});
+        }
         if(S.screen!=='work')return;
         if(r2.status===200){
           // Rejected: nothing is paid; the way on is another invoice, now the main button.

@@ -22,6 +22,7 @@ import { noteReader } from "./metrics.js";
 import { stageFiled, stagePay } from "./stage.js";
 import { normaliseAmount } from "./amount.js";
 import { isTryTenant, TryRefused } from "./start.js";
+import { notePilotPay } from "./pilotFive.js";
 
 /** What these routes need of the request's context beyond the engine's: the cloud's database and the request's time. */
 export interface TryEngineCtx extends EngineCtx { env: EngineCtx["env"] & { sql: Sql }; now: Date }
@@ -107,7 +108,14 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
     { method: "POST", path: "/v1/engine/invoices/{id}/reject", summary: "Reject a held invoice (a test company of the hands-on demo only): the inbox's own rejection, its reason kept; nothing is paid. Answers { invoice }; 409 with the engine's reason when it cannot be rejected (paid, or waiting for the passkey).", need: "approve", run: on(async (c, e) => {
       if (!c.caller!.tenantId.startsWith("t_try_")) return err(404, "only a test company of the hands-on demo");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
-      const out = await e.rejectHold(c.params[0]!);
+      // Optional: { credential }, the demo passkey over the challenge a first press answered with (code passkey_needed),
+      // when another supplier's invoice names this one as a possible copy (round 7).
+      const raw = (await c.req.text()).slice(0, 16_001);
+      if (raw.length > 16_000) return err(413, "the body is too large");
+      let credential: unknown;
+      try { credential = raw.trim() ? (JSON.parse(raw) as { credential?: unknown }).credential : undefined; } catch { return err(400, "the body is not JSON"); }
+      const out = await e.rejectHold(c.params[0]!, credential);
+      if (!out.ok && out.code === "passkey_needed") return json(409, { error: out.reason, code: out.code, challenge: out.challenge });
       return out.ok ? json(200, { invoice: out.invoice }) : err(409, out.reason);
     }) },
     { method: "GET", path: "/v1/engine/suppliers", summary: "The suppliers the company has on file, as the engine's seed recorded them: { items: [{ key, name, iban, bic }] }. Their IBANs are published test IBANs, not anyone's account.", need: "read", run: on(async (_c, e) => json(200, { items: await e.suppliers() })) },
@@ -137,6 +145,8 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       const out = await e.paySigned(c.params[0]!, b.terms, b.credential, b.pq);
       await tallyPay(c.env.sql, out, c.now);
       await stagePay(c.env.sql, c.caller!.tenantId, b.terms, out, c.now);
+      // The trial's report (./pilotFive.ts): its test copy's first refused change, and its signed payment.
+      await notePilotPay(c.env.sql, c.caller!.tenantId, c.params[0]!, out, c.now, b.pq !== undefined, async () => ({ signed: (await e.terms(c.params[0]!))?.terms.amount, sent: b.terms.amount }));
       if (!out) return err(404, "no proposal");
       if ("bad" in out) return json(400, { error: out.bad, code: "bad_terms", message: out.bad });
       return json(200, { ...out, sandbox_calls: await sandboxCalls(c.env.sql, c.caller!.tenantId, c.params[0]!, since), request_id: `req_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}` });

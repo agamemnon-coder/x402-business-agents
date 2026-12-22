@@ -17,7 +17,12 @@ export const AWX_ACT_SWITCHES = ["awx_act", "awx_act_try"] as const;
 export type Switches = Record<string, string>;
 
 /** On or off; a missing row is off. */
-export const ON_OFF = ["starts", "claude", "agents", "rail_awx", "rail_metal", "own_upload", ...EXTRA_SWITCHES, ...AWX_ACT_SWITCHES] as const;
+/**
+ * pilot_five (21 Dec 2026, ./pilotFive.ts): the pilot in 5 minutes, a signed-in visitor's own sandbox company that reads
+ * their own invoices; off while missing. Its company's upload needs no own_upload: the gate lets a pilot company's
+ * session upload, and nobody else's (./gate.ts).
+ */
+export const ON_OFF = ["starts", "claude", "agents", "rail_awx", "rail_metal", "own_upload", "pilot_five", ...EXTRA_SWITCHES, ...AWX_ACT_SWITCHES] as const;
 
 /** Whole numbers with a ceiling no `set` may pass; a missing row is 0 unless it has a default here. */
 export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
@@ -34,6 +39,13 @@ export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
   cap_company_micros_pilot: { ceiling: 50_000_000, fallback: 0 },
   cap_day_micros_pilot: { ceiling: 100_000_000, fallback: 0 },
   cap_addr_micros: { ceiling: 3_000_000, fallback: 0 },
+  // 21 Dec 2026 (money-path review, L3): the trials' own pool (./pilotFive.ts); unset (0), its defaults apply
+  // (./pilotFiveCompany.ts TRIAL_CLAUDE_CAPS: USD 5 a company, USD 5 an address a day, USD 20 a UTC day across trials,
+  // USD 50 all time across trials, counted apart from cap_all_micros so trials never use up the demo's).
+  cap_company_micros_trial: { ceiling: 10_000_000, fallback: 0 },
+  cap_addr_micros_trial: { ceiling: 10_000_000, fallback: 0 },
+  cap_day_micros_trial: { ceiling: 50_000_000, fallback: 0 },
+  cap_all_micros_trial: { ceiling: 100_000_000, fallback: 0 },
   cap_action_micros: { ceiling: 500_000, fallback: 0 },
   max_inflight: { ceiling: 20, fallback: 0 },
   // Ask Purser (cloud/src/ask/limits.ts, 20 Nov): Claude's day for the chat and one address's day, in micro-dollars (0:

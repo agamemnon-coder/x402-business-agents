@@ -617,9 +617,11 @@ describe("signing and paying, in the page's own script", () => {
     expect([...script.matchAll(/'\/pay',(.*?)\);/g)].map((m) => m[1])).toEqual(["withPq(body)"]); // 21 Dec 2026: with the approval's post-quantum half, when there is one
     expect(script).toContain("const v=values();");
     expect(script).toContain("const body=payBody(T.terms,v,cred);");
-    // The credential goes to approve and to pay only (the new passkey's registration goes to finish).
+    // The credential goes to approve and to pay only (the new passkey's registration goes to finish), and, round 7, the
+    // demo passkey's signature over one rejection's own challenge to that rejection (passkey_needed).
     const sends = [...script.matchAll(/credential:([A-Za-z.()]+)/g)].map((m) => m[1]);
-    expect(sends.sort()).toEqual(["credential", "n.registration", "registrationOf(made)", "signed", "signedOf(c)"].sort()); // credential: payBody's own, with the kept one; 21 Dec 2026: the second key's registration (to pq/finish) and the approval signed with both (cloud/src/pqHybridUi.ts)
+    expect(sends.sort()).toEqual(["cred", "credential", "n.registration", "registrationOf(made)", "signed", "signedOf(c)"].sort()); // credential: payBody's own, with the kept one; cred: the passkey's signature on a rejection; 21 Dec 2026: the second key's registration (to pq/finish) and the approval signed with both (cloud/src/pqHybridUi.ts)
+    expect(script).toMatch(/'\/reject',\{credential:cred\}/);
     expect(script).toMatch(/'\/approve',withPq\(\{terms_sha256:[^,]+,credential:signed\}\)/);
   });
 

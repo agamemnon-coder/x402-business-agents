@@ -29,6 +29,13 @@ import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
 import type { ResumeReport } from "../../../src/engine/host.js";
+// Every line goes through the cloud's redaction (../log.ts).
+import { logEvent } from "../log.js";
+import { freezeState } from "../platformFreeze.js";
+import { d1Sql } from "../store.js";
+
+/** While the platform freeze stands, how soon the engine's alarm asks again. */
+export const FROZEN_RECHECK_MS = 5 * 60_000;
 
 /** retry_ms: the object asks to be read less often (its limit on the events); come back after that many milliseconds. */
 export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number };
@@ -66,6 +73,12 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   private pinned: string | null = null;
   /** The calls that have not answered yet: a wipe waits for them. */
   private readonly running = new Set<Promise<unknown>>();
+  /**
+   * From the moment a wipe starts until it has finished: every other call is refused, also one that arrives while the
+   * wipe waits for the calls under way (money-path re-review M3). After it, the company's own state decides whether its
+   * engine opens again (./openable.ts).
+   */
+  private wiping = false;
   /** The watch rows of this object's own actions under way: not an interruption while they run. */
   private readonly watching = new Set<string>();
   /** When the reads of the events admitted in the last second came, oldest first (in memory: a restart forgets them). */
@@ -88,6 +101,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
         await this.wipe();
         return { ok: true, value: undefined };
       }
+      if (this.wiping) throw new Error("this company's engine is being wiped: nothing more is taken in");
       const run = this.open(tenantId).then(async (h) => {
         // Open item A: an action that may pay is watched; if the object dies before it answers, the alarm resumes it.
         const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
@@ -134,6 +148,14 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     const tenant = sql.exec("SELECT value FROM do_state WHERE key = 'tenant'").toArray()[0]?.value;
     if (typeof tenant !== "string") return;
     const now = Date.now();
+    // The platform freeze (../platformFreeze.ts, review 1.1): no due payment is retried and no action resumed while it
+    // stands (or cannot be read); the windows stay, and the alarm asks again in five minutes. The reconciliation, which
+    // only looks payouts up and adopts exactly them, goes on.
+    if (this.env.DB && (await freezeState(d1Sql(this.env.DB))).on) {
+      await this.reconcileIfDue(tenant);
+      await this.ctx.storage.setAlarm(now + FROZEN_RECHECK_MS);
+      return;
+    }
     const rows = sql.exec("SELECT key, value FROM do_state WHERE key LIKE 'window:%'").toArray() as { key: string; value: string }[];
     for (const r of rows.filter((x) => Date.parse(x.value) <= now)) {
       sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
@@ -162,7 +184,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       done = await run;
     } catch (e) {
       // Tried again in an hour, as any reconciliation.
-      console.error(`the engine's reconciliation failed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_reconcile_failed", { error: e });
       sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
       return;
     } finally { this.running.delete(run); }
@@ -184,7 +206,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?)", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
       await this.nextAlarm();
     } catch (e) {
-      console.error(`the engine's reconciliation could not be armed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_reconcile_arm_failed", { error: e });
     }
   }
 
@@ -216,7 +238,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       report = await run;
     } catch (e) {
       // The row "again" stays: the next try is at the backoff's time.
-      console.error(`the engine's resume failed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_resume_failed", { error: e });
       return;
     } finally { this.running.delete(run); }
     if (!report) {
@@ -288,13 +310,16 @@ export class CompanyEngine extends DurableObject<HostEnv> {
 
   /** Forgets everything this company's engine holds: its ledger, its documents, its stand-in bank and whose it was. */
   async wipe(): Promise<void> {
-    await Promise.allSettled([...this.running]);
-    // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
-    // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
-    if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
-    this.host = null;
-    this.pinned = null;
-    await this.ctx.storage.deleteAll();
+    this.wiping = true;
+    try {
+      await Promise.allSettled([...this.running]);
+      // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
+      // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
+      if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
+      this.host = null;
+      this.pinned = null;
+      await this.ctx.storage.deleteAll();
+    } finally { this.wiping = false; }
   }
 
   /** Nothing to forget where checkpoints were never switched on (no table). Plain SQL: the engine is not loaded for it. */
@@ -324,7 +349,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     if (!this.host) {
       const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
         // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.
-        try { await this.started(h); } catch (e) { console.error(`the engine's resume could not be armed: ${e instanceof Error ? e.message : String(e)}`); }
+        try { await this.started(h); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
         return h;
       });
       this.host = host;

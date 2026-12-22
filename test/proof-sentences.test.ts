@@ -89,7 +89,8 @@ describe("the proof, one sentence per partner (section D, 6 Nov)", () => {
   it("is word for word in docs/in-depth.md (the README's sections, moved there on 12 Nov) and the form's Description; Home no longer carries it (Max, 7 Nov)", () => {
     const readme = read("docs/in-depth.md");
     expect(read("README.md")).toContain("](docs/in-depth.md"); // 13 Dec 2026: to its section of what ran live, run by run
-    const home = decode(buildPages().home!);
+    const pages = buildPages(); // once: the whole site, a second and more under coverage
+    const home = decode(pages.home!);
     const form = read("docs/submission/README.md");
     const desc = form.slice(form.indexOf("<!-- description -->"), form.indexOf("<!-- /description -->"));
     expect(readme).toContain(`## ${PROOF_HEADING}`);
@@ -97,7 +98,7 @@ describe("the proof, one sentence per partner (section D, 6 Nov)", () => {
     for (const p of PROOF_SENTENCES) {
       for (const [where, body] of [["docs/in-depth.md", readme], ["form", desc]] as const) expect({ where, p: p.partner, has: body.includes(p.text) }).toEqual({ where, p: p.partner, has: true });
       // Each partner's place on /proof, where the sentences point.
-      expect(buildPages().proof!).toContain(`id="${p.anchor}"`);
+      expect(pages.proof!).toContain(`id="${p.anchor}"`);
     }
   });
 });

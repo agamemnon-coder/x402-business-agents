@@ -1,6 +1,7 @@
 // The Worker's entry point: HTTP (the API), e-mail (Cloudflare Email Routing) and the scheduled job (retention purge,
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
+import { freezeState } from "./platformFreeze.js";
 import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
 import { purgeExpired } from "./privacy.js";
@@ -18,6 +19,7 @@ import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneKyb } from "./pilotKyb.js";
+import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
 import { sqlBlobs } from "./blobsSql.js";
@@ -63,6 +65,11 @@ export interface Bindings {
   /** The documents' R2 bucket. Absent (a deployment without R2, cloud/wrangler.try.jsonc): they are kept in D1 (./blobsSql.ts). */
   DOCS?: R2Like;
   SESSION_SECRET: string;
+  /**
+   * The session secret before a PLANNED rotation, while sessions it signed may still be live (8 hours at most). Never set
+   * it when rotating after a leak: it keeps the leaked secret valid. After a leak, rotate without it, so every session ends.
+   */
+  SESSION_SECRET_PREVIOUS?: string;
   /** The legacy platform admin token's SHA-256; works, logged as legacy, until deleted (cloud/src/adminKeys.ts). */
   ADMIN_TOKEN_SHA256: string;
   /** The platform admin keys: "id:sha256:scopes:last-day" entries (npm run cloud:admin-key), set with wrangler secret put ADMIN_KEYS. */
@@ -151,6 +158,12 @@ export interface Bindings {
   TRY_BOTCHECK_SECRET?: string;
   /** Cloudflare Turnstile's secret key for the /try start (cloud/src/try/turnstile.ts); a secret set by hand, read only by that check. */
   TURNSTILE_SECRET?: string;
+  /**
+   * The pilot in 5 minutes (cloud/src/try/pilotFive.ts): the ticket's secret shared with the site's Worker (the same
+   * value as kit11's PILOT_TICKET_KEY) and the share links' own secret; both set by hand, at least 32 characters.
+   */
+  PILOT_TICKET_KEY?: string;
+  PILOT_SHARE_KEY?: string;
   /**
    * Connecting a company's own accounts by OAuth (cloud/src/connect.ts, docs/real-customers.md), off unless
    * PURSER_OAUTH_CONNECT is "on": the sealing key (32 bytes, base64) and, per provider, the OAuth application Purser
@@ -336,14 +349,14 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's Inter, the full demo's Mona Sans) come from the site Worker (the same file it serves); everything else from this Worker's assets.
       if (/^\/assets\/(inter|mona-sans)\.woff2$/.test(path) && b.SITE) return b.SITE.fetch(new Request(new URL(path, "https://kit11.site")));
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}) } } : {}) } : {}),
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}), ...(b.PILOT_TICKET_KEY ? { pilotTicketKey: b.PILOT_TICKET_KEY } : {}), ...(b.PILOT_SHARE_KEY ? { pilotShareKey: b.PILOT_SHARE_KEY } : {}) } } : {}) } : {}),
     // 21 Dec 2026: every Claude call through the fallback chain (../../src/lib/aiChain.ts): bounded retries on 429/5xx/529,
     // a breaker a hop, and Claude on Bedrock next where the owner configured it. The negotiation keeps its own deterministic
     // fallback (the recorded negotiation, labelled); it gets no other model.
@@ -386,7 +399,9 @@ export default {
     const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date() });
     // Where the cloud runs the engine, the stored e-mail goes on the queue to be filed there (cloud/src/edge/inbox.ts).
     // A send that fails is logged; the daily job puts e-mail still waiting after an hour on the queue again.
-    if (got.queued && got.id && env.engine && b.INBOX_QUEUE) {
+    // During the platform freeze (./platformFreeze.ts) the mail is kept but not filed into the engine: the daily job puts
+    // mail still waiting after an hour on the queue again once the freeze is lifted.
+    if (got.queued && got.id && env.engine && b.INBOX_QUEUE && !(await freezeState(env.sql)).on) {
       try { await enqueueMail(env.sql, b.INBOX_QUEUE, { to: msg.to, domain: b.MAIL_DOMAIN ?? "", mailId: got.id }); } catch (e) {
         logEvent("warn", "inbox_not_queued", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
       }
@@ -399,6 +414,8 @@ export default {
     await ensureSchema(env.sql);
     // No engine here (switched off since): the e-mail stays queued in the database for the company's runner.
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
+    // During the platform freeze nothing is filed: each message comes back in five minutes.
+    if ((await freezeState(env.sql)).on) { for (const m of batch.messages) m.retry({ delaySeconds: 300 }); return; }
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
   async scheduled(event: unknown, b: Bindings): Promise<void> {
@@ -434,8 +451,11 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); await drip(); return; }
-    await drip();
+    // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
+    // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
+    const frozen = (await freezeState(env.sql)).on;
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); if (!frozen) await drip(); return; }
+    if (!frozen) await drip();
     await recoveryRevocations();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
@@ -446,6 +466,7 @@ export default {
         logEvent("error", "try_sweep_failed", { error: e instanceof Error ? e.message : String(e) });
       }
     }
+    if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
     await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
     await sweepExports(env.sql, env.blobs, new Date());
@@ -511,6 +532,8 @@ export default {
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
     // Pilot customers' business identity checks past 31 December of their seventh year (./pilotKyb.ts; docs/privacy/retention.md).
     await edge("kyb_prune_failed", () => pruneKyb(env.sql, new Date()));
+    // The deployment's own sanctions list, when none or an older one is stored (./sanctionsList.ts seedSanctionsList).
+    await edge("sanctions_list_seed_refused", () => seedSanctionsList(env.sql, env.asset, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.

@@ -9,7 +9,10 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { execute } from "../src/executors/index.js";
 import { replacementRequestId } from "../src/payouts/requestId.js";
 import { askNotaries, useNotaryTransport } from "../src/notary/client.js";
-import { adoptNotaryPolicy, cosignatureSha256, notaryNeed, notaryRefusal, notaryRequirement, NOTARY_TABLES, setNotaryUrl } from "../src/notary/guard.js";
+import { adoptNotaryPolicy, cosignatureSha256, notaryNeed, notaryRefusal, notaryRefusalDetail, notaryRequirement, NOTARY_TABLES, setNotaryUrl } from "../src/notary/guard.js";
+import { runDetectors } from "../src/guard/detectors.js";
+import { blockedApprovals } from "../src/policy/blocked.js";
+import { runnerEvents } from "../src/guard/runner.js";
 import { notaryEnrolmentBundle, proposeNotaryEnrolment, defaultQuorum } from "../src/notary/enrolment.js";
 import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
 import type { DB } from "../src/db/open.js";
@@ -22,6 +25,9 @@ import { useNotaryGenesis } from "../src/notary/policyChain.js";
 import { approveWith, COMPANY, enrolPasskey, inProcessNotary, notaryWorld, pinOf, routed, URLS, type NotaryName } from "./support/notaryWorld.js";
 
 const NEED = "must co-sign these exact terms";
+/** Sentinel Guard's signed-terms-tamper finding on this ledger's audit rows (src/guard/detectors.ts), or undefined. */
+const tamper = (db: DB) => runDetectors(runnerEvents(db, new Date()), new Date()).find((f) => f.kind === "signed-terms-tamper");
+const checks = (db: DB) => events(db, "execution.refused_unsigned").map((e) => (JSON.parse(e.payload_json) as { check?: string }).check);
 const events = (db: DB, event: string) => db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { subject: string; payload_json: string }[];
 const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 const hub = { fetch: () => { throw new Error("no network in tests"); }, log: () => {}, env: {} } as unknown as Parameters<typeof execute>[3];
@@ -79,6 +85,11 @@ describe("tier B (above the CFO's solo limit): the CFO and any 1 of N1, N2", () 
     expect(w.rail.transfers).toEqual([]);
     expect(status(w.db, w.proposalId)).toBe("APPROVED");
     expect(events(w.db, "execution.refused_unsigned").some((e) => e.subject === w.proposalId)).toBe(true);
+    // An outage, not a tamper (review C4): no co-signature on record, the check says so, and the guard finds nothing.
+    expect(notaryRefusalDetail(w.db, w.proposalId)?.check).toBe("notary_unsigned");
+    expect(checks(w.db)).toEqual(["notary_unsigned"]);
+    expect(blockedApprovals(w.db).find((b) => b.proposal_id === w.proposalId)).toMatchObject({ check: "notary_unsigned", severity: "warning" });
+    expect(tamper(w.db)).toBeUndefined();
     useNotaryTransport(w.db, routed(w.notaries, new Set(["N1"])));
     await run(w);
     expect(w.rail.transfers).toHaveLength(1);
@@ -176,8 +187,14 @@ describe("what a co-signature must be", () => {
     clear(w);
     store(w, { ...foreign, key_id: w.notaries.N1.keys.keyId });
     expect(notaryRefusal(w.db, w.proposalId)).toContain("N1: the Ed25519 half of the co-signature does not verify");
+    // A forged co-signature on record is a tamper, not an outage (review C4): its own check, critical for the guard at once.
+    expect(notaryRefusalDetail(w.db, w.proposalId)?.check).toBe("notary_tampered");
     await expect(executeInvoicePayment(w.db, w.rail, w.rail, w.proposalId)).rejects.toThrow(NEED);
     expect(w.rail.transfers).toEqual([]);
+    expect(checks(w.db)).toContain("notary_tampered");
+    expect(tamper(w.db)?.severity).toBe("critical");
+    // /health shows it as a critical blocked approval: the check code is passed in, never read from the words (sentinel-notary).
+    expect(blockedApprovals(w.db).find((b) => b.proposal_id === w.proposalId)).toMatchObject({ check: "notary_tampered", severity: "critical" });
   }, 60_000);
 
   it("refused when either half is invalid: the ML-DSA-65 half, the Ed25519 half; the genuine one pays", async () => {
@@ -313,7 +330,11 @@ describe("the CFO's key and the notary policy cannot be changed from Cloudflare'
     writeLink(1, v1, v1Receipts);
     attackerCosign(sha256Hex(v1.terms));
     expect(notaryRefusal(w.db, w.proposalId)).toContain("version 1 is not the genesis policy pinned outside the database");
+    // A policy chain that does not stand is a tamper (review C4): its own check, and critical for the guard.
+    expect(notaryRefusalDetail(w.db, w.proposalId)?.check).toBe("notary_tampered");
     await pay();
+    expect(checks(w.db)).toContain("notary_tampered");
+    expect(tamper(w.db)?.severity).toBe("critical");
 
     // B. The real version 1 restored and the attacker's appended as version 2: not signed by the CFO keys version 1 pins.
     w.db.prepare("DELETE FROM notary_policy_links").run();
@@ -358,6 +379,35 @@ describe("the CFO's key and the notary policy cannot be changed from Cloudflare'
     adopt(new Date(Date.now() + 25 * 3_600_000));
     expect(events(w.db, "notary.policy_adopted")).toHaveLength(2);
     expect(notaryRequirement(w.db)!.doc.version).toBe("2");
+  }, 60_000);
+
+  it("after a policy change, a co-signature under the earlier verified version is old, not forged: refused, not enough co-signatures yet (sentinel-notary)", async () => {
+    const w = await notaryWorld();
+    const rid = w.terms.transfer_request_id;
+    const v1 = policyOf(w);
+    // N1 co-signed under version 1; then the policy changes (N3 offline throughout).
+    const oldCos = cosign(w.notaries.N1.keys, shaOf(w), v1, rid, new Date().toISOString());
+    const pins = { N1: pinOf(w.notaries.N1.keys), N2: pinOf(w.notaries.N2.keys), N3: pinOf(w.notaries.N3.keys) };
+    const changed = proposeNotaryEnrolment(w.db, { company: COMPANY, version: "2", policy: POLICY(w), quorum: defaultQuorum(pins, "100.00", "200.00") });
+    await approveWith(w.db, w.cfo, changed.proposal_id);
+    const bundle = notaryEnrolmentBundle(w.db, changed.proposal_id);
+    const receipts: PolicyReceipt[] = [];
+    for (const n of ["N1", "N2"] as const) receipts.push((JSON.parse((await w.notaries[n].transport(`${URLS[n]}/v1/enrol`, JSON.stringify(bundle))).text) as { receipt: PolicyReceipt }).receipt);
+    const later = new Date(Date.now() + 25 * 3_600_000);
+    adoptNotaryPolicy(w.db, { terms: bundle.terms, assertions: bundle.assertions, receipts, urls: { N1: URLS.N1, N2: URLS.N2 } }, "cli", later);
+    expect(notaryRequirement(w.db)!.doc.version).toBe("2");
+    clear(w);
+    store(w, oldCos);
+    // Refused (it counts under no policy in force), but as "not enough co-signatures yet", never as a forgery.
+    expect(notaryRefusalDetail(w.db, w.proposalId, later)).toMatchObject({ check: "notary_unsigned", reason: expect.stringContaining("under an earlier version of the notary policy") });
+    // The same, with a signature that does not verify: forged, whatever version it names.
+    clear(w);
+    store(w, { ...oldCos, ed25519: oldCos.ed25519.slice(0, -4) + (oldCos.ed25519.endsWith("AAAA") ? "BBBB" : "AAAA") });
+    expect(notaryRefusalDetail(w.db, w.proposalId, later)?.check).toBe("notary_tampered");
+    // From a key no version ever pinned, under version 1: forged.
+    clear(w);
+    store(w, cosign(inProcessNotary().keys, shaOf(w), v1, rid, new Date().toISOString()));
+    expect(notaryRefusalDetail(w.db, w.proposalId, later)?.check).toBe("notary_tampered");
   }, 60_000);
 });
 

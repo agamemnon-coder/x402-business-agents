@@ -54,8 +54,9 @@ const SEED_BYTES = 32;
 const SALT_BYTES = 16;
 const SHARED_SECRET_BYTES = 32;
 
-let lib: Promise<Lib> | null = null;
-const loadHqc = (): Promise<Lib> => (lib ??= import("@webpqc/hqc").catch((e: unknown) => { lib = null; throw e; }));
+/** The library once loaded, never the promise of it (cloud/src/oncePerDb.ts). */
+let lib: Lib | null = null;
+const loadHqc = async (): Promise<Lib> => (lib ??= await import("@webpqc/hqc"));
 
 function need(what: string, got: Uint8Array, len: number): void {
   if (!(got instanceof Uint8Array) || got.length !== len) throw new KemError("bad_length", `${what} is ${got?.length ?? "no"} bytes, not ${len}`);

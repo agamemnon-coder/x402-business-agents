@@ -19,17 +19,31 @@ export type AgentCardsAnswer =
   | { source: "airwallex-sandbox"; read_at: string; cut: boolean; summary: { ok: boolean; text: string }; agents: unknown[] }
   | { source: "unavailable"; reason: string; checked_at: string };
 
+/** How long a visitor waits for another's read of the same list before reading it alone. */
+export const READ_WAIT_MS = 4_000;
+const LOOK_EVERY_MS = 50;
+
 let cache: { at: number; body: AgentCardsAnswer } | null = null;
-/** The list under way, if any: reads at the same moment share it (security review, 16 Nov). */
-let inflight: Promise<AgentCardsAnswer> | null = null;
+/**
+ * When the read under way began, if any: reads at the same moment make one list (security review, 16 Nov). Its time
+ * and never its promise: that belongs to the visitor who made it, and never settles once they have left (21 December
+ * 2026, cloud/src/oncePerDb.ts). The others look for its answer in the cache, on their own timers.
+ */
+let reading: { at: number } | null = null;
 
 /** The live answer, cached a minute. `ask` is the card desk's one method. */
 export async function agentCardsLive(ask: (a: CardsAsk) => Promise<CardsAnswer>, opts: { off?: boolean; now?: () => number } = {}): Promise<AgentCardsAnswer> {
   const now = opts.now ?? Date.now;
   if (opts.off) return { source: "unavailable", reason: "live reads are switched off", checked_at: new Date(now()).toISOString() };
-  if (cache && now() - cache.at < TTL_MS) return cache.body;
-  inflight ??= readOnce(ask, now).finally(() => { inflight = null; });
-  return inflight;
+  const came = Date.now();
+  for (;;) {
+    if (cache && now() - cache.at < TTL_MS) return cache.body;
+    const t = Date.now();
+    if (!reading || t - reading.at >= READ_WAIT_MS || t - came >= READ_WAIT_MS) break;
+    await new Promise((r) => setTimeout(r, LOOK_EVERY_MS));
+  }
+  const mine = reading = { at: Date.now() };
+  try { return await readOnce(ask, now); } finally { if (reading === mine) reading = null; }
 }
 
 async function readOnce(ask: (a: CardsAsk) => Promise<CardsAnswer>, now: () => number): Promise<AgentCardsAnswer> {
@@ -43,7 +57,9 @@ async function readOnce(ask: (a: CardsAsk) => Promise<CardsAnswer>, now: () => n
       agents: sets.map((s) => ({ agent: s.agent, policy: s.policy, in_sync: s.in_sync, live: s.live ? shown(s.live) : null, older: s.older.map((o) => ({ ...shown(o.card), frozen: o.frozen })) })),
     };
   }
+  // A read that failed never replaces an answer another visitor got meanwhile.
+  if (body.source === "unavailable" && cache?.body.source === "airwallex-sandbox" && now() - cache.at < TTL_MS) return cache.body;
   cache = { at: now(), body };
   return body;
 }
-export const resetAgentCardsCache = () => { cache = null; inflight = null; };
+export const resetAgentCardsCache = () => { cache = null; reading = null; };

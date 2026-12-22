@@ -204,10 +204,12 @@ describe("prepareDb: the schema and its migrations on any handle", () => {
     expect(master(raw)).toEqual(master(openDb(":memory:")));
   });
 
-  it("neither the schema steps nor the handle import anything at run time (no Node module in a Durable Object)", () => {
-    for (const file of ["../src/db/migrate.ts", "../src/db/doSql.ts"]) {
+  it("neither the schema steps nor the handle import a Node module (no Node module in a Durable Object)", () => {
+    // The handle's one import at run time says which ledger it is (the payout lock's key), and that file imports nothing.
+    const allowed = { "../src/db/migrate.ts": [], "../src/db/doSql.ts": ['import { handleOfStorage } from "./sameLedger.js";'], "../src/db/sameLedger.ts": null };
+    for (const [file, more] of Object.entries(allowed)) {
       const imports = readFileSync(new URL(file, import.meta.url), "utf8").split("\n").filter((line) => /^\s*(import|export)\b.*\bfrom\b/.test(line) || /\b(require|import)\(/.test(line));
-      expect(imports, file).toEqual(['import type { DB } from "./open.js";']);
+      expect(imports, file).toEqual(more ? ['import type { DB } from "./open.js";', ...more] : []);
     }
   });
 

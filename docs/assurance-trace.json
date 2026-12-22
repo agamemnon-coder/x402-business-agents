@@ -1,6 +1,6 @@
 {
   "schema": "purser.assurance-trace/v1",
-  "latest_release": "v1.8.1",
+  "latest_release": "v2.0.0",
   "rows": [
     {
       "invariant": "Above its limit, an agent's payment needs the CFO's passkey signature over the exact terms.",
@@ -125,22 +125,22 @@
         {
           "file": "src/lib/terms.ts",
           "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/notary/guard.ts",
-          "last_commit": "608da1e77a5de975d1fa710d4d44a8dcffa44708",
-          "release": "v1.8.0"
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "release": null
         },
         {
           "file": "src/passkey/pqLeg.ts",
           "last_commit": "7c813b267f3ed31bc793ad19be92c23af7031071",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/passkey/pqLegGuard.ts",
           "last_commit": "2e8c87c904caeac3d2620a1cbe3002f46304ebc6",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/passkey/spc.ts",
@@ -150,17 +150,17 @@
         {
           "file": "src/passkey/webauthn.ts",
           "last_commit": "e2a835581b26bf5eeca843feea9216af431b079e",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
           "file": "src/policy/pqPolicyRule.ts",
           "last_commit": "2e8c87c904caeac3d2620a1cbe3002f46304ebc6",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/secondChannel.ts",
@@ -226,10 +226,15 @@
         {
           "fn": "createProposal",
           "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "submitSealRefusal",
+          "file": "src/policy/submitSeal.ts"
         }
       ],
       "tests": [
         "test/one-cent-three-locks.test.ts",
+        "test/submit-seal.test.ts",
         "test/notary-execution.test.ts",
         "test/browser/judge-try.check.ts",
         "test/terms-v3.test.ts"
@@ -251,12 +256,12 @@
         {
           "file": "src/lib/terms.ts",
           "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/lib/termsBinding.ts",
           "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/notary/cosignature.ts",
@@ -266,17 +271,22 @@
         {
           "file": "src/payouts/requestId.ts",
           "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "release": null
+        },
+        {
+          "file": "src/policy/submitSeal.ts",
+          "last_commit": "f72b4308c3bd22d987b39d487ae58e946c34d472",
           "release": null
         },
         {
           "file": "src/policy/termsV3.ts",
           "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/tokenize/record.ts",
@@ -320,17 +330,17 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
           "file": "src/policy/cards.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": null
+          "last_commit": "74d65b6fbaec4e451e628441248a89ccd906f55f",
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
           "release": null
         }
       ],
@@ -388,8 +398,8 @@
       "files": [
         {
           "file": "src/claude/reader.ts",
-          "last_commit": "fdd450a0f08791bfa14c71fbf8244121770ecc98",
-          "release": "v1.8.0"
+          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
+          "release": null
         },
         {
           "file": "src/claude/tools.ts",
@@ -397,7 +407,7 @@
           "release": "v1.5.4"
         }
       ],
-      "shipped": true
+      "shipped": false
     },
     {
       "invariant": "A canary account is never paid, proposed or added, and raises the alert.",
@@ -470,31 +480,31 @@
         {
           "file": "src/agents/loop.ts",
           "last_commit": "330bb971694c4a2fe10b32fbb1d75d5ad870a457",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "74ea4d7a21854d075776e37153d2e8811c3c1ea9",
+          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
           "release": null
         },
         {
           "file": "src/ap/vendors.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "cce4f1f1ef03d8756d6423c8b258a95c49bffc86",
-          "release": "v1.7.1"
+          "last_commit": "d445149cb851a6457add47612b906d7f48932541",
+          "release": null
         },
         {
           "file": "src/ops/health.ts",
-          "last_commit": "d73ffb551b82f06e6cdd232feb532d369cd3c9e3",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
           "release": null
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
@@ -509,12 +519,12 @@
         },
         {
           "file": "src/policy/hashFirst.ts",
-          "last_commit": "16af822fdb9e481037d0eb25720346697137f83e",
-          "release": "v1.8.0"
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "release": null
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         }
       ],
@@ -546,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
@@ -608,10 +618,46 @@
         {
           "fn": "companyDefaultsFor",
           "file": "src/policy/companyDefaults.ts"
+        },
+        {
+          "fn": "verificationRefusal",
+          "file": "src/policy/changeVerification.ts"
+        },
+        {
+          "fn": "deniedChangeRefusal",
+          "file": "src/policy/changeVerification.ts"
+        },
+        {
+          "fn": "vopBeforePaying",
+          "file": "src/policy/vop.ts"
+        },
+        {
+          "fn": "vopRefusal",
+          "file": "src/policy/vop.ts"
+        },
+        {
+          "fn": "askPayeeBankAgain",
+          "file": "src/policy/vop.ts"
+        },
+        {
+          "fn": "codeFindings",
+          "file": "src/ap/checkerCore.ts"
+        },
+        {
+          "fn": "cloneHoldRefusal",
+          "file": "src/policy/cloneHold.ts"
+        },
+        {
+          "fn": "releaseCloneMatch",
+          "file": "src/ap/inbox.ts"
         }
       ],
       "tests": [
         "test/invoice-duplicate-key.test.ts",
+        "test/ap-cloned-invoice.test.ts",
+        "test/payee-change-verification.test.ts",
+        "test/payee-add-verification.test.ts",
+        "test/vop-wired.test.ts",
         "test/fraud.test.ts",
         "test/payee-change.test.ts",
         "test/payee-cooling.test.ts",
@@ -629,21 +675,41 @@
         {
           "file": "src/agents/euroBill.ts",
           "last_commit": "21044abc45ec37d79ba5e815b686b637b90b7c48",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/agents/invoice.ts",
           "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "release": "v1.9.0"
+        },
+        {
+          "file": "src/ap/checkerCore.ts",
+          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "release": null
+        },
+        {
+          "file": "src/ap/inbox.ts",
+          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
           "release": null
         },
         {
           "file": "src/policy/callbackVerify.ts",
-          "last_commit": "62af8065efbb6c20219f07f7a163c6a4b96896fd",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "release": null
+        },
+        {
+          "file": "src/policy/changeVerification.ts",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "release": null
+        },
+        {
+          "file": "src/policy/cloneHold.ts",
+          "last_commit": null,
           "release": null
         },
         {
           "file": "src/policy/companyDefaults.ts",
-          "last_commit": "2e8c87c904caeac3d2620a1cbe3002f46304ebc6",
+          "last_commit": "2fbea6efeee4b7bd1840beea0462adda17470249",
           "release": null
         },
         {
@@ -653,12 +719,17 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         },
         {
           "file": "src/policy/payeeCooling.ts",
           "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "release": "v1.9.0"
+        },
+        {
+          "file": "src/policy/vop.ts",
+          "last_commit": "9b52713a30e63e296428a974c5351d19c92a7eff",
           "release": null
         }
       ],
@@ -731,41 +802,41 @@
         {
           "file": "src/executors/policyChange.ts",
           "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/guard/guard.ts",
-          "last_commit": "9f29259c724db6972dc3d64d4f387616b13f32e1",
+          "last_commit": "83a22d012140fc640b31c0884330c5bfca44ca8a",
           "release": null
         },
         {
           "file": "src/guard/runner.ts",
-          "last_commit": "9f29259c724db6972dc3d64d4f387616b13f32e1",
+          "last_commit": "c506b752f45933a8b86e4661cfebd36e56efa1d8",
           "release": null
         },
         {
           "file": "src/ops/alarmNotice.ts",
           "last_commit": "9f29259c724db6972dc3d64d4f387616b13f32e1",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/alarmPause.ts",
           "last_commit": "738fc384d7abc40854fdc8a80f297ec45c7d99af",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/emergencyStop.ts",
           "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": null
+          "release": "v1.9.0"
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
           "release": null
         },
         {
           "file": "src/policy/rules.ts",
-          "last_commit": "21044abc45ec37d79ba5e815b686b637b90b7c48",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
           "release": null
         }
       ],

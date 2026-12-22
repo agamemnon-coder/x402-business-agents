@@ -241,6 +241,16 @@ export const PILOT_JS = `(function () {
     var parts = typeof m === "string" ? m.split(" ") : [], at = Number(parts[1]);
     return parts.length === 2 && parts[0] === p && isFinite(at) && Date.now() - at >= 0 && Date.now() - at < ${SIGNIN_MARK_TTL_MS};
   }
+  // 21 Dec 2026: from the trial's report (/pilot, "Book a real pilot"), the name and e-mail its sign-in gave, this tab
+  // only, read once; the fields filled where empty, nothing sent.
+  (function () {
+    var p = null;
+    try { p = JSON.parse(sessionStorage.getItem("purser.pilot-prefill") || "null"); sessionStorage.removeItem("purser.pilot-prefill"); } catch (x) { p = null; }
+    if (!p || typeof p !== "object") return;
+    var n = form.elements.namedItem("name"), e = form.elements.namedItem("email");
+    if (n && !n.value && typeof p.name === "string") n.value = p.name.slice(0, ${PILOT_LIMITS.name});
+    if (e && !e.value && typeof p.email === "string") e.value = p.email.slice(0, ${PILOT_LIMITS.email});
+  })();
   if (sso) {
     PROVIDERS.forEach(function (p) { var a = document.getElementById("pilot-" + p); if (a && a.addEventListener) a.addEventListener("click", function () { mark(p); }); });
     if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad");

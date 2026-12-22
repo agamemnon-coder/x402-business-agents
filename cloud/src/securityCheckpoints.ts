@@ -37,6 +37,7 @@
 // platform's; each checkpoint it then makes names its company again.
 import { createHash } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { oncePerDb } from "./oncePerDb.js";
 import { COMPOSITE_SCHEME, publicOf, verifyComposite, type CompositeKey } from "../../src/crypto/compositeSig.js";
 import { logEvent } from "./log.js";
 import { cloudPqReady, companySigner, companyVerifyKeys } from "./pqSigning.js";
@@ -64,12 +65,7 @@ const sha256Hex = (s: string) => createHash("sha256").update(s).digest("hex");
 const statementBytes = (s: Statement) => enc.encode(jcs(s as unknown as Json));
 const eventHash = (prev: string, e: EventRow) => sha256Hex(prev + jcs({ id: e.id, at: e.at, kind: e.kind, actor: e.actor, detail_json: e.detail_json }));
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function table(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) { p = sql.run(SECURITY_CHECKPOINTS_TABLE).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; }); ready.set(sql, p); }
-  return p;
-}
+const table = oncePerDb([SECURITY_CHECKPOINTS_TABLE]);
 
 const rowsOf = async (sql: Sql, tenantId: string) =>
   sql.all<Row>("SELECT n, id, at, events, head, statement, sig_ed25519, sig_ml_dsa_65, key_id FROM security_checkpoints WHERE tenant_id = ? ORDER BY n", [tenantId]);

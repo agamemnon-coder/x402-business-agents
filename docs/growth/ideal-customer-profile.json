@@ -1,0 +1,11 @@
+{
+  "about": "Who Purser looks for. Edit the words here; the Fit agent in /inbox asks exactly these questions, and code decides from the answers. weight: must (a no means no fit, all yes means fit), should (nice to know before you write) or plus (a reason to write first). Keep each id: letters and dashes only.",
+  "criteria": [
+    { "id": "europe", "weight": "must", "label": "A European company", "ask": "Is the company established in the EU, the EEA, the United Kingdom or Switzerland?" },
+    { "id": "size", "weight": "must", "label": "Roughly 10 to 250 people", "ask": "Does the page say how many people work there, and is that roughly 10 to 250?" },
+    { "id": "invoices", "weight": "must", "label": "Many supplier invoices", "ask": "Does the company plainly buy from many suppliers, for example stock, freight, parts, subcontractors or several locations?" },
+    { "id": "finance", "weight": "should", "label": "A CFO or finance lead", "ask": "Does the page name the role of a CFO, finance director, controller or head of finance? Quote the role only, never the person's name." },
+    { "id": "currencies", "weight": "plus", "label": "More than one currency", "ask": "Does the company buy or sell in more than one currency, or in countries with different currencies?" },
+    { "id": "airwallex", "weight": "plus", "label": "Uses Airwallex", "ask": "Does the page say the company uses Airwallex?" }
+  ]
+}

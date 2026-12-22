@@ -19,6 +19,7 @@
 // hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee) and
 // the currency's floor on fresh balances. Every stop is audited (transfer.replace_stopped).
 
+import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
@@ -190,7 +191,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;
-  const written = await exclusive(async (): Promise<string | null> => {
+  const written = await exclusive(db, async (): Promise<string | null> => {
     if (kind === "invoice_payment") {
       const why = await floorReasonNow(db, rail as unknown as AirwallexRail, t as InvoicePaymentTerms);
       if (why) return why;
@@ -211,12 +212,13 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
 
   // Review of 26 Nov: the holds again right before the create, so one set during the floor's round-trip (the emergency
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.
-  const heldAtCreate = holdNow();
+  // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, right before the send.
+  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? holdNow();
   if (heldAtCreate) {
     db.transaction(() => {
       db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")
         .run(HELD, `not sent: ${heldAtCreate}`.slice(0, 300), now().toISOString(), newId);
-      audit(db, "awx-executor", "transfer.held_before_create", newId, { before: "transfer", reason: heldAtCreate.slice(0, 300), proposal_id: proposalId, request_id: newId, replaces: original, amount: `${t.currency} ${t.amount}`, approval_sha256: sha }, now());
+      audit(db, "awx-executor", "transfer.held_before_create", newId, { before: "transfer", reason: heldAtCreate.slice(0, 300), proposal_id: proposalId, request_id: newId, replaces: original, amount: `${t.currency} ${t.amount}`, approval_sha256: sha, ...(heldAtCreate.startsWith(`${SUBMIT_SEAL}:`) ? { code: SUBMIT_SEAL } : {}) }, now());
     })();
     return stop("held", heldAtCreate);
   }

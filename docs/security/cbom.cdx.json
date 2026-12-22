@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:7eb7a1b6-b702-5cde-90bf-fc98bb45cf1f",
+  "serialNumber": "urn:uuid:b7b1f97a-07ed-505c-b80e-e1b65bcc35f9",
   "version": 1,
   "metadata": {
     "component": {
@@ -162,6 +162,9 @@
             "location": "src/bankkey/format.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/cli/frost.ts"
           },
           {
@@ -280,6 +283,9 @@
           },
           {
             "location": "src/engine/callbacks.ts"
+          },
+          {
+            "location": "src/engine/host.ts"
           },
           {
             "location": "src/erp/businessCentral.ts"
@@ -729,6 +735,9 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/holdActions.ts"
+          },
+          {
             "location": "cloud/src/keyLogView.ts"
           },
           {
@@ -759,6 +768,9 @@
             "location": "cloud/src/try/botCheck.ts"
           },
           {
+            "location": "cloud/src/try/pilotFive.ts"
+          },
+          {
             "location": "cloud/src/vaultView.ts"
           },
           {
@@ -774,6 +786,9 @@
             "location": "worker/src/edgeLimit.ts"
           },
           {
+            "location": "worker/src/growthDesk.ts"
+          },
+          {
             "location": "worker/src/inboxSession.ts"
           },
           {
@@ -781,6 +796,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"
@@ -1279,6 +1297,9 @@
             "location": "src/awx/standIn.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/chaos/money.ts"
           },
           {
@@ -1340,6 +1361,9 @@
           },
           {
             "location": "cloud/src/monitor.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFive.ts"
           },
           {
             "location": "worker/src/core.ts"
@@ -1467,6 +1491,9 @@
             "location": "cloud/src/try/agentsDemo.ts"
           },
           {
+            "location": "worker/src/pilotSeal.ts"
+          },
+          {
             "location": "worker/src/webPush.ts"
           },
           {
@@ -1579,6 +1606,9 @@
           },
           {
             "location": "cloud/src/tenantDek.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -3886,6 +3916,9 @@
             "location": "src/business/pilotRequest.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/chaos/money.ts"
           },
           {
@@ -3959,6 +3992,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/engine/host.ts"
           },
           {
             "location": "src/erp/auth.ts"
@@ -4150,6 +4186,9 @@
             "location": "src/witness/ots.ts"
           },
           {
+            "location": "cloud/src/a2aCounterparty.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -4219,6 +4258,9 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/holdActions.ts"
+          },
+          {
             "location": "cloud/src/oidc.ts"
           },
           {
@@ -4246,6 +4288,12 @@
             "location": "cloud/src/try/negotiatePage.ts"
           },
           {
+            "location": "cloud/src/try/pilotFive.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFivePage.ts"
+          },
+          {
             "location": "cloud/src/try/stage.ts"
           },
           {
@@ -4267,7 +4315,13 @@
             "location": "worker/src/core.ts"
           },
           {
+            "location": "worker/src/growthDesk.ts"
+          },
+          {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"

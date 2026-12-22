@@ -148,7 +148,8 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
     // One sessionStorage key since 21 Dec 2026 (surface review): which sign-in button this tab pressed, and when, read
     // once; listed on /privacy (BROWSER_STORAGE). Nothing else of the form or the person is kept in the browser.
-    expect([...PILOT_JS.matchAll(/sessionStorage\.(\w+)\(([^,)]*)/g)].map((m) => `${m[1]}(${m[2]})`)).toEqual(["setItem(MARK)", "getItem(MARK)", "removeItem(MARK)"]);
+    // 21 Dec 2026: and the trial's name and e-mail for this form, from /pilot (cloud/src/try/pilotFivePage.ts), read once.
+    expect([...PILOT_JS.matchAll(/sessionStorage\.(\w+)\(([^,)]*)/g)].map((m) => `${m[1]}(${m[2]})`)).toEqual(["setItem(MARK)", "getItem(MARK)", "removeItem(MARK)", "getItem(\"purser.pilot-prefill\")", "removeItem(\"purser.pilot-prefill\")"]);
     expect(PILOT_JS).toContain('var MARK = "purser.pilot-signin";');
     // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
     expect(PILOT_JS).not.toMatch(/mailto:|@[a-z0-9-]+\./i);

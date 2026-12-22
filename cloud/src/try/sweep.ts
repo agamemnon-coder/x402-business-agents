@@ -11,6 +11,61 @@ import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES } from "../tenant.js";
 import { pruneFeedback } from "./feedback.js";
 import { dropOldSalts } from "./start.js";
+import { LAZY_TENANT_TABLES, legalHold } from "../privacy.js";
+
+/**
+ * Why a test company's data must be kept (re-review, 22 Dec 2026), or null: "legal_hold" when a hold stands on it (POST
+ * /v1/admin/tenants/{id}/legal-hold promises no one's data is erased while it stands), "hold_unreadable" when whether one
+ * stands cannot be read (fail closed: kept). Asked just before every wipe, by the sweep and by "Delete now" (./pilotFive.ts).
+ */
+export async function keptByHold(sql: Sql, id: string): Promise<"legal_hold" | "hold_unreadable" | null> {
+  try { return (await legalHold(sql, id)) !== null ? "legal_hold" : null; } catch { return "hold_unreadable"; }
+}
+
+/**
+ * Tables beside the tenant tables that hold a test company's rows, deleted with it (each on its own: a database may not
+ * have one yet). The pilot in 5 minutes' (./pilotFive.ts) rows too, its shared report included: a report's link ends
+ * with its trial (pruneReports deletes one whose own end passed first).
+ */
+const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", ...LAZY_TENANT_TABLES];
+
+/**
+ * One test company erased: its documents and archive out of the document store, its rows out of every tenant table and
+ * the side tables, then the company marked swept (its visitor token and any session answer 410 from then on). The engine
+ * is wiped before (by the caller). Throws when a delete fails, before the mark, so a later sweep finishes it.
+ */
+export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; now: Date }): Promise<void> {
+  const { sql, blobs, id, now } = a;
+  for (const key of await blobs.list(`t/${id}/`)) await blobs.delete(key);
+  for (const key of await blobs.list(`exports/${id}/`)) await blobs.delete(key);
+  await sql.batch([
+    ...TENANT_TABLES.filter((t) => t !== "users").map((t) => ({ sql: `DELETE FROM ${t} WHERE tenant_id = ?`, params: [id] })),
+    { sql: "DELETE FROM challenges WHERE tenant_id = ?", params: [id] },
+    { sql: "DELETE FROM users WHERE tenant_id = ?", params: [id] },
+  ]);
+  // The security review's tables (30 Nov), on a database that may not have them yet: the engine's placement, its
+  // checkpoint resets and keys, and any waiting alert target; each one on its own. Only a table that does not exist yet
+  // is passed by; any other failure stops here, before the company is marked swept, so the next sweep tries again
+  // (money-path review, M3).
+  for (const table of [...new Set(SIDE_TABLES)]) {
+    try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch (e) {
+      if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    }
+  }
+  // Last: marked swept. Until here every step may be run again.
+  await sql.batch([
+    { sql: "UPDATE tenants SET name = '[swept]', closed_at = ? WHERE id = ?", params: [now.toISOString(), id] },
+    { sql: "UPDATE try_companies SET wiped_at = ? WHERE tenant_id = ?", params: [now.toISOString(), id] },
+  ]);
+}
+
+/**
+ * Shared trial reports past their end (./pilotFive.ts): deleted, except a company's under a legal hold (its link was
+ * revoked, its report kept). The holds unreadable: the whole delete fails and nothing is deleted (fail closed).
+ */
+async function pruneReports(sql: Sql, now: Date): Promise<number> {
+  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes; } catch { return 0; }
+}
 
 export const SWEEP_BATCH = 50;
 
@@ -20,9 +75,12 @@ export async function sweepTry(a: {
   settle?: (sql: Sql, now: Date) => Promise<unknown>;
 }): Promise<{ swept: string[]; salts_dropped: number; feedback_dropped: number }> {
   const { sql, blobs, now } = a;
-  const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
+  // A company under a legal hold is passed by (and asked again just before its wipe below): its data is kept until the
+  // hold is released, and the next sweep erases it then.
+  const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds) ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
   const swept: string[] = [];
   for (const { tenant_id: id } of due) {
+    if (await keptByHold(sql, id)) { logEvent("info", "try_sweep_legal_hold", { tenant: id }, now); continue; }
     if (a.engine) {
       try { await a.engine(id).wipe(); } catch (e) {
         logEvent("error", "try_sweep_wipe_failed", { tenant: id, error: e instanceof Error ? e.message : String(e) }, now);
@@ -31,26 +89,15 @@ export async function sweepTry(a: {
       }
     }
     try {
-      for (const key of await blobs.list(`t/${id}/`)) await blobs.delete(key);
-      for (const key of await blobs.list(`exports/${id}/`)) await blobs.delete(key);
-      await sql.batch([
-        ...TENANT_TABLES.filter((t) => t !== "users").map((t) => ({ sql: `DELETE FROM ${t} WHERE tenant_id = ?`, params: [id] })),
-        { sql: "DELETE FROM challenges WHERE tenant_id = ?", params: [id] },
-        { sql: "DELETE FROM users WHERE tenant_id = ?", params: [id] },
-        { sql: "UPDATE tenants SET name = '[swept]', closed_at = ? WHERE id = ?", params: [now.toISOString(), id] },
-        { sql: "UPDATE try_companies SET wiped_at = ? WHERE tenant_id = ?", params: [now.toISOString(), id] },
-      ]);
-      // The security review's tables (30 Nov), on a database that may not have them yet: the engine's placement, its
-      // checkpoint resets and keys, and any waiting alert target; each one on its own.
-      for (const table of ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations"]) {
-        try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch { /* no such table yet */ }
-      }
+      if (await keptByHold(sql, id)) { logEvent("info", "try_sweep_legal_hold", { tenant: id }, now); continue; }
+      await wipeTryCompany({ sql, blobs, id, now });
       swept.push(id);
     } catch (e) {
       logEvent("error", "try_sweep_failed", { tenant: id, error: e instanceof Error ? e.message : String(e) }, now);
     }
   }
   const salts = await dropOldSalts(sql, now);
+  await pruneReports(sql, now);
   // Feedback past its 180 days; a failure here is logged and never keeps the settlement below from running.
   let feedback = 0;
   try { feedback = await pruneFeedback(sql, now); } catch (e) { logEvent("error", "try_feedback_prune_failed", { error: e instanceof Error ? e.message : String(e) }, now); }

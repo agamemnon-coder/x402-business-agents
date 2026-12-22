@@ -10,7 +10,9 @@
 //              and some 40 MB for the EU list), shared by every company's engine in the isolate: the list is global.
 //   checked    D1 is asked which list is in force at most every SANCTIONS_RECHECK_MS per engine (one small row); a new
 //              upload is read then, an unchanged one is not read again.
-//   missing    nothing uploaded: the list counts as missing, which holds every payment above the limit to pay alone
+//   seeded     nothing stored, or an older list than this deployment's: the deployment's own file is stored first, through
+//              the upload's checks (../sanctionsList.ts seedSanctionsList); a file that fails them changes nothing.
+//   missing    nothing uploaded and no file to take it from: the list counts as missing, which holds every payment above the limit to pay alone
 //              (CFO policy sanctions.stale_hold: "above_limit" by default, "all", or "off" to only warn), as a stale list
 //              does: fail closed, never screened against nothing. /v1/health says so.
 //   unreadable a stored list whose parts do not check out, or a D1 that does not answer: the list already in force here
@@ -20,7 +22,7 @@
 // settles by looking up the request id and adopting exactly that payout; a fresh send is screened at the create.
 import { listState, sanctionsListMissing, useSanctionsList } from "../../../src/compliance/sanctions/screen.js";
 import { logEvent } from "../log.js";
-import { readStoredSanctionsList, storedListMeta } from "../sanctionsList.js";
+import { readStoredSanctionsList, seedSanctionsList, storedListMeta, type AssetReader } from "../sanctionsList.js";
 import type { Sql } from "../store.js";
 
 /** How long an engine goes without asking D1 which list is in force. */
@@ -29,7 +31,7 @@ export const SANCTIONS_RECHECK_MS = 5 * 60_000;
 export const NOT_UPLOADED = "no sanctions list was uploaded to Purser Cloud (POST /v1/admin/sanctions)";
 
 /** One engine's check of the list in force (an engine asks at most every SANCTIONS_RECHECK_MS). */
-export function cloudSanctionsList(sql: Sql, clock: () => number = Date.now): { ensure(): Promise<void> } {
+export function cloudSanctionsList(sql: Sql, clock: () => number = Date.now, asset?: AssetReader): { ensure(): Promise<void> } {
   let checkedAt = -Infinity;
   let running: Promise<void> | null = null;
   const check = async (): Promise<void> => {
@@ -41,6 +43,12 @@ export function cloudSanctionsList(sql: Sql, clock: () => number = Date.now): { 
       if (!listState(7).sha256) sanctionsListMissing(`the cloud's database did not answer (${(e as Error).message.slice(0, 120)})`);
       logEvent("warn", "sanctions_list_unread", { error: (e as Error).message.slice(0, 200) });
       return;
+    }
+    try {
+      meta = await seedSanctionsList(sql, asset, new Date(clock()));
+    } catch (e) {
+      // The file is not the committed list, or could not be stored: what was in force stays, and none means held.
+      logEvent("error", "sanctions_list_seed_refused", { error: (e as Error).message.slice(0, 200) });
     }
     if (!meta) { sanctionsListMissing(NOT_UPLOADED); return; }
     if (listState(7).sha256 === meta.sha256) return;

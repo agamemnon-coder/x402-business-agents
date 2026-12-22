@@ -14,6 +14,8 @@ import { actionBudget, claudeSpeak, type Budget } from "../../../src/negotiate/c
 import { d1Spend } from "../engine/spend.js";
 import type { Sql } from "../store.js";
 import { readSwitches } from "./switches.js";
+import { companyClaudeOff } from "../pilotReads.js";
+import { isPilotFive, trialSwitches } from "./pilotFiveCompany.js";
 import { z } from "zod";
 import { negotiate, recordedNegotiation, sceneFromInvoice, sceneOf, type BestOffer, type Negotiation, type Speak, type Turn } from "../../../src/negotiate/negotiate.js";
 import type { Scene } from "../../../src/negotiate/rails.js";
@@ -45,6 +47,14 @@ export function negotiateClaudeOf(sql: Sql, engineClaude: string | undefined, ke
     reserve: async () => {
       const switches = await readSwitches(sql).catch(() => ({}));
       const scope = await tryScopes(sql, tenantId).catch(() => null);
+      // A trial (./pilotFive.ts; re-review, 21 Dec 2026): its own pool and caps, and no Claude at all once its visitor
+      // chose "Read without AI". A row that cannot be read: no Claude (the recorded negotiation, labelled).
+      let trial: boolean;
+      try { trial = await isPilotFive(sql, tenantId); } catch { return { ok: false as const, reason: "company_off" as const }; }
+      if (trial) {
+        if (await companyClaudeOff(sql, tenantId)) return { ok: false as const, reason: "company_off" as const };
+        return d1Spend(sql, trialSwitches(switches), { tenantId, pool: "trial", address: scope?.addr ?? null }).reserve();
+      }
       return d1Spend(sql, switches, { tenantId, pool: scope?.pool ?? "smoke", address: scope?.addr ?? null }).reserve();
     },
     speak: (budget) => claudeSpeak(key, budget, fetcher, undefined, base),
@@ -58,6 +68,7 @@ export interface NegotiateCtx extends TryEngineCtx { env: TryEngineCtx["env"] & 
 export function reasonWords(reason: CappedReason | "not_set_up" | "failed", detail?: string): string {
   switch (reason) {
     case "switch_off": return "Claude is switched off on the demo right now.";
+    case "company_off": return "This company reads without AI, so the recorded negotiation is shown.";
     case "no_key": case "not_set_up": return "Claude is not set up on this deployment.";
     case "busy": return "Claude is busy with other visitors right now.";
     case "failed": return `Claude stopped answering mid-negotiation (${detail ?? "no answer"}).`;

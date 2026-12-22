@@ -17,12 +17,27 @@
 // What a company is told (invariant 4; security review, 16 Dec 2026): its own use and the caps, never what the other
 // companies moved. The sum across companies decides a payment's fate here and stays here: neither caps() nor a refusal's
 // words carry it (a company polling it would read each other company's payment, its amount and when, as the difference).
+import { freezeState } from "../platformFreeze.js";
+import { FROZEN_PREFIX } from "../../../src/lib/platformFreeze.js";
 import type { ActGuard, SpendKind } from "../../../src/airwallex/routedRail.js";
-import { ActCapReached } from "../../../src/airwallex/routedRail.js";
+import { ActCapReached, CompanyClosed } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import { companyMode, overCap, pilotSpendSql, pilotUse, SPEND_TABLE, type PilotCaps } from "../pilot.js";
 import { endedWords, pilotWindow } from "../pilotWindow.js";
+import { isPilotFive } from "../try/pilotFiveCompany.js";
+
+/**
+ * A trial of the pilot in 5 minutes (../try/pilotFive.ts) sends nothing to Airwallex, whatever the switches say
+ * (re-review, 21 Dec 2026): refused here by name, not only by the routes a trial is given. A row that cannot be read
+ * refuses as well. The words, or null for any other company.
+ */
+async function trialRefusal(sql: Sql, tenantId: string): Promise<string | null> {
+  try {
+    return (await isPilotFive(sql, tenantId)) ? TRIAL_WORDS : null;
+  } catch { return "whether this company is a trial could not be read: nothing is sent to Airwallex"; }
+}
+const TRIAL_WORDS = "a trial of the pilot in 5 minutes sends nothing to Airwallex: its payments stand on the simulated bank";
 
 export { SPEND_TABLE };
 const ready = new WeakSet<Sql>();
@@ -63,9 +78,30 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
   };
   const capsOf = (s: Switches) => ({ company: num(s, "awx_act_company_cents_day"), global: num(s, "awx_act_global_cents_day") });
 
+  /**
+   * A closed company sends nothing more (re-review, 22 Dec 2026): in its retention window its engine still opens to look
+   * up and adopt what is already at Airwallex (blocked() lets those reads through), but no money moves, also not a
+   * payment its resume would send again because the bank never had it, nor a batch made before it closed. Read on every
+   * call, never cached. A company that is not there, or a mark that cannot be read: nothing is sent.
+   */
+  const sendable = async (): Promise<void> => {
+    let row: { closed_at: string | null } | null;
+    try { row = await o.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [o.tenantId]); } catch {
+      throw new CompanyClosed("whether this company is closed could not be read; nothing is sent");
+    }
+    if (!row) throw new CompanyClosed("no such company; nothing is sent");
+    if (row.closed_at) throw new CompanyClosed("this company is closed: nothing more is sent to Airwallex");
+  };
+
   return {
+    sendable,
+
     async blocked() {
       if (!o.gateway) return "this deployment has no Airwallex gateway";
+      const trial = await trialRefusal(o.sql, o.tenantId);
+      if (trial) return trial;
+      // The platform freeze (../platformFreeze.ts), before anything else is asked: nothing is sent while it stands.
+      if ((await freezeState(o.sql)).on) return `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
       const s = await switches();
       if (!s) return "the switches could not be read";
       if (!on(s, "awx_act")) return "Airwallex actions are switched off (awx_act)";
@@ -77,8 +113,11 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
 
     async spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<boolean> {
       if (!Number.isSafeInteger(a.cents) || a.cents <= 0) throw new ActCapReached("an amount above zero is needed");
+      const trial = await trialRefusal(o.sql, o.tenantId);
+      if (trial) throw new ActCapReached(trial);
       const s = await switches();
       if (!s) throw new ActCapReached("the caps could not be read; nothing is sent");
+      await sendable();
       const c = capsOf(s);
       await table();
       // The pilot's own caps (../pilot.ts): read on every call, never cached; unreadable, nothing is sent.

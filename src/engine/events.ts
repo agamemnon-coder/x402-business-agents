@@ -177,6 +177,9 @@ const EVENTS: Record<string, Pick> = {
   "passkey.refused": NONE,
   "passkey.enrol_refused": NONE,
   "passkey.enrol_conflict": NONE,
+  // 21 Dec 2026: the post-quantum key's signature verified and kept beside the passkey's for this proposal
+  // (src/passkey/pqLeg.ts recordPqAssertion): the trial's note says "and a post-quantum key" only from this record.
+  "pq_leg.signed": NONE,
   // Proposals and approvals (src/policy/approvals.ts).
   "proposal.created": copy("kind"),
   "proposal.approved": copy("method"),
