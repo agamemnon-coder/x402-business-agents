@@ -143,7 +143,8 @@ describe("the site after v4", () => {
     // 15 Dec 2026 (the owner: "the 3× winner line"): /business 860, the award line under the pill, linked to /press (851 as built).
     // 21 Dec 2026 (the owner's second design): Home 690, every state of the live demo's bill and seal counted, though one shows
     // at a time (681 as built).
-    Object.assign(budget, { home: 690, business: 860, onePager: 600 });
+    // 22 Dec 2026 (the owner: the headline names AI and Face ID; "You hold the pen." once, at the end): Home 700 (693 as built).
+    Object.assign(budget, { home: 700, business: 860, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

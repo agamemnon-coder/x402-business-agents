@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import jsQRModule from "jsqr";
 import { describe, expect, it } from "vitest";
-import { CLOSING, DIFFERENTIATORS, IDEA, PROOF_SENTENCES } from "../src/config/brand.js";
+import { CLOSING, DIFFERENTIATORS, HERO, PROOF_SENTENCES } from "../src/config/brand.js";
+import { HOME_LEAD } from "../src/redesign/home.js";
 import { faceIdDecisions, loadRecord, payments, split, stopStory, stopsLine, timings } from "../src/redesign/run.js";
 import { CORE_LINE, METAL_LINE, QR_URL, REFUSAL_LINE, RULE_LINE, T0_SHORT, T0_STATUS, TWO_LOCKS_LINE, deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
@@ -125,9 +126,9 @@ describe("the core line", () => {
     for (const name of ["pitch", "demo-day", "deck"]) expect({ name, has: TEXT[name]!.includes(CORE_LINE) }).toEqual({ name, has: true });
     // The owner's centred top (13 Nov): the logo, the title, the pitch, the first sentence, the links, the badges, all in
     // the first 16 lines.
-    // 13 Dec 2026: the README opens with its hero banner, the idea its pitch (in the alt text and the picture).
+    // 22 Dec 2026: the README opens with its hero: Home's headline and the line under it (in the alt text and the picture).
     const top = SOURCES.README!.split("\n").slice(0, 16).join("\n");
-    expect(top).toContain(IDEA);
+    expect(top).toContain(`${HERO} ${HOME_LEAD}`);
     expect(SOURCES.README!).toContain(DIFFERENTIATORS[0]);
     // Since 13 Nov, evening (owner), the product tour is gone; the README's top links Try and Proof.
     expect(SOURCES.README!).not.toContain("https://purseragent.com/tour");
