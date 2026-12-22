@@ -74,7 +74,8 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
 4. **The file.** Only the approver downloads it (`TEST-<message id>.xml`). The bill reads "File ready, not paid yet". The page
    calls it a test file and says not to upload it to a real bank during the pilot.
 5. **The statement.** An owner or the approver adds a camt.053 file. A line that matches what was signed reads "Your bank
-   booked it on <date>"; one with another amount, currency or account asks a person to look, and nothing else changes.
+   booked it on <date>"; one with another amount, currency or account, or dated before the file was made
+   (22 December: perhaps an earlier payment of the same bill), asks a person to look, and nothing else changes.
 6. **A line that needs a person.** An owner who asked the bank records what it said, with their passkey over exactly the
    lines shown (`POST /v1/engine/proposals/{id}/own-bank-check`). The lines stay as recorded, the payout stays `FILED`, so
    the bill takes no second file and no other payment. A new line that does not match asks again.
@@ -100,7 +101,7 @@ cannot say that the file was made.
 statement.xml` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a camt.053
 statement strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
 and creditor IBAN: booked, pending, returned (with its reason), or flagged (amount, currency or IBAN mismatch, an unknown
-EndToEndId, a duplicate booking, a reversed return, a statement restating an entry differently). It records and flags only: no money moves, no file is resent, no payout or terms
+EndToEndId, a duplicate booking, a reversed return, a line dated before the file was made, a statement restating an entry differently). It records and flags only: no money moves, no file is resent, no payout or terms
 change, and the same statement twice changes nothing. [camt053.md](camt053.md).
 
 ## Verification of Payee
