@@ -147,7 +147,7 @@ label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-s
 
 const site = (p: string) => `${SITE_ORIGIN}${p}`;
 // The site's own header (src/redesign/ui.ts header, the shared layer): the same links and main button as every page.
-const HEADER = header(null, TRY_HEADER_LINKS);
+const HEADER = { en: header(null, TRY_HEADER_LINKS), nl: header(null, TRY_HEADER_LINKS, "nl") } as const;
 // The site's own footer too, its links absolute as the header's are (this page is also served on purser-try's address).
 const footerIn = (nl: boolean) => { const c = nl ? COPY_NL : COPY; return footer(nl ? "Wat deze pagina toont zijn de antwoorden van je eigen testomgeving." : "What this page shows are your own sandbox's answers.",
   [c.lede, c.signLine, nl ? "De handtekening is echt: de passkey van je eigen apparaat zet hem. De bank die de testkopie betaalt is nagebootst." : "The signature is real: your device's own passkey makes it. The bank that pays the test copy is simulated."], [], "", c.sandbox).replace(/href="\//g, `href="${SITE_ORIGIN}/`); };
@@ -477,7 +477,7 @@ export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"):
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(copy.lede)}"><meta name="robots" content="noindex">
 <title>${esc(nl ? "Probeer Purser met je facturen" : "Try Purser on your invoices")}</title>
-<style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}${FOOTER_NAV_CSS}${SITE_LAST_CSS}</style></head><body>${HEADER}<div class="w">${otherLanguage(PILOT_PATH, lang)}
+<style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}${FOOTER_NAV_CSS}${SITE_LAST_CSS}</style></head><body>${HEADER[lang]}<div class="w">${otherLanguage(PILOT_PATH, lang)}
 <main class="pilot" id="main"><nav class="side" id="side" aria-label="${nl ? "Stappen van de proef" : "Trial steps"}"><p>${nl ? "Stap 1 van 5" : "Step 1 of 5"}: ${esc(steps[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h1>${esc(copy.title)}</h1><p class="m">${esc(copy.lede)}</p></div></div><noscript><p class="m">${nl ? "Deze pagina heeft JavaScript nodig." : "This page needs JavaScript."}</p></noscript></section></main>
 </div>${FOOTER[lang]}<p class="sr" id="say" role="status" aria-live="polite"></p>
 <script type="module" nonce="${n}">${script}</script>
@@ -516,7 +516,7 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <title>${esc(copy.reportHead)}</title>
-<style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}${FOOTER_NAV_CSS}${SITE_LAST_CSS}.pilot{grid-template-columns:minmax(0,1fr)}</style></head><body>${HEADER}<div class="w">${path ? otherLanguage(path, lang) : ""}
+<style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}${FOOTER_NAV_CSS}${SITE_LAST_CSS}.pilot{grid-template-columns:minmax(0,1fr)}</style></head><body>${HEADER[lang]}<div class="w">${path ? otherLanguage(path, lang) : ""}
 <main class="pilot" id="main"><section>
 <div class="pt"><div><h1>${esc(copy.reportHead)}</h1><p class="m">${from} ${nl ? `${PILOT_FIVE_DAYS} dagen proberen in een testomgeving: er is niets betaald naar een echte rekening.` : `A ${PILOT_FIVE_DAYS}-day trial in a sandbox: nothing was paid to a real account.`}</p></div><button class="b p" type="button" id="print">${esc(copy.print)}</button></div>
 <div class="card sum"><div><span class="m s">${esc(x("Would pay itself"))}</span><b>${esc(money("EUR", (b.totals.would_pay / 100).toFixed(2)))}</b></div><div><span class="m s">${esc(x("Needs your signature"))}</span><b>${esc(money("EUR", (b.totals.needs_you / 100).toFixed(2)))}</b></div><div><span class="m s">${esc(x("Held"))}</span><b>${esc(money("EUR", (b.totals.held / 100).toFixed(2)))}</b></div></div>

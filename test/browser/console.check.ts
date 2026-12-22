@@ -330,7 +330,7 @@ await settle();
 const link = (await page.textContent("#invite-link")) ?? "";
 const inviteLink = new URL(link);
 const q = new URLSearchParams(inviteLink.hash.slice("#/enrol?".length));
-ok(inviteLink.origin === ORIGIN && inviteLink.hash.startsWith("#/enrol?") && [...q.keys()].sort().join(",") === "e,k", "an invite is a one-time link to this console, its secret after the #, naming no company (red team round 5)");
+ok(inviteLink.origin === ORIGIN && inviteLink.hash.startsWith("#/enrol?") && [...q.keys()].sort().join(",") === "e,k,l", "an invite is a one-time link to this console, its secret after the #, naming no company (red team round 5)");
 const { PNG } = require("pngjs") as typeof import("pngjs");
 const jsQR = require("jsqr") as typeof import("jsqr").default;
 const png = PNG.sync.read(await (await page.$("img.qr"))!.screenshot());

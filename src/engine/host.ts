@@ -1165,11 +1165,11 @@ export class EngineHost {
       db.exec(CONFIRMATIONS_TABLE);
       const now = this.now();
       const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string } | undefined;
-      if (!p || p.status !== "APPROVED") return { ok: false as const, reason: `${a.proposal_id} is not an approved payment that waits: nothing to release` };
+      if (!p || p.status !== "APPROVED") return { ok: false as const, reason: "This payment does not wait any more, so nothing was let go. It may be cancelled or paid already" };
       await this.holdSilent(a.proposal_id);
-      if (this.holdOf(a.proposal_id)?.state === "awaiting") return { ok: false as const, reason: `Purser is still telling your alert channels what was signed in ${a.proposal_id}: nothing to release yet` };
+      if (this.holdOf(a.proposal_id)?.state === "awaiting") return { ok: false as const, reason: "Purser is still telling your alert channels what was signed, so there is nothing to let go yet" };
       const moved = db.prepare("UPDATE engine_confirmations SET state = 'released', at = ?, by = ? WHERE proposal_id = ? AND state = 'held'").run(now.toISOString(), a.by.slice(0, 100), a.proposal_id).changes;
-      if (!moved) return { ok: false as const, reason: `${a.proposal_id} is not held for its confirmation: nothing to release` };
+      if (!moved) return { ok: false as const, reason: "This payment is not held, so there is nothing to let go" };
       audit(db, "human", "payment.hold_released", a.proposal_id, { by: a.by.slice(0, 100) }, now);
       await this.tell();
       return { ok: true as const, cooldown_until: cancelWindowOf(db, a.proposal_id)?.not_before ?? null };
@@ -2913,18 +2913,25 @@ export class EngineHost {
    * executed as; null when none was filed. Reading it makes no file: that is only made by execution. Each time it is
    * handed out an audit row says who took it (`by`) and for which payment; refused while the emergency stop is on, for a
    * payee blocked since and once a statement line shows it (fileReadRefusal), and before the register outside the ledger
-   * says it was made (src/payouts/outside.ts).
+   * says it was made (src/payouts/outside.ts). Nor after a pilot's last day (./deps `over`), nor while the payment is held
+   * because nobody was told of the signature: a file exists only once it was executed, so a hold with a file is a doubt.
    */
   async bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null> {
     const { db } = this.deps, f = bankFileOf(db, proposalId);
     if (!f) return null;
-    const why = fileReadRefusal(db, proposalId, this.now());
+    const no = async (): Promise<string | null> => {
+      if (this.holdOf(proposalId)) return "this payment is held until it is confirmed once more: the file is not handed out";
+      const over = await this.deps.over?.();
+      // Asked last: a stop or a block set while the pilot's window was read holds too.
+      return over ? over.replace("no payment was filed or sent", "the file is not handed out") : fileReadRefusal(db, proposalId, this.now());
+    };
+    const why = await no();
     if (why) return { refused: why };
     try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
       return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
     }
     // Read again after the wait: a stop or a block set meanwhile holds.
-    const late = fileReadRefusal(db, proposalId, this.now());
+    const late = await no();
     if (late) return { refused: late };
     const again = ownBankState(db, proposalId)?.reopened === true;
     audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());

@@ -25,6 +25,8 @@ import { BANK_FILE_KIND, bankFileOf, executeBankFile, pain001, proposeBankFilePa
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { execute } from "../src/executors/index.js";
 import { resuming } from "../src/policy/approvals.js";
+import { resumeInterrupted } from "../src/policy/saga.js";
+import type { OutsidePayouts } from "../src/payouts/outside.js";
 
 const XSD = fileURLToPath(new URL("./fixtures/iso20022/pain.001.001.09.xsd", import.meta.url));
 const RP = "purser.example";
@@ -201,6 +203,65 @@ describe("the bank file: one SEPA credit transfer file, only after the CFO's pas
       expect(statusOf(db, p.id)).toBe("EXECUTED");
       expect((await executeBankFile(db, p.id, NOW)).xml).toBe(f.xml);
     } finally { resuming.clear(); }
+  });
+
+  /** What Purser Cloud keeps outside the ledger, in memory, with a pilot's last day (cloud/src/pilotWindow.ts pilotOver). */
+  const register = () => {
+    const rows = new Map<string, { terms: string; made: boolean }>(), ENDED = "Your pilot ended on 2026-12-01: no payment was filed or sent";
+    const o = { ended: false, asked: 0, onKeep: () => {}, rows, ENDED };
+    const outside: OutsidePayouts = {
+      payeeAtAirwallex: () => false, atAirwallex: (fn) => fn(), findAtAirwallex: async () => undefined, sentToAirwallex: async () => [],
+      filed: async (ids) => ids.filter((i) => rows.has(i)).map((i) => ({ request_id: i, terms_sha256: rows.get(i)!.terms, bill_id: "", filed_at: "", made_at: rows.get(i)!.made ? "x" : null })),
+      keep: async (f) => { o.onKeep(); if (rows.has(f.requestId)) return false; rows.set(f.requestId, { terms: f.termsSha256, made: false }); return true; },
+      made: async (f) => { rows.set(f.requestId, { terms: f.termsSha256, made: true }); },
+      drop: async (f) => { if (!rows.get(f.requestId)?.made) rows.delete(f.requestId); },
+      over: async () => { o.asked++; return o.ended ? ENDED : null; },
+    };
+    return Object.assign(o, { outside });
+  };
+
+  it("begun before the pilot's last day and resumed after it: no file; with more days exactly one, the same bytes each time", async () => {
+    const { db, phone } = await ledger(), r = register();
+    const p = propose(db);
+    await sign(db, phone, p.id, p.hash);
+    db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(p.id);
+    r.ended = true;
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(NOW.getTime() + 600_000));
+    try {
+      const rail = { rail: { outside: r.outside } } as unknown as Parameters<typeof execute>[4];
+      const resume = () => resumeInterrupted(db, (d, id) => execute(d, id, undefined, undefined, rail), new Date());
+      for (let n = 0; n < 2; n++) expect(await resume()).toEqual([{ id: p.id, outcome: `error: ${r.ENDED}` }]);
+      expect([rows(db), bankFileOf(db, p.id), statusOf(db, p.id), r.rows.size]).toEqual([[], null, "EXECUTING", 0]);
+      r.ended = false;
+      expect(await resume()).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+      const f = bankFileOf(db, p.id)!;
+      expect(rows(db)).toEqual([expect.objectContaining({ request_id: p.terms.transfer_request_id, status: "FILED" })]);
+      expect(await resume()).toEqual([]);
+      expect((await executeBankFile(db, p.id, new Date(), r.outside)).xml).toBe(f.xml);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("the last day passes while the note outside the ledger is written: no file and no note, and it is not failed", async () => {
+    const { db, phone } = await ledger(), r = register();
+    const p = propose(db);
+    await sign(db, phone, p.id, p.hash);
+    r.onKeep = () => { r.ended = true; };
+    expect(await thrown(() => executeBankFile(db, p.id, NOW, r.outside))).toBe(r.ENDED);
+    expect([rows(db), bankFileOf(db, p.id), statusOf(db, p.id), r.rows.size]).toEqual([[], null, "EXECUTING", 0]);
+  });
+
+  it("a file that already stands is finished in the record after the last day, and no other is made", async () => {
+    const { db, phone } = await ledger(), r = register();
+    const p = propose(db);
+    await sign(db, phone, p.id, p.hash);
+    const f = await executeBankFile(db, p.id, NOW, r.outside);
+    // The crash: the file stands, the proposal's last step was never written.
+    db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(p.id);
+    r.ended = true;
+    expect(await executeBankFile(db, p.id, NOW, r.outside)).toMatchObject({ again: true, xml: f.xml });
+    expect(statusOf(db, p.id)).toBe("EXECUTED");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
   });
 
   it("is the engine's bank file rail: execute() files it without any Airwallex rail", async () => {

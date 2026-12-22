@@ -67,12 +67,20 @@ export const MENU_LABEL = "Menu";
 export const LOGIN_URL = "https://app.purseragent.com/";
 export const LOGIN_LABEL = "Log in";
 
+/** The header's own words on a page drawn in Dutch; "Purser", the partners' names and Purser Cloud stay as they are. */
+const HEADER_NL: Readonly<Record<string, string>> = {
+  "For companies": "Voor bedrijven", Security: "Beveiliging", Docs: "Documentatie", Proof: "Bewijs", "For AI agents": "Voor AI-agents", Books: "Boeken",
+  [PILOT_LABEL]: "Probeer je facturen", [LOGIN_LABEL]: "Inloggen", "Skip to content": "Naar de inhoud", "Purser, home": "Purser, home", Main: "Hoofdmenu",
+};
+/** A word of the header in the page's language: English is the word itself, so an English page is what it was. */
+export const headerWord = (word: string, lang: "en" | "nl" = "en"): string => (lang === "nl" ? HEADER_NL[word] ?? word : word);
+
 /**
  * The phone's menu, the same markup in both navigations: a <details>, so it opens and closes without any script, by
  * touch, mouse or keyboard. Home and the header's four first, then the other pages.
  */
-export function menuHtml(current: string | null = null, /** A link's address on another origin (src/redesign/ui.ts HeaderLinks); its own href without. */ hrefOf: (key: string, href: string) => string = (_k, h) => h): string {
-  const a = (key: string, href: string, label: string) => `<a href="${hrefOf(key, href)}"${key === current ? ' aria-current="page"' : ""}>${label}</a>`;
+export function menuHtml(current: string | null = null, /** A link's address on another origin (src/redesign/ui.ts HeaderLinks); its own href without. */ hrefOf: (key: string, href: string) => string = (_k, h) => h, lang: "en" | "nl" = "en"): string {
+  const a = (key: string, href: string, label: string) => `<a href="${hrefOf(key, href)}"${key === current ? ' aria-current="page"' : ""}>${headerWord(label, lang)}</a>`;
   return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("pilot", PILOT_PATH, PILOT_LABEL)}</div></details>`;
 }
 

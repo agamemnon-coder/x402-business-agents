@@ -14,12 +14,12 @@
 // the stop: it never writes or lifts STOP_KEY, and stopState below reads the CFO's stop alone.
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { STOP_WORDS } from "../lib/stopWords.js";
 import { frozen, halt } from "./rules.js";
 
 /** The CFO policy's key of the emergency stop. */
 export const STOP_KEY = "freeze";
-/** Why nothing is paid while the stop is on, as the executors' holdReason says it. */
-export const STOP_WORDS = "the CFO pulled the emergency stop; nothing is paid until it is lifted";
+export { STOP_WORDS };
 
 export interface StopState {
   on: boolean;

@@ -239,7 +239,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
   // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
   const over = () => pilotOver(sql, tenantId, new Date());
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over()), filed: filedRegister(sql, tenantId) });
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over()), filed: { ...filedRegister(sql, tenantId), over } });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.

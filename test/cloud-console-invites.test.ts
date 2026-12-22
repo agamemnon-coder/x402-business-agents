@@ -36,7 +36,8 @@ async function fromLink(link: string) {
   expect(u.search).toBe("");
   expect(u.hash.startsWith("#/enrol?")).toBe(true);
   const q = new URLSearchParams(u.hash.slice("#/enrol?".length));
-  expect([...q.keys()].sort()).toEqual(["e", "k"]);
+  // Besides the secret only the language the page opens in: the person's own, else the company's.
+  expect([...q.keys()].sort()).toEqual(["e", "k", "l"]); expect(q.get("l")).toMatch(/^(nl|en)$/);
   const info = await c.req("POST", "/v1/auth/invite", { body: { enrolment_id: q.get("e"), token: q.get("k") } });
   return { tenant: info.json.tenant as string, enrolment_id: q.get("e")!, token: q.get("k")!, name: info.json.person as string };
 }
