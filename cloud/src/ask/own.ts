@@ -89,7 +89,10 @@ function why(i: Inv, lang: AskLang): string {
   if (!code && i.status === "needs_vendor") return W.w_new!;
   return W[(code && WHY[code]) || "w_person"]!;
 }
-const line = (i: Inv, lang: AskLang) => `${name(i.vendor)} ${name(i.invoice_no)}, ${amount(i.currency ?? "EUR", i.total ?? "0", lang)}`;
+const line = (i: Inv, lang: AskLang) => `${name(i.vendor).replace(/[()]/g, " ")} (${name(i.invoice_no).replace(/[()]/g, " ")}), ${amount(i.currency ?? "EUR", i.total ?? "0", lang)}`;
+
+/** The same as a row of a list: with its own number last, so the panel can make it a link to that invoice. */
+const row = (i: Inv, lang: AskLang, say = "") => `- ${line(i, lang)}${say} [${i.id}]`;
 
 /** Five are named; how many more there are is said, never left out. */
 const rest = (l: readonly unknown[], nl: boolean) => (l.length > 5 ? `\n- ${nl ? `en nog ${l.length - 5}` : `and ${l.length - 5} more`}` : "");
@@ -139,8 +142,8 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const i = await oneInvoice(db, idIn) as Inv | null;
     if (!i) return from("get_invoice", "Read one invoice", invs, nl ? `Er is geen factuur ${idIn} in je bedrijf [1].` : `There is no invoice ${idIn} in your company [1].`);
     const at = src(`Invoice ${i.id}`, `Factuur ${i.id}`, `invoices/${encodeURIComponent(i.id)}`);
-    const row = i.status === TO_SIGN ? await db.select<{ id: string; body_json: string }>("invoices", { id: i.id }, { limit: 1 }) : [];
-    const way = (await onTheWay(db, row)).get(i.id);
+    const raw = i.status === TO_SIGN ? await db.select<{ id: string; body_json: string }>("invoices", { id: i.id }, { limit: 1 }) : [];
+    const way = (await onTheWay(db, raw)).get(i.id);
     // A payment that was made and came back: the old date stays on the invoice, so it is said, and never read as paid.
     const back = i.paid_at && i.status !== "paid" ? (nl ? "Een eerdere betaling kwam terug. " : "An earlier payment came back. ") : "";
     const said = back + (i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
@@ -223,15 +226,15 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const going = await onTheWay(db, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 }));
     const late = items.filter((i) => unpaid(i) && (i.due_date ?? "9999") < today);
     if (!late.length) return from("list_invoices", "Read your invoices", invs, (nl ? "Er is geen factuur te laat [1]." : "No invoice is overdue [1].") + bound);
-    return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => `- ${line(i, lang)}, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}${going.has(i.id) ? (nl ? ", al getekend" : ", already signed") : ""}`).join("\n")}${rest(late, nl)}${bound}`);
+    return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => row(i, lang, `, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}${going.has(i.id) ? (nl ? ", al getekend" : ", already signed") : ""}`)).join("\n")}${rest(late, nl)}${bound}`);
   }
   if (Q.why.test(question) || Q.waits.test(question)) {
     // One already signed waits for its time or the bank, not for a person (../portalHome.ts).
     const gone = new Set(await signedOnTheWay(db, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 })));
     const sign = items.filter((i) => i.status === TO_SIGN && !gone.has(i.id)), held = items.filter((i) => HELD.has(i.status ?? ""));
     const out: string[] = [];
-    if (sign.length && !(/\b(held|vastgehouden|blocked|geblokkeerd)\b/i.test(question))) out.push(`${nl ? `${sign.length === 1 ? "Eén factuur wacht" : `${sign.length} facturen wachten`} op een handtekening [1]:` : `${sign.length === 1 ? "One invoice waits" : `${sign.length} invoices wait`} for a signature [1]:`}\n${sign.slice(0, 5).map((i) => `- ${line(i, lang)}`).join("\n")}${rest(sign, nl)}`);
-    if (held.length) out.push(`${nl ? `${held.length === 1 ? "Eén factuur wordt" : `${held.length} facturen worden`} vastgehouden [1]:` : `${held.length === 1 ? "One invoice is" : `${held.length} invoices are`} held [1]:`}\n${held.slice(0, 5).map((i) => `- ${line(i, lang)}: ${why(i, lang)}`).join("\n")}${rest(held, nl)}`);
+    if (sign.length && !(/\b(held|vastgehouden|blocked|geblokkeerd)\b/i.test(question))) out.push(`${nl ? `${sign.length === 1 ? "Eén factuur wacht" : `${sign.length} facturen wachten`} op een handtekening [1]:` : `${sign.length === 1 ? "One invoice waits" : `${sign.length} invoices wait`} for a signature [1]:`}\n${sign.slice(0, 5).map((i) => row(i, lang)).join("\n")}${rest(sign, nl)}`);
+    if (held.length) out.push(`${nl ? `${held.length === 1 ? "Eén factuur wordt" : `${held.length} facturen worden`} vastgehouden [1]:` : `${held.length === 1 ? "One invoice is" : `${held.length} invoices are`} held [1]:`}\n${held.slice(0, 5).map((i) => row(i, lang, `: ${why(i, lang)}`)).join("\n")}${rest(held, nl)}`);
     if (!out.length) out.push(!items.length ? (nl ? "Er wacht niets op je. Je hebt nog geen facturen [1]." : "Nothing waits for you. You have no invoices yet [1].") : nl ? "Er wacht niets op je en er wordt niets vastgehouden [1]." : "Nothing waits for you and nothing is held [1].");
     return from("list_invoices", "Read your invoices", invs, out.join("\n") + bound);
   }

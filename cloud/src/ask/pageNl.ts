@@ -76,7 +76,7 @@ export const ASK_PAGE_COPY_NL = {
   kbd: "⌘K",
   actionsLabel: "Acties",
   steps: { read: "Lezen", check: "Controleren", approve: "Goedkeuren", pay: "Betalen" },
-  stepSub: { readCode: "Door de code van Purser", readAgent: "Door de agent", check: "Beleid en risico", checkFlag: "Gemarkeerd voor een mens", approveNow: "Jouw akkoord", approveDone: "Goedgekeurd", approveBlocked: "Niet bereikt", pay: "Nagebootste bank", payDone: "Betaald" },
+  stepSub: { readCode: "Door de code van Purser", readAgent: "Door AI", check: "Beleid en risico", checkFlag: "Gemarkeerd voor een mens", approveNow: "Jouw akkoord", approveDone: "Goedgekeurd", approveBlocked: "Niet bereikt", pay: "Nagebootste bank", payDone: "Betaald" },
   vRead: "Gelezen", vCheck: "Gecontroleerd (beleid en risico)", vCheckFlag: "Gecontroleerd: gemarkeerd", vApprove: "Goedkeuring van de CFO (Face ID)", vApproveNow: "Vraagt de handtekening van de CFO", vPay: "Betaling uitvoeren",
   evInvoice: "De factuur en haar audittrail, in Purser Cloud",
   evPolicy: "Hoe het beleid van de CFO beslist",

@@ -18,7 +18,7 @@ import { BRAND_LOGOS } from "../brandLogos.gen.js";
 import { AIRWALLEX_LOGO_SRC } from "../../../src/ui/builtOn.js";
 import { ASK_CONTEXT_KINDS, ASK_NAV, CONTEXT_ID, OPEN_APPROVAL, OPEN_APPROVAL_LABEL, approvalHash, contextJs, contextLabel, parseContext, ownQuestions, quickActions, type AskContext } from "./context.js";
 import { askGeoHead } from "../geo.js";
-import { EXTRAS_CSS, EXTRAS_JS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "./extras.js";
+import { EXTRAS_CSS, EXTRAS_JS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LOOK_CSS } from "./extras.js";
 import { ASK_CONNECTIONS_NL, ASK_CONTEXT_NL, ASK_PAGE_COPY_NL, ASK_READS_NL, ASK_SKILLS_NL } from "./pageNl.js";
 
 export const ASK_PATH = "/ask";
@@ -105,7 +105,7 @@ export const ASK_PAGE_COPY = {
   kbd: "⌘K",
   actionsLabel: "Actions",
   steps: { read: "Read", check: "Check", approve: "Approve", pay: "Pay" },
-  stepSub: { readCode: "By Purser's code", readAgent: "By the agent", check: "Policy & risk", checkFlag: "Flagged for a person", approveNow: "Your sign-off", approveDone: "Approved", approveBlocked: "Not reached", pay: "Simulated bank", payDone: "Paid" },
+  stepSub: { readCode: "By Purser's code", readAgent: "By AI", check: "Policy & risk", checkFlag: "Flagged for a person", approveNow: "Your sign-off", approveDone: "Approved", approveBlocked: "Not reached", pay: "Simulated bank", payDone: "Paid" },
   vRead: "Read", vCheck: "Checked (policy & risk)", vCheckFlag: "Checked: flagged", vApprove: "CFO approval (Face ID)", vApproveNow: "Requires the CFO's signature", vPay: "Execute payment",
   evInvoice: "The invoice and its audit trail, in Purser Cloud",
   evPolicy: "How the CFO's policy decides",
@@ -382,10 +382,28 @@ function citeOrder(text, sources) {
 }
 // The answer's text with its citations renumbered so (kept in the conversation, which is drawn later without its sources).
 function renumbered(text, sources) { const order = citeOrder(text, sources); return text.replace(/\[(\d{1,2})\]/g, (m, n) => (order.has(Number(n)) ? '[' + order.get(Number(n)) + ']' : m)); }
+// Inside a company a source is a quiet link after its sentence: a page of its own opens in the console, Purser's site in a new tab.
+function goes(a, hash) { a.href = '/' + hash; a.addEventListener('click', (e) => { e.preventDefault(); parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin); }); return a; }
+function ref(s) {
+  const hash = cloudHash(s.url), out = !hash && okHost(s.url), a = el(hash || out ? 'a' : 'span', 'ref', s.title);
+  if (hash) goes(a, hash); else if (out) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; }
+  return a;
+}
+// An amount never breaks between its sign and its figures.
+const AMOUNT = /((?:€|\b[A-Z]{3})[\u00a0 ]?\d[\d.,]*\d)/;
+function words(box, t) { t.split(AMOUNT).forEach((x, i) => { if (i % 2) box.append(el('span', 'nb', x)); else if (x) box.append(x); }); }
+// The lists code reads out (./own.ts): an invoice, "Supplier (number), amount: why [AP-1]", and a supplier's total, "Supplier: amount".
+const IROW = /^(.+) \(([^()]*)\), ((?:€|[A-Z]{3})\u00a0[\d.,]*\d)(?:[:,] (.+))? \[([A-Za-z0-9][A-Za-z0-9_.:-]{0,63})\]$/, SROW = /^(.+): ((?:€|[A-Z]{3})\u00a0[\d.,]*\d)$/;
+function irow(t) {
+  const m = IROW.exec(t), s = m ? null : SROW.exec(t); if (!m && !s) return null;
+  const li = el('li'), v = el('span', 'iv'); v.append(el('b', null, m ? m[1] : s[1])); if (m) v.append(el('small', null, m[2] + (m[4] ? ' · ' + m[4] : '')));
+  const row = m ? goes(el('a'), '#/invoices/' + encodeURIComponent(m[5])) : el('p'); row.append(v, el('span', 'amt', m ? m[3] : s[2])); li.append(row); return li;
+}
 // A citation [n]: a chip linking to its passage (a record of the demo company is a chip, not a link), shown as its number in order of use.
 function cite(n, sources, order) {
   const s = sources[n - 1];
   if (!s) return document.createTextNode('[' + n + ']');
+  if (own()) return ref(s);
   const shown = String((order && order.get(n)) || n);
   const docLink = s.kind !== 'data' && okHost(s.url);
   // 26 Nov (Max: "make the citations readable"): its number and a short name of its source ("Demo company", "Security").
@@ -422,15 +440,23 @@ function link(box, u) {
 // One line of an answer as text: citations [n] as chips, **bold**, ` + "`code`" + String.raw`, and links to Purser's own sites as links.
 function inline(parent, text, sources, order) {
   const re = /\[(\d{1,2})\]|\*\*([^*\n]{1,120})\*\*|` + "`([^`\\n]{1,80})`" + String.raw`|https?:\/\/[^\s)<>\]]+/g;
-  let at = 0, m;
+  let at = 0, m; const refs = [];
   while ((m = re.exec(text))) {
     // "approve in <a page of Purser Cloud>": the words go, the link says them (an action, never a URL).
     let pre = text.slice(at, m.index);
     if (!m[1] && !m[2] && !m[3] && cloudHash(m[0]) && /\b(approve|review|sign)( it)? (it )?in\s*$/i.test(pre)) { pre = pre.replace(/[;,]?\s*\b(approve|review|sign)( it)? (it )?in\s*$/i, '.'); APPROVE = true; }
-    if (pre) parent.append(pre);
+    if (pre) words(parent, pre);
     if (m[1]) {
       // A citation keeps the punctuation after it on its line ("code [1]." never breaks before the full stop).
       const punct = /^[.,;:!?)]+/.exec(text.slice(m.index + m[0].length));
+      if (own()) {
+        // The source comes once, behind the paragraph, never between two sentences.
+        const last = parent.lastChild; if (last && last.nodeType === 3) last.data = last.data.trimEnd();
+        if (punct) { parent.append(punct[0].replace(':', '.')); re.lastIndex += punct[0].length; }
+        if (order && !order.said) order.said = new Set();
+        if (!order || !order.said.has(m[1])) { if (order) order.said.add(m[1]); refs.push(cite(Number(m[1]), sources, order)); }
+        at = re.lastIndex; continue;
+      }
       const nw = el('span', 'nw'); nw.append(cite(Number(m[1]), sources, order));
       if (punct) { nw.append(punct[0]); re.lastIndex += punct[0].length; }
       parent.append(nw);
@@ -445,7 +471,8 @@ function inline(parent, text, sources, order) {
     }
     at = m.index + m[0].length;
   }
-  if (at < text.length) parent.append(text.slice(at));
+  if (at < text.length) words(parent, text.slice(at));
+  for (const x of refs) parent.append(' ', x);
 }
 // The answer's text as paragraphs, "- " lists and "1. " steps.
 function draw(box, text, sources) {
@@ -460,6 +487,8 @@ function draw(box, text, sources) {
     if (item) {
       const k = bullet ? 'ul' : 'ol';
       if (!list || kind !== k) { list = el(k); kind = k; box.append(list); }
+      const row = own() && bullet ? irow(line.slice(item[0].length)) : null;
+      if (row) { list.className = 'irows'; list.append(row); continue; }
       const li = el('li'); inline(li, line.slice(item[0].length), sources, order); list.append(li);
     } else { list = null; const p = el('p'); inline(p, line, sources, order); box.append(p); }
   }
@@ -506,7 +535,7 @@ function day(iso) { const d = new Date(String(iso || '').slice(0, 10) + 'T12:00:
 function stepsOf(r) {
   const S2 = C.stepSub, paid = !!r.paid_at || r.status === 'paid', waits = r.status === 'waiting_cfo';
   return [
-    { k: C.steps.read, sub: r.read_by === 'claude' ? S2.readAgent : S2.readCode, st: 'done' },
+    { k: C.steps.read, sub: /^claude(-scan)?(:|$)/.test(r.read_by || '') ? S2.readAgent : S2.readCode, st: 'done' },
     { k: C.steps.check, sub: r.findings ? S2.checkFlag : S2.check, st: r.findings ? 'warn' : 'done' },
     { k: C.steps.approve, sub: paid ? S2.approveDone : waits ? S2.approveNow : S2.approveBlocked, st: paid ? 'done' : waits ? 'now' : 'blocked' },
     { k: C.steps.pay, sub: paid ? S2.payDone + ' ' + day(r.paid_at) : S2.pay, st: paid ? 'done' : 'todo' },
@@ -521,6 +550,10 @@ let DETAIL_OPEN = null;
 function renderCard(card) {
   const wrap = el('div', 'cardset');
   if (!card || card.kind !== 'invoices' || !Array.isArray(card.items)) return wrap;
+  if (own()) {
+    const ul = el('ul', 'irows'); for (const r of card.items) { const li = irow(r.vendor + ' (' + String(r.invoice_no).replace(/[()]/g, ' ') + '), ' + money(r.currency, r.total).replace(' ', '\u00a0') + ' [' + r.id + ']'); if (li) ul.append(li); }
+    const b = el('div', 'body'); if (ul.firstChild) { b.append(ul); wrap.append(b); } return wrap;
+  }
   const box = el('div', 'icard'); box.append(el('p', 'ih', card.title || ''));
   const ul = el('ul');
   for (const r of card.items) {
@@ -604,20 +637,19 @@ const modelName = (id) => { const x = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\
 function meta(m, sources, cited, mode, note, reason, model) {
   const box = el('div', 'meta');
   const shown = cited.length ? cited.map((n) => sources[n - 1]).filter(Boolean) : sources.filter((s) => s.kind !== 'data').slice(0, 3);
-  if (shown.length) {
+  // Inside a company the source stands behind its sentence already.
+  if (shown.length && !own()) {
     // The label only over chips it heads (26 Nov: an empty "Sources" no more).
     box.append(el('span', 'mh', cited.length ? C.sources : C.related));
     const ol = el('ol');
     for (const [i, s] of shown.entries()) {
       const li = el('li');
-      const link = s.kind !== 'data' && okHost(s.url), hash = own() ? cloudHash(s.url) : null;
-      const a = el(link ? 'a' : hash ? 'button' : 'span', 'src' + (s.kind === 'data' ? ' data' : ''));
+      const link = s.kind !== 'data' && okHost(s.url);
+      const a = el(link ? 'a' : 'span', 'src' + (s.kind === 'data' ? ' data' : ''));
       if (link) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; }
-      // A page of this company's own: the console opens it, in the same window.
-      else if (hash) { a.type = 'button'; a.addEventListener('click', () => parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin)); }
       a.title = s.title;
       // Numbered as the answer's chips are: the order of use (cited is in that order), not the passage's place.
-      a.append(el('b', null, String(i + 1)), el('span', null, s.title + (s.kind === 'data' && !own() ? ' (' + C.demo + ')' : '')));
+      a.append(el('b', null, String(i + 1)), el('span', null, s.title + (s.kind === 'data' ? ' (' + C.demo + ')' : '')));
       li.append(a); ol.append(li);
     }
     box.append(ol);
@@ -744,6 +776,8 @@ async function ask(question) {
     if (!done) throw new Error(C.error);
     draw(body, text, sources);
     meta(m, sources, done.cited || [], done.mode, done.note, done.reason, done.provenance && done.provenance.model);
+    // Code read it: there is no agent whose steps to show.
+    if (own() && done.mode !== 'live') trace.remove();
     m.setAttribute('data-ai-generated', done.ai_generated ? 'true' : 'false');
     te.sources = (done.cited || []).map((n, i) => sources[n - 1] ? '[' + (i + 1) + '] ' + sources[n - 1].title : '').filter(Boolean);
     te.end = { ok: true, words: (done.mode === 'live' ? 'answered · Claude' : done.mode === 'refused' ? 'answered by Purser\'s code' : done.mode === 'records' ? 'read by Purser\'s code' : 'answered from the docs') + ' · ' + te.sources.length + ' source' + (te.sources.length === 1 ? '' : 's') + ' · read-only' };
@@ -752,7 +786,7 @@ async function ask(question) {
     save(); keepConvo();
     // The extras (./extras.ts): Chart, Listen and Save as PDF under the answer; read aloud when it was asked by voice.
     document.dispatchEvent(new CustomEvent('purser-ask:answered', { detail: { m, text, cards } }));
-    say.textContent = C.purser + ': ' + text.replace(/\[(\d{1,2})\]/g, '').replace(/\*\*/g, '');
+    say.textContent = C.purser + ': ' + text.replace(/ ?\[[^\]\n]{1,64}\]/g, '').replace(/\*\*/g, '');
     // A long answer: its question at the top of the view, so it reads from its start.
     if (m.offsetHeight > scroller.clientHeight * 0.8 && m.previousElementSibling) { m.previousElementSibling.scrollIntoView({ block: 'start' }); settled = true; }
   } catch (e) {
@@ -873,7 +907,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   const live = o.live ?? false;
   const ctx = o.context ?? null;
   const app = !o.embed;
-  const script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: ["github.com/agamemnon-coder/x402-business-agents", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "youtu.be/"] }));
+  const script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: ["purseragent.com/", "github.com/agamemnon-coder/x402-business-agents", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "youtu.be/"] }));
   // The status: "Claude connected · live" only when Claude answers here now; else docs-only mode, said as plainly.
   const bar = `<header class="bar">${app ? `<button class="ib menu-b" id="menu-b" type="button" aria-label="${esc(C.menu)}" aria-controls="side" aria-expanded="false">${icon("menu")}</button>` : ""}<span class="logo" aria-hidden="true">${icon("feather", 18)}</span><div class="grow"><h1>${esc(C.title)}</h1><p class="status"><span class="dot${live ? "" : " docs"}" id="sdot" aria-hidden="true"></span><span id="stext">${esc(live ? C.statusLive : C.statusDocs)}</span></p></div>`
     + `<button class="ib" id="tterm" type="button" aria-pressed="false" aria-controls="term" aria-label="${esc(C.termLabel)}" title="${esc(C.term)}">${icon("term", 18)}</button>`
@@ -922,7 +956,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="${esc(C.lede)}">${askGeoHead(o.origin ?? SITE_ORIGIN, o.embed, n)}
 <title>${esc(C.title)} · Purser</title>
-<style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}${EXTRAS_CSS}${o.embed ? PANEL_LIQUID_CSS : PAGE_CLEAN_CSS}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
+<style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}${EXTRAS_CSS}${o.embed ? PANEL_LOOK_CSS : PAGE_CLEAN_CSS}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
 ${o.embed ? "" : `<a class="skip" href="#q">Skip to the question box</a>${header("cloud", TRY_HEADER_LINKS)}`}
 <main id="main" class="app">
 <div class="shell">${app ? side : ""}
@@ -972,10 +1006,9 @@ body>#pask-fab .mk-bg{fill:transparent}body>#pask-fab .mk-ink{stroke:#fff}
 body>#pask-fab::after{content:attr(data-tip);position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%);padding:6px 10px;border-radius:8px;background:#0d0b1a;color:#eef1f6;border:1px solid rgba(63, 208, 191,.35);font:600 12.5px/1.2 Inter,system-ui,-apple-system,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s ease}
 @media (hover:hover){body>#pask-fab:hover::after{opacity:1}}body>#pask-fab:focus-visible::after{opacity:1}
 body>#pask-fab[aria-expanded="true"]::after{opacity:0}
-#pask-panel{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(74px,calc(env(safe-area-inset-bottom) + 74px));z-index:2147483001;width:min(440px,calc(100vw - 32px));height:min(680px,calc(100vh - 106px));border-radius:16px;overflow:hidden;border:1px solid rgba(14,11,26,.1);background:#fff;box-shadow:0 24px 64px -16px rgba(14,11,26,.28),0 2px 8px rgba(14,11,26,.08)}
+#pask-panel{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(74px,calc(env(safe-area-inset-bottom) + 74px));z-index:2147483001;overflow:hidden}
 #pask-panel iframe{display:block;width:100%;height:100%;border:0;background:transparent}
-@media (prefers-color-scheme: dark){#pask-panel{background:#100e18;border-color:rgba(255,255,255,.09);box-shadow:0 24px 64px -16px rgba(0,0,0,.6),0 2px 8px rgba(0,0,0,.3)}}
-@media (max-width:560px){#pask-panel{inset:0;width:100%;height:100%;border-radius:0;border:0}#pask-fab{width:44px;height:44px;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}body>#pask-fab svg{width:28px;height:28px}}
+@media (max-width:560px){#pask-panel{inset:0}#pask-fab{width:44px;height:44px;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}body>#pask-fab svg{width:28px;height:28px}}
 @media (prefers-reduced-motion: reduce){#pask-fab,#pask-fab::after{transition:none}#pask-fab:hover{transform:none}}
 #pask-space{display:block;height:calc(64px + env(safe-area-inset-bottom));pointer-events:none}
 @media (max-width:1023px){.signed-in>#pask-space{display:none}}

@@ -3,7 +3,8 @@
 // as clean as its empty state with the globe). cloud/src/ask/extras.ts, wired in cloud/src/ask/page.ts.
 import { describe, expect, it } from "vitest";
 import { askPageResponse } from "../cloud/src/ask/page.js";
-import { EXTRAS_CSS, EXTRAS_JS, EXTRAS_WORDS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "../cloud/src/ask/extras.js";
+import { PALETTE } from "../cloud/src/consoleLook.js";
+import { EXTRAS_CSS, EXTRAS_JS, EXTRAS_WORDS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LOOK_CSS } from "../cloud/src/ask/extras.js";
 import { ASK_BUTTON_JS } from "../cloud/src/ask/page.js";
 import { ASK_FAQ, ldScript } from "../cloud/src/geo.js";
 
@@ -16,9 +17,9 @@ const figs = new Function(`${figsSrc}; return figs;`)() as (cards: unknown[], te
 describe("Ask Purser's extras", () => {
   it("the panel: no welcome, no tiles, no lines at its foot; the fine print one tap away, still read by screen readers", async () => {
     const { html } = await page("?embed=1");
-    expect(html).toContain(PANEL_LIQUID_CSS);
+    expect(html).toContain(PANEL_LOOK_CSS);
     // Only in a signed-in company's own panel the questions show (22 Dec 2026): an owner has to see what can be asked.
-    expect(PANEL_LIQUID_CSS).toContain("body.embed:not(.own-co) #hello{display:none !important}");
+    expect(PANEL_LOOK_CSS).toContain("body.embed:not(.own-co) #hello{display:none !important}");
     // The lines stay in the page (the question box's aria-describedby) and in the info tip; only their place changes.
     expect(html).toMatch(/<p class="foot" id="foot">Read-only · test money · nothing stored by Purser · can be wrong<\/p>/);
     expect(html).toContain('aria-describedby="foot"');
@@ -28,9 +29,10 @@ describe("Ask Purser's extras", () => {
     expect(EXTRAS_CSS).toContain("body:not(.chatting) #ainote{position:static !important");
   });
 
-  it("the panel is glass and small until there is a conversation; only its own frame can resize it", () => {
+  it("the panel is solid, in the portal's own look, and small until there is a conversation; only its own frame can resize it", () => {
     expect(ASK_BUTTON_JS).toContain(PANEL_FRAME_CSS);
-    expect(PANEL_FRAME_CSS).toMatch(/backdrop-filter:blur\(26px\)/);
+    for (const css of [PANEL_FRAME_CSS, PANEL_LOOK_CSS]) { expect(css).not.toMatch(/backdrop-filter:blur|999px|Inter|rgba\(255/); expect(css).toContain(PALETTE.light.surface); expect(css).toContain(PALETTE.dark.surface); }
+    expect(PANEL_LOOK_CSS).toContain('--face:"Mona Sans"');
     expect(ASK_BUTTON_JS).toContain("if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;");
     expect(ASK_BUTTON_JS).toContain("if (e.data.type === 'purser-ask:size') panel.classList.toggle('small', e.data.small === true);");
     // The message listener refuses any other origin before it reads a message.
