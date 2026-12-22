@@ -23,7 +23,7 @@ c.clock.now = new Date();
 const t = await c.tenant("veldhoven-bikes", { pilot: true }), key = t.session;
 await c.env.sql.run("UPDATE tenants SET name='Veldhoven Bikes' WHERE id=?", [t.id]);
 await c.req("POST", "/v1/company", { key, body: { language: "en" } });
-const upload = async (bytes: Uint8Array | Buffer) => { const r = await c.req("POST", "/v1/engine/documents", { key, body: { filename: "bill.pdf", base64: Buffer.from(bytes).toString("base64") } }); if (!r.json.invoice) throw new Error(JSON.stringify(r.json)); return (r.json.invoice as { id: string }).id; };
+const upload = async (bytes: Uint8Array | Buffer) => { const r = await c.req("POST", "/v1/engine/documents", { key, headers: { origin: c.env.origin }, body: { filename: "bill.pdf", base64: Buffer.from(bytes).toString("base64") } }); if (!r.json.invoice) throw new Error(JSON.stringify(r.json)); return (r.json.invoice as { id: string }).id; };
 let n = 100;
 const bill = () => EN.replaceAll("BTX-2026-21", `BTX-2026-${++n}`).replace("1,850.00", `${n + 1000}.00`).replace("1,554.62", `${n + 1000 - 295}.62`).replace("295.38", "294.38");
 const PORT = 8900 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
@@ -109,7 +109,7 @@ for (const [w, scheme, lang] of [[390, "light", "en"], [390, "dark", "nl"], [144
   const paper = await p.locator(".card.paper").innerText();
   ok(paper.includes(nl ? "-€\u00a0119,00" : "-€119.00") && paper.includes(`BTX-2026-${n}`) && paper.includes(`CN-${copy}`), `${at}: the credit note shows its own number, the invoice it credits and a minus`);
   await shot("credit-done"); await narrow("the credit note");
-  await open("invoices", ".row");
+  await open("invoices", "a.row");
   ok((await p.locator(`a.row[href$="${photo}"] .amt`).innerText()).replace(/\s/g, "").startsWith("-€"), `${at}: the list shows it as a minus`);
   await narrow("the list");
   if (shots) await p.screenshot({ path: join(shots, `list-${w}-${scheme}-${lang}.png`) });

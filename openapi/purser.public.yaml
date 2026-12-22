@@ -4684,6 +4684,121 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/correction":
+    post:
+      operationId: correctInvoice
+      tags:
+        - Engine (payments)
+      summary: "Correct what was read from an invoice, or type what could not be read (a session only; the ap scope: an owner or the AP clerk; never a key, an agent or a model): any of { vendor, invoice_no, issue_date, due_date (YYYY-MM-DD), currency, subtotal, tax, total, iban, bic, credit_note: true, credits_invoice_no }, each as text; what is left out stays as it was read. What was read is kept beside it with who and when, every check runs again, and the invoice is held for a person; another account counts as a changed account. Answers { invoice }. 409 when it waits for a signature, was paid, rejected or sent for payment, or when a value is not one."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                vendor:
+                  type: string
+                  maxLength: 200
+                invoice_no:
+                  type: string
+                  maxLength: 80
+                issue_date:
+                  type: string
+                  maxLength: 10
+                due_date:
+                  type: string
+                  maxLength: 10
+                currency:
+                  type: string
+                  maxLength: 8
+                subtotal:
+                  type: string
+                  maxLength: 40
+                tax:
+                  type: string
+                  maxLength: 40
+                total:
+                  type: string
+                  maxLength: 40
+                iban:
+                  type: string
+                  maxLength: 60
+                bic:
+                  type: string
+                  maxLength: 20
+                reference:
+                  type: string
+                  maxLength: 140
+                credit_note:
+                  type: boolean
+                  const: true
+                credits_invoice_no:
+                  type: string
+                  maxLength: 80
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/read-again":
+    post:
+      operationId: readInvoiceAgain
+      tags:
+        - Engine (payments)
+      summary: "Read a document again that Purser could not read, where a model may read it (a session only; the ap scope). Answers { read, invoice }: read is false when it still could not be read, and then nothing changed. 409 when it was read or typed already, or when no model is available."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/supplier-contacts":
     post:
       operationId: addSupplierContact

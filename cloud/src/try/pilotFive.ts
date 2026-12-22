@@ -69,6 +69,7 @@ export const FINDING_WORDS: Record<string, string> = {
   pressure_language: "The invoice pushes for urgent payment",
   paid_claim: "The invoice claims it's already approved or paid",
   missing_fields: "Purser couldn't read every field it needs",
+  reference_wrong: "The payment reference doesn't add up",
   no_bank_details: "No bank account on the invoice",
   iban_invalid: "The bank account number doesn't pass its check",
   bank_details_invalid: "The bank details don't pass their check",
@@ -109,6 +110,7 @@ export const NEXT_WORDS: Record<string, string> = {
   rejected_before: "A person checks why the earlier one was rejected, then decides.",
   instructions_in_document: "A person reads it. The text that tries to instruct Purser changes nothing.",
   hidden_text: "A person reads the whole PDF, then decides.",
+  reference_wrong: "A person compares the payment reference with the document, and types it again if it was read wrong.",
   corrected: "A person compares what was typed with the document, then decides.",
 };
 export const nextOf = (code: string | null | undefined): string => (code && NEXT_WORDS[code]) || "A person looks at it first. Nothing is paid before that.";

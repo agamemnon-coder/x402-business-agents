@@ -224,7 +224,7 @@ describe("what a correction never does", () => {
     const inv = await e.upload(EN.replaceAll("Bergtex Textil GmbH", "Noordzee Drukwerk B.V."));
     await e.fix(inv.id, { iban: OTHER_IBAN });
     expect(finding(e.db, inv.id, "bank_details_changed")).toMatchObject({ level: "wait" });
-    expect(finding(e.db, inv.id, "bank_details_changed")!.detail).toMatch(/3000.*4300/);
+    expect(finding(e.db, inv.id, "bank_details_changed")!.detail).toMatch(/4300.*3000/);
     expect(finding(e.db, inv.id, "new_supplier")).toBeDefined();
   });
 
@@ -281,7 +281,7 @@ describe("what was read stays beside what the person made of it", () => {
     await e.fix(inv.id, { total: "1190.00", subtotal: "1000.00", tax: "190.00" });
     const { syncLedger } = await import("../src/ledger/feed.js");
     syncLedger(e.db);
-    const open = e.db.prepare("SELECT COUNT(*) AS n FROM ledger_entries WHERE source_key = ? AND reversed_by IS NULL").get(`ap-accrual|${inv.id}`) as { n: number };
+    const open = e.db.prepare("SELECT COUNT(*) AS n FROM ledger_entries e WHERE e.source_key = ? AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id)").get(`ap-accrual|${inv.id}`) as { n: number };
     expect(open.n).toBe(0);
   });
 });

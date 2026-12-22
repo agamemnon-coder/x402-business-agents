@@ -23,7 +23,7 @@ import { apInvoice, setStatus, type ApInvoiceRow } from "./store.js";
 /** What a person may type; a field left out stays as it was read. Anything else is refused. */
 export const CorrectionSchema = z.object({
   vendor: z.string().max(200), invoice_no: z.string().max(80), issue_date: z.string().max(10), due_date: z.string().max(10), currency: z.string().max(8),
-  subtotal: z.string().max(40), tax: z.string().max(40), total: z.string().max(40), iban: z.string().max(60), bic: z.string().max(20),
+  subtotal: z.string().max(40), tax: z.string().max(40), total: z.string().max(40), iban: z.string().max(60), bic: z.string().max(20), reference: z.string().max(140),
   /** Only that it is a credit note: a credit note never becomes an invoice by a correction. */
   credit_note: z.literal(true), credits_invoice_no: z.string().max(80),
 }).partial().strict();
@@ -32,7 +32,7 @@ export type CorrectionFields = z.infer<typeof CorrectionSchema>;
 /** The fields in the order they are always named, with their words. */
 const NAMES = {
   vendor: "the supplier", invoice_no: "the invoice number", issue_date: "the invoice date", due_date: "the due date", currency: "the currency", subtotal: "the amount before VAT",
-  tax: "the VAT", total: "the total", iban: "the bank account", bic: "the BIC", credit_note: "that it is a credit note", credits_invoice_no: "the invoice it credits",
+  tax: "the VAT", total: "the total", iban: "the bank account", bic: "the BIC", reference: "the payment reference", credit_note: "that it is a credit note", credits_invoice_no: "the invoice it credits",
 } as const;
 export type CorrectedField = keyof typeof NAMES;
 const ORDER = Object.keys(NAMES) as CorrectedField[];
@@ -70,6 +70,7 @@ function made(was: Kept, f: CorrectionFields): Kept {
     if (!r.reference || r.reference === r.invoice_no) r.reference = no;
     r.invoice_no = no;
   }
+  if (f.reference !== undefined) r.reference = need(NAMES.reference, f.reference, 140);
   for (const k of ["issue_date", "due_date"] as const) {
     if (f[k] === undefined) continue;
     const d = f[k].trim();

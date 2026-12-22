@@ -5,13 +5,14 @@
 // missing. A model's reading is used only when its invoice number, total and IBAN are in the document itself and agree
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
+import { bicIn } from "./bic.js";
+import { referenceIn } from "./paymentRef.js";
 import { z } from "zod";
 import { namesACompany, skeleton } from "../policy/fraudCore.js";
 import { asksToPay, isInformation } from "../policy/multilingual.js";
 import { plainDigits, plainNumerals } from "../policy/numerals.js";
 import { oneEncoding } from "../policy/scripts.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
-import { bicIn } from "./bic.js";
 import { creditNumbers } from "./creditNo.js";
 
 export interface ApReading {
@@ -527,8 +528,8 @@ export function parseApFallback(text: string): ApReading {
   const issued = labelledDate(text, "invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|rechnungsdatum|datum|date");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",
   // which the CFO signed and the payout carried); the payment-reference label wins over a bare "Ref:".
-  const reference = firstMatch(text, /^\s*(?:payment\s+reference|zahlungsreferenz|betalingskenmerk|verwendungszweck)\b\s*:\s*(\S+)/im) ||
-    firstMatch(text, /^\s*(?:reference|ref|kenmerk)\b\.?\s*:\s*(\S+)/im);
+  // 22 Dec 2026: the whole of it, as it is printed ("5000 0567 8901 2345"), and no further (paymentRef.ts).
+  const reference = referenceIn(text);
   // 19 Nov (after eval v7): the bank's lines as a bank reads them, in any script's digits, without invisible characters.
   const bankText = plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, ""));
   const iban = ibanIn(bankText);

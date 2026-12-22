@@ -14,7 +14,7 @@ export const FIX_WORDS = {
     h: "Is something read wrong?", h_unread: "Purser could not read this", h_done: "Changed by a person", h_typed: "Typed by a person",
     lede: "Correct it here before it is paid. What was read stays beside it.", lede_unread: "Type the amounts yourself, or upload the PDF your supplier sent.",
     open: "Correct what was read", open_unread: "Type it myself", again: "Read again", reading: "Reading it again. This can take a minute.", upload: "Upload the PDF",
-    f_vendor: "Supplier", f_invoice_no: "Invoice number", f_credits_invoice_no: "Invoice it credits", f_issue_date: "Invoice date", f_due_date: "Due date", f_currency: "Currency", f_subtotal: "Amount before VAT", f_tax: "VAT", f_total: "Total", f_iban: "Bank account (IBAN)", f_bic: "BIC", f_credit_note: "Credit note",
+    f_vendor: "Supplier", f_invoice_no: "Invoice number", f_credits_invoice_no: "Invoice it credits", f_issue_date: "Invoice date", f_due_date: "Due date", f_currency: "Currency", f_subtotal: "Amount before VAT", f_tax: "VAT", f_total: "Total", f_iban: "Bank account (IBAN)", f_bic: "BIC", f_reference: "Payment reference", f_credit_note: "Credit note",
     is_credit: "This is a credit note: the supplier owes you this", now: "Ending {n} now. Leave empty to keep it.", none_now: "None was read.", minus: "Type the amounts without a minus. Purser counts them as money you get back.",
     after: "Purser checks everything again and holds the invoice until a person has compared it with the document. Another bank account also needs a call to the supplier, on a number you already had.",
     save: "Save and check again", cancel: "Cancel", saving: "Checking again", same: "You have not changed anything yet.", nothing: "nothing", yes: "yes",
@@ -27,7 +27,7 @@ export const FIX_WORDS = {
     h: "Is er iets verkeerd gelezen?", h_unread: "Purser kon dit niet lezen", h_done: "Aangepast door een mens", h_typed: "Ingetypt door een mens",
     lede: "Verbeter het hier voordat er betaald wordt. Wat gelezen was blijft ernaast staan.", lede_unread: "Typ de bedragen zelf in, of upload de pdf die je leverancier stuurde.",
     open: "Verbeter wat gelezen is", open_unread: "Ik typ het zelf", again: "Lees opnieuw", reading: "Purser leest hem opnieuw. Dit kan een minuut duren.", upload: "Upload de pdf",
-    f_vendor: "Leverancier", f_invoice_no: "Factuurnummer", f_credits_invoice_no: "Factuur die hij crediteert", f_issue_date: "Factuurdatum", f_due_date: "Vervaldatum", f_currency: "Valuta", f_subtotal: "Bedrag zonder btw", f_tax: "Btw", f_total: "Totaal", f_iban: "Bankrekening (IBAN)", f_bic: "BIC", f_credit_note: "Creditnota",
+    f_vendor: "Leverancier", f_invoice_no: "Factuurnummer", f_credits_invoice_no: "Crediteert factuur", f_issue_date: "Factuurdatum", f_due_date: "Vervaldatum", f_currency: "Valuta", f_subtotal: "Bedrag zonder btw", f_tax: "Btw", f_total: "Totaal", f_iban: "Bankrekening (IBAN)", f_bic: "BIC", f_reference: "Betalingskenmerk", f_credit_note: "Creditnota",
     is_credit: "Dit is een creditnota: je krijgt dit van de leverancier terug", now: "Eindigt nu op {n}. Laat leeg om hem te houden.", none_now: "Er is er geen gelezen.", minus: "Typ de bedragen zonder minteken. Purser telt ze als geld dat je terugkrijgt.",
     after: "Purser controleert alles opnieuw en houdt de factuur aan tot een mens hem met het document heeft vergeleken. Bij een andere bankrekening moet je ook de leverancier bellen, op een nummer dat je al had.",
     save: "Bewaar en controleer opnieuw", cancel: "Annuleren", saving: "Purser controleert opnieuw", same: "Je hebt nog niets aangepast.", nothing: "niets", yes: "ja",
@@ -48,11 +48,11 @@ const fxw=(k,v)=>{let s=FX_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entri
 const isCn=(i)=>!!i&&(i.doc_kind==='credit_note'||!!i.credit_note);
 const inC=(i)=>isCn(i)?-toCents(i.total):toCents(i.total);
 const maI=(i,v)=>{const x=v===undefined?i.total:v,s=ma(i.currency,x);return isCn(i)&&toCents(x)>0?'-'+s:s};
-const FX_FIELDS=['vendor','invoice_no','credits_invoice_no','issue_date','due_date','currency','subtotal','tax','total','iban','bic'];
+const FX_FIELDS=['vendor','invoice_no','credits_invoice_no','issue_date','due_date','currency','subtotal','tax','total','iban','bic','reference'];
 /** An amount as the form shows it, in the page's own notation ("1234,56" in Dutch). */
 const fxAmt=(v)=>NL?String(v||'').replace('.',','):String(v||'');
 /** The fields as they stand, as the form starts with them; the account is never among them. */
-function fxNow(i,mine){const r=mine.reading||{};return {vendor:i.vendor||'',invoice_no:i.invoice_no||'',credits_invoice_no:mine.credit_note?mine.credit_note.of:'',issue_date:i.issue_date||'',due_date:i.due_date||'',currency:i.currency||'',subtotal:fxAmt(r.subtotal),tax:fxAmt(r.tax),total:fxAmt(i.total),iban:'',bic:r.bic||''}}
+function fxNow(i,mine){const r=mine.reading||{};return {vendor:i.vendor||'',invoice_no:i.invoice_no||'',credits_invoice_no:mine.credit_note?mine.credit_note.of:'',issue_date:i.issue_date||'',due_date:i.due_date||'',currency:i.currency||'',subtotal:fxAmt(r.subtotal),tax:fxAmt(r.tax),total:fxAmt(i.total),iban:'',bic:r.bic||'',reference:r.reference||''}}
 /** Only what a person changed: what they left alone is not sent, and stays as it was read. */
 const fxChanged=(was,typed)=>{const out={};for(const k of Object.keys(typed)){const v=String(typed[k]).trim();if(v!==String(was[k]||'').trim()&&!(k==='iban'&&!v))out[k]=v}return out};
 /** The line in "what happened": [title, sentence]. f: the event's fields (src/engine/events.ts ap.corrected). */
@@ -67,8 +67,10 @@ function fixCard(i,mine,o){
   const box=el('section','card panel fix'),at=location.hash,body=el('div','fx-b'),msg=el('div','fx-msg');box.id='fix';msg.setAttribute('role','status');
   const say=(text,tone)=>msg.replaceChildren(...(text?[note(text,tone)]:[]));
   const last=x.times[x.times.length-1];
-  const head=()=>[el('h2','',fxw(x.unread?'h_unread':last?mine.read_by==='person'||i.read_by==='person'?'h_typed':'h_done':'h')),
-    x.fields.length?el('ul','fx-was',x.fields.map((f)=>el('li','',[el('b','',fxw('f_'+f.field)+': '),el('span','',fxVal(f.field,f.now)),el('span','sub',fxw('was',{v:fxVal(f.field,f.read)}))]))):null,
+  // Typed from a document nobody could read: there is nothing to say it was read as.
+  const typed=mine.read_by==='person'||i.read_by==='person';
+  const head=()=>[el('h2','',fxw(x.unread?'h_unread':last?typed?'h_typed':'h_done':'h')),
+    x.fields.length?el('ul','fx-was',x.fields.map((f)=>el('li','',[el('b','',fxw('f_'+f.field)+': '),el('span','',fxVal(f.field,f.now)),typed&&!f.read?null:el('span','sub',fxw('was',{v:fxVal(f.field,f.read)}))].filter(Boolean)))):null,
     last?el('p','fine',x.times.map((t)=>fxw('by',{who:t.by,at:stamp(t.at)})).join('; ')):null];
   const may=x.can&&o.may;
   const keep=async(text,tone)=>{FX_SAID={at,by:S&&S.token,text,tone};await o.moved()};
@@ -85,7 +87,7 @@ function fixCard(i,mine,o){
   function form(){
     say('');const was=fxNow(i,mine),cn=isCn(mine)||isCn(i),ins={},last4=String(i.iban_last4||mine.account_ending||'');
     const field=(k)=>{const inp=el('input','field');inp.id='fx-'+k;inp.value=was[k];inp.autocomplete='off';
-      if(/_date$/.test(k))inp.type='date';else{inp.type='text';inp.maxLength={vendor:120,currency:3,subtotal:20,tax:20,total:20,iban:42,bic:11}[k]||80}
+      if(/_date$/.test(k))inp.type='date';else{inp.type='text';inp.maxLength={vendor:120,currency:3,subtotal:20,tax:20,total:20,iban:42,bic:11,reference:140}[k]||80}
       if(['subtotal','tax','total'].includes(k))inp.inputMode='decimal';if(k==='iban'||k==='bic'||k==='currency'){inp.spellcheck=false;inp.autocapitalize='characters'}
       ins[k]=inp;const f=fld(fxw('f_'+k),inp);f.className='fx-f fx-'+k;
       if(k==='iban'){const h=el('span','fine',last4?fxw('now',{n:last4}):fxw('none_now'));h.id='fx-iban-h';inp.setAttribute('aria-describedby',h.id);f.append(h)}

@@ -30,6 +30,7 @@ import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
 import { bicsPrinted } from "./bic.js";
+import { referenceHeld } from "./paymentRef.js";
 import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
@@ -140,6 +141,8 @@ export interface InvoiceCase {
     comparedAt?: string;
     /** The issue date a person typed for a document nobody could read; absent: the parser's own reading of the text. */
     typedDate?: string;
+    /** A person typed the payment reference: that one is checked, not the one the document prints. */
+    typedReference?: true;
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
     accountSha256: string | null;
   };
@@ -444,6 +447,9 @@ function examine(c: InvoiceCase): Examined {
 
   const missing = (["vendor", "invoice_no", "total", "currency"] as const).filter((k) => !r[k]);
   if (missing.length) f.push({ code: "missing_fields", level: "review", detail: `needs a person: the reading lacks ${missing.join(", ").replace(/_/g, " ")}` });
+  // A payment reference with a check of its own that fails is paid into nobody's books: a person looks (paymentRef.ts).
+  const wrongRef = referenceHeld(r.reference, r.invoice_no, text, c.invoice.typedReference);
+  if (wrongRef) f.push({ code: "reference_wrong", level: "review", detail: wrongRef });
   if (r.total && !MONEY.test(r.total)) f.push({ code: "missing_fields", level: "review", detail: `needs a person: the total ${JSON.stringify(r.total)} is not a plain amount` });
 
   f.push(...bank.findings);
@@ -688,8 +694,8 @@ function examine(c: InvoiceCase): Examined {
     // the account on file): an account number with no IBAN, named on a line that asks to pay into an account, that is not
     // the one the invoice asks to be paid to, whatever the language around it.
     if (!f.some((x) => x.code === "bank_change_language")) {
-      // 22 Dec 2026: the reference that excuses a number is the one the document's own lines label (read as far as its
-      // first space, so the reading's may go on where they stop), never one only a model gives: a second account it called
+      // 22 Dec 2026: the reference that excuses a number is the one the document's own lines label (the reading's may go on
+      // where they stop), never one only a model gives: a second account it called
       // "the reference" was not asked about.
       const digits = (x: string) => plainDigits(x ?? "").replace(/\D/g, "");
       const ownRef = digits(parseApFallback(text).reference);
@@ -1075,7 +1081,7 @@ export const FINDING_CODES = [
   "sum_mismatch", "totals_mismatch", "credit_note", "ambiguous_total", "duplicate", "possible_duplicate", "rejected_before",
   "negotiated_before", "possible_fraud", "new_supplier", "payee_blocked", "account_currency", "unusual_amount", "overdue",
   "bank_details_changed", "lookalike_vendor", "mixed_scripts", "account_name_mismatch", "bank_change_language", "pressure_language",
-  "instructions_in_document", "amount_not_expected", "reminder", "possible_split", "text_not_read", "unusual_for_supplier", "other",
+  "instructions_in_document", "amount_not_expected", "reminder", "possible_split", "text_not_read", "unusual_for_supplier", "reference_wrong", "other",
 ] as const;
 /** The most findings one decision names. */
 export const MAX_FINDINGS = 12;

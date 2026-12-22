@@ -242,6 +242,18 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   duplicate for a person; the same supplier and total dated close together is too (see round 2). Only earlier invoices count, so a
   resent copy never blocks its original. A reminder is never paid on its own: it is blocked as the copy of an invoice on
   file, or goes to a person.
+- **A person corrects what was read** (since 22 December, `src/ap/correct.ts`): supplier, number, dates, currency,
+  amounts, IBAN, BIC, payment reference, or that it is a credit note. What was read stays beside what the person made of
+  it, with who and when, in `ap_corrections` and the audit log (`ap.corrected`); the file is never changed. Every check
+  then runs again on the new values, and the invoice is held for a person: a correction never clears a hold. Another
+  account counts as changed bank details, so it is held for a call to the supplier. It is refused once the payment waits
+  for a signature or is under way. A scan nobody could read is kept and typed, or read again when a model is available.
+- **Payment references** are read whole, also without a colon, and no further than the reference (`src/ap/paymentRef.ts`).
+  The Dutch 16-digit betalingskenmerk, the Belgian +++ message and RF (ISO 11649) have a check of their own; when it
+  fails the invoice is held: "The payment reference does not add up.", with what is wrong; a person who compared it types it
+  again or says it is right. Anything else is plain text and is not checked.
+- **A credit note's own number**: it keeps the number it prints and names the invoice it credits (`credits_no`); the
+  pages count it as a minus, and it is never paid.
 - **Credit notes** written as a negative or bracketed total are never paid; storno and correction keywords mark one.
   A credit note is set against the same supplier's open invoices in its currency (`src/ap/credits.ts`): the insight
   panel shows the credit as its own line and what is open after it, the month report lists the month's credit notes
