@@ -38,3 +38,14 @@ describe("the note", () => {
     n.it.nudge(); expect(n.run()).toBe(0); // paused by hand: the pointer does not wake it
   });
 });
+
+describe("from the seal to the globe", () => {
+  it("draws the seal before it hides the globe's picture, and gives the globe back before the seal has faded", () => {
+    const from = MOTION_JS.indexOf("const entry = (el, from) => {"), to = MOTION_JS.indexOf("/** Another file's drawings", from), log: string[] = [];
+    const globe = { failed: () => false, place: () => ({ cx: .5, cy: .5, r: .46 }), hold: (on: boolean) => log.push(on ? "hold" : "go") }, el = { clientWidth: 1440, clientHeight: 900, classList: { add: (c: string) => log.push(`+${c}`), remove: (c: string) => log.push(`-${c}`) } };
+    const it = (new Function("PurserGlobe", "PurserSeal", "canvas", "makeSeal", "guard", "drop", "clamp", "io", "add", "end", `${MOTION_JS.slice(from, to)}; return entry;`) as (...a: unknown[]) => (el: unknown, from: () => object) => { up(): boolean; paint(dt: number): boolean; share: number })(
+      globe, { kit: { noteFamilies: () => "ab" } }, () => ({ remove() {} }), () => ({ terms: () => log.push("terms"), draw: (d: { seen: number }) => log.push(d.seen === 1 ? "seal" : "fading") }), () => {}, () => {}, (v: number) => Math.max(0, Math.min(1, v)), (v: number) => v, (x: unknown) => x, () => log.push("end"))(el, () => ({ sha: "ab".repeat(32), signatures: {} }));
+    expect(it.up()).toBe(true); expect(log).toEqual(["terms", "hold", "seal", "+g-wait"]);
+    it.share = 1; for (let i = 0; i < 400 && it.paint(1 / 60); i++); expect(log.indexOf("-g-wait")).toBeLessThan(log.indexOf("fading")); expect(log.at(-1)).toBe("end");
+  });
+});

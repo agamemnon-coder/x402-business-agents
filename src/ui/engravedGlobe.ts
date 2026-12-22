@@ -69,14 +69,14 @@ export function globeHtml(places: GlobePlace[] = globePlaces()): string {
 
 export const GLOBE_CSS = `
 .globe { position: relative; margin-top: 24px; }
-.g-pic { position: absolute; inset: 0; overflow: hidden; } .g-pic canvas, .g-pic img { position: absolute; inset: 0; width: 100%; height: 100%; } .g-pic img { object-fit: cover; object-position: 60% 50%; } #g-gl, #g-ov { pointer-events: none; }
+.g-pic { position: absolute; inset: 0; overflow: hidden; } .g-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .g-pic img { position: absolute; left: 69%; top: 50%; width: auto; height: min(100%, 100vw); max-width: none; transform: translate(-69%, -50%); } #g-gl, #g-ov { pointer-events: none; }
 .g-wrap { position: relative; min-height: min(100vh, 900px); display: flex; align-items: center; pointer-events: none; } .g-t { width: 440px; padding: 90px 0; } .g-t > * { pointer-events: auto; }
 .home .g-t .lead { font-size: 20px; max-width: 21em; }
 .g-now { width: 340px; max-width: 100%; margin: 44px 0 0; padding-top: 20px; border-top: 2px solid var(--text); } .g-now b { display: block; min-height: 1.3em; font-size: 24px; letter-spacing: -.02em; line-height: 1.3; font-weight: 680 !important; } .g-now span { display: block; min-height: 1.5em; line-height: 1.5; color: var(--muted); } .g-now[hidden] { display: none; } .g-now:not(.g-on) { visibility: hidden; }
 .g-stop, .g-all summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin-right: 24px; border: 0; background: none; color: var(--text); font: 560 16px/1.4 var(--font); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; list-style: none; } .g-stop[hidden] { display: none; }
 .g-stop { margin-top: 10px; } .g-all { margin-top: 0; } .g-all summary::-webkit-details-marker { display: none; }
 .g-all dl { margin: 8px 0 0; padding: 18px 20px 6px; font-size: 16px; line-height: 1.5; color: var(--muted); background: var(--bg); border-radius: 12px; }
-@media (max-width: 900px) { .g-pic img { object-position: 98% 50%; } .g-pic { position: relative; inset: auto; height: 400px; margin-top: 12px; } .globe { display: flex; flex-direction: column-reverse; padding-top: 76px; margin-top: 0; } .g-wrap { min-height: 0; width: 100%; } .g-t { width: auto; min-width: 0; padding: 0; } .g-now { margin-top: 28px; } .g-all ul { padding: 8px 0; } }
+@media (max-width: 900px) { .g-pic img { left: 50%; height: min(102.2%, 102.2vw); } .g-pic { position: relative; inset: auto; height: 400px; margin-top: 12px; } .globe { display: flex; flex-direction: column-reverse; padding-top: 76px; margin-top: 0; } .g-wrap { min-height: 0; width: 100%; } .g-t { width: auto; min-width: 0; padding: 0; } .g-now { margin-top: 28px; } .g-all ul { padding: 8px 0; } }
 `;
 
 const B = "`";
@@ -197,7 +197,7 @@ const first = async () => { if (dead || resting) return; if (!img) picture(); if
 const begin = async () => {
   if (frame || asking || dead || resting) return; asking = true;
   try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (seen) await first(); if (!dead && !resting) frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
-  asking = false; if (frame) { drawing(); go(); } else if (!resting) { dead = true; picture(); } else check();
+  asking = false; if (frame) { if (held) paint(false); drawing(); go(); } else if (!resting) { dead = true; picture(); } else check();
 };
 cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; halt(); if (resting) check(); else picture(); });
 cv.addEventListener("webglcontextrestored", () => { if (gone) return; dead = resting = false; begin(); });

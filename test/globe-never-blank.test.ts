@@ -2,6 +2,7 @@
 // memory went with them, and an empty canvas stood there, white at night, with a Pause that paused nothing. Whatever takes
 // the drawing away, the still picture stands in its place, with nothing to pause and no country named.
 import { describe, expect, it } from "vitest";
+import { GLOBE_CSS } from "../src/ui/engravedGlobe.js";
 import { fakeGl, stage } from "./fakes/globeStage.js";
 
 const still = (theme: string) => expect.stringContaining(`globe-${theme}.webp`);
@@ -59,6 +60,17 @@ describe.each(["light", "dark"] as const)("the globe, %s", (theme) => {
   });
   it("no WebGL2, or no land data: the picture", async () => {
     for (const o of [{ gl: false }, { land: async () => ({ ok: false, status: 500, text: async () => "" }) }]) { const s = stage({ theme, ...o }); await s.show(true); await s.run(5); expect(s.seen()).toMatchObject({ sees: "picture", src: still(theme), pause: false, country: false }); }
+  });
+});
+
+describe("the still picture lies where the drawing stands, whole", () => {
+  // The picture is 1600 by 1000; scripts/engraved-globe-still.ts takes it on a wide screen, where the globe's middle is at 69% and its radius 45% of the height.
+  const rule = (css: string) => { const [, left] = /\.g-pic img \{[^}]*left: ([\d.]+)%/.exec(css)!, [, h, vw] = /\.g-pic img \{[^}]*height: min\(([\d.]+)%, ([\d.]+)vw\)/.exec(css)!; return { left: Number(left) / 100, h: Number(h) / 100, vw: Number(vw) / 100 }; };
+  const at = GLOBE_CSS.indexOf("@media (max-width: 900px)"), wide = rule(GLOBE_CSS.slice(0, at)), narrow = rule(GLOBE_CSS.slice(at));
+  it.each([[320, 400], [390, 400], [640, 400], [768, 400], [900, 400], [1024, 768], [1440, 900], [1920, 900], [2560, 900]])("%i by %i", (w, h) => {
+    const p = stage({ small: w <= 900 }).G.place() as { cx: number; cy: number; r: number }, css = w <= 900 ? narrow : wide, tall = Math.min(css.h * h, css.vw * w);
+    expect(GLOBE_CSS).toContain("transform: translate(-69%, -50%)"); // the globe's own middle lies on left and top
+    expect(Math.abs(css.left - p.cx) * w).toBeLessThan(1); expect(p.cy).toBe(.5); expect(Math.abs(tall * .45 - Math.min(w, h) * p.r)).toBeLessThan(1); expect(tall * .45 * 2).toBeLessThanOrEqual(h);
   });
 });
 
