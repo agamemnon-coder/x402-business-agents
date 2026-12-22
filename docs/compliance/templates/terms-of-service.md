@@ -106,8 +106,8 @@ You:
    at their end.
 3. If the pilot is not extended, we close your company **14 days** after the 30 days end (later if the notice of the
    end has not yet reached one of your owners): sign-ins, passkeys, keys and message targets end then, and your data
-   is deleted **30 days** after the closing. Take your export before then. Nothing is closed or deleted while a legal
-   hold applies.
+   is deleted **30 days** after the closing. Take your export before the closing: once it is closed, nobody signs in to
+   take it. Nothing is closed or deleted while a legal hold applies.
 4. A pilot is an evaluation. Clause 15 (no warranty) and clause 16 (liability) apply to it in full.
 
 ## 10. Fees

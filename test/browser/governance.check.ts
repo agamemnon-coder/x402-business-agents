@@ -9,7 +9,7 @@ import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { EN } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
-import { addPerson, cloudAssertion, stepUpHeaders, testCloud } from "../support/cloud.js";
+import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, stepUpHeaders, testCloud } from "../support/cloud.js";
 import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { runMonthlyDigests } from "../../cloud/src/monthlyDigest.js";
 
@@ -34,7 +34,7 @@ const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
 await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
 await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Accounting export", scopes: ["read"] } });
 await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
-const fp = (await c.req("GET", "/v1/access-review", { key: t.session })).json.fingerprint as string;
+const fp = (await c.req("GET", "/v1/access-review", { key: t.session, headers: h })).json.fingerprint as string;
 ok((await c.req("POST", "/v1/engine/supplier-contacts", { key: t.session, headers: h, body: { vendor: "Bergtex Textil GmbH", kind: "email", value: "anna.weber@bergtex.test", source: "contract", source_ref: "Framework agreement 2026" } })).status === 201, "a supplier's contact person is on file");
 const rc = await c.req("POST", "/v1/access-review/challenge", { key: t.session, body: { fingerprint: fp } });
 const so = await c.req("POST", "/v1/access-review/sign-off", { key: t.session, body: { challenge_id: rc.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, await accessReviewChallengeOf(rc.json.statement as string)) } });
@@ -117,7 +117,11 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|pdfjs\.mjs/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${ORIGIN}/`);
-  await page.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify(s)), { token: t.session, exp: Date.now() + 9e5, slug: "northwind-gov" });
+  // A fresh passkey check, as the owner just gave one (the access list is shown after it): the step-up token in the session.
+  const served = c.env.origin, rp = c.env.rpId; c.env.origin = TEST_ORIGIN; c.env.rpId = TEST_RP;
+  const up = (await stepUpHeaders(c, t.session, t.ownerPasskey))["x-purser-step-up"];
+  c.env.origin = served; c.env.rpId = rp;
+  await page.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify(s)), { token: t.session, exp: Date.now() + 9e5, slug: "northwind-gov", up: { token: up, exp: Date.now() + 240_000 } });
   await page.goto(`${ORIGIN}/${pg.hash}`);
   await page.reload();
   const drawn = await page.waitForSelector(pg.wait, { timeout: 25_000 }).then(() => true, () => false);
