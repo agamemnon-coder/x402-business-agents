@@ -1704,6 +1704,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/starter-link":
+    post:
+      operationId: postV1AdminTenantsByIdStarterLink
+      tags:
+        - Platform
+      summary: "For the platform operator: a new start link for a company whose first owner has no passkey yet (a start link lasts 7 days). Answers { tenant, owner, api_key, expires_at, ended } once, as making the company does; the older starter key and any invite it started stop in the same write. 409 already_started once anyone at the company has, or had, a passkey: then it is an owner recovery, with two platform admins. The company's log and its owner's e-mail are told, never with the link."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/admin/tenants/{id}/legal-hold":
     post:
       operationId: postV1AdminTenantsByIdLegalHold
@@ -1789,7 +1818,7 @@ paths:
       operationId: postV1AdminTenantsByIdPilot
       tags:
         - Platform
-      summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }."
+      summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros), reason? }. A limit that goes up needs a reason (400 reason_required), kept in the company's log and the platform's; lowering one does not. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }."
       parameters:
         - name: id
           in: path
@@ -6897,13 +6926,26 @@ paths:
       operationId: retryProposal
       tags:
         - Engine (payments)
-      summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused)."
+      summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), or whose run never began at all, is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). { never_left: true } (the payment's page sends it) refuses it while a payout of it may be at the bank, so nothing is ever sent after an answer that did not come; one whose time passed, or that failed with its invoice free again, needs a new signature. Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused)."
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                never_left:
+                  type: boolean
+                  const: true
+              required:
+                - never_left
+              additionalProperties: false
       security:
         - bearer:
             - admin

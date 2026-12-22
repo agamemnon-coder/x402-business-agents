@@ -15,10 +15,11 @@ export const OPS_WORDS = {
     invoice_max_eur: "A payment, EUR", day_eur: "A day, EUR", month_eur: "A month, EUR", budget_eur: "In all, EUR", invoice_quota: "Invoices a month",
     reason: "Why (needed when a limit goes up)", lim_note: "Test money only. Every owner is told. The reason goes in the company's log and in Purser's, so name no person in it.", save: "Save the limits",
     e_whole: "{field}: a whole number, 1 or more.", e_same: "Nothing changed: these are the limits now.", e_reason: "Say why in a few words: a limit goes up.", saved: "Saved. The owners have been told.",
-    again_h: "This payment did not leave", again_b: "The CFO signed it, and nothing was sent to the bank. Trying again pays exactly the signed terms, once, and every check runs again.", again_why: "Why it stopped: {why}", again: "Try again", again_who: "An owner can try it again.",
+    again_h: "This payment did not leave", again_b: "The CFO signed it, and nothing was sent to the bank. Trying again pays exactly the signed terms, once, and every check runs again.", again_why: "Why it stopped: {why}", again_else: "Does the cause stay? Cancel this payment and pay the invoice again, with a new signature.", again: "Try again", again_who: "An owner can try it again.",
     dead_h: "This payment cannot go as it was signed", dead_b: "Nothing was paid. Cancel it, then pay the invoice again: that needs a new signature.",
     exp_h: "The time to pay this has passed", exp_b: "Nothing was paid. The invoice can be paid again, with a new signature.", exp_go: "Make the invoice payable again",
     unk_h: "We do not know yet whether this was paid", unk_b: "The bank gave no answer. Do not pay it another way. Purser looks at the bank again and books exactly this payment if it is there. Nothing is sent again from here.",
+    unk_test: "This ran on the test bank inside Purser, and its answer never came. Nobody looks that up by itself. Contact Purser before anything is paid.",
     unk_person: "What the bank shows does not match what was signed, so a person has to look. Contact Purser before anything is paid.",
   },
   nl: {
@@ -30,10 +31,11 @@ export const OPS_WORDS = {
     invoice_max_eur: "Per betaling, EUR", day_eur: "Per dag, EUR", month_eur: "Per maand, EUR", budget_eur: "In totaal, EUR", invoice_quota: "Facturen per maand",
     reason: "Waarom (nodig als een limiet omhoog gaat)", lim_note: "Alleen testgeld. Elke eigenaar krijgt bericht. De reden komt in het logboek van het bedrijf en in dat van Purser, dus noem er geen persoon in.", save: "Bewaar de limieten",
     e_whole: "{field}: een heel getal, 1 of meer.", e_same: "Er is niets veranderd: dit zijn de limieten nu.", e_reason: "Zeg in een paar woorden waarom: er gaat een limiet omhoog.", saved: "Bewaard. De eigenaren hebben bericht gekregen.",
-    again_h: "Deze betaling is niet vertrokken", again_b: "De CFO heeft getekend, en er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is getekend, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
+    again_h: "Deze betaling is niet vertrokken", again_b: "De CFO heeft getekend, en er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is getekend, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again_else: "Blijft de oorzaak bestaan? Annuleer deze betaling en betaal de factuur opnieuw, met een nieuwe handtekening.", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
     dead_h: "Deze betaling kan niet zoals ze is getekend", dead_b: "Er is niets betaald. Annuleer haar en betaal de factuur opnieuw: daar is een nieuwe handtekening voor nodig.",
     exp_h: "De tijd om dit te betalen is voorbij", exp_b: "Er is niets betaald. De factuur kan opnieuw betaald worden, met een nieuwe handtekening.", exp_go: "Maak de factuur weer betaalbaar",
     unk_h: "We weten nog niet of dit betaald is", unk_b: "De bank gaf geen antwoord. Betaal het niet op een andere manier. Purser kijkt opnieuw bij de bank en boekt precies deze betaling als ze daar staat. Vanaf hier wordt niets opnieuw gestuurd.",
+    unk_test: "Dit liep via de testbank binnen Purser, en het antwoord kwam nooit. Niemand zoekt dat vanzelf op. Neem contact op met Purser voordat er iets wordt betaald.",
     unk_person: "Wat de bank toont klopt niet met wat is getekend, dus een mens moet kijken. Neem contact op met Purser voordat er iets wordt betaald.",
   },
 } as const;
@@ -78,15 +80,15 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
   if(!kids.length)return null;
   const td=el('td','op-cell',kids);td.colSpan=5;return el('tr','op-row',[td])}
 /** What to say, and what to offer, for a signed payment that did not go through (ProposalView.again, src/engine/host.ts): [heading, words, why, action]. Pure. */
-const opsAgain=(a,write)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null;
-  if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),why,tone:'warn',go:write?'retry':null,who:write?null:opw('again_who')};
+const opsAgain=(a,write,bank)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null;
+  if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),why,tone:'warn',go:write?'retry':null,who:write?s==='stopped'?opw('again_else'):null:opw('again_who')};
   if(s==='dead')return {h:opw('dead_h'),b:opw('dead_b'),why,tone:'bad',go:null,who:null};
   if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),why:null,tone:'warn',go:write?'free':null,who:null};
-  if(s==='unknown'||s==='mismatch')return {h:opw('unk_h'),b:opw(s==='unknown'?'unk_b':'unk_person'),why:null,tone:s==='unknown'?'warn':'bad',go:null,who:null};
+  if(s==='unknown'||s==='mismatch')return {h:opw('unk_h'),b:opw(s!=='unknown'?'unk_person':bank==='airwallex'?'unk_b':'unk_test'),why:null,tone:s==='unknown'?'warn':'bad',go:null,who:null};
   return null};
-/** The block on the payment's page. look(proposal) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */
+/** The block on the payment's page. look(proposal,bank) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */
 function payAgain(o){const box=el('section','card panel op-again');box.id='pay-again';box.hidden=true;
-  const look=(p)=>{const v=opsAgain(p&&p.again,o.write);box.hidden=!v;if(!v){box.replaceChildren();return}
+  const look=(p,bank)=>{const v=opsAgain(p&&p.again,o.write,bank);box.hidden=!v;if(!v){box.replaceChildren();return}
     const said=el('div','op-out');said.setAttribute('role','status');let b=null;
     if(v.go){b=btn(opw(v.go==='retry'?'again':'exp_go'),'primary');b.id='pay-again-go';
       b.onclick=async()=>{b.disabled=true;said.replaceChildren();try{
@@ -94,7 +96,7 @@ function payAgain(o){const box=el('section','card panel op-again');box.id='pay-a
         // never_left: the server refuses it when the bank may have the payment after all, whatever this page still shows.
         const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/retry',{method:'POST',body:{never_left:true}}),err=r.settled&&r.settled.error;
         if(!err){await o.fresh();return}
-        const q=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal;look(q);if(!box.hidden)box.append(note(err,'bad'));else await o.fresh()}
+        const q=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal;look(q,bank);if(!box.hidden)box.append(note(err,'bad'));else await o.fresh()}
         catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}}}
     box.replaceChildren(...[el('h2','',v.h),el('p',v.tone==='bad'?'op-bad':'',v.b),v.why?el('p','fine',v.why):null,v.who?el('p','fine',v.who):null,b?el('div','op-acts',[b]):null,said].filter(Boolean))};
   box.look=look;return box}
@@ -103,6 +105,7 @@ function payAgain(o){const box=el('section','card panel op-again');box.id='pay-a
 export const OPS_CSS = `
 .pft tr.op-row td { border-top: 0; padding-top: 0; } .op-cell > * + * { margin-top: 12px; } .op-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .op-start > p { margin: 0; flex: 0 1 auto; } .op-out { flex-basis: 100%; min-width: 0; } .op-out:empty { display: none; } .op-out p { margin: 0 0 8px; }
 .op-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; } .op-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; } .op-link code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
-.op-lim summary { cursor: pointer; padding: 6px 0; } .op-lim summary .sub { display: inline; } .op-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0; } .op-f { display: grid; gap: 5px; font-size: 14px; } .op-f.wide { grid-column: 1 / -1; } .op-f .field { width: 100%; min-width: 0; }
+.op-lim summary { cursor: pointer; padding: 6px 0; } .op-lim summary .sub { display: inline; font-weight: 400; } .op-lim .op-acts { margin: 12px 0; } .op-lim .op-out p { margin: 0; } .op-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0; } .op-f { display: grid; gap: 5px; font-size: 14px; } .op-f.wide { grid-column: 1 / -1; } .op-f .field { width: 100%; min-width: 0; }
+.op-again > * { margin: 0; } .op-again > * + * { margin-top: 12px; } .op-again .op-bad { font-weight: 600; } .op-again .op-out:empty { display: none; }
 @media (max-width: 760px) { .pft tr.op-row { padding-top: 0; border-top: 0; } }
 `;

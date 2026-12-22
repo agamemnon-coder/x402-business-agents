@@ -37,7 +37,7 @@ describe("the words", () => {
 });
 
 describe("Try again on the payment's page", () => {
-  const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL: false }) as { opsAgain(a: object | undefined, write: boolean): { h: string; b: string; why: string | null; go: string | null; who: string | null } | null };
+  const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL: false }) as { opsAgain(a: object | undefined, write: boolean, bank?: string | null): { h: string; b: string; why: string | null; go: string | null; who: string | null } | null };
   it("is offered only while nothing of the payment can have left, and only to who may ask", () => {
     for (const state of ["not_started", "stopped"]) {
       expect(opsAgain({ state }, true)!.go, state).toBe("retry");
@@ -49,7 +49,9 @@ describe("Try again on the payment's page", () => {
   });
   it("shows the engine's reason, and says of an unknown answer that nothing is sent again", () => {
     expect(opsAgain({ state: "stopped", why: "the emergency stop is on" }, true)!.why).toBe("Why it stopped: the emergency stop is on");
-    expect(opsAgain({ state: "unknown" }, true)!.b).toMatch(/Do not pay it another way.*Nothing is sent again/);
+    expect(opsAgain({ state: "unknown" }, true, "airwallex")!.b).toMatch(/Do not pay it another way.*Nothing is sent again/);
+    // Only Airwallex is looked up by itself (cloud/src/engine, reconcile): the test bank is not, so the page does not say so.
+    expect(opsAgain({ state: "unknown" }, true, null)!.b).toBe(OPS_WORDS.en.unk_test);
   });
   it("the page asks the engine's own route, with never_left, and no other way to pay is in the module", () => {
     expect([...OPS_JS.matchAll(/engineCall\('([^']+)'/g)].map((m) => m[1])).toEqual(["/v1/engine/sync", "/v1/engine/proposals/", "/v1/engine/proposals/"]);
