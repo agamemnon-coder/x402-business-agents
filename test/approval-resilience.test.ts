@@ -271,7 +271,7 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
       const p = await waitingForCfo(c);
       const { host, bank } = await neverBegan(c, p);
       const both = first === "retry" ? [host.retry(p.id), host.resume()] : [host.resume(), host.retry(p.id)];
-      const [a, b] = await Promise.all(both as [Promise<{ status?: string; resumed?: unknown[] }>, Promise<{ status?: string; resumed?: unknown[] }>]);
+      const [a, b] = await Promise.all(both as unknown as [Promise<{ status?: string; resumed?: unknown[] }>, Promise<{ status?: string; resumed?: unknown[] }>]);
       if (first === "retry") { expect(a.status).toBe("retried"); expect(b.resumed).toEqual([]); }
       else { expect(a.resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]); expect(b.status).toBe("nothing_to_retry"); }
       expect(bank.transfers, first).toHaveLength(1);

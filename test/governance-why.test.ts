@@ -64,7 +64,7 @@ describe("the refusals: who may not read it gets nothing, and nothing here appro
     expect(DOSSIER_JS).not.toMatch(/method:\s*'(POST|PUT|DELETE|PATCH)'|\/approve|\/pay\b|\/reject/);
     // The console draws it on the payment page, from the engine, beside the reasons it already gives.
     const page = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" });
-    expect(page).toContain("whyCard(i),eng?dossierCard(id):null,checks");
+    expect(page).toContain("whyEl,eng?dossierCard(id):null,checks");
     expect(page).toContain("function dossierCard(id)");
   });
 });

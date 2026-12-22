@@ -561,7 +561,7 @@ const Reader = z.strictObject({ claude: z.boolean() });
 const Delete = z.strictObject({ confirm: z.literal("delete") });
 
 /** The trial's session routes (a pilot company's own; the gate refuses every other company: ./gate.ts). */
-export function pilotFiveRoutes<C extends PilotFiveCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function pilotFiveRoutes<C extends PilotFiveCtx>(kit: Omit<EngineKit<C>, "legalHold">): EngineRoute<C>[] {
   const { json, err } = kit;
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);

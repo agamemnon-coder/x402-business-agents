@@ -28,7 +28,7 @@ export const COMPANIES_HTML = `<section class="gw co" id="co" aria-labelledby="i
 </section>`;
 
 const T = {
-  title: ["Companies", "Bedrijven"], search: ["Search", "Zoek"], searchFor: ["Name or address", "Naam of adres"], all: ["All companies", "Alle bedrijven"], none: ["No companies yet.", "Nog geen bedrijven."], notFound: ["Nothing found.", "Niets gevonden."],
+  title: ["Companies", "Bedrijven"], search: ["Search", "Zoek"], searchFor: ["Name or address", "Naam of adres"], all: ["All companies", "Alle bedrijven"], noneYet: ["No companies yet.", "Nog geen bedrijven."], notFound: ["Nothing found.", "Niets gevonden."],
   add: ["Add a company", "Voeg een bedrijf toe"], name: ["Name", "Naam"], site: ["Website", "Website"], where: ["E-mail address, or whom on LinkedIn", "E-mailadres, of wie op LinkedIn"], keep: ["Keep", "Bewaar"],
   noKey: ["Set PILOT_SEAL_KEY first. Names are stored only sealed.", "Zet eerst PILOT_SEAL_KEY. Namen worden alleen versleuteld bewaard."], unread: ["Some rows were stored under another key and cannot be shown.", "Sommige rijen zijn met een andere sleutel bewaard en zijn niet te tonen."],
   noNext: ["No next step.", "Geen volgende stap."], plan: ["Plan a next step", "Plan een volgende stap"], change: ["Change it", "Wijzig"], what: ["What you will do", "Wat je gaat doen"], when: ["On", "Op"], done: ["Done", "Gedaan"], before: ["Before", "Vóór"], from: ["From", "Vanaf"], growth: ["Open Growth", "Open Groei"], requests: ["Open the request", "Open de aanvraag"],
@@ -89,7 +89,7 @@ export const COMPANIES_JS = `
       var card = el("div", "gw-card"); box.append(el("h2", "", tv(CO_SAY[st])), card);
       mine.forEach(function (c) { var b = el("button", "gw-row co-row"), l = el("span"); b.type = "button"; l.append(el("span", "gw-lab", c.name)); if (c.next) l.append(el("span", "gw-sub", tv(c.next.text))); b.append(l, el("span", "gw-val", c.next && c.next.at ? gwDayIn(c.next.at) : "")); b.addEventListener("click", function () { coShow(c.id); }); card.append(b); });
     });
-    if (!coList.companies.length) { var e = el("div", "gw-card co-next"); e.append(el("p", "", cw(coWords ? "notFound" : "none"))); box.append(e); }
+    if (!coList.companies.length) { var e = el("div", "gw-card co-next"); e.append(el("p", "", cw(coWords ? "notFound" : "noneYet"))); box.append(e); }
     var more = el("div", "gw-card"); more.style.marginTop = "28px";
     more.append(coPart("add", cw("add"), function (d) { d.append(coAdd()); }), coPart("out", cw("outAll"), function (d) {
       var ok = !!coList.out_until; d.append(el("p", "gw-sub", cw(ok ? "outNow" : "outWhy")));

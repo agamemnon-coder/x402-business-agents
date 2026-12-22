@@ -423,11 +423,11 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
 
 /**
  * The company's own records outside TenantDb that its export carries too (GET /v1/export and the staged export), beside
- * TENANT_TABLES: what Sentinel Guard did and found, the nightly autopilot's digests, the agents' cards and their
+ * TENANT_TABLES: what Sentinel Guard did and found, the nightly autopilot's digests, the owners' monthly digests, the agents' cards and their
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), and the business identity check (its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb"] as const;
+export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the

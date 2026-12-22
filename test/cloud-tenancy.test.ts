@@ -173,7 +173,9 @@ describe("two companies", () => {
       // A recovery route takes a fresh passkey assertion first: A's owner gives one, so the lookup itself is what refuses.
       // A contact person's erasure takes one too (22 Dec 2026); B's contact is not in A's engine: 404.
       const contactErase = r.path === "/v1/engine/supplier-contacts/{id}/erase";
-      const up = recovery || reenrol || contactErase ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
+      // Letting a held payment go takes one as well (22 Dec 2026): without it the gate refuses before any lookup.
+      const release = r.path === "/v1/engine/proposals/{id}/release";
+      const up = recovery || reenrol || contactErase || release ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
       const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
