@@ -206,6 +206,7 @@ the longer list.
 
 - [cloud.md](cloud.md): Purser Cloud, its API and what the hosted test cloud is.
 - [payables.md](payables.md): the invoice inbox. [ledger.md](ledger.md): Purser's own books. [reconcile-books.md](reconcile-books.md): Purser's books next to the outside books.
+- [book-codes.md](book-codes.md): the company's own ledger accounts and VAT codes, "Change booking", and what each bookkeeping package can import.
 - [shadow/README.md](shadow/README.md): shadow mode, your past paid invoices replayed through Purser's checks and the CFO policy, code only (`npm run shadow`); test money only.
 - [dossier.md](dossier.md): one payment's authorisation dossier for an auditor or a bank dispute, JSON and PDF, checked offline (`npm run dossier`); test money only.
 - [payables.md, who sent it](payables.md#who-sent-an-invoice-e-mail-spf-dkim-dmarc): SPF, DKIM and DMARC on invoice e-mails, recorded on the document; a fail holds the invoice for a person; test money only.

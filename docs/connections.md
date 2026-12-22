@@ -152,16 +152,19 @@ Microsoft Teams (an Adaptive Card 1.5 in a message, for a workflow's "post card"
 
 `GET /v1/export/csv/{format}/{kind}` with a read-scoped key, optionally `from` and `to` (days; issue day for bills,
 posting day for journals). RFC 4180 CSV: comma, CRLF, decimal dot; a cell that would start a spreadsheet formula is
-prefixed with `'`. Credit notes, and rejected or blocked invoices, are left out of the bills. Each file follows the
-product's published import page as read on 13 November 2026; check the first import against your own company's
+prefixed with `'`. Credit notes, and rejected or blocked invoices, are left out of the bills. Since 22 December
+2026 the bills files have one row per booked line, in the company's own accounts and VAT codes when it keeps a list; a
+bill with a line that has no code is left out and listed ([book-codes.md](book-codes.md)). Each file follows the
+product's published import page as read on 13 November 2026 (Exact again on 22 December); check the first import against your own company's
 settings (tax codes, journals, supplier codes are set per company and are left for the import to map).
 
 | Format | Kind | Columns, and what to know |
 |---|---|---|
-| Xero | bills | `*ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, Description, *Quantity, *UnitAmount, *AccountCode, *TaxType, TaxAmount, Currency` ("Import bills and credit notes"). Dates DD/MM/YYYY; amounts tax-exclusive (choose *Tax exclusive* at import); `TaxType` holds the rate (e.g. `19%`) until mapped to your Xero tax rate. The page names the fields; the template file needs a Xero login, so compare its headers once. |
+| Xero | bills | `*ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, Description, *Quantity, *UnitAmount, *AccountCode, *TaxType, TaxAmount, Currency` ("Import bills and credit notes"). Dates DD/MM/YYYY; amounts tax-exclusive (choose *Tax exclusive* at import); `TaxType` holds your own VAT code, or the rate of the booked VAT code (e.g. `21%`) while you keep no list. The page names the fields; the template file needs a Xero login, so compare its headers once. |
 | Xero | journals | `*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount` ("Add, import and post manual journals"). Narration and date on a journal's first line only; debits positive, credits negative; base currency only, 300 lines per file. |
 | QuickBooks Online | bills | `Bill No, Supplier, Bill Date, Due Date, Account, Line Description, Line Amount, Line Tax Code, Line Tax Amount, Currency` ("Import bills"; QuickBooks maps the columns in its import screen). Dates DD/MM/YYYY. No journals yet: QuickBooks imports journals by account name, not by the account numbers Purser books to. |
 | Exact Online | bills | The *Inkoopboekingen* template's 31 columns, verbatim (`Dagboek: Code` … `Kostendrager: Omschrijving`). Dates year-month-day (Exact's D2), decimal dot (N1). `Dagboek: Code` and the supplier `Code` are left for your administration. |
+| Booked lines | bills | `supplier, invoice_no, …`: every booked line with its account, cost centre, VAT code and rate, net and VAT; for a package without a file of its own (Twinfield, SnelStart). |
 | Exact Online | journals | The *Memoriaalboekingen* template's 23 columns, verbatim. One `Bedrag` per line, debit positive, credit negative; `Boekstuknummer` is Purser's entry number, so an entry's lines stay together. |
 
 **Moneybird** has no CSV import for purchase invoices or journal entries (its help centre: they arrive as documents, by
