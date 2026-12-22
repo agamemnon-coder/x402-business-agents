@@ -2356,6 +2356,8 @@ export class EngineHost {
         // Not through Airwallex (switched off, missing in this deployment, or its call gave an error): the stand-in never
         // answers for the payee's bank; the row says the bank was not asked, which is no answer, and the no match stands.
         if (row.provider === "stand-in") return { ok: false as const, reason: `the payee's bank was not asked: Airwallex was switched off, missing, or gave an error (${row.check_id}); nothing changed and the no match stands; ask again once Airwallex answers` };
+        // Asked, but the payee's bank service did not answer (eighth review, item 4): no answer either; the no match stands.
+        if (row.result === "not_possible" && row.reason === "EXTERNAL_SERVICE_UNAVAILABLE") return { ok: false as const, reason: `the payee's bank service did not answer (${row.check_id}): try again later; nothing changed and the no match stands` };
         return { ok: true as const, check_id: row.check_id, result: row.result, matched_name: row.matched_name };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
