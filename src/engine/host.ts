@@ -311,6 +311,8 @@ const CONFIRMATIONS_TABLE = "CREATE TABLE IF NOT EXISTS engine_confirmations (pr
  * by a restart's resume. Written before the approval is, so no crash leaves one unmarked.
  */
 const HELD_FOR_PAY_TABLE = "CREATE TABLE IF NOT EXISTS engine_held_for_pay (proposal_id TEXT PRIMARY KEY, at TEXT NOT NULL)";
+/** Security keys switched off as the engine opened, and the payments that sent back, until every owner was told (stoppedAtOpen): ids only. */
+const STOPPED_UNTOLD = "CREATE TABLE IF NOT EXISTS engine_stopped_untold (id TEXT PRIMARY KEY, what TEXT NOT NULL)";
 /** Why a windowed approval found without its confirmation is held: the engine stopped before the confirmation was made. */
 export const CONFIRMATION_LOST = "the engine stopped after the approval was stored and before the confirmation of what was signed was sent";
 
@@ -550,7 +552,7 @@ export class EngineHost {
   /** The Payer's early answers, by invoice, while they are worked out and once they are (startEarlyPayer). */
   private early = new Map<string, { done: boolean; value: EarlyPayer | null; settled: Promise<void> }>();
 
-  /** Security keys switched off as this engine opened, and what they signed that went back (22 Dec 2026): the cloud tells every owner. */
+  /** Security keys switched off as this engine opened, or at an earlier open the owners were not told of, and what they signed that went back (22 Dec 2026): the cloud tells every owner, then says so (stoppedAtOpenTold). */
   readonly stoppedAtOpen: { keys: string[]; voided: string[] };
 
   constructor(deps: EngineDeps) {
@@ -567,8 +569,19 @@ export class EngineHost {
     const now = this.now();
     this.stoppedAtOpen = deps.db.transaction(() => {
       const keys = ensureSecondKeyTables(deps.db, now);
-      return { keys, voided: this.voidSignedBy(keys, "a security key from before keys were kept by person", now) };
+      const voided = this.voidSignedBy(keys, "a security key from before keys were kept by person", now);
+      deps.db.exec(STOPPED_UNTOLD);
+      const keep = deps.db.prepare("INSERT OR IGNORE INTO engine_stopped_untold (id, what) VALUES (?, ?)");
+      for (const id of keys) keep.run(id, "key");
+      for (const id of voided) keep.run(id, "proposal");
+      const untold = (what: string) => (deps.db.prepare("SELECT id FROM engine_stopped_untold WHERE what = ? ORDER BY rowid").all(what) as { id: string }[]).map((r) => r.id);
+      return { keys: untold("key"), voided: untold("proposal") };
     })();
+  }
+
+  /** Every owner was told of stoppedAtOpen: the next open does not name them again. */
+  stoppedAtOpenTold(): void {
+    this.deps.db.prepare("DELETE FROM engine_stopped_untold").run();
   }
 
   private now(): Date {

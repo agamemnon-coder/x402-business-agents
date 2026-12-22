@@ -40,7 +40,7 @@ async function signedInWindow() {
   const pay = await c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: t.session });
   expect(pay.json.proposal, JSON.stringify(pay.json)).toBeDefined();
   const p = pay.json.proposal as { id: string; terms_sha256: string; challenge: string };
-  const a = await c.env.engine!(t.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sign(p.challenge) });
+  const a = await c.env.engine!(t.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sign(p.challenge), person: t.owner });
   expect(a).toMatchObject({ status: "approved", cooldown_until: expect.any(String) as string });
   await c.env.engine!(t.id).confirmation({ proposal_id: p.id, delivered: true });
   expect(one("SELECT status FROM proposals WHERE proposal_id = 'P-0001'")).toEqual({ status: "APPROVED" });

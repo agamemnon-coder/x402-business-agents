@@ -104,7 +104,7 @@ describe("the emergency stop inside a company's engine (its Durable Object)", { 
     const big = await api.propose(up.invoice!.id);
     if (!big.ok) throw new Error(big.reason);
     const bigSig = sign(phone, big.proposal);
-    expect(await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: bigSig, hold: true })).toMatchObject({ status: "approved", held: true });
+    expect(await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: bigSig, person: "u_cfo", hold: true })).toMatchObject({ status: "approved", held: true });
 
     // Asking for the stop changes nothing; the CFO's passkey on the policy change pulls it.
     expect((await api.status()).emergency_stop).toEqual({ on: false, since: null, proposal_id: null });
@@ -112,7 +112,7 @@ describe("the emergency stop inside a company's engine (its Durable Object)", { 
     if (!pull.ok) throw new Error(pull.reason);
     expect(pull.proposal).toMatchObject({ kind: "policy_change", status: "PENDING_APPROVAL" });
     expect((await api.status()).emergency_stop?.on).toBe(false);
-    expect(await api.approve({ proposal_id: pull.proposal.id, terms_sha256: pull.proposal.terms_sha256, credential: sign(phone, pull.proposal) })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: pull.proposal.id, terms_sha256: pull.proposal.terms_sha256, credential: sign(phone, pull.proposal), person: "u_cfo" })).toMatchObject({ status: "approved" });
     expect((await api.status()).emergency_stop).toMatchObject({ on: true, proposal_id: pull.proposal.id });
     expect(await api.emergencyStop(true)).toEqual({ ok: false, reason: "the emergency stop is already on" });
 
@@ -139,9 +139,9 @@ describe("the emergency stop inside a company's engine (its Durable Object)", { 
     const lift = await api.emergencyStop(false);
     if (!lift.ok) throw new Error(lift.reason);
     const stranger = new FakeAuthenticator();
-    expect((await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(stranger, lift.proposal) })).status).toBe("refused");
+    expect((await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(stranger, lift.proposal), person: "u_cfo" })).status).toBe("refused");
     expect((await api.status()).emergency_stop?.on).toBe(true);
-    expect(await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(phone, lift.proposal) })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(phone, lift.proposal), person: "u_cfo" })).toMatchObject({ status: "approved" });
     expect((await api.status()).emergency_stop).toMatchObject({ on: false, proposal_id: lift.proposal.id });
 
     // Lifted: the payment approved before the stop is sent now, once, and only now asked of the sandbox.

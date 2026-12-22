@@ -1438,7 +1438,7 @@ export const ROUTES: Route[] = [
     await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "identity.linked", actor: c.caller!.user!, hook: "security.identity_linked", detail: { person: c.caller!.user!, provider: linked.provider }, event: false, person: c.caller!.user! }, c.now);
     return json(201, linked);
   } },
-  { method: "DELETE", path: "/v1/me/identities/{provider}", summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more, and your other sessions end (the one asking goes on).", need: "read", run: async (c) => {
+  { method: "DELETE", path: "/v1/me/identities/{provider}", summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more, your other sessions end (the one asking goes on), and your open invites stop.", need: "read", run: async (c) => {
     personOnly(c);
     const p = c.params[0]!;
     if (!isIdp(p)) return notFound("such provider");
@@ -2000,7 +2000,7 @@ export const ROUTES: Route[] = [
     }
     return json(200, { removed: c.params[1], sessions_ended: c.params[0] });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/identities/{provider}", summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, and all of the person's sessions end. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told.", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/identities/{provider}", summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, all of the person's sessions end, and their open invites stop, the passkey an accepted invite still had to make included: invite them again if they need one. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "removes a person's linked account");
     const [id, p] = [c.params[0]!, c.params[1]!];
     if (!isIdp(p)) return notFound("such provider");

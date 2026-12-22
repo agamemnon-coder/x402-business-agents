@@ -448,6 +448,12 @@ describe("a company from before 22 December: whose a security key is was known b
     expect(status(w, p.id)).toBe("NEEDS_REAPPROVAL");
     // What the cloud tells every owner (cloud/src/keylog/revocations.ts).
     expect(w.host.stoppedAtOpen).toEqual({ keys: [key.credentialId], voided: [p.id] });
+    // Not told yet (the open failed after this): the next open still names them, until the owners were told.
+    w.reopen();
+    expect(w.host.stoppedAtOpen).toEqual({ keys: [key.credentialId], voided: [p.id] });
+    w.host.stoppedAtOpenTold();
+    w.reopen();
+    expect(w.host.stoppedAtOpen).toEqual({ keys: [], voided: [] });
     later(w, 6);
     expect(await w.host.retry(p.id)).toMatchObject({ status: "nothing_to_retry" });
     expect(transfers(w)).toBe(0);

@@ -89,6 +89,11 @@ describe("a completed owner recovery ends the lost owner's approval keys", () =>
   });
 
   it("when the engine cannot be reached, the recovery stands; the revocation is retried until it lands, and never takes a key enrolled after the recovery", async () => {
+    // The owner has a security key too, on the lost key ring: it stops with the phone.
+    const lostUsb = new FakeAuthenticator("cross-platform");
+    const usb = await c.req("POST", "/v1/engine/security-key/start", { key: A.session });
+    expect(usb.status, JSON.stringify(usb.json)).toBe(200);
+    expect((await c.req("POST", "/v1/engine/security-key/finish", { key: A.session, body: { credential: lostUsb.register({ challenge: usb.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
     const engine = c.env.engine!;
     c.env.engine = (id) => new Proxy(engine(id), { get: (t, k) => (k === "forgetPasskey" ? async () => { throw new Error("engine unreachable"); } : (t as unknown as Record<string | symbol, unknown>)[k]) });
     const r = await issueRecovery(c, A.id, A.owner);
@@ -111,7 +116,7 @@ describe("a completed owner recovery ends the lost owner's approval keys", () =>
     expect((await approveWith(session, next, lostPhone)).json.status).not.toBe("approved");
     const ev = (await c.req("GET", "/v1/security/events", { key: session })).json.items as { kind: string; detail: Record<string, unknown> }[];
     expect(ev.find((x) => x.kind === "approval_key.revoke_pending")?.detail).toMatchObject({ person: A.owner, reason: "owner recovery" });
-    expect(ev.find((x) => x.kind === "approval_key.removed")?.detail).toMatchObject({ person: A.owner, reason: "owner recovery", revoked: "1" });
+    expect(ev.find((x) => x.kind === "approval_key.removed")?.detail).toMatchObject({ person: A.owner, reason: "owner recovery", revoked: "1", security_keys: "1" });
     // Done once: the next cron has nothing left to do.
     expect(await retryRecoveryRevocations(c.env, c.clock.now)).toEqual({ tried: 0, revoked: 0 });
     // A recovery's revocation never takes a key enrolled after the recovery: the recovered owner's new key stays.

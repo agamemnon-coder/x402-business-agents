@@ -148,7 +148,7 @@ describe("L6: a trial's payments never reach the Airwallex sandbox", () => {
       if (!p.ok) throw new Error(p.reason);
       const t = (await api.terms(p.proposal.id))!;
       const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-      await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true });
+      await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_cfo", hold: true });
       expect(await api.paySigned(p.proposal.id, t.terms as unknown as Record<string, unknown>, credential)).toMatchObject({ outcome: "paid" });
       await api.payoutSimulate(p.proposal.id);
       if (isTrial) expect(s.asked).toEqual([]);

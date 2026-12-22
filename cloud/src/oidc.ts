@@ -567,11 +567,11 @@ export async function identitiesOf(sql: Sql, env: OidcEnv | undefined, tenantId:
   return { offered: offered(env), linked: rows.map((r) => ({ provider: r.provider, email: r.email, account: r.account, linked_at: r.linked_at })) };
 }
 
-/** Takes one's own linked account away: it signs in no more, and one's other sessions end (`session`, the one asking, goes on). */
+/** Takes one's own linked account away: it signs in no more, one's open invites stop, and one's other sessions end (`session`, the one asking, goes on). */
 export async function unlink(sql: Sql, a: Unlink & { session: string | null }): Promise<{ unlinked: boolean }> {
   return takeAway(sql, a, a.session, {});
 }
-/** An owner takes another person's linked account away: all of that person's sessions end, whoever holds them. */
+/** An owner takes another person's linked account away: that person's open invites stop and all of their sessions end, whoever holds them. */
 export async function removeIdentity(sql: Sql, a: Unlink): Promise<{ unlinked: boolean }> {
   return takeAway(sql, a, null, { person: a.userId });
 }
@@ -585,6 +585,9 @@ async function takeAway(sql: Sql, a: Unlink, keep: string | null, detail: Record
   await db.apply([db.callerGuard(a.by, iso), db.delete("identity_links", { user_id: a.userId, provider: a.provider }),
     // A link of theirs that is open at the provider cannot finish afterwards.
     { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, a.userId] },
+    // Nor can the passkey still be made that an invite accepted with that account goes on to (finishInvite), or any open
+    // invite of theirs: whoever used it first may be the stranger this is about (review of 22 Dec 2026).
+    db.update("enrolments", { user_id: a.userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     endOtherSessions(db, a.userId, keep, iso),
     db.insert("security_events", { id: eventId(), at: iso, kind: "identity.unlinked", actor: a.by.principal, detail_json: JSON.stringify({ provider: a.provider, ...detail }) })]);
   return { unlinked: true };

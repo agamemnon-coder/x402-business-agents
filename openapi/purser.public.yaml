@@ -1815,7 +1815,7 @@ paths:
       operationId: unlinkIdentity
       tags:
         - Access
-      summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more, and your other sessions end (the one asking goes on)."
+      summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more, your other sessions end (the one asking goes on), and your open invites stop."
       parameters:
         - name: provider
           in: path
@@ -4246,7 +4246,7 @@ paths:
       operationId: removeUserIdentity
       tags:
         - Access
-      summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, and all of the person's sessions end. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told."
+      summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, all of the person's sessions end, and their open invites stop, the passkey an accepted invite still had to make included: invite them again if they need one. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told."
       parameters:
         - name: id
           in: path

@@ -26,8 +26,9 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - An invite that somebody else used first: press **Invite** again. A person without a passkey starts over: the account
   linked with the first invite stops signing in and its sessions end. For a person who has a passkey, press
   **Passkeys** on their row and remove the Google, Microsoft, GitHub or Apple account that is not theirs, and any
-  passkey that is not theirs: whoever used the invite could also make a passkey with it. If in doubt, remove them all
-  and invite the person again.
+  passkey that is not theirs: whoever used the invite could also make a passkey with it. Removing an account also stops
+  the person's open invites, so invite them again after it, not before. If in doubt, remove them all and invite the
+  person again.
 
 **Menu.** A pilot company's menu has a Pilot group: Pilot programme, Sandbox and Onboarding progress (which checklist
 steps your records show done, and what each open one still lacks). Receivables, Agents and Tokenisation are not part of

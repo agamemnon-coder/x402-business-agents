@@ -56,7 +56,7 @@ export async function mirrorRevocations(a: { db: DB; sql: Sql; tenantId: string;
   return fresh.map((r) => r.credential_id);
 }
 
-type Reapplier = { reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }>; stoppedAtOpen?: { keys: string[]; voided: string[] } };
+type Reapplier = { reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }>; stoppedAtOpen?: { keys: string[]; voided: string[] }; stoppedAtOpenTold?(): void };
 
 /**
  * When the engine opens: the kept revocations applied again (a D1 read that fails rejects, and the open with it), every
@@ -75,12 +75,15 @@ export async function reapplyKeptRevocations(a: { db?: DB; sql: Sql; tenantId: s
     try { await recordSecurityEvent(a.sql, { kind: "integrity.alarm", tenant: a.tenantId, actor: "purser", detail }, now(), alarmRules(undefined)); } catch (e) { logEvent("error", "keylog_alarm_not_recorded", { tenant: a.tenantId, error: (e as Error).message.slice(0, 200) }); }
     try { await tellEveryOwner({ sql: a.sql, ...(a.notice ?? {}) }, a.tenantId, { kind: "keylog.alarm", actor: "purser", detail: { kind: "revocation_reapplied", detail: detail.detail }, hook: "security.keylog_alarm" }, now()); } catch { /* telling never fails the open */ }
   }
-  // Security keys from before keys were kept by person, switched off as the engine opened (src/engine/host.ts).
+  // Security keys from before keys were kept by person, switched off as the engine opened (src/engine/host.ts). The
+  // engine keeps them as not told until the event every owner reads is written: an open that failed above, or a D1 that
+  // refused the event, has the next open tell it.
   const old = a.host.stoppedAtOpen;
   if (old?.keys.length) {
     logEvent("warn", "security_keys_stopped_at_open", { tenant: a.tenantId, keys: old.keys.length, voided: old.voided.length });
-    await tellEveryOwner({ sql: a.sql, ...(a.notice ?? {}) }, a.tenantId, { kind: "security_key.stopped", actor: "purser", hook: "security.security_key_stopped",
+    const told = await tellEveryOwner({ sql: a.sql, ...(a.notice ?? {}) }, a.tenantId, { kind: "security_key.stopped", actor: "purser", hook: "security.security_key_stopped",
       detail: { keys: old.keys.map((k) => k.slice(0, 12)).join(" "), reason: "added before Purser kept keys by person; its person adds it again in Settings", voided: old.voided.join(" ") || null } }, now());
+    if (told.recorded) a.host.stoppedAtOpenTold?.();
   }
   return { ...r, known };
 }

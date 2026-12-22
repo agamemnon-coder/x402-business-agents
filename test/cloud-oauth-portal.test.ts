@@ -477,6 +477,35 @@ describe("an account that must stop signing in", () => {
     expect(kinds).toEqual([{ kind: "identity.unlinked", actor: a.owner }]);
   });
 
+  it.each(["cfo", "owner"])("a %s's invite a stranger accepted: once an owner removes his account, the passkey of that invite is refused too, and an open invite of the person", async (role) => {
+    const i = await invite(a, role, "Cleo"), other = await invite(a, "accountant", "Fleur");
+    const stranger = await finish("github", await atProvider("github", await start("github", inviteBody(i))));
+    const next = stranger.json.passkey as { enrolment_id: string; token: string };
+    expect(next.token, JSON.stringify(stranger.json)).toBeTruthy();
+    // Company B's owner removes nothing here, so the invite goes on holding until company A's owner does.
+    expect((await c.req("DELETE", `/v1/users/${i.id}/identities/github`, { key: b.session })).status).toBe(404);
+    expect(await c.env.sql.all("SELECT id FROM enrolments WHERE tenant_id = ? AND user_id = ? AND used_at IS NULL AND cancelled_at IS NULL", [a.id, i.id])).toEqual([{ id: next.enrolment_id }]);
+    expect((await c.req("DELETE", `/v1/users/${i.id}/identities/github`, { key: a.session })).json).toEqual({ removed: "github", sessions_ended: i.id });
+    const { r, passkey } = await makePasskey("company-a", next);
+    expect(r.status, JSON.stringify(r.json)).toBe(401);
+    expect(r.json.session).toBeUndefined();
+    expect(await c.env.sql.all("SELECT credential_id FROM credentials WHERE tenant_id = ? AND user_id = ?", [a.id, i.id])).toEqual([]);
+    await expect(signInWithPasskey(c, "company-a", passkey)).rejects.toThrow();
+    // Only this person's: a colleague's invite still works, and so does the new one the owner makes for them.
+    expect((await makePasskey("company-a", other)).r.status).toBe(201);
+    const again = await c.req("POST", `/v1/users/${i.id}/enrolment`, { key: a.session });
+    expect((await makePasskey("company-a", again.json as unknown as { enrolment_id: string; token: string })).r.status).toBe(201);
+  });
+
+  it("someone who unlinks an account a stranger linked with their invite for another device stops that invite's passkey as well", async () => {
+    const e = await c.req("POST", `/v1/users/${a.owner}/enrolment`, { key: a.session });
+    const stranger = await finish("github", await atProvider("github", await start("github", inviteBody(e.json as unknown as { enrolment_id: string; token: string }))));
+    expect(stranger.json.passkey, JSON.stringify(stranger.json)).toBeTruthy();
+    expect((await c.req("DELETE", "/v1/me/identities/github", { key: a.session })).json).toEqual({ unlinked: true });
+    expect((await makePasskey("company-a", stranger.json.passkey as { enrolment_id: string; token: string })).r.status).toBe(401);
+    expect(await c.env.sql.all("SELECT credential_id FROM credentials WHERE tenant_id = ? AND user_id = ?", [a.id, a.owner])).toEqual([{ credential_id: a.ownerPasskey.credential_id }]);
+  });
+
   it("unlinking one's own account ends the sessions it opened, and leaves the one asking", async () => {
     await linkOwner(a, "google");
     const thief = (await signIn("google")).json.session, elsewhere = await signInWithPasskey(c, "company-b", b.ownerPasskey);

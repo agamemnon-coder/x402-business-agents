@@ -108,7 +108,7 @@ describe("a /try company's engine through its interface", { timeout: 60_000 }, (
     expect(p).not.toHaveProperty("alone");
     expect(await api.proposal(p.proposal.id)).toMatchObject({ id: p.proposal.id, status: "PENDING_APPROVAL" });
     const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true })).toMatchObject({ status: "approved", held: true });
+    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_visitor", hold: true })).toMatchObject({ status: "approved", held: true });
     const terms = (await api.terms(p.proposal.id))!;
     const paid = await api.paySigned(p.proposal.id, terms.terms as unknown as Record<string, unknown>, credential);
     expect(paid).toMatchObject({ outcome: "paid", airwallex_payout: { source: "airwallex-sandbox", status: "IN_APPROVAL", amount: "1850.00", currency: "EUR", terms_sha256: p.proposal.terms_sha256 } });
