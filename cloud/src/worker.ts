@@ -18,6 +18,7 @@ import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneKyb } from "./pilotKyb.js";
+import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
 import { sqlBlobs } from "./blobsSql.js";
@@ -511,6 +512,8 @@ export default {
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
     // Pilot customers' business identity checks past 31 December of their seventh year (./pilotKyb.ts; docs/privacy/retention.md).
     await edge("kyb_prune_failed", () => pruneKyb(env.sql, new Date()));
+    // The deployment's own sanctions list, when none or an older one is stored (./sanctionsList.ts seedSanctionsList).
+    await edge("sanctions_list_seed_refused", () => seedSanctionsList(env.sql, env.asset, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.

@@ -53,19 +53,17 @@ function keyTexts(): { current: string | null; previous: string | null } {
   return { current: env?.OAUTH_TOKEN_KEY || null, previous: env?.OAUTH_TOKEN_KEY_PREVIOUS || null };
 }
 
-const imported = new Map<string, Promise<SealKeyring>>();
+const imported = new Map<string, SealKeyring>();
 /** The keyring, or null when no key is set; a set key that is not 32 bytes of base64 throws (./sealed.ts). */
 export async function fieldKeyring(): Promise<SealKeyring | null> {
   const { current, previous } = keyTexts();
   if (!current) return null;
   const cacheKey = `${current}|${previous ?? ""}`;
-  let p = imported.get(cacheKey);
-  if (!p) {
-    p = sealKeyring(current, previous);
-    imported.set(cacheKey, p);
-    p.catch(() => imported.delete(cacheKey));
-  }
-  return p;
+  const had = imported.get(cacheKey);
+  if (had) return had;
+  const ring = await sealKeyring(current, previous);
+  imported.set(cacheKey, ring);
+  return ring;
 }
 
 /** What a sealed value is bound to: one table and its column, one company, one row. */

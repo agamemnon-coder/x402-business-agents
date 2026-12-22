@@ -4,6 +4,7 @@
 // session token, and a session whose row is ended or missing stops working at once (./auth.ts fromSession). The person
 // lists them (GET /v1/sessions) and ends any one (DELETE /v1/sessions/{id}); sign-out ends them all, as before.
 // The demo's guest and the hands-on demo's visitor sessions carry no id and are not listed. Nothing runs at import.
+import { oncePerDb } from "./oncePerDb.js";
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { truncatedIp } from "../../src/lib/securityEvents.js";
@@ -14,12 +15,7 @@ export const SESSIONS_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions (tenant_id, user_id, expires_at)",
 ];
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function table(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) { p = (async () => { for (const s of SESSIONS_SCHEMA) await sql.run(s); })().catch((e: unknown) => { ready.delete(sql); throw e; }); ready.set(sql, p); }
-  return p;
-}
+const table = oncePerDb(SESSIONS_SCHEMA);
 /** Makes the table where it is not there yet (an offboarding deletes a company's rows from it in one batch). */
 export const ensureSessionsTable = (sql: Sql): Promise<void> => table(sql);
 

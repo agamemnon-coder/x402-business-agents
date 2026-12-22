@@ -74,6 +74,8 @@ export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
 export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
   DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
+  /** The Worker's static files: the committed sanctions list is taken from there after a deploy (./sanctionsLoad.ts). */
+  ASSETS?: { fetch(req: Request): Promise<Response> };
   /**
    * The notary policies' genesis pins, per company (a Worker secret): {"<tenant id>": ["<sha256 hex>", ...]}. Each
    * company's engine gets its own entry only (src/notary/policyChain.ts notaryGenesisFor). Unset: no company has one.
@@ -147,9 +149,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
   // 21 Dec 2026: the official sanctions list the engine's gates screen against (src/compliance/sanctions/gate.ts), from
-  // the cloud's D1 where the platform owner uploaded it (./sanctionsLoad.ts), checked before every action below; none
-  // uploaded, the list counts as missing and payments above the limit to pay alone are held (fail closed).
-  const sanctions = cloudSanctionsList(sql);
+  // the cloud's D1, stored there from this deployment's own file or by the platform owner (./sanctionsLoad.ts), checked
+  // before every action below; with none, the list counts as missing and payments above the limit to pay alone are held (fail closed).
+  const files = env.ASSETS;
+  const sanctions = cloudSanctionsList(sql, Date.now, files ? (path) => files.fetch(new Request(new URL(path, env.ORIGIN))) : undefined);
   await sanctions.ensure();
   // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
   // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
