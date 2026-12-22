@@ -11,8 +11,10 @@ import { forgetJwks, GITHUB_ISSUER, OPEN_STARTS_FROM } from "../cloud/src/oidc.j
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { oidcOf } from "../cloud/src/worker.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
+import { holdChallengeOf } from "../cloud/src/holdActions.js";
+import { pdfOf } from "./fakes/pdf.js";
 import { b64u, claimsFor, fakeOidc, FakeIdp, NOW_S } from "./support/fakeIdp.js";
-import { addPerson, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, cloudAssertion, signIn as signInWithPasskey, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const PROVIDERS = ["google", "microsoft", "github"] as const;
 type Provider = (typeof PROVIDERS)[number];
@@ -412,6 +414,42 @@ describe("a few addresses cannot take the sign-in of everyone who names no compa
     expect(codes).toContain(429);
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges"))!.n).toBe(before);
     expect((await from("198.51.100.10", "/v1/auth/challenge")).status).toBe(200);
+  });
+});
+
+describe.each(PROVIDERS)("%s: an account's session ends no hold, on each of the four hold routes", (p) => {
+  it("the challenge, the rejection, the release and the bank question are each refused (passkey_required), even with the owner's own valid confirmation, and nothing changes", async () => {
+    await linkOwner(a, p);
+    const owner = await signInWithPasskey(c, "company-a", a.ownerPasskey);
+    expect((await c.req("POST", "/v1/company", { key: owner, body: { language: "en" } })).status).toBe(200);
+    const bill = (vendor: string, iban: string) => `${vendor}\nBTW-nummer: NL123456789B01\nFactuur\nFactuurnummer: OA-1001\nFactuurdatum: 07-11-2026\nVervaldatum: 08-01-2027\nSubtotaal € 400,00\nBTW 21% € 84,00\nTotaal te betalen € 484,00\nIBAN: ${iban}\nBIC: ABNANL2A\nBetalingskenmerk: OA-1001`;
+    const upload = async (text: string) => ((await c.req("POST", "/v1/engine/documents", { key: owner, body: { filename: "b.pdf", base64: Buffer.from(await pdfOf(text)).toString("base64") } })).json.invoice as { id: string }).id;
+    const genuine = await upload(bill("Zeeland Verpakkingen B.V.", "NL91 ABNA 0417 1643 00"));
+    const copy = await upload(bill("Kustwerk Logistiek B.V.", "NL02 ABNA 0123 4567 89"));
+    const payee = ((await c.req("GET", "/v1/engine/payees", { key: owner })).json.items as { beneficiary_id: string; name: string }[]).find((x) => x.name === "Bergtex Textil GmbH")!.beneficiary_id;
+    /** The owner's own passkey over one act's one-time challenge, asked by their passkey session. */
+    const confirmation = async (b: { action: string; target: string; text: string; other?: string }) => {
+      const r = await c.req("POST", "/v1/engine/hold-actions/challenge", { key: owner, body: b });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      return { challenge_id: r.json.challenge_id as string, credential_id: a.ownerPasskey.credential_id, assertion: cloudAssertion(a.ownerPasskey, holdChallengeOf(r.json.statement_sha256 as string, r.json.nonce as string)) };
+    };
+    const state = async () => JSON.stringify(((await c.req("GET", "/v1/engine/invoices", { key: owner })).json.items as { id: string; status: string; same_invoice?: unknown }[]).filter((i) => i.id === genuine || i.id === copy));
+    const before = await state();
+    const ro = (await signIn(p)).json.session as string;
+    expect((await c.req("GET", "/v1/me", { key: ro })).json).toMatchObject({ signed_in_with: "oidc" });
+    const refused = { status: 403, json: { code: "passkey_required" } };
+    // 1. The challenge itself.
+    expect(await c.req("POST", "/v1/engine/hold-actions/challenge", { key: ro, body: { action: "reject", target: copy, text: "a copy under another name" } }), "challenge").toMatchObject(refused);
+    // 2 to 4. Each act, with the owner's own valid confirmation for exactly it.
+    const reject = await confirmation({ action: "reject", target: copy, text: "a copy under another name" });
+    expect(await c.req("POST", `/v1/engine/invoices/${copy}/rejection`, { key: ro, body: { reason: "a copy under another name", ...reject } }), "rejection").toMatchObject(refused);
+    const release = await confirmation({ action: "release_copy", target: genuine, other: copy, text: "called both suppliers on the numbers in our contracts" });
+    expect(await c.req("POST", `/v1/engine/invoices/${genuine}/release-copy`, { key: ro, body: { other: copy, note: "called both suppliers on the numbers in our contracts", ...release } }), "release").toMatchObject(refused);
+    const ask = await confirmation({ action: "ask_bank", target: payee, text: "DE89 3704 0044 0532 0130 00" });
+    expect(await c.req("POST", `/v1/engine/payees/${payee}/ask-bank`, { key: ro, body: { iban: "DE89 3704 0044 0532 0130 00", ...ask } }), "ask-bank").toMatchObject(refused);
+    // Nothing changed: no invoice rejected or released, no question asked, and each confirmation is still unused.
+    expect(await state()).toBe(before);
+    expect(await c.req("POST", `/v1/engine/invoices/${copy}/rejection`, { key: owner, body: { reason: "a copy under another name", ...reject } }), "the owner's own passkey session, with the same confirmation").toMatchObject({ status: 200 });
   });
 });
 
