@@ -24,7 +24,7 @@ export const SITEMAP_LASTMOD: Readonly<Record<string, string>> = {
   "https://purseragent.com/pilot-scope": "2026-12-21",
   "https://purseragent.com/press": "2026-12-21",
   "https://purseragent.com/connections": "2026-12-22",
-  "https://purseragent.com/trust": "2026-12-21",
+  "https://purseragent.com/trust": "2026-12-22",
   "https://purseragent.com/legal": "2026-12-21",
   "https://purseragent.com/subprocessors": "2026-12-21",
   "https://purseragent.com/subprocessor-changes": "2026-12-22",
