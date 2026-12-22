@@ -44,16 +44,28 @@ const dashboard = (s: SiteName, tab: "settings" | "observability/logs"): string 
 /** An alarm of the five-minute checks that stands. `seen` is missing where nobody was asked. */
 export type Alarm = UptimeStatus["open_alerts"][number] & { seen?: boolean };
 export const ALARM_ITEMS = "watch:uptime:";
-/** An address that is down is told again and again until the owner has seen it: that button is here. */
-export const alarmItems = (alarms: readonly Alarm[]): Item[] => alarms.map((a) => {
-  const what = a.summary.split(":")[0]!, again = a.key.startsWith("down:") && a.seen === false, since = hourWords(a.since);
-  return {
-    id: `${ALARM_ITEMS}${a.key}#${a.incident}`, from: "watch", group: "security", due: null, title: { en: what, nl: what.replace(/ is down$/, " ligt eruit") },
-    why: { en: `${a.summary}. Since ${since.en}.${again ? " Your phone is told every half hour until you say that you saw it." : ""}`, nl: `Dit alarm staat sinds ${since.nl}. Op de statuspagina staan de metingen.${again ? " Je telefoon krijgt elk halfuur een bericht tot je zegt dat je het zag." : ""}` },
-    act: { do: "open", url: "/status", label: { en: "Open the status page", nl: "Open de statuspagina" } },
-    ...(again ? { also: { do: "seen", id: `${a.key}#${a.incident}`, label: { en: "I saw it", nl: "Ik zag het" } } } : {}),
-  } satisfies Item;
-});
+/**
+ * The alarms as things to do. A site that is down is one, however many of its addresses do not answer, and it comes before
+ * the rest of its kind: its moment has passed. It is told again and again until the owner has seen it: that button is here.
+ */
+export function alarmItems(alarms: readonly Alarm[]): Item[] {
+  const open: Act = { do: "open", url: "/status", label: { en: "Open the status page", nl: "Open de statuspagina" } };
+  const id = (a: Alarm) => `${a.key}#${a.incident}`, siteOf = (a: Alarm): SiteName | null => { const m = /^down:(app|try|kit11)_/.exec(a.key); return m ? ({ app: "portal", try: "demo", kit11: "site" } as const)[m[1] as "app" | "try" | "kit11"] : null; };
+  const down = (["portal", "site", "demo"] as const).flatMap((site): Item[] => {
+    const mine = alarms.filter((a) => siteOf(a) === site).sort((a, b) => (a.since < b.since ? -1 : 1)), first = mine[0];
+    if (!first) return [];
+    const n = SITE_WORDS[site], since = hourWords(first.since), unseen = mine.filter((a) => a.seen === false).map(id), what = mine.map((a) => a.summary.split(" is down")[0]!.replace(/ \/$/, "")).join(", ");
+    return [{
+      id: `${ALARM_ITEMS}${mine.map(id).sort().join("+")}`, from: "watch", group: "security", due: first.since, title: { en: `${n.en} is down`, nl: `${n.nl} ligt eruit` },
+      why: { en: `No good answer since ${since.en} from ${what}.${unseen.length ? " Your phone is told every half hour until you say that you saw it." : ""}`, nl: `Geen goed antwoord sinds ${since.nl} van ${what}.${unseen.length ? " Je telefoon krijgt elk halfuur een bericht tot je zegt dat je het zag." : ""}` },
+      act: open, ...(unseen.length ? { also: { do: "seen", ids: unseen, label: { en: "I saw it", nl: "Ik zag het" } } } : {}),
+    }];
+  });
+  return [...down, ...alarms.filter((a) => siteOf(a) === null).map((a): Item => {
+    const what = a.summary.split(":")[0]!, since = hourWords(a.since);
+    return { id: `${ALARM_ITEMS}${id(a)}`, from: "watch", group: "security", due: null, title: { en: what, nl: what }, why: { en: `${a.summary}. Since ${since.en}.`, nl: `Dit alarm staat sinds ${since.nl}. Op de statuspagina staan de metingen.` }, act: open };
+  })];
+}
 export const UPDATE_LIST = "npm run sanctions:update";
 /** Days before the hold on which Watch starts to say so, as .github/workflows/sanctions-age.yml does. */
 const LIST_WARN_DAYS = 2, BEHIND_DAYS = 3, DOMAIN_DAYS = 21, CERTIFICATE_DAYS = 14, SILENT_MS = 30 * 60_000;

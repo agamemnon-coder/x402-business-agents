@@ -320,6 +320,8 @@ export class GrowthDesk {
 
   // ── The agents' budget ──
 
+  /** What the desk's agents spent, per UTC day, and the cap of a day. */
+  spent(): { days: { day: string; usd: number }[]; cap: number } { return { days: this.rows<{ day: string; usd: number }>("SELECT day, usd FROM growth_spend"), cap: GROWTH_DAILY_USD }; }
   private spentToday(): number { return this.rows<{ usd: number }>("SELECT usd FROM growth_spend WHERE day = ?", this.o.now().toISOString().slice(0, 10))[0]?.usd ?? 0; }
   private agentsOff(): string | null {
     if (this.o.agents === "off") return "The agents are off: set GROWTH_AGENTS to on.";

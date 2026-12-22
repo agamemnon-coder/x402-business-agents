@@ -18,6 +18,7 @@ import { readFailedRuns, readSites, settingsFrom } from "../src/company/watchRea
 import { DAY_MS, dayOf, hourWords, nextMorning } from "../src/company/when.js";
 import { deadlinesText } from "../scripts/company-deadlines.js";
 import { UPTIME_TARGETS } from "../src/ops/uptime.js";
+import { drawing, HUB_DIR, HUB_PAGE, hubHtml, hubPage, QUESTIONS, WAYS } from "../scripts/innovationhub.js";
 import type { CompanyOptions } from "../worker/src/companyDesk.js";
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { TODAY_HTML, TODAY_JS } from "../src/ops/inboxToday.js";
@@ -91,9 +92,9 @@ describe("Watch", () => {
     expect(await ids({ site: { alerts: ["runner_down"] } })).toEqual(["watch:alarm:runner_down"]);
     expect(await ids({}, { uptime: { ...WELL!, last_run_at: "2026-12-22T08:00:00Z" } })).toEqual(["watch:uptime:silent"]);
     expect(await ids({}, { uptime: { ...WELL!, alerting: { ok: false, channels: [], problems: ["x"] } } })).toEqual(["watch:alerting"]);
-    const down = await look({}, { uptime: { ...WELL!, open_alerts: [{ key: "app_home:down", firing: true, since: "2026-12-22T08:50:00Z", summary: "app.purseragent.com / is down: 2 probes in a row failed", incident: 3 }] } });
+    const down = await look({}, { uptime: { ...WELL!, open_alerts: [{ key: "down:app_home", firing: true, since: "2026-12-22T08:50:00Z", summary: "app.purseragent.com / is down: 2 probes in a row failed", incident: 3 }] } });
     // A new incident is another id, so an old "not now" does not hide it.
-    expect(down.items[0]).toMatchObject({ id: "watch:uptime:app_home:down#3", title: { en: "app.purseragent.com / is down" } });
+    expect(down.items[0]).toMatchObject({ id: "watch:uptime:down:app_home#3", title: { en: "The portal is down" } });
   });
 
   it("names the scheduled checks whose last run failed, not those that recovered, and sends its token to GitHub alone", async () => {
@@ -178,8 +179,26 @@ describe("Deadlines", () => {
     const pages = pagesUnder("docs").filter((f) => /^\| Owner \|.*\| Review by \|/m.test(readFileSync(f, "utf8")));
     expect(pages.length).toBeGreaterThan(40);
     expect(list.filter((d) => d.kind === "review").map((d) => d.source).sort()).toEqual(pages.sort());
-    expect(new Set(list.map((d) => d.kind))).toEqual(new Set(["sanctions", "review", "access", "key", "expiry", "law"]));
+    expect(new Set(list.map((d) => d.kind))).toEqual(new Set(["sanctions", "review", "access", "key", "expiry", "law", "task"]));
     for (const d of list) { expect(d.title.nl, d.id).toBeTruthy(); expect(readFileSync(d.source.split("#")[0]!, "utf8").length).toBeGreaterThan(0); }
+  });
+
+  it("names what only the owner can do, without a date, until the page says it was done", () => {
+    const row = (done: string) => made({ pages: new Map(Object.entries({ ...PAGES, "docs/compliance/regulatory-perimeter.md": `| Task | What waits for it | Start here | Done on |\n|---|---|---|---|\n| Texts to the lawyer | x | y | ${done} |\n` })) }).filter((d) => d.kind === "task");
+    expect(row("*none yet*")).toMatchObject([{ id: "task:lawyer", due: null }]); expect(row("3 January 2027")).toEqual([]);
+    expect(dueItems(row(""), NOW)).toMatchObject([{ id: "deadlines:task:lawyer", group: "other", due: null, why: { nl: expect.stringContaining("advocaat ze heeft gelezen") } }]);
+    expect(dueItems(list, NOW).filter((i) => i.id.startsWith("deadlines:task:")).map((i) => i.id).sort()).toEqual(["deadlines:task:dnb_afm", "deadlines:task:lawyer"]);
+  });
+  it("asks DNB and AFM in one page: who holds the money, who signs, who sends, test money, no customers, no opinion", () => {
+    expect(readFileSync(HUB_PAGE, "utf8")).toBe(hubPage());
+    for (const w of WAYS) expect(readFileSync(`${HUB_DIR}/${w.file}`, "utf8")).toBe(drawing(w));
+    expect(WAYS).toHaveLength(3);
+    const letter = hubHtml().replace(/<style>.*?<\/style>/s, "").replace(/<[^>]+>/g, " ");
+    expect(letter).toMatch(/alleen testgeld/); expect(letter).toMatch(/geen klanten, geen vergunning/);
+    for (const q of ["Wie heeft het geld", "Wie tekent", "Wie verstuurt"]) expect(letter.split(q)).toHaveLength(4);
+    // It asks; it does not say what the law is.
+    expect(letter).not.toMatch(/volgens ons|naar onze mening|valt (?:niet )?onder|is geen (?:betaaldienst|betaalinitiatie)|vrijgesteld/i);
+    expect(QUESTIONS.every((q) => q.endsWith("?"))).toBe(true);
   });
 
   const PAGES = { "docs/security/access-recertification.md": "| Date | Reviewer | What was removed |\n|---|---|---|\n| 2026-10-01 | the owner | one login |\n", "docs/security/key-management.md": "| Name | Crypto-period |\n|---|---|\n| `KEY_A` | 90 days |\n| `KEY_B` | 1 year; at once on suspicion |\n| `PUBLIC` | not applicable |\n\n| Name | Set on |\n|---|---|\n| `KEY_A` | 2026-10-01 |\n",
@@ -230,18 +249,22 @@ describe("an alarm on the phone", () => {
     let now: ReturnType<typeof alarm>[] = [];
     const s = setup({}, { alarms: async () => now }); expect((await s.state()).today).toEqual([]);
     now = [alarm(false)];
-    expect((await s.state()).today[0]).toMatchObject({ id: "watch:uptime:down:app_home#3", group: "security", title: { nl: "app.purseragent.com / ligt eruit" }, also: { do: "seen", id: "down:app_home#3" } });
+    expect((await s.state()).today[0]).toMatchObject({ id: "watch:uptime:down:app_home#3", group: "security", title: { en: "The portal is down", nl: "Het portaal ligt eruit" }, also: { do: "seen", ids: ["down:app_home#3"] } });
+    // Two of its addresses are one thing, before what else is wrong; "not now" gives an hour.
+    now = [alarm(false, "down:app_health"), alarm(true)]; const t = (await s.state()).today;
+    expect(t).toHaveLength(1); expect(t[0]).toMatchObject({ id: "watch:uptime:down:app_health#3+down:app_home#3", also: { ids: ["down:app_health#3"] } });
+    expect(inOrder([{ ...t[0]!, id: "z", due: null }, t[0]!])[0]!.id).toBe(t[0]!.id); expect(laterUntil(t[0]!, NOW)).toBe(NOW + 3_600_000);
     now = [alarm(false, "latency:app_home")]; expect((await s.state()).today[0]).not.toHaveProperty("also");
     now = []; expect((await s.state()).today).toEqual([]);
   });
   it("is told no more once the owner saw it, and stays on Today", async () => {
     const got: string[] = []; let seen = false;
-    const s = setup({}, { alarms: async () => [alarm(seen)], seen: async (id) => { got.push(id); seen = true; return id === "down:app_home#3"; } });
-    const r = await s.post({ action: "seen", id: "down:app_home#3" });
+    const s = setup({}, { alarms: async () => [alarm(seen)], seen: async (ids) => { got.push(...ids); seen = true; return ids[0] === "down:app_home#3"; } });
+    const r = await s.post({ action: "seen", ids: ["down:app_home#3"] });
     expect([r.status, got]).toEqual([200, ["down:app_home#3"]]);
     expect((await s.state()).today[0]).not.toHaveProperty("also");
-    for (const id of ["down:app_home", "budget:kit11#1", "down:x#1; DROP", ""]) expect((await s.post({ action: "seen", id })).status).toBe(400);
-    expect((await s.post({ action: "seen", id: "down:try_home#1" })).status).toBe(404);
+    for (const id of ["down:app_home", "budget:kit11#1", "down:x#1; DROP", ""]) expect((await s.post({ action: "seen", ids: [id] })).status).toBe(400);
+    expect((await s.post({ action: "seen", ids: ["down:try_home#1"] })).status).toBe(404);
   });
 });
 

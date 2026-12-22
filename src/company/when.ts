@@ -20,8 +20,9 @@ export function hourWords(at: string | number): Words {
 export const dayOf = (at: number): string => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 /** The next time it is `hour` o'clock in Amsterdam, after `at`. */
 export function nextMorning(at: number, hour = 6): number {
-  const local = (t: number) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", hourCycle: "h23" }).format(t));
   let t = Math.floor(at / 3_600_000) * 3_600_000 + 3_600_000;
-  while (local(t) !== hour) t += 3_600_000;
+  while (localHour(t) !== hour) t += 3_600_000;
   return t;
 }
+/** The hour in Amsterdam, 0 to 23. */
+export const localHour = (t: number): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", hourCycle: "h23" }).format(t));

@@ -2,6 +2,7 @@
 // start page, and the one path it is served on. An agent hands over items and nothing else: a warning, or a draft, for
 // the owner to act on. No item, action or answer here sends, posts, pays, approves, deletes, changes a setting or merges.
 import { z } from "zod";
+import type { Cost } from "./costs.js";
 import type { SupportAnswer } from "./support.js";
 
 export const COMPANY_PATH = "/api/company";
@@ -19,12 +20,12 @@ export type AgentName = (typeof AGENTS)[number];
 export type Act =
   | { do: "open"; url: string; label: Words }
   | { do: "copy"; text: string; label: Words }
-  | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth"; label: Words }
+  | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth" | "costs"; label: Words }
   | { do: "go"; to: "record"; id: string; label: Words }
   /** The owner says it is handled: closes a case and nothing else. */
   | { do: "done"; id: string; label: Words }
   /** The owner saw an alarm: it is not told again on the phone. The alarm itself stands until its cause is gone. */
-  | { do: "seen"; id: string; label: Words };
+  | { do: "seen"; ids: string[]; label: Words };
 
 export interface Item {
   /** The same while the matter is the same; a matter that gets worse has another id, so "not now" never hides the worse one. */
@@ -58,6 +59,8 @@ export interface Deadline {
 
 export interface CompanyState {
   now: string;
+  /** How many things and of what kind, in one line of code's; null when there is nothing to do. */
+  opening: Words | null;
   /** At most three. */
   today: Item[];
   /** What else waits, most urgent first. */
@@ -68,6 +71,9 @@ export interface CompanyState {
   deadlines: Deadline[];
   /** Questions people asked, without names, kept as ideas for the site's answer pages. */
   ideas: { id: string; question: string }[];
+  costs: Cost[];
+  /** The morning message: whether a channel is set, and whether the owner wants it. */
+  morning: { channel: boolean; on: boolean };
 }
 /** What Support made of what somebody wrote. A case is for the owner alone: then there is no answer. */
 export interface SupportRead { case: { kind: "security" | "privacy"; due: string } | null; answers: SupportAnswer[] }
@@ -77,7 +83,8 @@ export const CompanyAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("back"), id: z.string().min(1).max(200) }),
   z.strictObject({ action: z.literal("look") }),
   z.strictObject({ action: z.literal("done"), id: z.string().regex(/^CA-[A-HJ-NP-Z2-9]{8}$/) }),
-  z.strictObject({ action: z.literal("seen"), id: z.string().regex(/^down:[a-z0-9_]{1,40}#\d{1,9}$/) }),
+  z.strictObject({ action: z.literal("seen"), ids: z.array(z.string().regex(/^down:[a-z0-9_]{1,40}#\d{1,9}$/)).min(1).max(10) }),
+  z.strictObject({ action: z.literal("morning"), on: z.boolean() }),
   // Read once and not kept.
   z.strictObject({ action: z.literal("ask"), text: z.string().trim().min(1).max(10_000) }),
   z.strictObject({ action: z.literal("idea"), question: z.string().trim().min(8).max(300).transform((s) => s.replace(/\s+/g, " ")), lang: z.enum(["en", "nl"]) }),

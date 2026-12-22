@@ -293,20 +293,20 @@ Today itself holds nothing of a person. *Companies* does: the owner's records of
 copies neither; when a pilot or a contract starts it takes over the name and the address, because it then outlives them.
 Every word that names a company or a person is sealed, and search goes by keyed fingerprints. Without `PILOT_SEAL_KEY`
 none of it is stored. No model reads it, and it goes to no other company: the only way out is a file the owner takes, within
-five minutes of a new sign-in. What a person writes back is read once for a request to stop and not kept, unless the owner
+five minutes of a new sign-in. What a person writes back is read once, for a request to stop and for a question one of Purser's own pages answers, and not kept, unless the owner
 ticks *Keep the whole message*: then it is sealed and goes with the record. Log lines hold the action and whether it worked.
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `company_watch` | What the last look read: the health of Purser's own Workers, alarm names, failed scheduled checks, dates of the domain and certificate, names of missing settings (never a value) | Technical | Seeing what is wrong | One row, replaced every hour | By the next look |
 | `company_later` | The id of an item the owner put off, and when it comes back | Technical | *Not now* | Until it comes back, a week at most | `prune` |
-
 | `crm_companies` | A company: its name and website where no lead or request says them, and the next step the owner planned; sealed | Business; personal where the company is a person's | Keeping up a conversation between businesses (f), a pilot they asked for (b) | [How long](../compliance/marketing-outreach.md#how-long): 90 days never written to, 12 months after the last contact, and while a pilot or contract runs | At each look and hourly; at once with *They said stop* or *Erase* |
 | `crm_people` | A person at that company: name, role, address, where it was found; sealed | Personal: identity, contact | The same | As its company | With it, or alone with *Erase* beside the person |
 | `crm_events` | What happened: the owner's one-line notes of answers and calls, a message only when the owner ticked that, the stage and the pilot's days; sealed | Personal: what was said | The same | As its company | With it, or one line at a time |
 | `crm_files` | A file the owner adds: at most 1.5 MB, its name and bytes sealed | Business, personal: what the file shows | The same | As its company | With it, or alone |
 | `crm_links`, `crm_index` | Which lead and request belong to which record; keyed fingerprints (HMAC-SHA-256) of the words a record is found by | Pseudonymous | Finding a record | As its company | With it |
 | `crm_audit` | What left or was erased: the kind, how many and when; no name | Technical | Showing that a right was honoured (Art. 5(2)) | A year | Hourly |
+| `company_morning` | Whether the owner wants the morning message, and the day of the last one; the message holds counts, no company and no name | Technical | Running the desk (f) | One row, written over | The next morning |
 | `company_cases` | A security report or a request about somebody's data that the owner pasted: which of the two and when; not whose it is or what it said | Technical | Keeping the law's term (c) | A year after it was handled; an open one stays | Hourly |
 | `company_ideas` | A question kept as an idea for an answer page; refused with an address, a number or a name from the records in it; sealed | Technical | Better answers on the site (f) | 180 days | Hourly, or *Remove* |
 

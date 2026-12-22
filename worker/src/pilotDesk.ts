@@ -270,7 +270,8 @@ export class PilotDesk {
       setRequest: (ref, status) => { sql.exec("INSERT OR REPLACE INTO pilot_status (ref, status, at) SELECT ref, ?, ? FROM pilot_requests WHERE ref = ?", status, this.now().getTime(), ref); },
       eraseRequest: (ref) => { this.eraseRequest(ref); }, support, sender: o.growth.sender,
     }) : null;
-    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [], support, names: async () => (await this.crm?.names()) ?? [] }) : null;
+    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [], support, names: async () => (await this.crm?.names()) ?? [], growthSpend: () => this.growth?.spent() ?? { days: null, cap: 0 },
+      push: o.notify ? async (subject, text, id) => (await o.notify!({ id, key: "company", kind: "info", at: this.now().toISOString(), subject, text })).some((d) => d.ok) : null }) : null;
   }
 
   /** For the Growth desk's Monday brief: the pilot requests not answered yet, and this week's. Counts only. */
@@ -449,6 +450,7 @@ export class PilotDesk {
   async watchRun(): Promise<void> {
     await this.crm?.tidy().catch((e: unknown) => this.logLine({ level: "error", event: "crm_tidy_failed", error: e instanceof Error ? e.name : "Error" }));
     await this.company?.look();
+    await this.company?.morningRun().catch((e: unknown) => this.logLine({ level: "error", event: "company_morning_failed", error: e instanceof Error ? e.name : "Error" }));
   }
 
   private logLine(l: Record<string, unknown>): void { (this.o.log ?? ((x: Record<string, unknown>) => console.log(JSON.stringify(x))))(l); }

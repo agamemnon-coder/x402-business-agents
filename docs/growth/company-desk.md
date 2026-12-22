@@ -58,6 +58,8 @@ Who may open it is asked on every request: take an address off `PILOT_OWNER_EMAI
 | **Pilots** | Says where each request and each running pilot stands, and has the reply, the check-in for day 7, 14 and 25, the end report and a sheet for the call ready to copy | Code, from [`pilots.ts`](../../src/company/pilots.ts). *I sent it* moves it on |
 | **Support** | Answers a question with the words of one of Purser's own pages, and that page beside it | Code, from [`support.ts`](../../src/company/support.ts). No page, no answer: it says so |
 | **Follow-up** on Today | Names the company that waits for you, and the step you planned for today | Code, from the records |
+| **Costs** | Says what Claude cost this month, and *unknown* where nothing this desk can read recorded it | Code, from the ledgers of the site's live demo and of this desk. The cost per invoice is an estimate from four test invoices ([model.md](../business/model.md#unit-economics-hypothesis)) |
+| **Chief** | Puts Today in order, says in one line how many things there are, and sends one message in the morning | Code. No model writes it, so no mail can talk it into another order |
 | **Growth**, **Content**, **Follow-up** | Find, write, post | [The Growth desk](growth-desk.md) |
 
 **Watch exists because of one day.** From 21 to 22 December 2026 the live portal had no sanctions list. Its health page
@@ -78,6 +80,16 @@ come to the top of Today with their term, 72 hours or a month, until you say the
 and not kept. A question no page answers can be kept as an idea for the site, without names.
 [`company-answers.json`](../evidence/company-answers.json) holds the site's answers it looks in; `npm run company:answers`
 makes it from the pages.
+
+**One message in the morning**, between 7 and 11, to the channel that already tells you of a pilot request, and only when
+something waits. It holds numbers, no company and no name: "1 term set by law, 2 people waiting". Never twice a day. Turn
+it off under *Morning message* on Today.
+
+**An address that stays down is told again** after 15 minutes and then every half hour, until it answers or you tap *I saw
+it* on Today. An alarm is on Today the minute you open it, not at Watch's next look.
+
+**Two tasks have no date**, because no rule sets one: [send the pilot texts to a lawyer](../compliance/regulatory-perimeter.md#tasks-without-a-date)
+and [ask DNB and AFM one free question](../compliance/innovationhub.md), whose page is written for you to read and send.
 
 **Deadlines keeps no list of its own.** [`company-deadlines.json`](../evidence/company-deadlines.json) is made by
 `npm run deadlines` from the *Review by* of every document, the [access reviews](../security/access-recertification.md#reviews),
@@ -124,4 +136,5 @@ setting's value never shown, the order, *not now*, the one list against its page
 [`test/company-crm.test.ts`](../../test/company-crm.test.ts): a session not on the list, a mail that asks for the list, a
 stop, a wrong key and an export without a new sign-in are refused; then the records themselves.
 [`test/company-agents.test.ts`](../../test/company-agents.test.ts): what no agent answers, an answer only with its page, and
-the words for each step of a pilot, in both languages.
+the words for each step of a pilot, in both languages. [`test/company-costs.test.ts`](../../test/company-costs.test.ts):
+unknown where nothing was recorded, and a morning message of counts only.
