@@ -27,7 +27,7 @@ import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { askBankWords, clearCheckWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
-import type { ConfirmationMessage } from "../alerts.js";
+import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 // The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
 import { shadowHtml, shadowMarkdown } from "../../../src/shadow/report.js";
 
@@ -413,7 +413,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // Can approvals survive the loss of one passkey and of one person? A warning, never a block (../continuity.ts).
       const people = (await c.db!.select<{ id: string; display_name: string; role: string; erased_at: string | null }>("users", {}, { order: ["id"] })).filter((p) => !p.erased_at);
       const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false });
-      return json(200, { ...st, my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
+      // Channels that hear what was signed (../alerts.ts): with none, a payment in its waiting time is held, and the page says so first.
+      const alert_channels = c.env.sql ? (await liveTargetsOf(c.env.sql, c.caller!.tenantId, c.now)).length : 0;
+      return json(200, { ...st, alert_channels, my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
     { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
@@ -889,7 +891,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "payment.cancelled", { person: user, proposal: c.params[0]!, cancelled: out.cancelled.join(" ") });
       return json(200, { cancelled: out.cancelled });
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only, with a fresh passkey check in x-purser-step-up; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held or a channel is still being told. A key cannot release.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const rp = await e.proposal(c.params[0]!);
       if (!rp) return err(404, "no proposal");

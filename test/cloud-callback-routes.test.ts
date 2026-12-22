@@ -120,7 +120,7 @@ async function newSupplierPayment(vendor: string, no: string, iban: string, bic:
   await newSupplier(vendor, no, iban, bic, apId);
   const id = await approvedPayment(apId);
   await later(11);
-  const rel = await c.req("POST", `/v1/engine/proposals/${id}/release`, { key: s1 });
+  const rel = await c.req("POST", `/v1/engine/proposals/${id}/release`, { key: s1, headers: await stepUpHeaders(c, s1, A.ownerPasskey) });
   expect(rel.status, JSON.stringify(rel.json)).toBe(200);
   return { id, settled: rel.json.settled as { error: string | null; transfer_status: string | null } };
 }
@@ -471,7 +471,7 @@ describe("retry of a supplier payment never sends twice, and never runs what is 
     const real = proto.createPayoutTransfer!;
     proto.createPayoutTransfer = async () => { throw new AirwallexAmbiguous("/api/v1/transfers/create", new Error("socket hang up")); };
     try {
-      const rel = await c.req("POST", `/v1/engine/proposals/${pa}/release`, { key: s1 });
+      const rel = await c.req("POST", `/v1/engine/proposals/${pa}/release`, { key: s1, headers: await stepUpHeaders(c, s1, A.ownerPasskey) });
       expect(rel.json, JSON.stringify(rel.json)).toMatchObject({ released: pa, settled: { error: expect.stringMatching(/no answer; outcome unknown/) } });
     } finally { proto.createPayoutTransfer = real; }
     const db = ledgers.get(A.id)!;

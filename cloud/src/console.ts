@@ -32,6 +32,7 @@ import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE, type VersionedAsset } from 
 import { tryPageResponse, VERIFY_URL } from "./tryPage.js";
 import { TRY_FULL_PATH, tryRedirect } from "../../src/lib/tryRedirect.js";
 import { pilotFivePageResponse } from "./try/pilotFivePage.js";
+import { on, readSwitches } from "./try/switches.js";
 import { sharedReport } from "./try/pilotFive.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
 import { stagePageResponse } from "./try/stagePage.js";
@@ -50,6 +51,7 @@ import { EXIT_CSS, EXIT_JS } from "./consoleExit.js";
 import { REGISTER_JS } from "./consoleRegister.js";
 import { PQ_JS } from "./consolePq.js";
 import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
+import { HELD_JS } from "./consoleHeld.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
@@ -600,7 +602,9 @@ async function api(path,o){
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
   // The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open.
   if(o.bg)headers['x-purser-background']='1';
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)});
+  // No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
+  // Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost).
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
   // How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
   // two minutes before it (./sessionWarn.ts) follows it.
   const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}
@@ -694,7 +698,7 @@ function lostPasskey(){
 function consentBox(b){
   const box=el('input','');box.type='checkbox';box.id='privacy-ok';
   const a=el('a','',t('cs.privacy_notice'));a.href=CFG.privacyUrl;a.target='_blank';a.rel='noopener noreferrer';
-  const lb=el('label','consent',[box,' ',t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').']);lb.htmlFor='privacy-ok';
+  const lb=el('label','consent',[box,el('span','',[t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').'])]);lb.htmlFor='privacy-ok';
   const was=b.disabled;b.disabled=true;box.onchange=()=>{b.disabled=!box.checked||was};
   return lb;
 }
@@ -725,7 +729,8 @@ function startView(q){
   // An invite link (16 Dec 2026): the company's address and the starter key in the fragment, never sent to a server. They
   // leave the address bar and the history at once, as the enrolment link's secret does; the page keeps them in memory.
   const inv=q&&q.get('c')&&q.get('k')?{c:String(q.get('c')).toLowerCase(),k:String(q.get('k'))}:null;
-  if(inv)history.replaceState(null,'','#/start');
+  // Until the passkey is made, changing the page's language opens the same invite again (siLang, ./consoleSignIn.ts).
+  if(inv){history.replaceState(null,'','#/start');siKeep='#/start?c='+encodeURIComponent(inv.c)+'&k='+encodeURIComponent(inv.k)}
   const box=el('div','card auth start');
   // The three steps in one row: numbered, the current one marked, done ones ticked; the current one's line below.
   const steps=el('ol','stepper');const sub=el('p','stepsub');const status=el('div','');status.setAttribute('role','status');
@@ -785,14 +790,14 @@ function startView(q){
       stage3()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(...passkeyFail(e,b,how))}};
   }
   async function stage3(){
-    draw(3);status.replaceChildren();
+    draw(3);status.replaceChildren();siKeep=null;const lb=$('.si-lang');if(lb)lb.remove();
     ME=null;const m=await me();
     const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
     // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
     if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
-      // The first 5 minutes (16 Dec 2026): each step in order, with the page it happens on; nothing here is done for them.
-      const w5link=(n,href)=>{const li=el('li','',t('cs.w5.'+n));if(href){const a=el('a','',' →');a.href=href;li.append(a)}return li};
-      const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[w5link(1,'#/sandbox'),w5link(2,'#/sandbox'),w5link(3,'#/invoices'),w5link(4,'#/invoices'),w5link(5,'#/pilot')])]);w5.id='first-5';
+      // What to do first (16 Dec 2026; four short lines and one button since the pilot walk of 22 Dec): nothing is done for them.
+      const w5link=(n)=>el('li','',t('cs.w5.'+n));
+      const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[1,2,3,4].map((n)=>w5link(n)))]);w5.id='first-5';
       stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
@@ -1157,7 +1162,7 @@ async function invoicesView(q,embed){
     if(sign)sign.onclick=async()=>{sign.disabled=true;
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
-        show(st,[note(a.message,a.status==='approved'?'ok':'bad')]);AWX.p=null;await reload()}
+        const held=a.status==='approved'?await decidedBox(p.id,reload):null;show(st,held?[]:[note(a.message,a.status==='approved'?'ok':'bad')]);if(held)panel.append(held);AWX.p=null;await reload()}
       catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
     show(null);selOut.replaceChildren(panel)}
   let gen=0;
@@ -1352,10 +1357,17 @@ function payCard(o){
   const terms=(p)=>{const fs=p.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
-  // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
-  const cancelBtn=(p)=>{const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/cancel',{method:'POST'});draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
+  // Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch.
+  const admin=()=>((ME&&ME.scopes)||[]).includes('admin');
+  const decided=(q,batch)=>({draw,said,foot:()=>[bankLine(q)],file:fileOf,approve:o.approve,admin:admin(),batch,moved:o.moved});
+  const cancelBtn=(p)=>decidedParts(p,decided(p)).cancel();
+  const signedBefore=async(p)=>{const q=p.batch?(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.batch))).proposal:p,ran=q.status!=='APPROVED';
+    // A batch that ran and left this line unpaid: the line stands alone, is not run again by itself, and is cancelled here.
+    return ran?{q:p,held:decidedCard(p,eng,decided(p))}:{q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
+  const noChannel=(p)=>p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   function proposal(p){
-    if(o.approve&&p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),cancelBtn(p),said,bankLine(p),print(p)]);return}
+    if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,bankLine(p),print(p)]);
+      signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?goesNote(eng,goesAt(q,w.not_before)):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,bankLine(p),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,bankLine(p),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),bankLine(p),print(p)]);return}
@@ -1373,7 +1385,7 @@ function payCard(o){
     const held=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held));if(held)b.disabled=true;
     // This person signed already and a second one signs next (four eyes): nothing more to press here.
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
-    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),el('p','fine',t('cs.eng.signs')),
+    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),el('p','fine',t('cs.eng.signs')),
       el('div','acts',[b,mine&&!held?trustedLink(p):null].filter(Boolean)),said,bankLine(p),o.ownerApproves?el('p','fine',t('cs.eng.owner_approves')):null,mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,
       mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,whyFaceId(),print(p),held?null:signBar(p,b,!!mine)])}
   // "Why Face ID?" (16 Dec 2026): a person who has never approved with a passkey can open, on the card itself, why this
@@ -1417,7 +1429,9 @@ function payCard(o){
     // Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment.
     const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
     sealOf(p).to('signed',null,noteSigs(nt));
-    if(r.cooldown_until){draw([note(own(p)?obw('waits',{when:stamp(r.cooldown_until)}):t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
+    engineStale();eng=await engineStatus();
+    if(r.cooldown_until&&decidedCard(Object.assign({},p,{status:'APPROVED'}),eng,decided(p))){await o.moved();return}
+    if(r.cooldown_until){draw([goesNote(eng,goesAt(p,r.cooldown_until,true),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     // The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold.
     const s=r.settled||{};
     draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
@@ -1490,7 +1504,8 @@ async function transactionsView(q0){
       tile(t('tx.tile.unreconciled'),'shield-check',String(s.check.unreconciled),s.check.unreconciled?t('cs.x.look'):t('cs.x.all_match'),s.check.unreconciled?'alert':'calm'),
       tile(t('tx.tile.no_approval'),'octagon-x',String(s.check.without_approval.length),s.check.without_approval.length?t('cs.x.look'):t('cs.x.all_approved'),s.check.without_approval.length?'alert':'calm'));
     list.replaceChildren(el('div','trow th',[el('span','',t('date')),el('span','',t('what')),el('span','',t('rail')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('books')),el('span','')]));
-    if(!p.items.length)list.append(stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')));
+    if(!p.items.length){const go=el('a','btn',t('cs.tx_none_b'));go.href='#/invoices';
+      list.append(q.toString()?stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')):stateBox('none','arrow-left-right',t('cs.tx_none_h'),t('cs.tx_none'),[go]))}
     for(const r of p.items){const b=el('div','trow '+(r.flow==='in'?'f-in':'f-out')+(r.moved?'':' f-not'));
       const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),gap(r.currency)+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
       b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||''),el('span','wt',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',tk('rail.'+r.rail,r.rail_label||r.rail)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
@@ -2460,7 +2475,7 @@ __UI__
 // Ask Purser in context (cloud/src/ask/context.ts): the page and the record the person views, as data on <body> that the
 // button reads when it opens (a kind and a record's id, never a token); in the demo company (a guest) the agent may read it.
 const ASK_KINDS={'/overview':'overview','/invoices':'invoices','/transactions':'transactions','/agents':'agents','/books':'books','/archive':'audit','/settings':'policy','/tokenisation':'proof'};
-function askContext(path){const b=document.body.dataset,m=/^\/invoices\/([^/]+)$/.exec(path),k=S?(m?'invoice':ASK_KINDS[path]||''):'';
+function askContext(path){const b=document.body.dataset,m=/^\/invoices\/([^/]+)$/.exec(path),k=S?(m?'invoice':ASK_KINDS[path]||'overview'):'';
   if(k)b.askKind=k;else delete b.askKind;
   let id='';try{id=m?decodeURIComponent(m[1]):''}catch(e){}
   if(k&&id&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(id))b.askId=id;else delete b.askId;
@@ -2793,7 +2808,7 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + KYB_JS + HOLDS_JS + OWN_BANK_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + KYB_JS + HOLDS_JS + OWN_BANK_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
@@ -2803,7 +2818,7 @@ const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + CLOUD_
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
  * demo company, and which ways of telling people are set up (never a secret: names and yes or no).
  */
-export interface ConsoleConfig { origin: string; rpId: string; mailDomain: string; engine?: boolean; idps?: string[]; guest?: boolean; tells?: { email: boolean; push: boolean } }
+export interface ConsoleConfig { origin: string; rpId: string; mailDomain: string; engine?: boolean; trial?: boolean; idps?: string[]; guest?: boolean; tells?: { email: boolean; push: boolean } }
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
 export function consolePage(n: string, cfg: ConsoleConfig): string {
@@ -2813,7 +2828,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + KYB_JS + HOLDS_JS + OWN_BANK_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + KYB_JS + HOLDS_JS + OWN_BANK_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">
@@ -2889,12 +2904,15 @@ const FONTS: Readonly<Record<string, VersionedAsset>> = { "/assets/inter.woff2":
 export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/overview": "#/overview" };
 
 
+/** Whether the trial on somebody's own invoices is open now: its one switch (./try/switches.ts pilot_five); unreadable, no. */
+const trialOpen = async (env: CloudEnv): Promise<boolean> => { try { return !!env.tryIt && on(await readSwitches(env.sql), "pilot_five"); } catch { return false; } };
+
 /** Everything outside /v1: the console page at /, its font, pdf.js from the bundle's assets, and a plain 404. Only GET and HEAD. */
 export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Promise<Response> {
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" } });
   if (url.pathname === "/") {
     const n = nonce();
-    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   // 21 Dec 2026: the demo is on the site's Home (src/redesign/homeDemo.ts); the full demo is a page of its own. The site
   // answers /try itself; this is Purser Cloud's own host.
@@ -2945,7 +2963,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (font) {
     const r = env.asset ? await env.asset(url.pathname) : null;
     const file = r?.ok ? r.body : localAsset(url.pathname);
-    if (file) return new Response(file as BodyInit, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(font), "x-content-type-options": "nosniff" } });
+    if (file) return new Response(file as BodyInit, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(font), "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
   }
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.

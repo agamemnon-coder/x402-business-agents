@@ -13,18 +13,19 @@
 
 import { SITE_ORIGIN } from "./siteHeader.js";
 
-/** Where someone without an account starts: the pilot, on their own invoices. */
+/** Where someone without an account starts: the trial on their own invoices while it is open, else the pilot's form. */
 export const TRY_OWN_INVOICES = `${SITE_ORIGIN}/pilot`;
+export const ASK_FOR_PILOT = `${SITE_ORIGIN}/business#pilot`;
 
 export const SIGNIN_WORDS = {
   en: {
-    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Use a passkey", new_q: "No account yet?", new_a: "Try it with your own invoices",
+    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Use a passkey", new_q: "No account yet?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", lang: "Nederlands",
     more: "More ways to log in", slug: "Company address", slug_go: "Use a passkey for this company", foot: "Sandbox and test money only.", site: "Purser's website",
     opening: "Opening {p}…", again: "Use another {p} account", back: "Back to log in",
     nl_h: "This {p} account isn't linked to a company yet", nl_p: "Purser never guesses your company from an e-mail address. Pick what fits you:",
     nl_inv: "I was invited", nl_inv_p: "Open the link you were sent, and choose {p} there.",
     nl_pk: "I already have a passkey", nl_pk_p: "Use it once. {p} is linked right after, so next time one tap is enough.", nl_pk_b: "Use passkey and link {p}",
-    nl_new: "I'm new here", nl_new_p: "Try Purser on three of your own invoices. No bank connection.", nl_new_b: "Start",
+    nl_new: "I'm new here", nl_new_p: "Try Purser on three of your own invoices. No bank connection.", nl_new_b: "Start", nl_ask_p: "Ask for a pilot: free, on test money. Purser sends you an invite.",
     cc_h: "Which company?", cc_p: "Your {p} account is linked to more than one.",
     start_lost: "That log-in took longer than ten minutes, or was started in another tab. Start again.", declined: "You stopped at {p}. Nothing changed.",
     provider_refused: "{p} did not accept that log-in. Nothing changed. Try again.", provider_down: "{p} did not answer. Try again in a minute, or use your passkey.",
@@ -47,13 +48,13 @@ export const SIGNIN_WORDS = {
     linked: "{p} is linked. Next time, log in with one tap.", signed_as: "Logged in with {p}",
   },
   nl: {
-    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Gebruik een passkey", new_q: "Nog geen account?", new_a: "Probeer het met je eigen facturen",
+    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Gebruik een passkey", new_q: "Nog geen account?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", lang: "English",
     more: "Andere manieren om in te loggen", slug: "Bedrijfsadres", slug_go: "Gebruik een passkey voor dit bedrijf", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
     opening: "{p} wordt geopend…", again: "Gebruik een ander {p}-account", back: "Terug naar inloggen",
     nl_h: "Dit {p}-account is nog niet aan een bedrijf gekoppeld", nl_p: "Purser raadt je bedrijf nooit uit een e-mailadres. Kies wat bij je past:",
     nl_inv: "Ik ben uitgenodigd", nl_inv_p: "Open de link die je kreeg en kies daar {p}.",
     nl_pk: "Ik heb al een passkey", nl_pk_p: "Gebruik hem één keer. {p} wordt meteen daarna gekoppeld; de volgende keer is één tik genoeg.", nl_pk_b: "Gebruik passkey en koppel {p}",
-    nl_new: "Ik ben nieuw hier", nl_new_p: "Probeer Purser op drie van je eigen facturen. Zonder bankkoppeling.", nl_new_b: "Begin",
+    nl_new: "Ik ben nieuw hier", nl_new_p: "Probeer Purser op drie van je eigen facturen. Zonder bankkoppeling.", nl_new_b: "Begin", nl_ask_p: "Vraag een pilot aan: gratis, met testgeld. Purser stuurt je een uitnodiging.",
     cc_h: "Welk bedrijf?", cc_p: "Je {p}-account is aan meer dan één bedrijf gekoppeld.",
     start_lost: "Dat inloggen duurde langer dan tien minuten of begon in een ander tabblad. Begin opnieuw.", declined: "Je bent bij {p} gestopt. Er is niets veranderd.",
     provider_refused: "{p} nam de inlog niet aan. Er is niets veranderd. Probeer het opnieuw.", provider_down: "{p} gaf geen antwoord. Probeer het over een minuut, of gebruik je passkey.",
@@ -95,7 +96,11 @@ const SI_MARK=` + json(MARKS) + String.raw`;
 const PROVIDER={google:'Google',microsoft:'Microsoft',github:'GitHub',apple:'Apple'};
 const provName=(p)=>PROVIDER[p]||si('an_account');
 const idpsOn=()=>(CFG.idps||[]).filter((p)=>PROVIDER[p]);
-const TRY_OWN=` + json(TRY_OWN_INVOICES) + String.raw`;
+// The page promises only what is open (CFG.trial: the trial's own switch, read when the page is served).
+const TRY_OWN=CFG.trial?` + json(TRY_OWN_INVOICES) + String.raw`:` + json(ASK_FOR_PILOT) + String.raw`;
+// The invite an open page came from, when its address was cleared: changing the language opens it again.
+let siKeep=null;
+function siLang(){const b=el('button','linkish si-lang',si('lang'));b.type='button';b.lang=NL?'en':'nl';b.onclick=()=>{if(siKeep)history.replaceState(null,'',siKeep);useLanguage(NL?'en':'nl')};return b}
 // A start waiting for the provider to send the browser back: in this tab only, ten minutes at most.
 const OIDC_KEY='purser.oidc';
 function oidcPending(o){try{if(o)sessionStorage.setItem(OIDC_KEY,JSON.stringify(Object.assign({at:Date.now()},o)));else{const v=JSON.parse(sessionStorage.getItem(OIDC_KEY)||'null');sessionStorage.removeItem(OIDC_KEY);return v&&Date.now()-v.at<600000?v:null}}catch(e){return null}}
@@ -108,7 +113,7 @@ function idpBtn(p,label,run,status){const m=el('span','pv');m.innerHTML=SI_MARK[
 function siCard(kids,cls){siFrame(el('div','card auth'+(cls?' '+cls:''),kids))}
 function siFrame(card){
   const home=el('a','si-brand',[(()=>{const m=el('span','mk');m.append(document.querySelector('.abrand .mk svg').cloneNode(true));return m})(),'Purser']);home.href=CFG.site;home.title=si('site');
-  view().replaceChildren(el('div','si',[home,card,el('p','si-foot',si('foot'))]))}
+  view().replaceChildren(el('div','si',[home,card,el('p','si-foot',[si('foot')+' ',S?null:siLang()])]))}
 const siRow=(title,sub,act)=>el('div','row-s',[el('div','',[el('b','',title),el('span','m',sub)]),act||null]);
 // After a sign-in: the account that was not linked yet is linked now (the passkey was just used, so it is fresh), or the
 // page the last session ended on, or the Overview.
@@ -120,6 +125,7 @@ async function siPasskey(b,status,slug,link){b.disabled=true;
   catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'))}finally{b.disabled=false}}
 const siLink=(words,href)=>{const a=el('a','',words);a.href=href;return a};
 function signInView(){
+  siKeep=null;
   title(si('h'));
   const status=el('div','si-st');status.setAttribute('role','status');
   const pk=btn(si('passkey'),'primary big wide','scan-face');pk.id='passkey';pk.title=t('cs.passkey_note');pk.onclick=()=>siPasskey(pk,status,null);
@@ -131,7 +137,7 @@ function signInView(){
   sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}siPasskey(sb,status,s)};
   slug.onkeydown=(e)=>{if(e.key==='Enter')sb.click()};
   const more=el('details','lost',[el('summary','',si('more')),sl,slug,sb,CFG.guest?guestButton():null,el('p','',[t('cs.new_company'),siLink(t('cs.set_it_up'),'#/start')])]);
-  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('p','si-new',[si('new_q')+' ',siLink(si('new_a'),TRY_OWN)]),more,lostPasskey()]);
+  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('p','si-new',[si('new_q')+' ',siLink(si(CFG.trial?'new_a':'new_ask'),TRY_OWN)]),more,lostPasskey()]);
   if(notice){status.append(note(notice,'bad'));notice=null}
   if(!hasPasskeys()){pk.disabled=true;sb.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
 }
@@ -143,9 +149,9 @@ function guestButton(){const gb=btn(t('cs.guest.button'),'big wide','arrow-up-ri
 function notLinkedView(p){
   const n=provName(p),status=el('div','si-st');status.setAttribute('role','status');title(si('h'));
   const pk=btn(si('nl_pk_b',{p:n}),'big wide','scan-face');pk.id='passkey-link';pk.disabled=!hasPasskeys();pk.onclick=()=>siPasskey(pk,status,null,p);
-  const start=el('a','btn big wide',si('nl_new_b'));start.href=TRY_OWN;
+  const start=el('a','btn big wide',si(CFG.trial?'nl_new_b':'new_ask'));start.href=TRY_OWN;
   const again=el('button','linkish',si('again',{p:n}));again.type='button';again.onclick=()=>idpGo(p,{},{purpose:'sign-in'}).catch((e)=>status.replaceChildren(note(siWhy(e,p),'bad')));
-  siCard([el('h1','',si('nl_h',{p:n})),el('p','m',si('nl_p')),el('div','rows',[siRow(si('nl_inv'),si('nl_inv_p',{p:n})),siRow(si('nl_pk'),si('nl_pk_p',{p:n}),pk),siRow(si('nl_new'),si('nl_new_p'),start)]),status,el('p','si-new',[again,' ',siLink(si('back'),'#/sign-in')])],'wide')}
+  siCard([el('h1','',si('nl_h',{p:n})),el('p','m',si('nl_p')),el('div','rows',[siRow(si('nl_inv'),si('nl_inv_p',{p:n})),siRow(si('nl_pk'),si('nl_pk_p',{p:n}),pk),siRow(si('nl_new'),si(CFG.trial?'nl_new_p':'nl_ask_p'),start)]),status,el('p','si-new',[again,' ',siLink(si('back'),'#/sign-in')])],'wide')}
 function chooseCompanyView(p,list){
   const status=el('div','si-st');status.setAttribute('role','status');title(si('cc_h'));
   siCard([el('h1','',si('cc_h')),el('p','m',si('cc_p',{p:provName(p)})),...list.map((c)=>{const b=btn(String(c.company),'big wide');b.onclick=async()=>{b.disabled=true;try{await idpGo(p,{tenant:c.tenant},{purpose:'sign-in'})}catch(e){b.disabled=false;status.replaceChildren(note(siWhy(e,p),'bad'))}};return b}),status,el('p','si-new',siLink(si('back'),'#/sign-in'))])}
@@ -187,7 +193,7 @@ function askPasskeyBar(){if(pkBar&&pkBar.isConnected)return;const b=btn(si('ro_b
 // An invited person (the owner shares the link; its secret is in the fragment, never sent to a server by opening it).
 function enrolView(q){
   const e=q.get('e')||'',k=q.get('k')||'';
-  history.replaceState(null,'','#/enrol');title(t('cs.enrol_title'));
+  history.replaceState(null,'','#/enrol');siKeep=e&&k?'#/enrol?e='+encodeURIComponent(e)+'&k='+encodeURIComponent(k):null;title(t('cs.enrol_title'));
   const bad=()=>siCard([el('h1','',si('inv_bad')),el('p','m',si('inv_bad_p')),siLink(si('back'),'#/sign-in')],'enrol');
   if(!e||!k)return bad();
   siCard([el('h1','',si('inv_check'))],'enrol');

@@ -96,7 +96,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, maskTarget, NewTarget, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
@@ -126,7 +126,7 @@ import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
-import { extendPilotWindow } from "./pilotWindow.js";
+import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
@@ -588,7 +588,8 @@ async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldo
     await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarm ? alarmRules(c.env.securityAlarms) : []);
     await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
   })();
-  if (c.env.waitUntil) c.env.waitUntil(work);
+  // Nobody to tell: nothing leaves, so the answer waits for the hold and the page that asked says it is held.
+  if (c.env.waitUntil && (await liveTargetsOf(c.env.sql, tenantId, c.now)).length) c.env.waitUntil(work);
   else await work;
 }
 
@@ -607,7 +608,7 @@ export function confirmationVerdict(deliveries: readonly Delivery[], error: stri
   const sent = deliveries.filter((d) => d.status === "sent").length;
   const failed = deliveries.filter((d) => d.status === "failed" || d.status === "no_provider").length;
   const capped = deliveries.filter((d) => d.status === "capped").length;
-  const reason = error ? `the confirmation could not be sent (${error})` : deliveries.length === 0 ? "the company has no alert target" : `${sent} sent, ${failed} failed, ${capped} capped`;
+  const reason = error ? `the confirmation could not be sent (${error})` : deliveries.length === 0 ? NO_ALERT_TARGET : `${sent} sent, ${failed} failed, ${capped} capped`;
   return { delivered: sent > 0, sent, failed, capped, reason };
 }
 
@@ -2092,6 +2093,11 @@ export const ROUTES: Route[] = [
       // The platform freeze (./platformFreeze.ts): an approval passes only of a policy change that only tightens.
       const fz = await freezeState(c.env.sql);
       if (fz.on && !(route === "approve" && proposal?.kind === "policy_change" && proposal.loosens === false)) return { status: 503, ...frozenAnswer(fz) };
+      // A pilot past its last day (./pilotWindow.ts): no payment is approved or let go any more. A policy change (the emergency stop) still is.
+      if ((route === "approve" || route === "release") && proposal && !["policy_change", "payee_add"].includes(proposal.kind)) {
+        const over = await pilotOver(c.env.sql, c.caller!.tenantId, c.now);
+        if (over) return { status: 403, code: "pilot_ended", error: over };
+      }
       return guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) });
     },
     frozen: async (c) => (await freezeState(c.env.sql)).on }),

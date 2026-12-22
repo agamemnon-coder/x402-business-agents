@@ -5,7 +5,7 @@
 import { dashboard } from "../dashboard.js";
 import { BadRequest, oneInvoice, report } from "../read.js";
 import type { TenantDb } from "../tenant.js";
-import { auditTrail, cashPosition, cfoPolicy, findPayment, pendingApprovals, quarterOf } from "./insight.js";
+import { auditTrail, cashPosition, cfoPolicy, findPayment, pendingApprovals, quarterOf, withStands } from "./insight.js";
 
 type Json = Record<string, unknown>;
 export interface ResourceCtx { db: TenantDb; now: Date; demo: boolean; origin: string; company: string; /** The token may file proposals. */ canPropose?: boolean }
@@ -88,7 +88,7 @@ export async function readResource(c: ResourceCtx, uri: string): Promise<{ uri: 
     }
     if ((m = /^purser:\/\/invoices\/([^/?#]+)$/.exec(uri))) {
       const inv = await oneInvoice(c.db, decode(m[1]!));
-      if (inv) return json({ invoice: inv });
+      if (inv) return json({ invoice: (await withStands(c.db, [inv as { id: string; status?: string; proposal_id?: string | null }]))[0] as unknown as Json });
       throw new NoResource(`there is no invoice ${decode(m[1]!)} in ${c.company}'s books`);
     }
     if ((m = /^purser:\/\/payments\/([^/?#]+)$/.exec(uri))) {

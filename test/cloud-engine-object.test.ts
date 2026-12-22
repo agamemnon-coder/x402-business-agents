@@ -18,7 +18,7 @@ import { d1Sql } from "../cloud/src/store.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, again: {} as Record<string, string>, windows: {} as Record<string, string>, retried: [] as string[] }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
@@ -36,7 +36,7 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => {
         sync: async () => { await host.gate; return { fed: true }; },
         // 30 Nov: an approval in the CFO's cancel window answers when it ends; retry pays it once it has.
         approve: async (a: { proposal_id: string }) => ({ status: "approved", message: "ok", settled: null, ...(host.windows[a.proposal_id] ? { cooldown_until: host.windows[a.proposal_id] } : {}) }),
-        retry: async (id: string) => { host.retried.push(id); return { status: "retried", message: id, settled: null }; },
+        retry: async (id: string) => { host.retried.push(id); return host.again[id] ? { status: "nothing_to_retry", message: "not yet", settled: null, again_at: host.again[id] } : { status: "retried", message: id, settled: null }; },
         // 30 Nov (security review item 2): a payment held for its confirmation, released by a person.
         releaseHold: async (a: { proposal_id: string }) => ({ ok: true, cooldown_until: host.windows[a.proposal_id] ?? null }),
         events: async (after: number) => ({ items: [], next: after }),
@@ -174,6 +174,20 @@ describe("a company's engine object", () => {
     // The alarm after it finds nothing of the company.
     await o.alarm();
     expect(host.opened).toEqual([]);
+  });
+
+  it("keeps a payment that may not run yet (a channel still being told, a pilot past its last day) and asks again then", async () => {
+    const { storage: s, db } = storage(); const alarms: number[] = [];
+    Object.assign(s, { setAlarm: async (at: number) => { alarms.push(at); } });
+    const o = await object(s) as TestObject & { alarm(): Promise<void> }, row = () => db.prepare("SELECT value FROM do_state WHERE key = 'window:P-0009'").get() as { value: string } | undefined;
+    host.windows = { "P-0009": new Date(Date.now() - 1000).toISOString() }; host.retried = [];
+    const later = new Date(Date.now() + 3_600_000).toISOString(); host.again = { "P-0009": later };
+    try {
+      expect((await o.call(A, "approve", [{ proposal_id: "P-0009" }])).ok).toBe(true);
+      await o.alarm(); expect(host.retried).toEqual(["P-0009"]); expect(row()?.value).toBe(later); expect(alarms.at(-1)).toBe(Date.parse(later));
+      db.prepare("UPDATE do_state SET value = ? WHERE key = 'window:P-0009'").run(new Date(0).toISOString()); host.again = {};
+      await o.alarm(); expect(host.retried).toEqual(["P-0009", "P-0009"]); expect(row(), "run: not asked for again").toBeUndefined();
+    } finally { host.windows = {}; host.again = {}; host.retried = []; }
   });
 
   it("wipes after the calls that are still running, forgets the engine and whose it was, and starts anew", async () => {

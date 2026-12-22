@@ -535,7 +535,10 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   finishing) leaves it held past its window, shown in `GET /v1/engine` (`cancel_window.held`). A confirmation that
   reached no one, or any that failed or was capped, is an `integrity.alarm` (one raises an alarm) and is told to every
   owner; on a /try visitor's test company, which has no alert target, one that reached no target is recorded and told
-  but raises no alarm (v1.7.0; `test/try-integrity-noise.test.ts`). A signed-in approver releases a held payment (`POST /v1/engine/proposals/{id}/release`) or cancels it.
+  but raises no alarm (v1.7.0; `test/try-integrity-noise.test.ts`). A signed-in approver releases a held payment with a fresh
+  passkey check (`POST /v1/engine/proposals/{id}/release`; the page may be the thing that lied, so a tap is not enough) or
+  cancels it. While a channel is still being told nothing is held and nothing is released; ten minutes without an answer
+  is a hold. After a pilot's last day neither a release nor the engine pays (`cloud/src/pilotWindow.ts`).
 - **The sealing key rotates** (`cloud/src/sealed.ts`, `cloud/src/sealedFields.ts`; `test/cloud-seal-rotation.test.ts`).
   Values are sealed as `v2.<key id>.<iv>.<ciphertext>` under an HKDF-SHA256 subkey per purpose (OAuth tokens, the
   company's fields); `v1` values still open. `OAUTH_TOKEN_KEY_PREVIOUS` opens and never seals; the daily job seals every

@@ -278,6 +278,10 @@ const OWN_BANK_NL: Readonly<Record<string, string>> = {
 export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   const out: Record<string, string> = { ...SENTENCES, ...OWN_BANK_NL };
   const add = (en: string | undefined, nl: string | undefined) => { if (en && nl && en !== nl) out[en] = nl; };
+  // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
+  add("no invoice was taken in", "er is geen factuur ingelezen");
+  add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
+  add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: aanmelden met een account kan weer als het voorbij is");
   for (const r of ROSTER) {
@@ -310,6 +314,9 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  // The pilot's end (./pilotWindow.ts endedWords).
+  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
+  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
   ["^(.+) is blocked by the CFO policy: the file is not handed out$", "$1 is geblokkeerd door het CFO-beleid: het bestand wordt niet uitgegeven"],
   ["^(.+) has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added\\. Pay this bill on Purser's usual route$", "van $1 is geen BIC bekend, en een bankbestand heeft er een nodig: die wordt van de factuur gelezen als de leverancier wordt toegevoegd. Betaal deze factuur op Pursers gewone route"],
   ["^a payment from your own bank is in EUR; this invoice is in ([A-Z]{3})$", "een betaling via je eigen bank is in EUR; deze factuur is in $1"],

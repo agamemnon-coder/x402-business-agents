@@ -5,7 +5,8 @@
 //
 //   at 100 own invoices   no new invoice of the company's own is taken in (403 pilot_ended); everything else runs
 //   after the 30 days     nothing new: no invoice taken in, no practice invoice released, no payment filed or sent
-//                         (pilotPrecheck before filing, the Airwallex guard before every money call)
+//                         (pilotPrecheck before filing; pilotOver before an approval, a release, a retry, the alarm and
+//                         every create at either bank), so also not what was signed before the end
 //   always                everything stays readable: invoices, payments, the books, the audit trail, the report
 //
 // Only the platform owner reopens it (POST /v1/admin/tenants/{id}/pilot/window: more days, more invoices), after the
@@ -75,13 +76,26 @@ export async function pilotWindow(sql: Sql, tenantId: string, now: Date, o: { op
 }
 
 /** Where a pilot company asks to go on: the same places as for a higher quota. */
-const ASK = "ask Purser to extend the pilot (the Feedback box on the Pilot programme page, or the e-mail agreed at the intro call)";
+const ASK = "ask for more time in the Pilot desk, under Help";
 
 export function endedWords(w: PilotWindow, what: "intake" | "pay" | "practice"): string {
   const day = w.ends_at.slice(0, 10);
-  const head = w.ended === "days" ? `this pilot ended on ${day} (its ${PILOT_WINDOW.days} days are over)` : `this pilot's ${w.invoice_limit} invoices are used`;
+  const head = w.ended === "days" ? `Your pilot ended on ${day}` : `Your pilot's ${w.invoice_limit} invoices are used`;
   const did = what === "intake" ? "no invoice was taken in" : what === "pay" ? "no payment was filed or sent" : "no practice invoice was released";
-  return `${head}; ${did}. Everything stays readable: the invoices, the payments, the books and the audit trail. To go on, ${ASK}`;
+  return `${head}: ${did}. Everything stays readable. To go on, ${ASK}.`;
+}
+
+/**
+ * Why a pilot company pays nothing any more, or null: its last day is over (22 Dec 2026, the rule at the top of this
+ * file). Asked before an approval and a release (../src/app.ts guard), before the engine's retry, resume and alarm, and
+ * at the rail before every create at either bank, so what was signed before the end stays unpaid unless the platform
+ * owner gives the pilot more days. What was already sent is still looked up and booked. Unreadable: nothing is paid.
+ */
+export async function pilotOver(sql: Sql, tenantId: string, now: Date): Promise<string | null> {
+  try {
+    const w = await pilotWindow(sql, tenantId, now);
+    return w?.ended === "days" ? endedWords(w, "pay") : null;
+  } catch { return "whether this pilot still runs could not be read; nothing is paid until it can"; }
 }
 
 /**

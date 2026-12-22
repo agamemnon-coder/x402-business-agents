@@ -5,6 +5,8 @@
 
 import { agentName } from "../../../src/config/brand.js";
 import { agentOf, feedLine, openingCash } from "../dashboard.js";
+import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
+import { ON_ITS_WAY, paymentStands, type Standing } from "../portalHome.js";
 import { report } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 
@@ -77,16 +79,34 @@ export async function cashPosition(db: TenantDb, now: Date, weeks = 4): Promise<
 
 const ENDS = new Set(["proposal.approved", "proposal.rejected", "proposal.expired", "proposal.executed", "proposal.executing", "proposal.cancelled"]);
 
+/** Where a payment somebody decided on stands (../portalHome.ts), as one line for an AI client; it waits for no Face ID over its terms any more. */
+export function standWords(s: Standing): string {
+  const why = (TODAY_WORDS.en as unknown as Record<string, string>)[(s.check && STOPPED_BY[s.check]) || "b_other"]!;
+  return { signed: "Signed, and its payment is on its way; not paid yet", alone: "Purser pays it alone, within the company's limit; not paid yet", running: "Its payment is on its way; not paid yet",
+    no_channel: "Signed, and held: no alert channel was told what was signed; the approver confirms it once more in Purser Cloud", guard: "Held by Purser's guard; an owner decides in Purser Cloud",
+    blocked: `Stopped by a check before it was sent; nothing was paid. ${why}`, unfinished: "Not certain: sending its payment did not finish; check with the bank first" }[s.stand];
+}
+
+/** The same invoices, each whose payment is decided with where it stands instead of the list's "waits for the CFO". */
+export async function withStands<T extends { id: string; status?: string; proposal_id?: string | null }>(db: TenantDb, items: readonly T[]): Promise<(T & { payment?: string; status_words?: string })[]> {
+  const at = await paymentStands(db, items.filter((i) => i.status === "waiting_cfo").map((i) => ({ id: i.id, body_json: JSON.stringify({ proposal_id: i.proposal_id ?? null }) })));
+  return items.map((i) => { const s = at.get(i.id); return s ? { ...i, payment: s.stand, status_words: standWords(s) } : i; });
+}
+
 /** What waits for the CFO now: invoices filed for the CFO's Face ID, and other proposals with no decision yet. Read only. */
 export async function pendingApprovals(db: TenantDb, origin: string): Promise<Json> {
   const inv = await db.select<{ id: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; body_json: string }>("invoices", { status: "waiting_cfo" }, { order: ["due_date"] });
+  // One somebody decided on (../portalHome.ts) waits for no Face ID over its terms: on its way it is left out; held,
+  // stopped or not certain it is listed apart, with the reason.
+  const stands = await paymentStands(db, inv), asks = inv.filter((i) => !stands.has(i.id)), held = inv.filter((i) => stands.has(i.id) && !ON_ITS_WAY.has(stands.get(i.id)!.stand));
   const audit = await auditRows(db);
   const ended = new Set(audit.filter((r) => ENDS.has(r.event) && r.subject).map((r) => r.subject!));
   const invoiceProposals = new Set(inv.map((i) => (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id).filter((x): x is string => !!x));
   const open = audit.filter((r) => r.event === "proposal.created" && r.subject && !ended.has(r.subject) && !invoiceProposals.has(r.subject));
   const approveIn = (what: "invoices" | "overview") => `${origin}/#/${what}`;
   return {
-    invoices: inv.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, currency: i.currency, total: i.total, due_date: i.due_date, proposal_id: (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id ?? null, approve_in: approveIn("invoices") })),
+    invoices: asks.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, currency: i.currency, total: i.total, due_date: i.due_date, proposal_id: (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id ?? null, approve_in: approveIn("invoices") })),
+    held: held.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, currency: i.currency, total: i.total, due_date: i.due_date, state: stands.get(i.id)!.stand, reason: standWords(stands.get(i.id)!), open_in: `${origin}/#/invoices/${encodeURIComponent(i.id)}` })),
     proposals: open.map((r) => { const p = payload(r); return { id: r.subject!, kind: String(p.kind ?? "proposal"), filed_at: r.ts, filed_by: feedLine({ ...r, event: "proposal.created" })?.who ?? r.actor, terms_sha256: typeof p.terms_sha256 === "string" ? p.terms_sha256 : null, approve_in: approveIn("overview") }; }),
     how_to_approve: "Only the CFO approves, in Purser Cloud, by signing the exact terms with Face ID (a passkey). No AI client, token or API call can approve.",
   };

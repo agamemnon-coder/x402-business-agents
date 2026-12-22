@@ -13,6 +13,8 @@
 //   - Without script the dialog is complete: the plain rings, the form that posts as a form.
 // Motion: the ink arrives once and the pass turns once; nothing moves for someone who asked for less motion.
 
+import { tickCss } from "../ui/siteLook.js";
+
 /** What the pass's seal is drawn from, before the fields: a fixed prefix, so the drawing is the pass's own. */
 export const PASS_DOMAIN = "purser/pilot-pass/v1";
 /** SHA-256 of PASS_DOMAIN: the rings the empty pass shows (the seal module needs a hash to count its rings by). */
@@ -101,7 +103,8 @@ form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: 
 /* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */
 .bzf-g .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 label.pr-terms { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); cursor: pointer; }
-label.pr-terms input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); } label.pr-terms a { color: var(--text); }
+label.pr-terms input { flex: none; }
+${tickCss("label.pr-terms input", "--bg")} label.pr-terms a { color: var(--text); }
 form.tried label.pr-terms input:invalid { outline: 2px solid var(--warn); outline-offset: 2px; }
 .pr-two { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 details.pr-more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
@@ -168,7 +171,7 @@ p.pp-note { margin: 0; font-size: 13px; color: var(--muted); } p.pp-note[hidden]
 .pp-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .pp-do:not(:has(:not([hidden]))) { display: none; }
 label.pp-show { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--muted); cursor: pointer; } label.pp-show[hidden] { display: none; }
-label.pp-show input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+${tickCss("label.pp-show input", "--bg")}
 #pp-save { min-height: 44px; padding: 8px 16px; border-radius: 12px; } #pp-save[hidden] { display: none; }
 ol.pp-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; color: var(--muted); counter-reset: pp-n; }
 ol.pp-next li { counter-increment: pp-n; display: flex; gap: 10px; align-items: baseline; }

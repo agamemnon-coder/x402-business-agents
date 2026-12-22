@@ -28,6 +28,8 @@ import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
+/** Why a confirmation reached nobody when the company had set no channel at the time (./app.ts confirmationVerdict); the held payment keeps it as its reason. */
+export const NO_ALERT_TARGET = "the company has no alert target";
 export const ALERT_CHANNELS = ["whatsapp", "email", "slack", "teams", "ntfy", "webhook"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 /** Channels with a target a person enters (the webhook is the company's one signed webhook, set under Webhooks). */

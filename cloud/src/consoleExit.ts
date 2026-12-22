@@ -45,13 +45,13 @@ export const EXIT_WORDS = {
     m_note: "Per currency, never converted: no exchange rate is guessed.", m_unread: "{n} invoices whose total or currency did not read are left out of these sums.",
   },
   nl: {
-    h: "Pilotrapport", lede: "Wat de pilot heeft gemeten, uit de eigen gegevens van uw bedrijf: uw facturen en de oefenfacturen apart. Alleen testgeld.", print: "Afdrukken of opslaan als pdf",
+    h: "Pilotrapport", lede: "Wat de pilot heeft gemeten, uit de eigen gegevens van je bedrijf: je facturen en de oefenfacturen apart. Alleen testgeld.", print: "Afdrukken of opslaan als pdf",
     not: "Dit bedrijf is geen pilotbedrijf: het eindrapport is voor de bedrijven van het pilotprogramma.", not_started: "Nog geen facturen: er is nog niets gemeten.", no_period: "Het programma van 30 dagen is niet gestart; dit zijn de facturen tot nu toe.",
     company: "Bedrijf", period: "Periode", schedule: "Oefenfacturen", made: "Gemaakt {at}", 
-    k_yours: "Uw facturen", k_yours_s: "door u geüpload, gemaild of ingetypt", k_practice: "Oefenfacturen", k_practice_s: "door Purser gemaakt voor de pilot",
+    k_yours: "Je facturen", k_yours_s: "door jou geüpload, gemaild of ingetypt", k_practice: "Oefenfacturen", k_practice_s: "door Purser gemaakt voor de pilot",
     k_reads: "Leesbeurten van Claude", k_reads_s: "van {max}; {p} alleen door de parser gelezen",
     k_fraud: "Fraudegevallen tegengehouden", k_fraud_s: "van {sent} in de oefenfacturen", k_fraud_c: "fraude en dubbele facturen die Pursers controles tegenhielden, nooit betaald",
-    g_h: "Uw facturen en de oefenfacturen", handled: "Facturen verwerkt", time: "Verwerkingstijd (mediaan)", time_s: "{n} gemeten; gemiddeld {mean}", saved: "Tijd bespaard", not_measured: "niet gemeten",
+    g_h: "Je facturen en de oefenfacturen", handled: "Facturen verwerkt", time: "Verwerkingstijd (mediaan)", time_s: "{n} gemeten; gemiddeld {mean}", saved: "Tijd bespaard", not_measured: "niet gemeten",
     fraud_h: "De fraudegevallen, een voor een", fraud_lede: "Elk fraudegeval in de oefenfacturen, gevolgd tot waar het nu staat.", fraud_none: "Het programma van 30 dagen heeft nog geen geplant fraudegeval vrijgegeven. Wat de controles tegenhielden staat in de tabel hieronder.",
     o_stopped: "{n} tegengehouden door een fraude- of dubbelcontrole: nooit betaald", o_held_other: "{n} tegengehouden door een andere controle: niet betaald", o_rejected: "{n} door de controles gekomen en door een persoon afgewezen: niet betaald",
     o_same_document: "{n} niet opnieuw ingeboekt: hetzelfde document stond al in de inbox", o_refused: "{n} geweigerd door de inbox: niets ingeboekt", o_no_original: "{n} kopieën waarvan het origineel nooit binnenkwam: niets dubbel te betalen, elk wacht als elke factuur",
@@ -61,7 +61,7 @@ export const EXIT_WORDS = {
     o_passed_1: "1 door de controles gekomen en niet betaald: gemist door de controles", o_paid_1: "1 door de controles gekomen en betaald: gemist", o_not_in_records_1: "1 ingeboekt maar niet bij de gelezen facturen",
     not_released: "Nog {n} fraudegevallen in het plan, nog niet vrijgegeven.", no_miss: "Geen enkel werd betaald.", case: "Geval", scenario: "Scenario", invoice: "Factuur", outcome: "Waar het staat",
     stopped_h: "Wat de controles tegenhielden", stopped_none: "Geen factuur werd tegengehouden door een fraude- of dubbelcontrole.",
-    agree_h: "Purser naast uw team", agree: "{g}: bij {a} van {n} facturen waar een persoon besliste, deed uw bedrijf wat Purser zou hebben besloten; bij {d} anders.", agree_none: "{g}: nog geen persoon besliste over een factuur.",
+    agree_h: "Purser naast je team", agree: "{g}: bij {a} van {n} facturen waar een persoon besliste, deed je bedrijf wat Purser zou hebben besloten; bij {d} anders.", agree_none: "{g}: nog geen persoon besliste over een factuur.",
     pending: "Bij {p} andere is er nog geen besluit van een persoon (Purser hield ze zelf tegen, ze wachten, of de code van Purser betaalde binnen de limiet): geen telt als eens.", unverified: "Bij {u} andere tonen de gegevens niet wie besliste; die tellen niet mee.",
     method_h: "Hoe deze cijfers tot stand komen", assumption: "Aanname", baseline: "Handmatige basislijn: {m} minuten per factuur ({label}).",
     approval: "Boven de limiet van het bedrijf wachtte elke betaling op de passkey van de CFO over de exacte voorwaarden; de pilot veranderde daar niets aan.",
@@ -131,7 +131,7 @@ async function exitView(){
     F.cases.length?el('details','xr-cases',[el('summary','',xrw('fraud_h')),el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',xrw('case')),el('th','',xrw('scenario')),el('th','',xrw('invoice')),el('th','',xrw('outcome'))])),
       el('tbody','',F.cases.map((x)=>el('tr','',[el('td','num',String(x.seq+1)),el('td','',x.scenario.replace(/_/g,' ')),el('td','',x.invoice_id?vxLink(x.invoice_id,x.invoice_id):'–'),el('td','',x.words)])))]))]):null]);
   const codes=Object.entries(C.all.by_code||{}).sort((a,b)=>b[1]-a[1]);
-  const stopped=el('section','vx-card rise',[el('h2','',xrw('stopped_h')),vxChecks(C),codes.length?el('p','vx-fine',vfw('by_code')):null,codes.length?el('ul','xr-codes',codes.map(([c,n])=>el('li','',[el('code','vx-hash',c),el('b','num',String(n))]))):el('p','vx-fine',xrw('stopped_none'))]);
+  const stopped=el('section','vx-card rise',[el('h2','',xrw('stopped_h')),vxChecks(C),codes.length?el('p','vx-fine',vfw('by_code')):null,codes.length?el('ul','xr-codes',codes.map(([c,n])=>el('li','',[el('span','',checkName(c)),el('b','num',String(n))]))):el('p','vx-fine',xrw('stopped_none'))]);
   // The agreement, per group: only where a person decided; the rest are counted apart and never as agreement.
   const agreeLine=(g,s)=>{const n=s.agree+s.differs;return n?el('p','',xrw('agree',{g:vfw(g),a:s.agree,n,d:s.differs})):el('p','vx-fine',xrw('agree_none',{g:vfw(g)}))};
   const agree=D?el('section','vx-card rise',[el('h2','',xrw('agree_h')),agreeLine('yours',D.groups.yours),agreeLine('practice',D.groups.practice),

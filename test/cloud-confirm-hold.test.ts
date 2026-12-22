@@ -81,7 +81,7 @@ describe("the confirmation of an approval", () => {
     expect((await proposal(p.id)).status).toBe("APPROVED");
     // A key releases nothing; the signed-in approver does, and then it is paid.
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/release`, { key: A.key })).status).toBe(403);
-    const rel = await c.req("POST", `/v1/engine/proposals/${p.id}/release`, { key: A.session });
+    const rel = await c.req("POST", `/v1/engine/proposals/${p.id}/release`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) });
     expect(rel.status, JSON.stringify(rel.json)).toBe(200);
     expect(rel.json).toMatchObject({ released: p.id, settled: { invoice_status: "paid" } });
     expect((await companyEvents()).some((e) => e.kind === "payment.hold_released" && e.detail.proposal === p.id)).toBe(true);

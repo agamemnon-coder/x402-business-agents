@@ -149,7 +149,7 @@ table.table.jt thead th,table.table.vat thead th,table.table.ctab thead th{color
 .dk-item:has(.dk-meta.g0){--agc:var(--g0)}.dk-item:has(.dk-meta.g1){--agc:var(--g1)}.dk-item:has(.dk-meta.g2){--agc:var(--g2)}.dk-item:has(.dk-meta.g3){--agc:var(--g3)}.dk-item:has(.dk-meta.g4){--agc:var(--g4)}.dk-item:has(.dk-meta.g5){--agc:var(--g5)}
 .dk-item:has(.dk-meta[class*=" g"]) button.dk-face{box-shadow:0 26px 46px -30px var(--agc),0 0 0 1px color-mix(in srgb,var(--agc) 30%,transparent)}
 /* The sign-up ("Set it up") and a passkey's enrolment: the steps in blue, done in green, test money in amber. */
-.auth p.tm-chip{display:inline-flex;align-items:center;gap:7px;margin:2px 0 4px;padding:5px 12px 5px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font:650 11.5px/1.2 var(--mono,ui-monospace,monospace);letter-spacing:.05em;text-transform:uppercase;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 30%,transparent)}
+.auth p.tm-chip{display:inline-flex;align-items:center;gap:7px;margin:2px 0 4px;font-size:14px;color:var(--muted)}
 .auth p.tm-chip .ic,.auth p.tm-chip svg{width:13px;height:13px;display:inline-flex}
 .auth.start ol.stepper{margin-top:14px;gap:4px}
 ol.stepper li .sl{flex:0 1 auto}
@@ -159,7 +159,7 @@ ol.stepper li.now::after{background:linear-gradient(90deg,var(--accent),var(--bo
 @media (max-width:640px){ol.stepper li:not(:last-child)::after{display:none}}
 ol.stepper li.now .n{background:var(--btn-bg,var(--accent));color:var(--btn-ink,#fff);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent),0 8px 20px -8px var(--accent)}
 ol.stepper li.now .sl{color:color-mix(in srgb,var(--accent) 55%,var(--text))}
-ol.stepper li.done{color:color-mix(in srgb,var(--ok) 65%,var(--text))}ol.stepper li.done .n{background:linear-gradient(140deg,color-mix(in srgb,var(--ok) 75%,#fff),var(--ok));color:var(--bg);box-shadow:0 6px 16px -8px var(--ok)}
+ol.stepper li.done{color:color-mix(in srgb,var(--ok) 65%,var(--text))}ol.stepper li.done .n{background:linear-gradient(140deg,color-mix(in srgb,var(--ok) 75%,#fff),var(--ok));color:#fff;box-shadow:none}
 ol.stepper li:not(.now):not(.done) .n{background:transparent;box-shadow:inset 0 0 0 1.5px var(--border)}
 .auth p.stepsub{border-top-color:color-mix(in srgb,var(--accent) 22%,var(--border));color:color-mix(in srgb,var(--accent) 30%,var(--muted))}
 .signed-out .auth .addr:focus-within,.signed-out .auth input.field:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent);outline:none}

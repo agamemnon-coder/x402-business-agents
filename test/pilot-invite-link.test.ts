@@ -36,7 +36,7 @@ describe("the invite link", () => {
 
   it("the start page takes the address and the key out of the address bar and the history before anything else", () => {
     const start = html.slice(html.indexOf("function startView(q){"), html.indexOf("function enrolView(q){"));
-    expect(start).toContain("if(inv)history.replaceState(null,'','#/start');");
+    expect(start).toContain("if(inv){history.replaceState(null,'','#/start');");
     // Scrubbed before the first step is drawn, so a failed check leaves no key in the address bar either.
     expect(start.indexOf("history.replaceState(null,'','#/start')")).toBeLessThan(start.indexOf("function stage1(){"));
     expect(html).toContain("if(open[path])return open[path](q);");
