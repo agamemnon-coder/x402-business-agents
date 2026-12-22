@@ -1,7 +1,7 @@
 // How much script the page runs in each frame while it is scrolled slowly, and which tasks hold it up for over 50 ms.
 //   node scripts/smooth/measure.mjs <address> [width] [height] [ratio]        (with PLAYWRIGHT_BROWSERS_PATH as usual)
 // The browser here draws in software, so its frame rate says nothing about a screen and is not reported. What the page's
-// own script costs is: the draw calls themselves are left out (a graphics card does those), every frame is told that
+// own script costs is: the draw calls and the clearing before them are left out (a graphics card does those), every frame is told that
 // 8.33 ms went by, and the page moves 4 px a frame (480 px a second on a 120 Hz screen).
 import { chromium } from "playwright";
 const [address = "http://127.0.0.1:4482/home", width = "1440", height = "900", ratio = "2"] = process.argv.slice(2);
@@ -10,7 +10,7 @@ const phone = Number(width) < 700, context = await browser.newContext({ viewport
 page.on("pageerror", (e) => console.error("page error:", e.message));
 await page.addInitScript(() => {
   const get = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (t, o) { const c = get.call(this, t, o && { ...o, failIfMajorPerformanceCaveat: false }); if (c && t === "webgl2" && !c.held) { c.held = true; for (const n of ["drawElements", "drawArrays", "drawArraysInstanced"]) c[n] = () => { window.__m.draws++; }; } return c; };
+  HTMLCanvasElement.prototype.getContext = function (t, o) { const c = get.call(this, t, o && { ...o, failIfMajorPerformanceCaveat: false }); if (c && t === "webgl2" && !c.held) { c.held = true; for (const n of ["drawElements", "drawArrays", "drawArraysInstanced"]) c[n] = () => { window.__m.draws++; }; c.clear = () => {}; } return c; };
   const m = window.__m = { frame: 0, clock: 1000, frames: [], long: [], draws: 0, on: false }, raf = window.requestAnimationFrame.bind(window), q = new Map(); let n = 1;
   const each = () => { const list = [...q.values()]; q.clear(); m.clock += 1000 / 120; const t = performance.now(); for (const f of list) f(m.clock); if (m.on) { m.frames.push(performance.now() - t); scrollBy(0, 4); } raf(each); };
   window.requestAnimationFrame = (f) => { q.set(n, f); return n++; }; window.cancelAnimationFrame = (i) => q.delete(i); raf(each);

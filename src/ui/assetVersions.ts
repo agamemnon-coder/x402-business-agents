@@ -12,7 +12,7 @@ export const ASSET_VERSIONS = {
   "globe-light.webp": "0b455dba65c4",
   "globe-dark.webp": "90451b5a5262",
   "purser-motion.js": "22ef4e84891c",
-  "purser-rails.js": "a302e59197f6",
+  "purser-rails.js": "e7b763213942",
   "rail-airwallex-light.webp": "1de34fa460cf",
   "rail-airwallex-dark.webp": "7b986cc27c2b",
   "rail-alta-light.webp": "a5369bc1ec44",

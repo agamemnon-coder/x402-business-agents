@@ -206,20 +206,23 @@ ${SEAL_RINGS_JS}
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const inks = () => { const t = document.documentElement.dataset.theme; return (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) ? DARK : LIGHT; };
   const scale = (w, h) => Math.min(2, devicePixelRatio || 1, MAX / Math.max(w, h));
-  const sheet = (w, h, d, cv) => { const c = cv || document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return [c, g]; };
+  // A sheet that is only drawn on, then copied or handed to a drawing, is inked by the processor (willReadFrequently): thousands of long fine lines hold the graphics card up for longer than a frame, and every other movement on the page with it.
+  const sheet = (w, h, d, cv) => { const c = cv || document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); const g = c.getContext("2d", { willReadFrequently: !cv }); g.setTransform(d, 0, 0, d, 0, 0); return [c, g]; };
   /** The rings' lines in black, around (x, y): the mask the ink is laid over. */
   const drain = (job) => { let x; do x = job.next(); while (!x.done); return x.value; };
   // Drawing that nobody waits for goes in slices of a few milliseconds between two frames, so that a page being scrolled never stands still for it.
-  const jobs = [], SLICE = 4; let working = false;
+  const jobs = [], SLICE = 4; let working = false, slicing = false;
+  /** A canvas keeps a list of what it is told and draws it all later, at once: in slices each one draws its own part, so that the clock sees it. */
+  const ink = (g) => { if (slicing) g.getImageData(0, 0, 1, 1); };
   const between = (f) => { if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 100 }); else setTimeout(f, 8); };
-  const work = () => { const until = performance.now() + SLICE; while (jobs.length && performance.now() < until) { const j = jobs[0]; let x; try { x = j.off() ? { done: true } : j.job.next(); } catch (e) { jobs.shift(); j.no(e); continue; } if (x.done) { jobs.splice(jobs.indexOf(j), 1); j.ok(x.value); } } if (jobs.length) between(work); else working = false; };
+  const work = () => { const until = performance.now() + SLICE; slicing = true; while (jobs.length && performance.now() < until) { const j = jobs[0]; let x; try { x = j.off() ? { done: true } : j.job.next(); } catch (e) { jobs.shift(); j.no(e); continue; } if (x.done) { jobs.splice(jobs.indexOf(j), 1); j.ok(x.value); } } slicing = false; if (jobs.length) between(work); else working = false; };
   /** Runs a job (a generator) in slices; answers its value, or undefined once off() says that nobody wants it. */
   const slowly = (job, off = () => false) => new Promise((ok, no) => { jobs.push({ job, off, ok, no }); if (!working) { working = true; between(work); } });
   const strokeRings = (...a) => drain(ringSteps(...a));
   const ringSteps = function* (g, list, x, y, R, width, colour = "#000") {
     // A small seal carries fewer of the same lines, or they would run together into a blot.
     g.save(); g.translate(x, y); g.lineWidth = width; g.strokeStyle = colour; const steps = R < 130 ? 360 : STEPS, every = R < 60 ? 5 : R < 130 ? 2 : 1;
-    for (const r of list) { const line = tracer(r, steps); for (let i = 0, m = 0; i < r.lines; i += every) { const p = line(i); g.beginPath(); g.moveTo(R * p[0], R * p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(R * p[k], R * p[k + 1]); g.stroke(); if (++m % 6 === 0) yield; } yield; }
+    for (const r of list) { const line = tracer(r, steps); for (let i = 0, m = 0; i < r.lines; i += every) { const p = line(i); g.beginPath(); g.moveTo(R * p[0], R * p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(R * p[k], R * p[k + 1]); g.stroke(); if (++m % 3 === 0) { ink(g); yield; } } ink(g); yield; }
     g.restore();
   };
   /** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the
@@ -350,9 +353,9 @@ ${SEAL_RINGS_JS}
     const b = bytes(f.sha), [lines, q] = sheet(NW, NH, k), [text, g] = sheet(NW, NH, k); if (!b) return null;
     q.fillStyle = "#000"; q.fillRect(0, 0, NW, NH); q.globalCompositeOperation = "lighter";
     q.save(); q.beginPath(); q.rect(0, 0, NW, NH); q.arc(NX, NY, NR * 1.08, 0, TAU, true); q.clip(); q.strokeStyle = "#f00"; q.lineWidth = .8;
-    for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); } q.restore(); yield;
+    { let m = 0; for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); if (++m % 6 === 0) { ink(q); yield; } } } q.restore();
     const list = rings(b, noteFamilies(f)); for (const [n, c] of [["a", "#0f0"], ["b", "#00f"]]) yield* ringSteps(q, list.filter((r) => r.ink === n), NX, NY, NR, Math.max(.62, .6 / k), c);
-    q.save(); q.translate(NX, NY); q.fillStyle = "#f00"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.restore(); yield;
+    q.save(); q.translate(NX, NY); q.fillStyle = "#f00"; { let m = 0; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); if (++m % 40 === 0) { ink(q); yield; } } } q.restore(); ink(q); yield;
     strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); writeWords(g, f, I); return { lines, text };
   };
   const fontsReady = () => (document.fonts && document.fonts.load ? Promise.all(["640 20px", "760 112px"].map((s) => document.fonts.load(s + " " + FONT))).catch(() => {}) : Promise.resolve());

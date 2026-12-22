@@ -134,7 +134,7 @@ ${HEADER_CSS}
 .stage.focus .ag:not(.on) .nm { color: var(--muted); }
 .stage.focus .ag:not(.on) .model { color: var(--muted); background: var(--sunken); }
 .st-bubble { grid-area: bubble; position: relative; min-height: 104px; background: var(--sunken); border-radius: 16px; padding: 12px 14px; font-size: 16px; line-height: 1.45; --cx: 50%; }
-.st-bubble::before { content: ""; position: absolute; top: -8px; left: -8px; width: 100%; height: 8px; background: var(--sunken); clip-path: polygon(8px 0, 16px 100%, 0 100%); transform: translateX(var(--cx)); transition: transform var(--dur-2) var(--ease), opacity var(--dur) var(--ease); }
+.st-bubble::before { content: ""; position: absolute; top: -8px; right: calc(100% - 8px); width: 100%; height: 8px; background: var(--sunken); clip-path: polygon(calc(100% - 8px) 0, 100% 100%, calc(100% - 16px) 100%); transform: translateX(var(--cx)); transition: transform var(--dur-2) var(--ease), opacity var(--dur) var(--ease); }
 .st-bubble.noone::before { opacity: 0; }
 .st-bubble .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .st-bubble .say { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

@@ -154,11 +154,11 @@ export const RAILS_JS = String.raw`"use strict";
 
   // ---- What is printed on a face: a plate for the lines (red the engraving, green the fingerprint, blue the stamp), and the words ----
 
-  /** Kept as a recipe and printed later, one a frame, as fine as it is shown (px dots to a unit, never more than it needs). */
+  /** Kept as a recipe (a job in parts where it is long) and printed later, a part a frame, as fine as it is shown (px dots to a unit, never more than it needs). */
   const face = (w, h, px, draw) => ({ w, h, px, draw });
   const plate = ({ w, h, px: most, draw }, px) => {
-    px = Math.min(px, most); const mk = () => { const c = document.createElement("canvas"); c.width = Math.round(w * px); c.height = Math.round(h * px); const g = c.getContext("2d"); g.scale(px, px); return [c, g]; }, [lines, l] = mk(), [words, t] = mk();
-    l.fillStyle = "#000"; l.fillRect(0, 0, w, h); l.globalCompositeOperation = "lighter"; l.lineCap = "round"; draw(l, t); return { lines, words };
+    px = Math.min(px, most); const mk = () => { const c = document.createElement("canvas"); c.width = Math.round(w * px); c.height = Math.round(h * px); const g = c.getContext("2d", { willReadFrequently: true }); g.scale(px, px); return [c, g]; }, [lines, l] = mk(), [words, t] = mk();
+    l.fillStyle = "#000"; l.fillRect(0, 0, w, h); l.globalCompositeOperation = "lighter"; l.lineCap = "round"; const job = draw(l, t); return { lines, words, l, job: job && job.next ? job : null };
   };
   // Canvas type is set in whole pixels: the letters are drawn at a hundred times their size on a ground a hundred times smaller.
   const say = (g, s, x, y, size, color, { weight = 640, align = "left", wide = false } = {}) => { g.save(); g.translate(x, y); g.scale(.01, .01); g.font = weight + " " + size * 100 + "px " + FONT; if ("fontStretch" in g) g.fontStretch = wide ? "expanded" : "normal"; g.fillStyle = color; g.textAlign = align; g.fillText(s, 0, 0); const w = g.measureText(s).width / 100; g.restore(); return w; };
@@ -180,9 +180,9 @@ ${SEAL_RINGS_JS}
     airwallex: (gl, F, P) => {
       // Each sheet is half of an open book: its words on the outside, its half of the seal at the seam. A small seal carries every second line, as the flat one does.
       const W = 1.62, H = 2.06, X0 = .17, Y = 1.25, R = .80, SEAM = -.30, list = rings(bytes(F.sha), "a");
-      const half = (g, x) => { g.strokeStyle = "#0f0"; g.lineWidth = .0058; for (const r of list) { const line = tracer(r, 1440); for (let i = 0; i < r.lines; i += 2) { const p = line(i); g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(x + R * p[k], Y + R * p[k + 1]); g.stroke(); } } };
-      const sheet = (left, title, word) => { const x = left ? X0 : W - X0, align = left ? "left" : "right"; return face(W, H, 520, (l, t) => {
-        ribbon(l, -.1, W + .1, H * .93, .10, 9, 4, .006); half(l, left ? W : 0); say(t, title, x, .28, .128, P.ink, { weight: 700, align }); say(t, F.money, x, .51, .17, P.ink, { weight: 740, wide: true, align }); say(t, F.sha.slice(0, 4) + " … " + F.sha.slice(-4), x, .68, .10, P.soft, { weight: 560, align }); stamped(l, word, true, left ? .50 : W - .44, 1.76, .118); }); };
+      const half = function* (g, x) { g.strokeStyle = "#0f0"; g.lineWidth = .0058; for (const r of list) { const line = tracer(r, 1440); for (let i = 0; i < r.lines; i += 2) { const p = line(i); g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(x + R * p[k], Y + R * p[k + 1]); g.stroke(); if (i % 8 === 6) yield; } } };
+      const sheet = (left, title, word) => { const x = left ? X0 : W - X0, align = left ? "left" : "right"; return face(W, H, 520, function* (l, t) {
+        ribbon(l, -.1, W + .1, H * .93, .10, 9, 4, .006); yield* half(l, left ? W : 0); say(t, title, x, .28, .128, P.ink, { weight: 700, align }); say(t, F.money, x, .51, .17, P.ink, { weight: 740, wide: true, align }); say(t, F.sha.slice(0, 4) + " … " + F.sha.slice(-4), x, .68, .10, P.soft, { weight: 560, align }); stamped(l, word, true, left ? .50 : W - .44, 1.76, .118); }); };
       const base = { mesh: slab(gl, W, H, .035, .07), body: P.paper, edge: P.edge, engr: .34, curve: .4, stampc: P.teal, inks: P.sealInks }, mine = { ...base, art: sheet(true, F.yours, F.signed) }, theirs = { ...base, art: sheet(false, F.theirs, F.status) };
       // A page of the book, by its edge at the seam: how far it stands off, and how far it is open.
       const page = (side, x, y, z, open) => { const a = open * RAD; return at(x + side * W / 2 * Math.cos(a), y, SEAM + z + W / 2 * Math.sin(a), -3, -side * open); };
@@ -244,7 +244,7 @@ ${SEAL_RINGS_JS}
     const all = [...document.querySelectorAll(".rs[data-rail]")].map((el) => ({ el, size: kit.sizer(el), F: JSON.parse(el.dataset.facts), t: 0, share: 0, seen: false, near: false })); if (!all.length) return;
     const it = { el: (all.length > 1 && all[0].el.closest("section")) || all[0].el, rank: 4 }, eye = [0, 0]; let gl = null, cv = null, prog = null, ground = null, blank = null, theme = null, ready = false;
     const texture = (c) => { const t = gl.createTexture(), fine = gl.getExtension("EXT_texture_filter_anisotropic"); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
-    const print = (art, px) => { const p = plate(art, px); return [texture(p.lines), texture(p.words)]; };
+    const print = (art, px) => { const p = plate(art, px); while (p.job && !p.job.next().done); return [texture(p.lines), texture(p.words)]; };
     /** The colours of an object as the graphics card takes them, reckoned once. */
     const colours = (o, P) => { o.k = { inks: Float32Array.from((o.inks || P.inks).flatMap(rgb)), body: rgb(o.body), edge: rgb(o.edge), core: rgb(o.core || o.edge), print: rgb(P.soft), stampc: rgb(o.stampc || P.teal) }; };
     const forget = (s) => { if (s.set) for (const o of s.set.items) if (o.tex !== blank) for (const x of o.tex || [o.line]) if (x) gl.deleteTexture(x); s.set = null; };
@@ -255,7 +255,7 @@ ${SEAL_RINGS_JS}
       const s = all.find((x) => (x.seen || x.near) && !(x.set && x.set.whole)); if (!s) return false;
       if (!s.set) { s.P = theme ? DARK : LIGHT; s.set = SCENES[s.F.k](gl, s.F, s.P); s.set.whole = false; for (const o of s.set.items) colours(o, s.P); s.bad = rgb(s.P.bad); return true; }
       // A face takes three turns: it is drawn, then its lines go to the graphics card, then its words.
-      const o = s.set.items.find((x) => !x.tex); if (o && !o.art) o.tex = blank; else if (o && !o.half) o.half = plate(o.art, s.size().w * kit.ratio() / s.set.need[0] * 1.3); else if (o && !o.line) o.line = texture(o.half.lines); else if (o) { o.tex = [o.line, texture(o.half.words)]; o.half = null; } s.set.whole = s.set.items.every((x) => x.tex); return true;
+      const o = s.set.items.find((x) => !x.tex); if (o && !o.art) o.tex = blank; else if (o && !o.half) o.half = plate(o.art, s.size().w * kit.ratio() / s.set.need[0] * 1.3); else if (o && o.half.job) { if (o.half.job.next().done) o.half.job = null; o.half.l.getImageData(0, 0, 1, 1); } else if (o && !o.line) o.line = texture(o.half.lines); else if (o) { o.tex = [o.line, texture(o.half.words)]; o.half = null; } s.set.whole = s.set.items.every((x) => x.tex); return true;
     };
     /** Before the section is on screen there are no frames to work in: the same pieces, between other work. */
     let waiting = false; const ahead = () => { if (waiting) return; waiting = true; const f = () => { waiting = false; if (ready && !it.seen && prepare()) ahead(); }; if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 60 }); else setTimeout(f, 16); };

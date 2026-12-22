@@ -39,7 +39,7 @@ describe("a scene under the visitor's hand", () => {
   it("waits until it is well in view, plays once to its end, and stands still", async () => {
     const s = await stage(), { button } = s.scenes[0]!;
     expect(button.hidden).toBe(true);
-    s.show(.3); expect(s.run()).toBeLessThan(12); expect(s.run()).toBe(0); expect(button.hidden).toBe(true);
+    s.show(.3); expect(s.run()).toBeLessThan(60); expect(s.run()).toBe(0); expect(button.hidden).toBe(true);
     s.show(.8); const frames = s.run(); expect(frames).toBeGreaterThan(100); expect(frames).toBeLessThan(180); expect(button.hidden).toBe(false);
     expect(s.run()).toBe(0); s.show(0); s.show(.9); expect(s.run()).toBe(0); expect(button.hidden).toBe(false);
   });
