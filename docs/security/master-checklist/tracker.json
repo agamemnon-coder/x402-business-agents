@@ -3232,8 +3232,8 @@
    "id": "P10-021",
    "title": "Canary deploy, staged promotion, health gates and rollback controls",
    "status": "open_code",
-   "evidence": "scripts/deploy.ts rollbackTargets and rollbackSteps: a Worker that fails the post-deploy check is rolled back at once to its previous version (wrangler rollback -y with the reason); --no-rollback leaves it; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts",
-   "gap": "Automatic rollback and the runbook are done; no gradual (percentage) rollout yet.",
+   "evidence": "scripts/deploy.ts rollbackTargets and rollBack: a kit11 that fails the post-deploy check goes back at once to the version that served before, by its id, and is looked at again; --no-rollback leaves it; purser-try and purser-cloud only go forward while an older version cannot read encrypted files; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts, test/deploy-safe.test.ts",
+   "gap": "Automatic rollback of the site and the runbook are done; a gradual (percentage) rollout is built and refused for every target now (scripts/deploy.ts canaryRefusal).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"

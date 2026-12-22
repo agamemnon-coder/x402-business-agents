@@ -5,7 +5,7 @@
 // - the migrations bring a database as it is live now (test/fixtures/d1-schema-97ed0785.sql) to all that the new code
 //   expects (cloud/migrations/0001_init.sql, the schema of a new database), with its rows kept;
 // - after each of them, so also where a run stopped half way, the version that is live now still works: that is what a
-//   rollback goes back to, and no rollback undoes a migration.
+//   a deploy that stops half way leaves live, and no rollback undoes a migration.
 import Database from "better-sqlite3";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,13 +27,13 @@ describe("the deploy applies a Worker's migrations before its code", () => {
   it("first, on the live database, with no question asked: a no to wrangler's own prompt ends well, and the deploy would go on", () => {
     for (const t of TARGETS.filter((x) => x.d1)) {
       const steps = deploySteps(t, "/b", [], undefined, NODE);
-      expect(steps.map(words)).toEqual(["d1 migrations apply", `deploy /b/${t.name}/worker/entry.js --no-bundle`]);
-      expect(steps[0]!.args.slice(4)).toEqual([t.d1, "--remote", "--force", "-c", t.config]);
+      expect(steps.map(words)).toEqual(["d1 time-travel info", "d1 migrations apply", `deploy /b/${t.name}/worker/entry.js --no-bundle`]);
+      expect(steps[1]!.args.slice(4)).toEqual([t.d1, "--remote", "--force", "-c", t.config]);
     }
   });
 
   it("also in a gradual rollout: before the new version is uploaded", () => {
-    for (const t of TARGETS.filter((x) => x.d1)) expect(canaryUploadSteps(t, "/b", [], NODE).map(words)).toEqual(["d1 migrations apply", `versions upload /b/${t.name}/worker/entry.js`]);
+    for (const t of TARGETS.filter((x) => x.d1)) expect(canaryUploadSteps(t, "/b", [], NODE).map(words)).toEqual(["d1 time-travel info", "d1 migrations apply", `versions upload /b/${t.name}/worker/entry.js`]);
   });
 });
 
@@ -42,7 +42,7 @@ describe("a migration that fails", () => {
   afterEach(() => { vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
 
   it("stops the run before the Worker is deployed, and says that nothing went live", () => {
-    const [migrate, deploy] = deploySteps(TARGETS.find((t) => t.name === "purser-try")!, "/b", [], undefined, process.execPath);
+    const [, migrate, deploy] = deploySteps(TARGETS.find((t) => t.name === "purser-try")!, "/b", [], undefined, process.execPath);
     const went = join(dir, "deployed");
     vi.spyOn(process, "exit").mockImplementation((code) => { throw new Error(`exit ${code}`); });
     const said: string[] = [];

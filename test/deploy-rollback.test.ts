@@ -1,6 +1,7 @@
-// A deploy that fails its post-deploy check rolls back (P10-021): each Worker this run deployed whose live health does
-// not report the new commit goes back to its previous version (wrangler rollback, non-interactive, with the reason);
-// a --check-only run, or --no-rollback, rolls back nothing. docs/runbook.md has the rollback by hand.
+// A deploy that fails its post-deploy check rolls back (P10-021): the site and the relay (kit11), when its live health does
+// not report the new commit, goes back to the version that served before (wrangler rollback <id>, non-interactive, with the
+// reason); a --check-only run, or --no-rollback, rolls back nothing. purser-try and purser-cloud never go back:
+// test/deploy-safe.test.ts. docs/runbook.md has the rollback by hand.
 import { describe, expect, it } from "vitest";
 import { rollbackSteps, rollbackTargets, TARGETS } from "../scripts/deploy.js";
 
@@ -8,8 +9,9 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 describe("rollback after a failed post-deploy check", () => {
   it("rolls back only the Workers this run deployed whose live check failed", () => {
-    const failed = { "purser-try": ["the live health reports fedcba987654, not 0123456789ab"], kit11: [] };
-    expect(rollbackTargets({ deployed: TARGETS, failed, argv: [] }).map((t) => t.name)).toEqual(["purser-try"]);
+    const failed = { "purser-try": [], kit11: ["the live health reports fedcba987654, not 0123456789ab"] };
+    expect(rollbackTargets({ deployed: TARGETS, failed, argv: [] }).map((t) => t.name)).toEqual(["kit11"]);
+    expect(rollbackTargets({ deployed: TARGETS.filter((t) => t.name !== "kit11"), failed, argv: [] })).toEqual([]);
     expect(rollbackTargets({ deployed: TARGETS, failed: { "purser-try": [], kit11: [] }, argv: [] })).toEqual([]);
   });
 
@@ -19,10 +21,10 @@ describe("rollback after a failed post-deploy check", () => {
     expect(rollbackTargets({ deployed: TARGETS, failed, argv: ["--no-rollback"] })).toEqual([]);
   });
 
-  it("runs wrangler rollback for the Worker's own config, without a prompt, with the reason", () => {
-    const t = TARGETS.find((x) => x.name === "purser-try")!;
-    const [step] = rollbackSteps(t, SHA, "/usr/bin/node");
+  it("runs wrangler rollback to a named version, for the Worker's own config, without a prompt, with the reason", () => {
+    const t = TARGETS.find((x) => x.name === "kit11")!;
+    const [step] = rollbackSteps(t, SHA, "11111111-2222-4333-8444-555555555555", "/usr/bin/node");
     expect(step!.cmd).toBe("/usr/bin/node");
-    expect(step!.args.slice(1)).toEqual(["rollback", "-c", t.config, "-m", "post-deploy check failed for 0123456789ab", "-y"]);
+    expect(step!.args.slice(1)).toEqual(["rollback", "11111111-2222-4333-8444-555555555555", "-c", t.config, "-m", "post-deploy check failed for 0123456789ab", "-y"]);
   });
 });

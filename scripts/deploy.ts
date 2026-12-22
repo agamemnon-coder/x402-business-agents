@@ -3,11 +3,12 @@
 //
 // 1. Refuses a tree with uncommitted changes, or a commit that is not on origin/main (after fetching it).
 // 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
-//    secret, as npm run relay:deploy does), then purser-cloud (cloud/wrangler.jsonc); purser-try and purser-cloud get their
-//    D1's pending migrations first. Each with the commit's short sha and the build time stamped in as Worker
+//    secret, as npm run relay:deploy does); purser-cloud (cloud/wrangler.jsonc) only when it is named (--only purser-cloud).
+//    purser-try and purser-cloud get their D1's pending migrations first, after its bookmark is printed. Each with the commit's short sha and the build time stamped in as Worker
 //    vars (GIT_SHA, BUILT_AT): never secrets.
 // 3. Checks each live health answer (purser-try /v1/health, kit11 /health) until it reports that commit (a minute at
-//    most), and that it carries the baseline security headers. Exits non-zero on any refusal or failed check.
+//    most), and that it carries the baseline security headers. Exits non-zero on any refusal or failed check. A kit11 that
+//    fails goes back to the version that served before, by its id; purser-try and purser-cloud never go back (FORWARD_ONLY).
 // 4. With GITHUB_TOKEN (or GH_TOKEN) set, records each target as a GitHub Deployment of the full commit, with a success
 //    status carrying the Worker's address (and the Actions run's log, in a workflow); without one, says in one line that
 //    it was not recorded. The token is sent to api.github.com only and never printed.
@@ -32,7 +33,7 @@
 //
 // npm run deploy -- --check-only: only step 3, against the commit checked out (to check what is live), and the live
 // code against the manifest the site serves.
-// npm run deploy -- --only <purser-try|kit11>: that target alone (.github/workflows/deploy.yml runs one per environment).
+// npm run deploy -- --only <purser-try|kit11|purser-cloud>: that target alone (.github/workflows/deploy.yml runs one per environment).
 // npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/, twice, and compare (no credentials,
 //   nothing deployed); writes <dir>/build-report.json and exits 1 when the two builds differ.
 // npm run deploy -- --prebuilt <dir>: deploy the bundles already in <dir>/<target>/, as they are.
@@ -53,24 +54,30 @@ import type { CodeTrust } from "../src/codeTransparency/verify.js";
  * A Worker the deploy ships: its config, its health path, its public address (the GitHub environment's URL), the
  * bundled script's file name (wrangler names it after the config's main) and, for purser-try, its static assets. `d1`: its
  * own D1 database, whose pending migrations go before its code (migrateSteps); every target with one names it
- * (test/deploy-migrations.test.ts holds this to the configurations).
+ * (test/deploy-migrations.test.ts holds this to the configurations). `forwardOnly`: never put back (FORWARD_ONLY). `named`:
+ * deployed only with --only <name>.
  */
-export interface Target { name: string; config: string; health: string; url: string; entry: string; assets?: string; d1?: string }
+export interface Target { name: string; config: string; health: string; url: string; entry: string; assets?: string; d1?: string; forwardOnly?: true; named?: true }
 export const TARGETS: Target[] = [
-  { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev", entry: "entry.js", assets: "cloud/public", d1: "purser-try" },
+  { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev", entry: "entry.js", assets: "cloud/public", d1: "purser-try", forwardOnly: true },
   { name: "kit11", config: "worker/wrangler.jsonc", health: "/health", url: "https://kit11.max-31b.workers.dev", entry: "index.js" },
   // The product's Purser Cloud on app.purseragent.com (16 Dec 2026, the owner: "put it in the deploy button"), until then
   // deployed by hand. Third, because it binds kit11's AwxGateway service. Its D1 migrations are applied first (d1).
-  { name: "purser-cloud", config: "cloud/wrangler.jsonc", health: "/v1/health", url: "https://app.purseragent.com", entry: "entry.js", assets: "cloud/public", d1: "purser-cloud" },
+  { name: "purser-cloud", config: "cloud/wrangler.jsonc", health: "/v1/health", url: "https://app.purseragent.com", entry: "entry.js", assets: "cloud/public", d1: "purser-cloud", forwardOnly: true, named: true },
 ];
+/**
+ * Why purser-try and purser-cloud are not put back (22 Dec 2026): their version encrypts the companies' files, and one from
+ * before cannot read them. Once every version a rollback could reach encrypts files, `forwardOnly` can go.
+ */
+export const FORWARD_ONLY = "a version from before file encryption hands out an encrypted invoice as if it were the file, stores new files in plain form, and does not know a stop a person set. Go forward: repair it on main and deploy again (docs/security/owner-actions.md, \"Deploying the version that encrypts files\"; docs/runbook.md, Deploy)";
 /** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
 export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
 
 /**
  * One command of the build or the deploy; `input` goes to its stdin (the relay token), never into its arguments; `stopped`:
- * what it means when this one fails, said with the error.
+ * what it means when this one fails, said with the error; `after`: said once it went well.
  */
-export interface Step { cmd: string; args: string[]; input?: string; copy?: { from: string; to: string }; stopped?: string }
+export interface Step { cmd: string; args: string[]; input?: string; copy?: { from: string; to: string }; stopped?: string; after?: string }
 
 /** Where a target's bundle lives in a bundle folder: the script and its modules, and the static assets. */
 export const bundlePaths = (t: Target, dir: string) => ({ worker: join(dir, t.name, "worker"), assets: join(dir, t.name, "assets") });
@@ -88,10 +95,15 @@ export function buildSteps(t: Target, dir: string, node = process.execPath): Ste
  * on first use, a changed one is not: cloud/src/app.ts ensureSchema). Each file is applied whole or not at all, and the
  * version still live works after every one of them (test/deploy-migrations.test.ts), so a file that fails stops the run
  * with nothing of the target deployed. --force: never asks. Wrangler's own question, answered with no, ends as if all
- * went well, and the deploy would go on with the old tables.
+ * went well, and the deploy would go on with the old tables. Before them, the database's bookmark is printed: the way back
+ * when a migration goes wrong. No bookmark, no migration.
  */
 const migrateSteps = (t: Target, node: string): Step[] => t.d1
-  ? [{ cmd: node, args: [WRANGLER, "d1", "migrations", "apply", t.d1, "--remote", "--force", "-c", t.config], stopped: `nothing of ${t.name} was deployed: the version that is live stays, and works with the migrations that did go in. Repair the migration and run the deploy again (docs/runbook.md, "A migration that fails")` }]
+  ? [{
+    cmd: node, args: [WRANGLER, "d1", "time-travel", "info", t.d1, "-c", t.config],
+    stopped: `nothing of ${t.name} was migrated or deployed: no bookmark of its database to go back to`,
+    after: `Keep the bookmark above: the way back if a migration of ${t.d1} goes wrong. Not with the command wrangler names, which loses the keys to the files stored since, but with\n  npm run cloud:time-travel -- restore --database ${t.d1} --bookmark <the bookmark> --confirm ${t.d1} --keys-file <new file outside any repository>`,
+  }, { cmd: node, args: [WRANGLER, "d1", "migrations", "apply", t.d1, "--remote", "--force", "-c", t.config], stopped: `nothing of ${t.name} was deployed: the version that is live stays, and works with the migrations that did go in. Repair the migration and run the deploy again (docs/runbook.md, "A migration that fails")` }]
   : [];
 
 /**
@@ -111,16 +123,63 @@ export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?
 
 /**
  * The Workers to roll back after the post-deploy check (P10-021): those this run deployed whose live check failed. None
- * with --no-rollback, and none when nothing was deployed (--check-only).
+ * with --no-rollback, and none when nothing was deployed (--check-only). Never one that only goes forward: forwardOnlyFailed
+ * says why.
  */
 export function rollbackTargets(o: { deployed: readonly Target[]; failed: Readonly<Record<string, readonly string[]>>; argv: readonly string[] }): Target[] {
   if (o.argv.includes("--no-rollback") || o.argv.includes("--check-only")) return [];
-  return o.deployed.filter((t) => (o.failed[t.name] ?? []).length > 0);
+  return o.deployed.filter((t) => !t.forwardOnly && (o.failed[t.name] ?? []).length > 0);
 }
 
-/** Back to the Worker's previous version, without a prompt, with the reason written into the rollback. */
-export function rollbackSteps(t: Target, sha: string, node = process.execPath): Step[] {
-  return [{ cmd: node, args: [WRANGLER, "rollback", "-c", t.config, "-m", `post-deploy check failed for ${sha.slice(0, 12)}`, "-y"] }];
+/** One line for each Worker this run deployed that failed its check and is not put back: why, and what to do. */
+export const forwardOnlyFailed = (o: { deployed: readonly Target[]; failed: Readonly<Record<string, readonly string[]>> }): string[] =>
+  o.deployed.filter((t) => t.forwardOnly && (o.failed[t.name] ?? []).length > 0).map((t) => `not rolled back: ${t.name} stays as deployed: ${FORWARD_ONLY}`);
+
+/** What served before the deploy: the version alone at 100%, and the commit the live health named; null where not known. */
+export interface Served { version: string | null; sha: string | null }
+
+/**
+ * Back to `previous`, the version that served before this deploy, with the reason written into the rollback. By its id:
+ * with none, wrangler takes the version before the last deployment, and kit11's deploy makes two (its secret put), so that
+ * is the failed code again. An empty stdin, so wrangler asks nothing: a "no" ends as if all went well.
+ */
+export function rollbackSteps(t: Target, sha: string, previous: string, node = process.execPath): Step[] {
+  if (t.forwardOnly) throw new Error(`not rolled back: ${t.name}: ${FORWARD_ONLY}`);
+  return [{
+    cmd: node, args: [WRANGLER, "rollback", previous, "-c", t.config, "-m", `post-deploy check failed for ${sha.slice(0, 12)}`, "-y"], input: "",
+    stopped: `${t.name} was not rolled back: ${sha.slice(0, 12)}, which failed its check, may still be live`,
+  }];
+}
+
+/** What is wrong after a rollback; empty when the version from before serves alone and the site answers as it did. */
+export function rolledBackProblems(t: Target, before: { version: string; sha: string | null }, now: { serving: string | null; status: number; sha: string | null }): string[] {
+  const out: string[] = [];
+  if (now.serving !== before.version) out.push(`${now.serving ?? "no single version"} serves, not ${before.version}`);
+  if (now.status !== 200 && !(t.name === "kit11" && now.status === 503)) out.push(`the live health answers ${now.status}, not 200`);
+  if (before.sha !== null && now.sha !== before.sha) out.push(`the live health reports ${now.sha ?? "no commit"}, not ${before.sha}`);
+  return out;
+}
+
+export interface RollBackDeps {
+  run(steps: Step[]): void;
+  serving(t: Target): string | null;
+  health(t: Target): Promise<{ status: number; sha: string | null }>;
+  tries: number;
+  wait(): Promise<void>;
+}
+
+/** Puts a failed Worker back and looks again: "rolled back" is said only of what was seen. Runs nothing when the version from before is not known. */
+export async function rollBack(t: Target, sha: string, before: Served | undefined, d: RollBackDeps): Promise<{ done: boolean; line: string }> {
+  if (!before?.version) return { done: false, line: `nothing was rolled back: which version of ${t.name} served before this deploy is not known. By hand: wrangler deployments list -c ${t.config}, then wrangler rollback <version id> -c ${t.config}` };
+  const was = { version: before.version, sha: before.sha };
+  d.run(rollbackSteps(t, sha, was.version));
+  let problems: string[] = [];
+  for (let i = 0; i < d.tries; i++) {
+    try { problems = rolledBackProblems(t, was, { serving: d.serving(t), ...(await d.health(t)) }); } catch (e) { problems = [`the live health was not reached (${(e as Error).message})`]; }
+    if (!problems.length) return { done: true, line: `rolled back: ${t.name} to ${was.version}, seen live; the deploy of ${sha.slice(0, 12)} failed its check` };
+    await d.wait();
+  }
+  return { done: false, line: `the rollback of ${t.name} to ${was.version} is not confirmed: ${problems.join("; ")}` };
 }
 
 /**
@@ -128,7 +187,9 @@ export function rollbackSteps(t: Target, sha: string, node = process.execPath): 
  * (wrangler versions upload), then served to <percent> of requests beside the version live now (wrangler versions
  * deploy new@P% old@(100-P)%). The health check then asks the new version itself (Cloudflare's version override header)
  * and the mix; only when both report the commit is the new version promoted to 100%; otherwise the old one is put back
- * at 100% and the deploy exits non-zero. kit11 is refused: its RELAY_TOKEN secret put would deploy a version at once.
+ * at 100% and the deploy exits non-zero. kit11 is refused: its RELAY_TOKEN secret put would deploy a version at once. Since
+ * 22 December purser-try and purser-cloud are too, while they only go forward: a rollout serves both versions at once, and
+ * its way back is the old one. So no target goes out gradually now; the steps stay for when `forwardOnly` goes.
  * Built from Cloudflare's gradual deployments (wrangler versions upload / versions deploy, the
  * Cloudflare-Workers-Version-Overrides header); not yet run against the live account.
  */
@@ -144,7 +205,8 @@ export function canaryPercent(argv: readonly string[]): number | null {
 
 /** Why a target cannot go out gradually, or null. */
 export function canaryRefusal(t: Target): string | null {
-  return t.name === "kit11" ? "kit11 cannot go out gradually: putting its RELAY_TOKEN secret deploys a version at once; deploy it without --canary" : null;
+  if (t.name === "kit11") return "kit11 cannot go out gradually: putting its RELAY_TOKEN secret deploys a version at once; deploy it without --canary";
+  return t.forwardOnly ? `${t.name} cannot go out gradually: the version live now would serve beside the new one, and ${FORWARD_ONLY.split(". Go forward")[0]}; deploy it without --canary` : null;
 }
 
 /** What a gradual rollout runs before anything is served: the migrations, then the upload of the new version. */
@@ -240,15 +302,26 @@ export function flagValue(argv: string[], flag: string): string | undefined {
 /** The repository the deployments are recorded on. */
 export const GITHUB_REPO = "agamemnon-coder/x402-business-agents";
 
-/** The targets an argument list asks for: both, or the one named by --only. */
+const onlyAt = (argv: readonly string[]) => argv.findIndex((a) => a === "--only" || a.startsWith("--only="));
+/** Whether this run puts anything live: not when it only builds or only checks. */
+const deploys = (argv: readonly string[]) => !argv.some((a) => a === "--check-only" || a === "--build-only" || a.startsWith("--build-only="));
+
+/**
+ * The targets an argument list asks for: the one named by --only; else all to build or to check, and to deploy those that
+ * need no name of their own (purser-cloud does: its migrations go into the product's database, with steps of its own).
+ */
 export function selectTargets(argv: string[]): Target[] {
-  const i = argv.findIndex((a) => a === "--only" || a.startsWith("--only="));
-  if (i < 0) return TARGETS;
+  const i = onlyAt(argv);
+  if (i < 0) return deploys(argv) ? TARGETS.filter((t) => !t.named) : TARGETS;
   const name = argv[i]!.startsWith("--only=") ? argv[i]!.slice("--only=".length) : argv[i + 1];
   const t = TARGETS.find((x) => x.name === name);
   if (!t) throw new Error(`--only takes ${TARGETS.map((x) => x.name).join(", ")}`);
   return [t];
 }
+
+/** The line that says what a deploy without --only leaves out, or null. */
+export const leftOut = (argv: string[]): string | null => (onlyAt(argv) >= 0 || !deploys(argv) ? null
+  : TARGETS.filter((t) => t.named).map((t) => `${t.name} is left out: it is deployed only by name (npm run deploy -- --only ${t.name}), after the steps in docs/security/owner-actions.md`).join("\n") || null);
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -346,6 +419,19 @@ async function checkLive(t: Target, sha: string, headers: Record<string, string>
   return problems.map((p) => `${t.name}: ${p}`);
 }
 
+/** The commit a live health names, and its status. */
+async function healthNow(t: Target): Promise<{ status: number; sha: string | null }> {
+  const res = await fetch(`${await originOf(t)}${t.health}`, { headers: { "cache-control": "no-cache" }, signal: AbortSignal.timeout(20_000) });
+  const sha = ((await res.json().catch(() => null)) as { build?: { sha?: unknown } } | null)?.build?.sha;
+  return { status: res.status, sha: typeof sha === "string" && sha ? sha : null };
+}
+
+/** The version alone at 100% now, or null: also when wrangler cannot say (a first deploy, a token that may not read it). */
+function servingVersion(t: Target): string | null {
+  const r = spawnSync(process.execPath, [WRANGLER, "deployments", "status", "--json", "-c", t.config], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, encoding: "utf8" });
+  return r.status === 0 ? currentVersionId(r.stdout) : null;
+}
+
 /** One wrangler step whose output is read (a version id): stdout captured, stderr shown; exits on failure. */
 function runCaptured(st: Step, env: Record<string, string | undefined> = { ...process.env, WRANGLER_SEND_METRICS: "false" }): string {
   const r = spawnSync(st.cmd, st.args, { stdio: ["ignore", "pipe", "inherit"], env, encoding: "utf8" });
@@ -417,6 +503,7 @@ export function runSteps(steps: Step[], env: Record<string, string | undefined> 
       if (st.stopped) console.error(st.stopped);
       process.exit(1);
     }
+    if (st.after) console.log(st.after);
   }
 }
 
@@ -501,6 +588,8 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     if (buildOnly && prebuilt) throw new Error("--build-only and --prebuilt do not go together");
   } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
   const chosen = TARGETS.filter((t) => targets.some((x) => x.name === t.name));
+  const without = leftOut(argv);
+  if (without) console.log(without);
   let canary: number | null = null;
   try {
     canary = canaryPercent(argv);
@@ -517,6 +606,8 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   let records: CodeLogRecord[] = [];
   // P10-020: each target's built worker files, kept for the check of the script Cloudflare serves (below).
   const built = new Map<string, { path: string; sha384: string }[]>();
+  // What a Worker that may go back is put back to, read before anything of it is deployed.
+  const before = new Map<string, Served>();
   if (!checkOnly) {
     git(["fetch", "--quiet", "origin", "main"]);
     const treeRefusal = deployRefusal({
@@ -590,6 +681,11 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
       } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
       if (!ok) process.exit(1);
     } else try {
+      if (!argv.includes("--no-rollback")) for (const t of chosen.filter((x) => !x.forwardOnly)) {
+        const was: Served = { version: servingVersion(t), sha: (await healthNow(t).catch(() => null))?.sha ?? null };
+        before.set(t.name, was);
+        console.log(was.version ? `${t.name}: ${was.version} (${was.sha ?? "no commit read"}) serves now; it goes back there if the check fails` : `${t.name}: which version serves now is not known, so it is not put back if the check fails`);
+      }
       runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined, process.execPath, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined)));
     } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
     for (const t of chosen) built.set(t.name, bundleFiles(dir, t.name));
@@ -599,12 +695,13 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   const problems = perTarget.flatMap(([, p]) => p);
   for (const p of problems) console.error(`post-deploy check: ${p}`);
   if (problems.length) {
-    // Each Worker this run deployed that does not serve the new commit goes back to its previous version (P10-021).
-    const back = rollbackTargets({ deployed: checkOnly ? [] : chosen, failed: Object.fromEntries(perTarget), argv: process.argv.slice(2) });
-    if (back.length) {
-      console.error(`rolling back: ${back.map((t) => t.name).join(" and ")} (docs/runbook.md, deploy step 3)`);
-      runSteps(back.flatMap((t) => rollbackSteps(t, sha)));
-      console.error(`rolled back: ${back.map((t) => t.name).join(" and ")}; the deploy of ${short(sha)} failed its check`);
+    // Each Worker this run deployed that does not serve the new commit goes back to the version from before (P10-021), but
+    // for those that only go forward.
+    const o = { deployed: checkOnly ? [] : chosen, failed: Object.fromEntries(perTarget), argv };
+    for (const line of forwardOnlyFailed(o)) console.error(line);
+    for (const t of rollbackTargets(o)) {
+      console.error(`rolling back: ${t.name} (docs/runbook.md, deploy step 3)`);
+      console.error((await rollBack(t, sha, before.get(t.name), { run: runSteps, serving: servingVersion, health: healthNow, tries: 24, wait: () => new Promise((ok) => setTimeout(ok, 5000)) })).line);
     }
     process.exit(1);
   }

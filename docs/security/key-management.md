@@ -112,7 +112,9 @@ Each key's crypto-period is in the inventory below. Rotating:
 - **Pilot seal key** (`PILOT_SEAL_KEY`, site Worker kit11, since 21 December; `worker/src/pilotSeal.ts`): seals the pilot
   desk's requests at rest while it is set (sample invoices and optional fields; since 22 December also the name and the
   e-mail address, `pilot_who`, and a sample invoice's file name, on the file's own row); unset or shorter than 32 characters, nothing is
-  sealed or rewritten and /inbox shows "PILOT_SEAL_KEY is not set". It also seals the Growth desk's four tables with a
+  sealed or rewritten and /inbox shows "PILOT_SEAL_KEY is not set". Once it is set and the hourly job has run, a kit11 from
+  before 22 December shows pilot requests with an empty name and address and finds none by address; nothing is lost, so do
+  not delete them, go forward again. It also seals the Growth desk's four tables with a
   company or a person in them (`growth_leads`, `growth_drafts`, `growth_sent` and `growth_blocked`, the do-not-contact
   list; `worker/src/growthDesk.ts`); without a usable key that desk stores none of it and answers 409
   `seal_key_missing`; the same holds for the owner's records of companies (`crm_companies`, `crm_people`, `crm_events`,
