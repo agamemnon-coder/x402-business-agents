@@ -160,9 +160,9 @@ dl.mev dt { color: var(--muted); } dl.mev dd { margin: 0; font: 600 14px/1.45 ui
  * wears a series colour. No inline style anywhere (the page's CSP allows its one <style> block by hash): a bar's length
  * is an SVG attribute, its colour a class.
  */
-const VIZ_CSS = `.mtp { --c-sourcing: #2a78d6; --c-support: #eb6834; --c-treasury: #1baf7a; --c-customer: #eda100; --c-track: var(--sunken); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mtp { --c-sourcing: #3987e5; --c-support: #d95926; --c-treasury: #199e70; --c-customer: #c98500; } }
-:root[data-theme="dark"] .mtp { --c-sourcing: #3987e5; --c-support: #d95926; --c-treasury: #199e70; --c-customer: #c98500; }
+const VIZ_CSS = `.mtp { --c-sourcing: #007f78; --c-support: #eb6834; --c-treasury: #1baf7a; --c-customer: #eda100; --c-track: var(--sunken); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mtp { --c-sourcing: #007f78; --c-support: #d95926; --c-treasury: #199e70; --c-customer: #c98500; } }
+:root[data-theme="dark"] .mtp { --c-sourcing: #007f78; --c-support: #d95926; --c-treasury: #199e70; --c-customer: #c98500; }
 .mtp .f-sourcing { fill: var(--c-sourcing); } .mtp .f-support { fill: var(--c-support); } .mtp .f-treasury { fill: var(--c-treasury); } .mtp .f-customer { fill: var(--c-customer); } .mtp .f-track { fill: var(--c-track); }
 .mtp .d-sourcing { background: var(--c-sourcing); } .mtp .d-support { background: var(--c-support); } .mtp .d-treasury { background: var(--c-treasury); } .mtp .d-customer { background: var(--c-customer); }
 .mtp .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }

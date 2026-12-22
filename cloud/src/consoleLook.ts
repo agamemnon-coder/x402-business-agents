@@ -72,8 +72,8 @@ export function flatten(css: string): string {
  * words on a ground passes AA in both (test/console-look.test.ts).
  */
 export const PALETTE = {
-  light: { bg: "#f5f8f8", surface: "#ffffff", sunken: "#eaf0f1", border: "#dbe4e7", text: "#0b1c2c", muted: "#52646f", accent: "#1f3fd6", "on-accent": "#ffffff", ok: "#00756e", warn: "#c42d08", track: "#b9c8cd", wash: "#e8ecfb", ser1: "#1f3fd6", ser2: "#0fa39a" },
-  dark: { bg: "#07121d", surface: "#0e1d2b", sunken: "#172a3b", border: "#20344a", text: "#eef4f6", muted: "#9db1bf", accent: "#8fa5ff", "on-accent": "#07121d", ok: "#3fd0bf", warn: "#ff7a52", track: "#3a536b", wash: "#182a4d", ser1: "#6f88f7", ser2: "#2fb9aa" },
+  light: { bg: "#eef3f4", surface: "#ffffff", sunken: "#e2eaec", border: "#c5d1d6", text: "#0b1c2c", muted: "#46596a", accent: "#00706a", "on-accent": "#ffffff", ok: "#00706a", warn: "#c42d08", track: "#b9c8cd", wash: "#dcecea", ser1: "#007f78", ser2: "#46596a" },
+  dark: { bg: "#07121d", surface: "#0b1826", sunken: "#132536", border: "#24394d", text: "#eef4f6", muted: "#a5b8c5", accent: "#3fd0bf", "on-accent": "#07121d", ok: "#3fd0bf", warn: "#ff7a52", track: "#3a536b", wash: "#10302f", ser1: "#3fd0bf", ser2: "#a5b8c5" },
 } as const;
 const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(([k, v]) => `--${k}: ${v};`).join(" ")} color-scheme: ${t};`;
 
@@ -89,8 +89,8 @@ export const CONSOLE_LOOK = String.raw`
   --bad: var(--warn); --bad-soft: color-mix(in srgb, var(--warn) 9%, var(--surface)); --on-bad: var(--surface); --warn-soft: var(--bad-soft); --warn-bg: var(--bad-soft);
   --built: var(--muted); --built-ink: var(--muted); --built-soft: var(--sunken); --claude: var(--text); --claude-soft: var(--sunken); --awx: var(--text); --awx-soft: var(--sunken);
   --btn-bg: var(--text); --btn-ink: var(--bg); --btn-line: transparent; --shadow: none; --lift: none; --hi: none; --glow: transparent; --grad: none; --hud-tick: transparent; --hud-line: var(--border);
-  --cl-glass: var(--surface); --cl-glass-2: var(--surface); --cl-line: var(--border); --cl-line-hi: var(--border); --cl-r: 14px; --cl-gap: 16px; --cl-pad: 20px; --cl-ease: ease;
-  --r: 14px; --r-sm: 10px; --r-lg: 14px;
+  --cl-glass: var(--surface); --cl-glass-2: var(--surface); --cl-line: var(--border); --cl-line-hi: var(--border); --cl-r: 12px; --cl-gap: 16px; --cl-pad: 20px; --cl-ease: ease;
+  --r: 12px; --r-sm: 10px; --r-lg: 12px;
   /* Charts: the two series, then ink in steps, each part named beside it. */
   --c0: var(--ser1); --c1: var(--ser2); --c2: color-mix(in srgb, var(--text) 62%, var(--surface)); --c3: color-mix(in srgb, var(--text) 40%, var(--surface)); --c4: color-mix(in srgb, var(--text) 22%, var(--surface)); --fin: var(--c0);
   --g0: var(--c0); --g1: var(--c1); --g2: var(--c2); --g3: var(--c3); --g4: var(--c1); --g5: var(--c2); --a-sourcing: var(--c0); --a-support: var(--c1); --a-treasury: var(--c2); }

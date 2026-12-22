@@ -64,8 +64,9 @@ describe("the mark: the header's feather inside the reference shield", () => {
       expect(paths(svg).slice(1)).toEqual([...FEATHER]);
       for (const [o, c] of GRADIENT) expect(svg).toContain(`<stop offset="${o}" stop-color="${c}"/>`);
     }
-    expect(GRADIENT.map(([, c]) => c)).toEqual(["#a8c6ff", "#6ea0ff", "#5996f9"]);
-    expect([TILE.light, TILE.dark]).toEqual(["#0b1220", "#121a2e"]);
+    // 22 Dec 2026: the design's teal on its ink and night (the old blue gradient is gone).
+    expect(GRADIENT.map(([, c]) => c)).toEqual(["#3fd0bf", "#3fd0bf", "#3fd0bf"]);
+    expect([TILE.light, TILE.dark]).toEqual(["#0b1c2c", "#132536"]);
   });
 
   it("is Purser's own mark in a shield: the feather as purser-mark.svg draws it, smaller", () => {

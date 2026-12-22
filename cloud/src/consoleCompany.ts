@@ -367,7 +367,7 @@ export const COMPANY_CSS = `
 .fb-ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .fb-mi { border: 1px solid rgba(186, 198, 220, .12); border-radius: 10px; padding: 10px 12px; }
 .fb-mh { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .fb-mh .sub { font-size: 11px; }
 .fb-kind { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(186, 198, 220, .2); }
-.fb-kind.k-bug { color: #ffb4a8; border-color: rgba(255, 180, 168, .35); } .fb-kind.k-idea { color: #f0b354; border-color: rgba(240, 179, 84, .35); } .fb-kind.k-question { color: #9cc3ff; border-color: rgba(156, 195, 255, .35); }
+.fb-kind.k-bug { color: #ffb4a8; border-color: rgba(255, 180, 168, .35); } .fb-kind.k-idea { color: #f0b354; border-color: rgba(240, 179, 84, .35); } .fb-kind.k-question { color: #3fd0bf; border-color: rgba(63, 208, 191, .35); }
 .fb-empty { text-align: center; padding: 18px 0; }
 .fb-log { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
 .fb-log:empty { display: none; }
