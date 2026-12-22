@@ -89,7 +89,7 @@ describe("the site Worker's own request line: no query, no header, no location (
 });
 
 describe("the site Worker's URLs carry no secret, even with invocation logs off (P15-021)", () => {
-  it("reads only the harmless query parameters v, view and ref, and no link token in a path", () => {
+  it("reads only the harmless query parameters v, view, ref and to, and no link token in a path", () => {
     const src = readdirSync("worker/src").filter((f) => f.endsWith(".ts")).map((f) => readFileSync(`worker/src/${f}`, "utf8")).join("\n");
     const params = new Set([...src.matchAll(/searchParams\.get\("([^"]+)"\)/g)].map((m) => m[1]));
     // 15 Dec 2026: ref, a pilot request's reference (PR-…) on the owner's invoice download; not a secret: the download
@@ -98,7 +98,10 @@ describe("the site Worker's URLs carry no secret, even with invocation logs off 
     // `state` and the provider's `error`, where the protocol puts them. The code is single-use and spent on arrival, and
     // worthless without its PKCE verifier, which lives only in the HttpOnly signed cookie (never in a URL, RFC 9700 2.1.1);
     // the state is a CSRF value, not a secret. test/pilot-signin.test.ts: no code, token or secret in a log line.
-    expect([...params].sort()).toEqual(["code", "error", "ref", "state", "v", "view"]);
+    // 21 Dec 2026: `to`, where the sign-in was started from: only ever compared with the word "pilot" (the pilot in 5
+    // minutes) and never echoed, stored or redirected to; anything else means the pilot form.
+    expect([...params].sort()).toEqual(["code", "error", "ref", "state", "to", "v", "view"]);
+    expect(src.match(/searchParams\.get\("to"\)[^;]*/g)).toEqual(['searchParams.get("to") === "pilot" ? { r: "pilot" as const } : {}']);
     const oauthReaders = readdirSync("worker/src").filter((f) => f.endsWith(".ts") && /searchParams\.get\("(code|state|error)"\)/.test(readFileSync(`worker/src/${f}`, "utf8")));
     expect(oauthReaders).toEqual(["pilotSignin.ts"]);
     expect(readFileSync("worker/src/pilotSignin.ts", "utf8")).toMatch(/code_challenge_method: "S256"/);
