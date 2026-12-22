@@ -1,0 +1,251 @@
+// The practice payment that goes out at once (22 Dec 2026, src/policy/practiceNow.ts), through the pilot's own routes with
+// a real company's defaults. One is paid right after the passkey: an invoice Purser made, planned at the made-up bank.
+// Every other one keeps the ten minutes: an invoice of the owner's own with the same supplier, text and number, the same
+// PDF brought in by a person first, one typed in or sent by an agent, one in a batch, above the cap, planned elsewhere,
+// signed under a window the CFO chose or while payments are stopped, and one a client calls practice. Fakes only.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { companyStop, PRACTICE_NOT_THERE } from "../cloud/src/engine/awxWire.js";
+import type { EmailProvider } from "../cloud/src/alerts.js";
+import { pilotWindow } from "../cloud/src/pilotWindow.js";
+import type { DB } from "../src/db/open.js";
+import { sandboxPdf } from "../src/engine/sandboxDocs.js";
+import { sha256Hex, termsHash, type Terms } from "../src/lib/terms.js";
+import { cancelWindowOf, COOLDOWN_KEY } from "../src/policy/cooldown.js";
+import { hashFirst } from "../src/policy/hashFirst.js";
+import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned } from "../src/policy/practiceNow.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { generateBatch, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
+import { MESSAGES } from "../src/ui/i18n.js";
+import { ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+type Proposal = { id: string; status: string; terms_sha256: string; challenge: string; practice_now?: true };
+let c: TestCloud, A: TestTenant, slug = "", counter = 0, phone: FakeAuthenticator;
+const ledgers = new Map<string, DB>();
+const db = () => ledgers.get(A.id)!;
+const said: string[] = [];
+const email: EmailProvider = { name: "stand-in", send: async (m) => { said.push(JSON.stringify(m)); return { ok: true, status: 200, retryable: false }; } };
+
+const get = async <T>(path: string) => (await c.req("GET", path, { key: A.session })).json as T;
+const minutes = async (m: number) => { c.clock.now = new Date(c.clock.now.getTime() + m * 60_000); vi.setSystemTime(c.clock.now); A.session = await signIn(c, slug, A.ownerPasskey); };
+const company = async (name: string, how: { pilot?: boolean; told?: boolean } = {}) => {
+  slug = name; counter = 0; phone = new FakeAuthenticator("platform"); A = await c.tenant(name, how.pilot === false ? {} : { pilot: true });
+  const s = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+  expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+  if (how.told) expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel: "email", target: "cfo@example.com" } })).status).toBe(201);
+};
+/** The invoices Purser makes from a seed, as the route makes them today for this company. */
+const batchOf = (seed: string, n = 10) => generateBatch({ seed, pack: "mixed", n, today: c.clock.now.toISOString().slice(0, 10), billTo: `${slug} test company` });
+const generate = async (seed: string, n = 10) => { const r = await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: { pack: "mixed", n, seed } }); expect(r.status, JSON.stringify(r.json).slice(0, 300)).toBe(201); };
+type Bill = { id: string; status: string; vendor: string; invoice_no: string; total: string; currency: string };
+const ready = async () => (await get<{ items: Bill[] }>("/v1/engine/invoices")).items.filter((i) => i.status === "ready");
+const small = async () => (await ready()).filter((i) => i.currency === "EUR" && Number(i.total) * 100 <= PRACTICE_NOW_MAX_CENTS);
+const made = (id: string) => db().prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(PRACTICE_MADE, id).length;
+const pay = async (invoice: string, body: object = {}) => { const r = await c.req("POST", `/v1/engine/invoices/${invoice}/pay`, { key: A.session, body }); expect(r.status, JSON.stringify(r.json)).toBe(200); return r.json.proposal as Proposal; };
+const approve = (p: Proposal, more: object = {}) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }), ...more } });
+const sent = (id: string) => (db().prepare("SELECT COUNT(*) AS n FROM transfers t JOIN proposals p ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ?").get(id) as { n: number }).n;
+const approvedRow = (id: string) => JSON.parse((db().prepare("SELECT payload_json FROM audit_log WHERE event = 'proposal.approved' AND subject = ?").get(id) as { payload_json: string }).payload_json) as Record<string, unknown>;
+/** Signed, and it waits like any payment: the page said nothing of "at once", and nothing went out. */
+const waits = async (p: Proposal, m = 10) => {
+  expect(p.practice_now, "the page promises nothing").toBeUndefined();
+  const a = await approve(p);
+  expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", settled: null, cooldown_until: expect.any(String) });
+  expect(cancelWindowOf(db(), p.id)).toMatchObject({ minutes: m });
+  expect(approvedRow(p.id)).not.toHaveProperty("practice_now");
+  expect(sent(p.id)).toBe(0);
+};
+const upload = async (bytes: Uint8Array, name = "invoice.pdf") => {
+  const r = await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: name, mime: "application/pdf", base64: Buffer.from(bytes).toString("base64") } });
+  const j = r.json as { invoice?: { id: string; status: string } };
+  expect(r.status, JSON.stringify(j).slice(0, 300)).toBeLessThan(300);
+  return j.invoice!;
+};
+/** An invoice of this seed that a pilot can pay at once: small, in EUR, a supplier on file, nothing wrong with it. */
+const plain = (seed: string, n = 10): SandboxInvoice | undefined => batchOf(seed, n).find((i) => !i.expect.held && !i.fraud && i.currency === "EUR" && i.supplier.name === "Bergtex Textil GmbH" && i.doc === "invoice" && totalOf(i) <= PRACTICE_NOW_MAX_CENTS);
+const seedWith = (tag: string, n = 10) => { for (let k = 0; k < 400; k++) if (plain(`${tag}-${k}`, n)) return `${tag}-${k}`; throw new Error("no seed with a small plain invoice"); };
+
+beforeAll(() => {
+  c = testCloud({ engine: true, secureDefaults: true, onLedger: (id, l) => { ledgers.set(id, l); } });
+  c.env.retryDelayMs = 0; c.env.outbound = async () => new Response("{}", { status: 200 }); c.env.alerts = { email, testMoney: true };
+  vi.useFakeTimers({ toFake: ["Date"], now: c.clock.now });
+});
+afterAll(() => { vi.useRealTimers(); c.close(); });
+vi.setConfig({ testTimeout: 120_000 });
+
+describe("a practice payment goes out at once", () => {
+  it("said before the signature, paid right after the passkey, once; the record says why, and a channel is still told", async () => {
+    await company("samen", { told: true });
+    await generate(seedWith("at-once"));
+    const bill = (await small()).find((i) => made(i.id))!;
+    const p = await pay(bill.id);
+    expect(p.practice_now).toBe(true);
+    said.length = 0;
+    const a = await approve(p);
+    expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", settled: { invoice_status: "paid" } });
+    expect(a.json).not.toHaveProperty("cooldown_until");
+    expect(sent(p.id)).toBe(1);
+    const row = approvedRow(p.id);
+    expect(row).toMatchObject({ method: "passkey", cancel_window: { minutes: 10 }, practice_now: { terms_sha256: p.terms_sha256, invoice_id: bill.id } });
+    expect((row.practice_now as { doc_sha256: string }).doc_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(said.join(" ")).toMatch(/It goes out now: this is a practice invoice that Purser made/);
+    // Asked again it pays nothing more.
+    await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session });
+    expect(sent(p.id)).toBe(1);
+    // The rail holds it to the made-up bank: at Airwallex the same request is refused, at the made-up one it is not.
+    const rid = (JSON.parse((db().prepare("SELECT terms_json AS t FROM proposals WHERE proposal_id = ?").get(p.id) as { t: string }).t) as { transfer_request_id: string }).transfer_request_id;
+    const stop = companyStop(db(), async () => null);
+    expect(await stop("transfer", rid, "airwallex")).toBe(PRACTICE_NOT_THERE);
+    expect(await stop("transfer", rid, "simulated")).toBeNull();
+    expect(await stop("transfer", "another-request", "airwallex")).toBeNull();
+  });
+
+  it("one cent changed after the signature: the wait is back at once, and the guard refuses the terms", async () => {
+    const p = db().prepare("SELECT proposal_id AS id, terms_json AS t, terms_sha256 AS h FROM proposals WHERE proposal_id IN (SELECT subject FROM audit_log WHERE event = ?)").get(PRACTICE_PLANNED) as { id: string; t: string; h: string };
+    const set = (t: string, h: string, status = "APPROVED") => db().prepare("UPDATE proposals SET terms_json = ?, terms_sha256 = ?, status = ? WHERE proposal_id = ?").run(t, h, status, p.id);
+    set(p.t, p.h);
+    expect(cancelWindowOf(db(), p.id), "as it was signed").toBeNull();
+    const t = JSON.parse(p.t) as Terms & { amount: string }, more = { ...t, amount: (Number(t.amount) + 0.01).toFixed(2) };
+    for (const h of [p.h, termsHash(more)]) {
+      set(JSON.stringify(more), h);
+      expect(cancelWindowOf(db(), p.id)).toMatchObject({ minutes: 10 });
+      expect(() => hashFirst(db(), p.id, c.clock.now)).toThrow(/do not match the approved hash/);
+    }
+    set(p.t, p.h, "EXECUTED");
+  });
+
+  it("the page says it before the signature, in both languages, and says that own invoices wait", () => {
+    expect(MESSAGES.en["cs.eng.practice_now"]).toMatch(/practice payment on a made-up bank.*at once after Face ID.*Your own invoices wait 10 minutes.*cancel/);
+    expect(MESSAGES.nl["cs.eng.practice_now"]).toMatch(/oefenbetaling op een verzonnen bank.*meteen.*eigen facturen wachten eerst 10 minuten.*annuleren/);
+  });
+});
+
+describe("every other payment keeps its wait", () => {
+  it("the owner's own invoice with the same supplier, the same text and the same number", async () => {
+    await company("eigen");
+    // Hers says all that Purser's says, in her own PDF: only the bill-to line differs.
+    const hers = await upload(await sandboxPdf(plain(seedWith("own"))!, "Eigen Zaak B.V."));
+    expect(hers.status).toBe("ready");
+    expect(made(hers.id)).toBe(0);
+    await waits(await pay(hers.id));
+  });
+
+  it("the very PDF Purser would make, brought in by a person first", async () => {
+    await company("eerst");
+    const seed = seedWith("first"), pdf = await sandboxPdf(plain(seed)!, `${slug} test company`);
+    const hers = await upload(pdf);
+    await generate(seed);
+    // Purser made exactly these bytes too, and still they are hers.
+    expect((db().prepare("SELECT doc_sha256 AS d FROM ap_invoices WHERE id = ?").get(hers.id) as { d: string }).d).toBe(sha256Hex(Buffer.from(pdf)));
+    expect(((await get<{ items: Bill[] }>("/v1/engine/invoices")).items).filter((i) => made(i.id)).length, "the others of that pack are Purser's").toBeGreaterThan(0);
+    expect(made(hers.id)).toBe(0);
+    if ((await ready()).some((i) => i.id === hers.id)) await waits(await pay(hers.id));
+    else throw new Error("the uploaded invoice is not payable: the test proves nothing");
+  });
+
+  it("typed in, sent by an agent, and one a client calls practice", async () => {
+    await company("getypt");
+    const inv = plain(seedWith("typed"))!, day = (d: number) => new Date(c.clock.now.getTime() + d * 86_400_000).toISOString().slice(0, 10);
+    const form = { supplier: { name: inv.supplier.name, iban: inv.supplier.iban, bic: inv.supplier.bic, language: "en" }, invoice_no: "MIJN-2026-7", issue_date: day(0), due_date: day(20), currency: "EUR", lines: [{ description: "Linen, 10 m", quantity: 1, unit_price: "120.00" }] };
+    for (const flag of [{ practice: true }, { generated: true }, { practice_now: true }]) expect((await c.req("POST", "/v1/sandbox/invoices", { key: A.session, body: { ...form, ...flag } })).status, JSON.stringify(flag)).toBe(400);
+    const typed = await c.req("POST", "/v1/sandbox/invoices", { key: A.session, body: form });
+    expect(typed.status, JSON.stringify(typed.json)).toBe(201);
+    const id = (typed.json.invoice as { id: string }).id;
+    expect(made(id)).toBe(0);
+    const p = await pay(id);
+    expect(p.practice_now).toBeUndefined();
+    // Said in the signature's own request: refused, or not listened to. Nothing goes out either way.
+    const a = await approve(p, { practice_now: true, practice: true });
+    if (a.status < 400) expect(a.json).toMatchObject({ settled: null, cooldown_until: expect.any(String) });
+    expect(sent(p.id)).toBe(0);
+    // As an A2A task files it (cloud/src/a2aCounterparty.ts): the same door of the engine, and never as practice.
+    const agent = await c.env.engine!(A.id).fileSandbox({ ...inv, key: `a2a-tsk_${"b".repeat(32)}` });
+    expect(agent.invoice!.status).toBe("ready");
+    expect(made(agent.invoice!.id)).toBe(0);
+    await waits(await pay(agent.invoice!.id));
+  });
+
+  it("a batch with one in it, and its lines", async () => {
+    await company("stapel");
+    await generate(seedWith("batch", 20), 20);
+    const ids = (await small()).filter((i) => made(i.id)).slice(0, 2).map((i) => i.id);
+    expect(ids).toHaveLength(2);
+    const r = await c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ids } }), b = r.json.proposal as Proposal;
+    expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+    const lines = r.json.planned as { proposal_id: string }[];
+    await waits(b);
+    for (const l of lines) { expect(cancelWindowOf(db(), l.proposal_id)).toMatchObject({ minutes: 10 }); expect(practiceNowIfSigned(db(), l.proposal_id, c.clock.now)).toBeNull(); expect(sent(l.proposal_id)).toBe(0); }
+  });
+
+  it("above the cap, and after three", async () => {
+    await company("grens");
+    for (let k = 0; k < 5; k++) await generate(`cap-${k}`, 25);
+    const big = (await ready()).find((i) => i.currency === "EUR" && made(i.id) && Number(i.total) * 100 > PRACTICE_NOW_MAX_CENTS);
+    expect(big, "a practice invoice above the cap").toBeTruthy();
+    const few = (await small()).filter((i) => made(i.id));
+    expect(few.length).toBeGreaterThan(PRACTICE_NOW_MAX_PAYMENTS);
+    await waits(await pay(big!.id));
+    for (const i of few.slice(0, PRACTICE_NOW_MAX_PAYMENTS)) { const p = await pay(i.id); expect(p.practice_now, i.id).toBe(true); expect((await approve(p)).json, i.id).toMatchObject({ settled: { invoice_status: "paid" } }); }
+    await waits(await pay(few[PRACTICE_NOW_MAX_PAYMENTS]!.id));
+  });
+
+  it("planned at Airwallex, or at a bank nobody can name: nothing is written down, so it waits", async () => {
+    await company("elders");
+    await generate(seedWith("bank"));
+    const bill = (await small()).find((i) => made(i.id))!, p = await pay(bill.id);
+    expect(p.practice_now).toBe(true);
+    const rows = () => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ?").get(PRACTICE_PLANNED, p.id) as { n: number }).n;
+    expect(rows()).toBe(1);
+    for (const bank of ["airwallex", "", null]) expect(recordPracticePlanned(db(), p.id, bank, c.clock.now)).toBe(false);
+    expect(rows()).toBe(1);
+    // Two rows about one payment: nobody knows which is true.
+    expect(recordPracticePlanned(db(), p.id, "simulated", c.clock.now)).toBe(true);
+    const { practice_now: _gone, ...now } = (await get<{ proposal: Proposal }>(`/v1/engine/proposals/${p.id}`)).proposal;
+    expect(_gone).toBeUndefined();
+    await waits(now);
+  });
+
+  it("no pilot: an ordinary company gets no practice invoice, and one filed at the engine's own door is not one", async () => {
+    await company("gewoon", { pilot: false });
+    expect((await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: { pack: "mixed", n: 5 } })).status).toBe(403);
+    const out = await c.env.engine!(A.id).fileSandbox(plain(seedWith("none"))!, undefined, undefined, true);
+    expect(made(out.invoice!.id)).toBe(0);
+    await waits(await pay(out.invoice!.id));
+  });
+
+  it("a window the CFO signed, also the same ten minutes, is never passed over", async () => {
+    await company("venster");
+    for (let k = 0; k < 2; k++) await generate(`cfo-${k}`, 25);
+    const few = (await small()).filter((i) => made(i.id));
+    for (const m of [5, 10]) {
+      const q = (await c.req("POST", "/v1/engine/policy/cooldown", { key: A.session, body: { minutes: m } })).json.proposal as Proposal;
+      expect((await approve(q)).json, String(m)).toMatchObject({ status: "approved" });
+      expect(db().prepare("SELECT value FROM settings WHERE key = ?").get(COOLDOWN_KEY)).toEqual({ value: String(m) });
+      await waits(await pay(few.shift()!.id), m);
+    }
+  });
+
+  it("signed while all payments are stopped: it waits out its ten minutes, also once the stop is lifted", async () => {
+    await company("noodstop");
+    await generate(seedWith("stop"));
+    const p = await pay((await small()).find((i) => made(i.id))!.id);
+    const stop = async (on: boolean) => { const q = (await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on } })).json.proposal as Proposal; expect((await approve(q)).json).toMatchObject({ status: "approved" }); };
+    await stop(true);
+    await waits((await get<{ proposal: Proposal }>(`/v1/engine/proposals/${p.id}`)).proposal);
+    await stop(false);
+    expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).status).toBe(409);
+    expect(sent(p.id)).toBe(0);
+    await minutes(11);
+    expect(sent(p.id), "told to nobody, so held as any other").toBe(0);
+  });
+
+  it("after the pilot's last day it is not signed at all, and nothing goes out past the page's own door either", async () => {
+    await company("voorbij");
+    await generate(seedWith("over"));
+    const p = await pay((await small()).find((i) => made(i.id))!.id);
+    await pilotWindow(c.env.sql, A.id, c.clock.now);
+    await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(c.clock.now.getTime() - 1_000).toISOString(), A.id]);
+    expect((await approve(p)).status).toBe(403);
+    await c.env.engine!(A.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) });
+    expect(db().prepare("SELECT t.status FROM transfers t JOIN proposals p ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ? AND t.status NOT IN ('FAILED', 'CANCELLED')").all(p.id)).toEqual([]);
+    expect((await get<{ items: Bill[] }>("/v1/engine/invoices")).items.some((i) => i.id && i.status === "paid" && made(i.id))).toBe(false);
+  });
+});

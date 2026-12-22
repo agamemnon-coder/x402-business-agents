@@ -14,7 +14,7 @@ import { MESSAGES } from "../../src/ui/i18n.js";
 import { testCloud } from "../support/cloud.js";
 
 const asked = process.argv.slice(2), nl = process.env.NL === "1";
-const W = nl ? { passkey: "Maak mijn passkey", generate: "Genereer" } : { passkey: "Make my passkey", generate: "Generate" };
+const W = nl ? { passkey: "Maak mijn passkey" } : { passkey: "Make my passkey" };
 let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 const flat = (x: string) => x.replace(/\s+/g, " ").trim();
@@ -82,11 +82,12 @@ async function company(slug: string) {
     await p.page.waitForSelector("#start-name");
   };
   const enter = async (p: Phone) => { await p.page.check("#privacy-ok"); await p.page.click(`text=${W.passkey}`); await p.page.waitForSelector("#first-5", { timeout: 30_000 }); };
-  const practice = async (p: Phone) => {
-    await go(p.page, "sandbox", `button:has-text('${W.generate}')`);
-    const made = answer(p.page, /\/v1\/sandbox\/generate$/); await p.page.click(`button:has-text('${W.generate}')`); await made;
-    await p.page.waitForSelector(".note-ok", { timeout: 60_000 });
-    return (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = 'ready' ORDER BY id LIMIT 1", [t.id]))!.id;
+  /** An invoice typed in: signed it waits, as every payment does but a practice one (which is paid at once). */
+  const typed = async (p: Phone) => {
+    const key = await p.page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);
+    const r = await c.req("POST", "/v1/sandbox/invoices", { key, headers: { origin: ORIGIN }, body: { supplier: { name: "Bergtex Textil GmbH", iban: "DE89370400440532013000", bic: "COBADEFFXXX", language: "nl" }, invoice_no: "TYP-2026-7", issue_date: new Date().toISOString().slice(0, 10), due_date: new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10), currency: "EUR", lines: [{ description: "Linnen, 10 m", quantity: 1, unit_price: "120.00" }] } });
+    if (r.status !== 201) throw new Error(`the typed invoice was refused: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
+    return (r.json.invoice as { id: string }).id;
   };
   const put = async (p: Phone, invoice: string) => {
     await go(p.page, `invoices/${invoice}`, "#pay .btn");
@@ -96,7 +97,7 @@ async function company(slug: string) {
   const setUp = async (p: Phone) => { const key = answer(p.page, /\/v1\/engine\/passkey\/finish$/); await p.page.locator("#pay .btn:visible").first().click(); await key; await p.page.waitForTimeout(1200); };
   const sign = async (p: Phone) => { const said = answer(p.page, /\/approve$/); await p.page.locator("#pay .btn:visible").first().click(); const r = await said; await p.page.waitForTimeout(1500); return await r.json() as { status: string; settled: unknown; cooldown_until?: string; message: string }; };
   const close = () => { ok(errors.length === 0, `no console error ${errors.slice(0, 3).join(" | ").slice(0, 400)}`); ok(!calls.some((x) => x.startsWith("5")), `no answer of 5xx ${calls.filter((x) => x.startsWith("5")).slice(0, 3).join(" | ")}`); server.close(); c.close(); };
-  return { c, t, ORIGIN, later, phone, tab, text, go, answer, count, paid, start, enter, practice, put, setUp, sign, calls, close };
+  return { c, t, ORIGIN, later, phone, tab, text, go, answer, count, paid, start, enter, typed, put, setUp, sign, calls, close };
 }
 
 async function copyKeys(from: Phone, to: Phone) {
@@ -113,7 +114,7 @@ const walks: Record<string, () => Promise<void>> = {
     const after = await w.text(p.page);
     ok(!p.page.url().includes("pck_") && after.length > 40, `the invite reloaded half way: ${after.slice(0, 160)}`);
     await w.start(p); await w.enter(p); ok(true, "the invite link opens again, and her passkey is made");
-    const invoice = await w.practice(p);
+    const invoice = await w.typed(p);
     await w.put(p, invoice);
     const before = w.calls.filter((x) => x.endsWith("/pay")).length;
     await p.page.reload(); await p.page.waitForSelector("#pay details.why-faceid", { timeout: 20_000 });
@@ -132,7 +133,7 @@ const walks: Record<string, () => Promise<void>> = {
   async tabs() {
     const w = await company("bakkerij-tweemaal"), p = await w.phone();
     await w.start(p); await w.enter(p);
-    const invoice = await w.practice(p);
+    const invoice = await w.typed(p);
     await w.put(p, invoice); await w.setUp(p);
     const q = await w.tab(p);
     await q.page.goto(`${w.ORIGIN}/#/invoices/${invoice}`); await q.page.waitForTimeout(1500);
@@ -164,7 +165,7 @@ const walks: Record<string, () => Promise<void>> = {
   async second() {
     const w = await company("bakkerij-samen"), p = await w.phone();
     await w.start(p); await w.enter(p);
-    const invoice = await w.practice(p);
+    const invoice = await w.typed(p);
     await w.put(p, invoice); await w.setUp(p);
     p.page.on("dialog", (d) => void d.accept());
     await w.go(p.page, "settings?at=people", "table.ppl");

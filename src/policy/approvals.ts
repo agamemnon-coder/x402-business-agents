@@ -35,7 +35,7 @@ import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { accountOf, sameSigner } from "./samePeople.js";
-import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
+import { atOnceToRecord, CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
@@ -320,8 +320,11 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     // 30 Nov (layer 4): the CFO's cancel window, when set, is recorded in the approval's own audit row (hash-chained), so
     // the execution guard reads it from there and a policy or approval row changed afterwards does not shorten it.
     const window = args.decision === "APPROVED" ? windowToRecord(db, p.kind, args.method, now) : null;
+    // 22 Dec: a practice payment of an invoice Purser made, on the simulated bank, does not wait that window
+    // (./practiceNow.ts): recorded beside it, and asked again from the rows each time the window is read.
+    const atOnce = atOnceToRecord(db, p.proposal_id, args.method, window, now);
     audit(db, "human", args.decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", p.proposal_id,
-      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}) }, now);
+      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
     if (p.kind === BATCH_KIND) decideBatchLines(db, p, args.decision, approver, args.method, passkey, policy.version, now);
     return args.decision;
   }).immediate();

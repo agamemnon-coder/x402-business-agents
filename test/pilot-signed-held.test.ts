@@ -139,9 +139,12 @@ describe("signed, with nobody told on a second channel", () => {
     slug = "pilotco"; counter = 0; phone = new FakeAuthenticator("platform"); A = await c.tenant(slug, { pilot: true });
     const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
     await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
-    const made = await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: { pack: "mixed", n: 8, seed: "end-1" } });
-    expect(made.status, JSON.stringify(made.json)).toBeLessThan(300);
-    const invoice = ((await get<{ items: { id: string; status: string }[] }>("/v1/invoices?limit=50")).items.find((i) => i.status === "ready"))!.id;
+    // Typed in: a practice invoice would be paid at once (src/policy/practiceNow.ts), and this one has to wait.
+    const day = (d: number) => new Date(c.clock.now.getTime() + d * 86_400_000).toISOString().slice(0, 10), typed = async (no: string, price = "120.00") => {
+      const r = await c.req("POST", "/v1/sandbox/invoices", { key: A.session, body: { supplier: { name: "Bergtex Textil GmbH", iban: "DE89370400440532013000", bic: "COBADEFFXXX", language: "en" }, invoice_no: no, issue_date: day(0), due_date: day(20), currency: "EUR", lines: [{ description: "Linen, 10 m", quantity: 1, unit_price: price }] } });
+      expect(r.status, JSON.stringify(r.json)).toBe(201); return (r.json.invoice as { id: string }).id;
+    };
+    const invoice = await typed("END-1"); await typed("END-2", "95.00");
     const p = (await c.req("POST", `/v1/engine/invoices/${invoice}/pay`, { key: A.session })).json.proposal as Proposal;
     expect((await approve(p)).json).toMatchObject({ status: "approved", settled: null });
     await minutes(11);
