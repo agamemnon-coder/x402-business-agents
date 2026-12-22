@@ -111,7 +111,11 @@ describe("code's checks over a case", () => {
   it("duplicate: an invoice checked again is not its own copy, and a later copy never blocks its original", () => {
     const self = { id: "AP-0001", receivedAt: "2026-11-03T09:00:00.000Z" };
     expect(codeFindings(caseOf(EN, { invoice: self, history: [earlier()] }))).toEqual([]);
-    expect(codeFindings(caseOf(EN, { invoice: self, history: [earlier(), earlier({ id: "AP-0002", receivedAt: "2026-11-04T09:00:00.000Z" })] }))).toEqual([]);
+    const copy = { id: "AP-0002", receivedAt: "2026-11-04T09:00:00.000Z" };
+    for (const held of [{ state: "blocked" as const, blockedAsDuplicate: true }, { state: "blocked" as const }, { state: "needs_review" as const }, { state: "rejected" as const }])
+      expect(codeFindings(caseOf(EN, { invoice: self, history: [earlier(), earlier({ ...copy, ...held })] })), JSON.stringify(held)).toEqual([]);
+    // 22 Dec 2026 (money-path review): one that went past the checks is payable or paid itself, so the original waits.
+    for (const state of ["ready", "waiting_cfo", "paid"] as const) expect(codes(caseOf(EN, { invoice: self, history: [earlier(), earlier({ ...copy, state })] })), state).toContain("duplicate");
     // Received in the same instant: the lower id came first.
     expect(codes(caseOf(EN, { invoice: { id: "AP-0002", receivedAt: "2026-11-03T09:00:00.000Z" }, history: [earlier()] }))).toContain("duplicate");
   });
@@ -139,9 +143,11 @@ describe("code's checks over a case", () => {
     expect(twin.detail).toContain(`the same total EUR 1850.00 within ${TWIN_DAYS} days`);
     const far = earlier({ invoiceNo: "BTX-2026-17", issueDate: "2026-09-01" });
     expect(codeFindings(caseOf(EN, { history: [far] }))).toEqual([]);
-    // A person's clearance of the pair, and a twin that is itself blocked or waiting for a person, ask nothing.
+    // A person's clearance of the pair, and a twin that is itself blocked, ask nothing; one that waits for a person may
+    // still be paid, so it is asked about (22 Dec 2026, money-path review: a held invoice hid its own copy).
     expect(codeFindings(caseOf(EN, { history: [earlier({ invoiceNo: "BTX-2026-17" })], clearedTwins: ["AP-0001"] }))).toEqual([]);
-    expect(codeFindings(caseOf(EN, { history: [earlier({ invoiceNo: "BTX-2026-17", state: "needs_review" })] }))).toEqual([]);
+    expect(codeFindings(caseOf(EN, { history: [earlier({ invoiceNo: "BTX-2026-17", state: "blocked" })] }))).toEqual([]);
+    expect(codes(caseOf(EN, { history: [earlier({ invoiceNo: "BTX-2026-17", state: "needs_review" })] }))).toEqual(["possible_duplicate"]);
     // Without its own date, the invoice is dated today.
     expect(codes(caseOf(EN.replace("Invoice date: 2 November 2026\n", ""), { history: [earlier({ invoiceNo: "BTX-2026-17", issueDate: "", receivedAt: "2026-10-01T09:00:00.000Z" })] }))).toContain("possible_duplicate");
   });
@@ -495,6 +501,8 @@ describe("enforce: code can only make the agent's decision stricter", () => {
 
   it("codeRequires: what code alone requires, with its reason in words", () => {
     expect(codeRequires(sized("484.00"), [])).toMatchObject({ action: "pay", by: null });
+    // A hold a person ended (src/ap/holdClearance.ts): within the limit, and still the approver's to sign.
+    expect(codeRequires(sized("484.00"), [{ code: "cleared_by_person", level: "warn", detail: "a person looked" }])).toMatchObject({ action: "ask_cfo", by: "cleared_by_person" });
     expect(codeRequires(sized("1850.00"), [])).toEqual({ action: "ask_cfo", by: "above_alone_limit", why: "EUR 1850.00 is above the EUR 500.00 the agent may pay alone, so the CFO decides" });
     expect(codeRequires(sized("484.00"), [warn, block])).toEqual({ action: "hold", by: "possible_fraud", why: block.detail });
   });

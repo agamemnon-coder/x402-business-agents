@@ -18,8 +18,11 @@
 //   - leave the tab open: it looks again every minute while visible, shows the count of new ones in the tab's title and,
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
-import { esc, icon, page } from "../redesign/ui.js";
+import { esc, header, icon, page } from "../redesign/ui.js";
 import { GROWTH_CSS, GROWTH_HTML, GROWTH_JS } from "./inboxGrowth.js";
+import { COMPANIES_CSS, COMPANIES_HTML, COMPANIES_JS } from "./inboxCompanies.js";
+import { SUPPORT_CSS, SUPPORT_JS } from "./inboxSupport.js";
+import { LANG_HTML, TODAY_CSS, TODAY_HTML, TODAY_JS } from "./inboxToday.js";
 import { PILOT_INVOICE_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
 export const INBOX_PATH = "/inbox";
@@ -27,6 +30,10 @@ export const INBOX_PATH = "/inbox";
 const CSS = `/* 15 Dec 2026 (the owner: the inbox is "ugly"): a calm, app-like inbox. No site footer on this private page. */
 footer.foot { display: none; }
 main { padding: 28px 0 48px; }
+/* 22 Dec 2026: its own header. The site's menu sells Purser; here is one reader, who wants the mark and the way out. */
+.ib-top .wrap { max-width: 860px; } .ib-out[hidden] { display: none; }
+.ib-out { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--gl, var(--border)); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 560; text-decoration: none; cursor: pointer; }
+.ib-out:hover { border-color: currentColor; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ib-wrap { max-width: 860px; }
 .ib-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 0 0 18px; }
@@ -79,10 +86,10 @@ main { padding: 28px 0 48px; }
   .ib-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ib-stat { padding: 10px; } .ib-stat b { font-size: 22px; } .ib-stat span { font-size: 11.5px; }
   .ib-item { padding: 14px; } .ib-tabs { width: 100%; } .ib-tab { flex: 1; padding: 0 6px; }
   .ib-reply { flex: 1; justify-content: center; }
-  .ib-tools:last-of-type { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ib-tools:last-of-type .btn { padding: 0 6px; font-size: 12.5px; justify-content: center; }
+  .ib-tools:last-of-type { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .ib-tools:last-of-type .btn { padding: 0 6px; font-size: 12.5px; justify-content: center; }
   .ib-chan .btn { flex: 1; justify-content: center; } .ib-acts .ib-done { margin-left: 0; } .ib-ref { margin-left: 0; }
 }
-${GROWTH_CSS}`;
+${GROWTH_CSS}${TODAY_CSS}${COMPANIES_CSS}${SUPPORT_CSS}`;
 
 const JS = `
 (function () {
@@ -252,12 +259,13 @@ const JS = `
     if (!on || !("Notification" in window) || Notification.permission !== "granted") return;
     try { new Notification(fresh.length === 1 ? "New pilot request" : fresh.length + " new pilot requests", { body: fresh.map(function (r) { return String(r.name) + " · " + String(r.reference); }).join("\\n"), tag: "purser-inbox" }); } catch (e) {}
   };
-${GROWTH_JS}
+${GROWTH_JS}${TODAY_JS}${SUPPORT_JS}${COMPANIES_JS}
+  var ways = function () { $("ib-lock").hidden = app.hidden || !key; $("ib-signout").hidden = app.hidden || !!key; $("ib-lock-w").textContent = tw("lock"); $("ib-signout").textContent = tw("signOut"); document.querySelector(".ib-top").lang = tdLang; };
   var lock = function (why, bad) {
-    growthClear(); growthShow(false);
+    growthClear(); coClear(); spClear(); deskClose();
     key = ""; session = false; rows = []; known = null; if (timer) clearInterval(timer); timer = null;
     try { sessionStorage.removeItem(KEY); } catch (e) {}
-    keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle;
+    keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle; ways();
     say(why || "Locked.", bad); keyIn.focus();
   };
   var load = function (quiet) {
@@ -265,7 +273,7 @@ ${GROWTH_JS}
     if (!quiet) say("Opening…");
     api("/api/pilot-requests").then(function (x) {
       // No session (or it ran out) and no key yet: ask for the key, without calling it wrong.
-      if (x.res.status === 401 && !key) { session = false; if (timer) clearInterval(timer); timer = null; keyBox.hidden = false; app.hidden = true; say(""); keyIn.focus(); return; }
+      if (x.res.status === 401 && !key) { session = false; if (timer) clearInterval(timer); timer = null; keyBox.hidden = false; app.hidden = true; ways(); say(""); keyIn.focus(); return; }
       if (x.res.status === 401) { lock("That key does not open the inbox.", true); return; }
       if (!x.res.ok) { say((x.j && x.j.error) || ("The inbox did not answer (" + x.res.status + ")."), true); return; }
       if (key) { try { sessionStorage.setItem(KEY, key); } catch (e) {} }
@@ -275,8 +283,8 @@ ${GROWTH_JS}
       rows = got;
       funnel(Array.isArray(x.j.funnel) ? x.j.funnel : []);
       var first = app.hidden;
-      keyBox.hidden = true; app.hidden = false;
-      if (first && location.hash === "#growth") growthShow(true);
+      keyBox.hidden = true; app.hidden = false; ways();
+      if (first) deskShow(location.hash === "#growth" ? "growth" : location.hash === "#requests" ? "req" : location.hash === "#companies" ? "co" : "today"); else if (desk === "today") tdLoad();
       channels(x.j);
       draw();
       say((session && !key ? "Opened with your Cloudflare login. " : "") + "Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Looks again every minute while this tab is open. Kept " + (x.j.kept_days || 365) + " days.");
@@ -343,12 +351,15 @@ ${GROWTH_JS}
 const stat = (id: string, label: string) => `<div class="card ib-stat"><b id="${id}">0</b><span>${label}</span></div>`;
 const tab = (v: string, label: string, on = false) => `<button class="btn ib-tab" type="button" id="ib-t-${v}" aria-pressed="${on}">${label}</button>`;
 
+/** The mark, and the one way out: Lock for a typed key, Sign out for the login at Cloudflare Access. Hidden while shut. */
+const TOP = `<header class="top ib-top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${INBOX_PATH}" aria-label="Purser, your desk"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a><button class="ib-out" type="button" id="ib-lock" hidden>${icon("lock", 16)}<span id="ib-lock-w">Lock</span></button><a class="ib-out" href="${INBOX_PATH}?out" id="ib-signout" hidden>Sign out</a></div></header>`;
+
 export function inboxPage(): string {
-  const body = `<main><div class="wrap ib-wrap">
+  const body = `<main><div class="wrap ib-wrap on-req">
 <section class="ib-head"><div>
-  <h1 class="h-sec">Pilot inbox</h1>
+  <h1 class="h-sec" id="ib-title">Pilot inbox</h1>
   <p>Pilot requests from <a href="/business">/business</a>, newest first.</p>
-</div></section>
+</div>${LANG_HTML}</section>
 <section class="card ib-key" id="ib-keybox" aria-label="Open the inbox" hidden>
   <label class="sr" for="ib-key">Inbox key</label>
   <input type="password" id="ib-key" placeholder="Your inbox key" autocomplete="current-password" spellcheck="false" autocapitalize="none">
@@ -356,9 +367,11 @@ export function inboxPage(): string {
 </section>
 <p class="ib-status" id="ib-status" role="status" aria-live="polite"></p>
 <div class="ib-app" id="ib-app" hidden>
-  <div class="ib-desk" role="group" aria-label="Desk"><button type="button" id="ib-d-req" aria-pressed="true">Requests</button><button type="button" id="ib-d-growth" aria-pressed="false">Growth</button></div>
+  <div class="ib-desk" id="ib-desk" role="group" aria-label="Desk"><button type="button" id="ib-d-today" aria-pressed="true">Today</button><button type="button" id="ib-d-co" aria-pressed="false">Companies</button><button type="button" id="ib-d-req" aria-pressed="false">Requests</button><button type="button" id="ib-d-growth" aria-pressed="false">Growth</button></div>
+  ${TODAY_HTML}
+  ${COMPANIES_HTML}
   ${GROWTH_HTML}
-  <div class="ib-req" id="ib-req">
+  <div class="ib-req" id="ib-req" hidden>
   <div class="ib-stats">${stat("ib-n-new", "New")}${stat("ib-n-replied", "Replied")}${stat("ib-n-done", "Done")}${stat("ib-n-week", "This week")}</div>
   <p class="ib-funnel" id="ib-funnel"></p>
   <section class="card ib-chan" aria-label="Where new requests are announced">
@@ -376,7 +389,6 @@ export function inboxPage(): string {
     <button class="btn" type="button" id="ib-refresh">${icon("arrow-right", 16)}Refresh</button>
     <button class="btn" type="button" id="ib-seen">${icon("check", 16)}Mark all seen</button>
     <button class="btn" type="button" id="ib-csv">${icon("download", 16)}Export CSV</button>
-    <button class="btn" type="button" id="ib-lock">${icon("lock", 16)}Lock</button>
   </div>
   <ul class="ib-list" id="ib-list" aria-label="Pilot requests"></ul>
   </div>
@@ -388,5 +400,7 @@ export function inboxPage(): string {
     source: "Source: src/ops/inboxPage.ts (the requests: worker/src/pilotDesk.ts).",
     real: [esc("Real: the pilot requests sent on /business, read with the owner's key.")],
   });
-  return html.replace("<head>", '<head><meta name="robots" content="noindex, nofollow">').replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  const site = header(null);
+  if (!html.includes(site)) throw new Error("the site's header changed: /inbox puts its own in its place");
+  return html.replace(site, () => TOP).replace("<head>", '<head><meta name="robots" content="noindex, nofollow">').replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
 }

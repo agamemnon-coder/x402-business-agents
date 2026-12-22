@@ -751,6 +751,141 @@
       "shipped": false
     },
     {
+      "invariant": "A person stops every payment at once; only an approval passkey starts them again.",
+      "enforced": [
+        {
+          "fn": "halt",
+          "file": "src/policy/rules.ts"
+        },
+        {
+          "fn": "setPersonStop",
+          "file": "src/policy/personStop.ts"
+        },
+        {
+          "fn": "personStopLiftRefusal",
+          "file": "src/policy/personStop.ts"
+        },
+        {
+          "fn": "liftPersonStop",
+          "file": "src/policy/personStop.ts"
+        },
+        {
+          "fn": "executePolicyChange",
+          "file": "src/executors/policyChange.ts"
+        }
+      ],
+      "tests": [
+        "test/person-stop.test.ts",
+        "test/cloud-person-stop.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "src/executors/policyChange.ts",
+          "last_commit": "d061bc2dcf52c728e3c66102dbb5dc8482e9b7af",
+          "release": "v1.9.0"
+        },
+        {
+          "file": "src/policy/personStop.ts",
+          "last_commit": null,
+          "release": null
+        },
+        {
+          "file": "src/policy/rules.ts",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
+        }
+      ],
+      "shipped": false
+    },
+    {
+      "invariant": "A held invoice has two ways out, and carrying on only ends the hold.",
+      "enforced": [
+        {
+          "fn": "holdWays",
+          "file": "src/lib/holdClear.ts"
+        },
+        {
+          "fn": "clearReasons",
+          "file": "src/ap/inbox.ts"
+        },
+        {
+          "fn": "withClearance",
+          "file": "src/ap/holdClearance.ts"
+        },
+        {
+          "fn": "settleClearance",
+          "file": "src/ap/holdClearance.ts"
+        }
+      ],
+      "tests": [
+        "test/hold-ways-out.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "src/ap/holdClearance.ts",
+          "last_commit": null,
+          "release": null
+        },
+        {
+          "file": "src/ap/inbox.ts",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
+          "release": null
+        },
+        {
+          "file": "src/lib/holdClear.ts",
+          "last_commit": null,
+          "release": null
+        }
+      ],
+      "shipped": false
+    },
+    {
+      "invariant": "A payment file is not handed out again once the bank's statement shows the payment.",
+      "enforced": [
+        {
+          "fn": "fileReadRefusal",
+          "file": "src/payouts/ownBank.ts"
+        },
+        {
+          "fn": "clearOwnBankCheck",
+          "file": "src/payouts/ownBank.ts"
+        },
+        {
+          "fn": "importBankStatement",
+          "file": "src/payouts/statementRecon.ts"
+        }
+      ],
+      "tests": [
+        "test/camt053.test.ts",
+        "test/cloud-own-bank.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "src/payouts/ownBank.ts",
+          "last_commit": null,
+          "release": null
+        },
+        {
+          "file": "src/payouts/statementRecon.ts",
+          "last_commit": "5151e30352b629c041e16248cb55cdf72b632407",
+          "release": "v1.7.1"
+        }
+      ],
+      "shipped": false
+    },
+    {
       "invariant": "A critical alarm pauses every payment for at most an hour; the emergency stop stays the CFO's.",
       "enforced": [
         {

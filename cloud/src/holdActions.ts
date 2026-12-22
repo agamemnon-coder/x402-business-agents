@@ -13,6 +13,11 @@
 // The passkey signs SHA-256("purser/hold-action/v1" || 0x01 || statement_sha256 || nonce), its own domain, never an
 // approval's; the page derives it. The challenge is a row in `challenges` (id "h…", this company's), bound to the person
 // who asked, valid HOLD_CHALLENGE_TTL_MS, and consumed by a marker only this request writes: a second use finds it used.
+// 22 Dec 2026, two more acts bound the same way: setting the company's own account for bank files (own_account: the text is
+// its name, IBAN and BIC, so a stolen session cannot swap one of them inside a step-up's five minutes), and clearing a
+// bank statement line that keeps a payment on "check" (clear_check: bound to what the bank said and exactly the lines shown).
+// And ending the hold on one invoice (clear_hold, "I checked it, carry on": bound to the SHA-256 of the invoice's content
+// and exactly the reasons shown, src/lib/holdClear.ts, so one more reason or a changed invoice makes it void).
 // A session only; the signer is the signed-in person, with their own sign-in passkey. Every query carries the tenant id.
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -22,7 +27,7 @@ import type { Sql } from "./store.js";
 export const HOLD_ACTION_TAG = "purser/hold-action/v1";
 export const HOLD_CHALLENGE_TTL_MS = 5 * 60_000;
 const MAX_OPEN = 8;
-export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank"] as const;
+export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold"] as const;
 export type HoldAction = (typeof HOLD_ACTIONS)[number];
 
 const Target = z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,80}$/);
@@ -37,8 +42,18 @@ export const HoldProof = {
 /** What the passkey's signature is about, exactly. */
 export interface HoldStatement { action: HoldAction; company: string; target: string; other: string | null; text: string }
 
-/** The text as it is bound: an IBAN without spaces, upper case; anything else trimmed. */
+/** What a clear_check is bound to, in `other`: the owner's answer, then every line it is about. */
+export const clearCheckOther = (answer: string, lines: readonly string[]): string => [answer, ...lines].join(",");
+
+/** The company's own account as one text: the name trimmed, the IBAN and the BIC without spaces, upper case, a line each. */
+export const ownAccountText = (a: { name: string; iban: string; bic: string }): string =>
+  [a.name.trim(), a.iban.replace(/\s+/g, "").toUpperCase(), a.bic.replace(/\s+/g, "").toUpperCase()].join("\n");
+
+/** The text as it is bound: an IBAN without spaces, upper case; an account by its three values; anything else trimmed. */
 export function boundText(action: HoldAction, text: string): string {
+  const lines = action === "own_account" ? text.split("\n") : [];
+  // Three lines or the text as it is: a name with a line break in it never reads as another account.
+  if (lines.length === 3) return ownAccountText({ name: lines[0]!, iban: lines[1]!, bic: lines[2]! });
   return action === "ask_bank" ? text.replace(/\s+/g, "").toUpperCase() : text.trim();
 }
 

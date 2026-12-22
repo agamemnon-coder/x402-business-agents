@@ -8,6 +8,7 @@ import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { stopped } from "./velocity.js";
 import { GUARD_PREFIX, guardPaused, isGuardKey } from "./guardHold.js";
+import { PERSON_STOP_KEY, PERSON_STOP_RULE, personStopRef, personStopWords, standingPersonStop, type PersonStop } from "./personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_KEY, ALARM_PAUSE_RULE, alarmPauseWords, type AlarmPause } from "./alarmPause.js";
 import { agentsOn } from "../config/agents.js";
 import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
@@ -45,7 +46,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | `guard.${string}`
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
   | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
-  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY
+  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY | typeof PERSON_STOP_KEY
   | typeof PAYOUT_COUNTRIES_KEY | typeof PAYOUT_CURRENCIES_KEY | typeof PAYOUT_METHODS_KEY
   | typeof SANCTIONS_THRESHOLD_KEY | typeof SANCTIONS_MAX_AGE_KEY | typeof SANCTIONS_STALE_HOLD_KEY;
 
@@ -316,6 +317,8 @@ function ruleIn(db: DB, key: string, all: readonly Rule[] | null): Rule | undefi
   if (key.startsWith(GUARD_PREFIX)) return isGuardKey(key) ? { key: key as PolicyKey, label: `Sentinel Guard: ${key.slice(GUARD_PREFIX.length)}`, unit: "", kind: "choice", choices: ["on", "off"], fallback: "off" } : undefined;
   // The alarm pause's lift (src/policy/alarmPause.ts): to "off" only, with the owner's passkey; never listed with the rules.
   if (key === ALARM_PAUSE_KEY) return ALARM_PAUSE_RULE;
+  // The lift of a person's stop (src/policy/personStop.ts): to "off" only, with an approval passkey; never listed.
+  if (key === PERSON_STOP_KEY) return PERSON_STOP_RULE;
   if (key === FX_THRESHOLD_RULE.key) return FX_THRESHOLD_RULE;
   const control = PAYMENT_CONTROL_RULES.find((r) => r.key === key);
   if (control) return control;
@@ -378,6 +381,8 @@ export function paused(db: DB, agent: string): boolean {
 export function policyValue(db: DB, key: string): string {
   // The alarm pause is no setting: its value is the standing pause's id (what a lift names), or "off".
   if (key === ALARM_PAUSE_KEY) return activeAlarmPause(db)?.id ?? "off";
+  // Nor is a person's stop: its value is the standing stop's id and time, which a lift's signature covers.
+  if (key === PERSON_STOP_KEY) { const s = standingPersonStop(db); return s ? personStopRef(s) : "off"; }
   const rule = ruleFor(db, key);
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
   return row?.value ?? rule?.fallback ?? "";
@@ -452,16 +457,18 @@ export function frozen(db: DB): boolean {
   return policyValue(db, "freeze") === "on";
 }
 
-/** What holds every payment now: the CFO's emergency stop, or the automatic alarm pause (src/policy/alarmPause.ts). */
-export type Halt = { by: "freeze" } | { by: "alarm_pause"; pause: AlarmPause; words: string };
+/** What holds every payment now: the CFO's emergency stop, a person's stop (src/policy/personStop.ts), or the automatic alarm pause (src/policy/alarmPause.ts). */
+export type Halt = { by: "freeze" } | { by: "person"; stop: PersonStop; words: string } | { by: "alarm_pause"; pause: AlarmPause; words: string };
 
 /**
  * The one question every way money leaves asks before it pays: the CFO's emergency stop first (its own words stay each
- * asker's), then the alarm pause a critical alarm armed (at most one hour; src/policy/alarmPause.ts). Null: neither holds.
+ * asker's), then a person's stop, then the alarm pause a critical alarm armed (at most one hour; src/policy/alarmPause.ts). Null: none holds.
  * Read-only. `now` is the asker's clock: the pause ends by itself one hour after it was armed.
  */
 export function halt(db: DB, now = new Date()): Halt | null {
   if (frozen(db)) return { by: "freeze" };
+  const stop = standingPersonStop(db);
+  if (stop) return { by: "person", stop, words: personStopWords(stop) };
   const pause = activeAlarmPause(db, now);
   return pause ? { by: "alarm_pause", pause, words: alarmPauseWords(pause) } : null;
 }

@@ -134,7 +134,8 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 
 /** The last four letters or digits of the account as the terms show it (already masked there), or null. */
 function lastFour(t: T): string | null {
-  const raw = str(t.iban_last4) ?? str(t.account) ?? "";
+  // A bank file names the payee's account under its creditor (src/payouts/bankFile.ts).
+  const raw = str(t.iban_last4) ?? str(t.account) ?? str((t.creditor as T | undefined)?.iban_last4) ?? "";
   const alnum = raw.replace(/[^A-Za-z0-9]/g, "");
   return alnum.length >= 4 ? alnum.slice(-4) : null;
 }

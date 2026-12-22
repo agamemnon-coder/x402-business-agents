@@ -84,7 +84,7 @@ function securityTopOf(m,o){
   const E=o.engine,A=o.area,T=o.alerts,L=o.health&&o.health.sanctions,H=o.home,G=o.guard,P=o.posture;
   const may=!!m.approves||(m.scopes||[]).includes('approve'),owner=(m.scopes||[]).includes('admin');
   const set=(k)=>{for(const g of (A&&A.groups)||[])for(const s of g.settings)if(s.key===k)return s.value;return null};
-  const open=[],sign=[],watch=[];const stopped=!!(E&&E.emergency_stop&&E.emergency_stop.on);
+  const open=[],sign=[],watch=[];const stopped=!!(E&&((E.emergency_stop&&E.emergency_stop.on)||E.person_stop));
   if(stopped)open.push({k:'p_stop',act:'stop'});
   // The engine paused every payment after a critical alarm (src/policy/alarmPause.ts): never "everything is on" meanwhile.
   if(E&&E.alarm_pause)open.push({k:'p_pause',p:st1('p_pause_p',{until:stamp(E.alarm_pause.until)}),at:'sc-guard'});
@@ -113,7 +113,7 @@ function securityTop(m,o){
   const go1=(r,words,cls)=>{if(r.act==='stop'){const b=btn(words,cls);b.onclick=openStop;return b}
     if(r.at){const b=btn(words,cls);b.onclick=()=>{const d=document.querySelector('.st-rest');if(d)d.open=true;const n=document.getElementById(r.at);if(n)n.scrollIntoView({block:'start'})};return b}
     const a=el('a','btn'+(cls?' '+cls:''),words);a.href=r.href;return a};
-  for(const r of T.open){const c=el('div','card rows st-open',[el('div','row-s',[el('div','',[el('b','',r.h||st1(r.k)),el('span','m',r.p||st1(r.k+'_p'))]),go1(r,st1(r.k+'_b'),'primary')])]);out.push(c)}
+  for(const r of T.open){const c=el('div','card rows st-open',[el('div','row-s',[ic('triangle-alert'),el('div','',[el('b','',r.h||st1(r.k)),el('span','m',r.p||st1(r.k+'_p'))]),go1(r,st1(r.k+'_b'),'primary')])]);out.push(c)}
   const list=(h,rows,more)=>{if(!rows.length)return;out.push(tdLab(h,more?st1('all_set'):null,'#/security-settings'),el('div','card rows',rows.map((r)=>{const right=r.act?go1(r,st1(r.act),''):r.on===null?null:el('span','st'+(r.on?' ok':' held'),r.said||st1(r.on?'on':'off'));
     return el('div','row-s st-row',[el('div','',[el('b','',r.h),el('span','m',r.p)]),right])})))};
   list(st1('s_h'),T.sign,!!o.area);list(st1('w_h'),T.watch);return out}

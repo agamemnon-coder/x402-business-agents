@@ -20,6 +20,7 @@ import { CATEGORY_WORDS, OUTCOME_WORDS, type Category, type Outcome } from "../.
 import { RULES, type RuleId } from "../../src/negotiate/rails.js";
 import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "json" };
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
+import { STOP_WORDS } from "../../src/lib/stopWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
@@ -254,10 +255,39 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "any merchant": "elke winkel", "paused by the CFO": "gepauzeerd door de CFO", "the emergency stop is on": "de noodstop staat aan",
 };
 
+/** What the engine answers about the company's own bank account and a bill paid from it (src/payouts/ownBank.ts). */
+const OWN_BANK_NL: Readonly<Record<string, string>> = {
+  "the account's name is missing: letters and digits, as your bank has it": "de naam van de rekening ontbreekt: letters en cijfers, zoals je bank hem kent",
+  "this is not a valid IBAN: check the number": "dit is geen geldige IBAN: controleer het nummer",
+  "Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved": "Purser neemt nu alleen test-IBANs aan: gebruik een van de gepubliceerde voorbeeld-IBANs. Een echt rekeningnummer wordt in de pilot nooit gebruikt, en er is niets bewaard",
+  "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A": "dit is geen BIC: 8 of 11 letters en cijfers, zoals ABNANL2A",
+  "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice": "een eigenaar legde vast dat je bank dit heeft betaald: het bestand wordt niet nog eens uitgegeven, zodat er niet dubbel betaald wordt",
+  "your company's own bank account is not set yet: an owner sets it under Settings, then this bill can be paid from it": "de eigen bankrekening van je bedrijf is nog niet ingesteld: een eigenaar doet dat bij Instellingen, daarna kan deze factuur ervan betaald worden",
+  "this bill was agreed by negotiation, and a payment from your own bank can't carry that agreement in what you sign: pay it on Purser's usual route": "over deze factuur is onderhandeld, en een betaling via je eigen bank kan die afspraak niet meenemen in wat je tekent: betaal hem op Pursers gewone route",
+  [STOP_WORDS]: "de CFO trok de noodstop: er wordt niets betaald tot die eraf is",
+  "the emergency stop is on: the file is not handed out until it is lifted": "de noodstop staat aan: het bestand wordt pas uitgegeven als die eraf is",
+  "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice": "je bankafschrift toont deze betaling al: het bestand wordt niet nog eens uitgegeven, zodat er niet dubbel betaald wordt",
+  "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it": "je bankafschrift toont iets anders dan er getekend is: het bestand wordt pas uitgegeven als een eigenaar het heeft nagekeken",
+  "this payment is held until it is confirmed once more: the file is not handed out": "deze betaling wacht tot hij nog een keer bevestigd is: het bestand wordt niet uitgegeven",
+  "Purser could not check whether this bill was already paid, or put in a file for your own bank. Nothing is planned or paid until it can; try again in a few minutes": "Purser kon niet nagaan of deze factuur al betaald is, of al in een bestand voor je eigen bank zit. Tot dat kan wordt er niets klaargezet of betaald; probeer het over een paar minuten opnieuw",
+  "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again in a few minutes": "Airwallex gaf geen antwoord op de vraag of het al een betaling van deze factuur heeft. Tot het antwoordt wordt er geen bestand gemaakt; probeer het over een paar minuten opnieuw",
+  "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes": "Purser kon niet vastleggen dat dit bestand gemaakt is, dus het wordt nog niet uitgegeven: probeer het over een paar minuten opnieuw",
+  "Purser is stopped for every company: the file is not handed out until that is lifted": "Purser staat stil voor elk bedrijf: het bestand wordt pas uitgegeven als dat voorbij is",
+  "no line of a bank statement asks for a check on this payment": "geen regel van een bankafschrift vraagt om een controle van deze betaling",
+  "another bank statement line came in since: read it first": "er kwam intussen nog een regel van een bankafschrift binnen: lees die eerst",
+  "this payment's exact terms hold your company's full bank account number: a signed-in person who approves payments, or an owner, reads them; a key does not": "de exacte voorwaarden van deze betaling bevatten het volledige rekeningnummer van je bedrijf: wie is ingelogd en betalingen goedkeurt, of een eigenaar, leest ze; een sleutel niet",
+  "the invoice asks to pay your company's own account: a person checks it first": "de factuur vraagt om betaling op je eigen rekening: een mens controleert dat eerst",
+};
+
 /** Whole strings, English to Dutch. */
 export const NL_EXACT: Readonly<Record<string, string>> = (() => {
-  const out: Record<string, string> = { ...SENTENCES };
+  const out: Record<string, string> = { ...SENTENCES, ...OWN_BANK_NL };
   const add = (en: string | undefined, nl: string | undefined) => { if (en && nl && en !== nl) out[en] = nl; };
+  // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
+  add("no invoice was taken in", "er is geen factuur ingelezen");
+  add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
+  add("the file is not handed out", "het bestand wordt niet uitgegeven");
+  add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: aanmelden met een account kan weer als het voorbij is");
   for (const r of ROSTER) {
@@ -290,6 +320,15 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  // The pilot's end (./pilotWindow.ts endedWords).
+  ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
+  ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
+  ["^This payment is not held, so there is nothing to let go$", "Deze betaling wordt niet vastgehouden, dus er is niets om vrij te geven"],
+  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
+  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
+  ["^(.+) is blocked by the CFO policy: the file is not handed out$", "$1 is geblokkeerd door het CFO-beleid: het bestand wordt niet uitgegeven"],
+  ["^(.+) has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added\\. Pay this bill on Purser's usual route$", "van $1 is geen BIC bekend, en een bankbestand heeft er een nodig: die wordt van de factuur gelezen als de leverancier wordt toegevoegd. Betaal deze factuur op Pursers gewone route"],
+  ["^a payment from your own bank is in EUR; this invoice is in ([A-Z]{3})$", "een betaling via je eigen bank is in EUR; deze factuur is in $1"],
   // A pilot's monthly invoice quota and test-money caps (./pilot.ts quotaUsedWords, capRefusedWords): what happened and
   // what to do, in Dutch too (pilot readiness, 16 Dec 2026). Built from the English constant, so the two stay together.
   [`^this company's (\\d+) invoices for (\\d{4}-\\d{2}) are used \\(the pilot's fair use\\); nothing was filed\\. The count starts again on (\\d{4}-\\d{2}-\\d{2}); to go on sooner, ask Purser to raise the quota ${ASK_RE}$`,

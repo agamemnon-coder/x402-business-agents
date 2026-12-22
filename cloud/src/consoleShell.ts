@@ -70,7 +70,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
   ["overview", ["overview"], "house"],
   ["money", ["invoices", "transactions", "suppliers", "cash", "receivables", "books"], "receipt"],
   ["agents", ["agents", "passports", "tokenisation"], "bot"],
-  ["security", ["security", "register", "pq"], "shield-check"],
+  ["security", ["security", "register", "pq", "records"], "shield-check"],
   ["connect", ["connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"], "menu"],
 ];
 
@@ -83,7 +83,7 @@ export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoice
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "house", invoices: "receipt", transactions: "arrow-left-right", suppliers: "users", cash: "coins", receivables: "arrow-down-left", books: "book-open", agents: "bot", passports: "key-round",
-  tokenisation: "credit-card", security: "shield-check", register: "check", pq: "scan-face", connections: "plug", airwallex: "landmark", claude: "sparkles", pilot: "flag", sandbox: "flask", onboarding: "circle-check", exit: "file-text", settings: "sliders-horizontal",
+  tokenisation: "credit-card", security: "shield-check", register: "check", pq: "scan-face", connections: "plug", airwallex: "landmark", claude: "sparkles", pilot: "flag", sandbox: "flask", onboarding: "circle-check", exit: "file-text", records: "file-check", settings: "sliders-horizontal",
 };
 
 /**
@@ -95,7 +95,7 @@ export const TAB_KEYS: Readonly<Record<string, string | null>> = {
   overview: "cs.nav.overview", invoices: "nav.invoices", suppliers: "cs.nav.suppliers", receivables: "cs.nav.ar", cash: "cs.nav.cash",
   transactions: "cs.nav.payments", books: "cs.nav.ledger", agents: "cs.nav.agents", passports: "cs.nav.passports", tokenisation: "cs.nav.tokens",
   airwallex: "cs.nav.awx", claude: null, connections: "cs.nav.connections", pilot: "cs.nav.pilot", sandbox: "cs.nav.sandbox", onboarding: "cs.nav.onboarding",
-  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", settings: "cs.nav.settings",
+  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", records: "cs.nav.records", settings: "cs.nav.settings",
 };
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -140,7 +140,7 @@ function navSync(){
   const cr=$('#crumbs');if(cr){let sub='';try{sub=decodeURIComponent((location.hash.split('/')[2]||'').split('?')[0])}catch(e){}
     const own=!!tabAt(tab),name=own?tabName(tab):tab==='more'?sw('more_h'):(document.title.split(' · ')[1]||''),up=NAV_UNDER[tab]||NAV_PART_OF[tab];
     const to=(k,words)=>{const a=el('a','',words);a.href='#/'+k;return a},parts=[];
-    if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',sub));else parts.push(el('b','',name));
+    if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
   // Request a pilot for whoever is not in one; a pilot company has "Your pilot" in the menu instead, never both.
   const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||!!(ME.sandbox&&ME.sandbox.pilot);
@@ -158,12 +158,12 @@ const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.hr
 {const m=$('#helpmenu');if(m){m.prepend(outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
-// Settings (stopCard). Nothing stops or starts again before that signature; who may not ask reads the state.
+// Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it.
 async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){old.scrollIntoView({block:'center'});const f=old.querySelector('button');if(f)f.focus();return}
   const card=await stopCard();if(!card)return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
-  const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();d.onclose=()=>d.remove();d.onclick=(e)=>{if(e.target===d)d.close()};
+  const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();const away=()=>d.close();addEventListener('hashchange',away);d.onclose=()=>{removeEventListener('hashchange',away);d.remove()};d.onclick=(e)=>{if(e.target===d)d.close()};
   document.body.append(d);d.showModal()}
-function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=on&&st.emergency_stop.on;for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
+function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=stopOn(st);for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 // More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
 async function moreView(){title(sw('more_h'));const m=await me();shell();
@@ -230,7 +230,7 @@ function payFlow(items,booked,dups,cur0){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+toCents(i.total);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};
   const is=(ss)=>items.filter((i)=>ss.includes(i.status));
-  const known=['waiting_cfo','paid','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
+  const known=['waiting_cfo','bank_file','paid','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
   const paid=is(['paid']),nb=paid.filter((i)=>booked[i.id]&&booked[i.id].length).length;
   const stage=(k,icon,label,xs,href,extra)=>{const a=el('a','pf-st pf-'+k+(xs.length?'':' zero'),[el('span','pf-dot',ic(icon)),el('b','pf-n num',String(xs.length)),el('span','pf-l',label),el('span','pf-a num',xs.length?sum(xs):'—'),extra||null]);a.href=href;return el('li','',a)};
   const ol=el('ol','pflow',[stage('in','inbox',sw('fl_received'),items,'#/invoices'),stage('rv','triangle-alert',sw('fl_review'),review,'#/invoices?f=act'),
@@ -355,8 +355,7 @@ a.pf-off b { color: var(--text); } a.pf-off .ic { color: var(--bad); display: in
 a.as-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(80px, 160px) 16px; gap: 4px 12px; align-items: center; padding: 11px 2px; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
 a.as-row > .as-av { grid-row: 1 / span 2; align-self: start; } a.as-row > .as-d { grid-column: 2 / 4; grid-row: 2; } a.as-row > .ic { grid-column: 4; grid-row: 1 / span 2; }
 a.as-row:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
-.as-av { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, #2e4e81, #4382e8); }
-.as-av.h1 { background: linear-gradient(140deg, #064e3b, #0e9488); } .as-av.h2 { background: linear-gradient(140deg, #0b1b45, #2563eb); } .as-av.h3 { background: linear-gradient(140deg, #7c2d12, #d97706); } .as-av.h4 { background: linear-gradient(140deg, #701a3d, #db2777); } .as-av.h5 { background: linear-gradient(140deg, #111827, #4b5563); }
+.as-av { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--text); background: var(--sunken); }
 .as-b { display: grid; min-width: 0; } .as-b b { font-size: 14px; } .as-b .sub { font-size: 12.5px; }
 .as-bar { display: block; height: 6px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
 .as-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: left center; }

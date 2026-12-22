@@ -12,6 +12,7 @@ type Session = { token: string; slug: string; guest?: boolean } | null;
 function watch(answers: Record<string, unknown> = {}) {
   const asked: string[] = [], popped: string[] = [], timers: (() => Promise<void>)[] = [];
   const ctx = {
+    location: { hash: "#/home" },
     CFG: { engine: true }, S: null as Session, ENG_ON: false, Expired: class extends Error {},
     document: { visibilityState: "visible", body: { classList: { contains: () => false } } },
     $: () => ({}), t: (k: string) => k, companyBlock: () => {}, mailPop: (e: { subject: string }) => { popped.push(e.subject); },
@@ -24,7 +25,7 @@ function watch(answers: Record<string, unknown> = {}) {
   };
   runInNewContext(`${src};globalThis.engineChip=engineChip;globalThis.now=(s)=>{S=s}`, ctx);
   const c = ctx as typeof ctx & { engineChip(on: boolean): void; now(s: Session): void };
-  return { asked, popped, open: () => c.engineChip(true), session: (s: Session) => c.now(s), tick: () => timers.at(-1)!() };
+  return { asked, popped, go: (hash: string) => { c.location.hash = hash; }, open: () => c.engineChip(true), session: (s: Session) => c.now(s), tick: () => timers.at(-1)!() };
 }
 const mail = (seq: number, subject: string) => ({ seq, event: "ap.received", subject, fields: { source: "email" } });
 
@@ -52,6 +53,22 @@ describe("the console's look for an invoice that came in by e-mail", () => {
     expect(on.popped, "the first look only notes where the events stand").toEqual([]);
     await on.tick();
     expect(on.popped).toEqual(["AP-0002"]);
+  });
+
+  it("opens no card for a practice invoice, and none over a payment someone reads or signs: it waits for the next page", async () => {
+    const practice = { ...mail(4, "AP-0002"), fields: { source: "email", practice: true } };
+    const w = watch({ "/v1/engine": { ok: true }, "/v1/engine/events?after=0&limit=200": { items: [mail(3, "AP-0001")], next: 3 }, "/v1/engine/events?after=3&limit=200": { items: [practice, mail(5, "AP-0003")], next: 5 }, "/v1/engine/events?after=5&limit=200": { items: [], next: 5 } });
+    w.open();
+    w.session({ token: "a", slug: "acme" });
+    await w.tick();
+    w.go("#/invoices/AP-0001");
+    await w.tick();
+    expect(w.popped).toEqual([]);
+    w.go("#/home");
+    await w.tick();
+    expect(w.popped).toEqual(["AP-0003"]);
+    await w.tick();
+    expect(w.popped, "once").toEqual(["AP-0003"]);
   });
 
   it("starts again for another company, and goes on where it was when the same one's session is renewed", async () => {

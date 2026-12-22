@@ -100,10 +100,16 @@ U:
 
 1. Een pilot is kosteloos, tenzij schriftelijk anders afgesproken. Hij loopt **30 dagen** vanaf de dag dat uw pilot in
    Purser Cloud begint, voor ten hoogste **100 van uw eigen facturen**.
-2. Na de 30 dagen, of zodra de 100 facturen zijn gebruikt, blijft uw onderneming leesbaar (facturen, betalingen, de
-   boekhouding, het audittrail en het rapport), maar neemt zij geen nieuwe factuur meer in en wordt geen betaling meer
-   ingediend of verstuurd, totdat wij haar op uw verzoek heropenen. Wij beslissen of wij heropenen.
-3. Een pilot is een evaluatie. Artikel 15 (geen garantie) en artikel 16 (aansprakelijkheid) zijn er volledig op van
+2. Na de 30 dagen, of zodra de 100 facturen zijn gebruikt, neemt uw onderneming geen nieuwe factuur meer in en wordt
+   geen betaling meer ingediend of verstuurd; zij blijft leesbaar (facturen, betalingen, de boekhouding, het audittrail
+   en het rapport). Op uw verzoek kunnen wij de pilot verlengen; wij beslissen of wij verlengen. Uw eigenaren horen het
+   vijf dagen voor het einde van de 30 dagen en opnieuw bij dat einde.
+3. Wordt de pilot niet verlengd, dan sluiten wij uw onderneming **14 dagen** na het einde van de 30 dagen (later als
+   het bericht over het einde nog geen van uw eigenaren heeft bereikt): inloggen, passkeys, sleutels en
+   meldingsadressen eindigen dan, en uw gegevens worden **30 dagen** na de sluiting verwijderd. Neem uw export mee
+   vóór de sluiting: daarna logt niemand meer in om haar op te halen. Zolang een juridische blokkade (legal hold)
+   geldt, wordt niets gesloten of verwijderd.
+4. Een pilot is een evaluatie. Artikel 15 (geen garantie) en artikel 16 (aansprakelijkheid) zijn er volledig op van
    toepassing.
 
 ## 10. Vergoeding

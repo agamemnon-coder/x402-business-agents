@@ -68,6 +68,17 @@ describe("one place maps every finding code to plain words", () => {
     expect(w.words).toEqual(["The due date 2026-10-01 has passed.", "The subtotal 80.00 plus tax 16.80 is 96.80, not the total 100.00."]);
   });
 
+  it("shows every invoice with the same total it waits on, and names them all as what clearing may clear", () => {
+    const e = (id: string, no: string) => ({ level: "review", code: "possible_duplicate", twin_of: id, message: `${id} has the same total`, earlier: { id, vendor: "Bergtex Textil GmbH", invoice_no: no, currency: "EUR", total: "1850.00", issue_date: "2026-11-02", paid_at: null } });
+    const w = kit.whyOf(WHY, inv([e("AP-0001", "BTX-1"), e("AP-0002", "BTX-2"), e("AP-0003", "BTX-3")]), fmt)! as Why & { pairs?: string[] };
+    expect(w.rows).toHaveLength(4);
+    for (const no of ["BTX-1", "BTX-2", "BTX-3"]) expect(w.rows.some((r) => r[1].includes(no))).toBe(true);
+    expect(w.pairs).toEqual(["AP-0001", "AP-0002", "AP-0003"]);
+    // One the page cannot show (its record is gone) is not among them, and another kind of hold names none.
+    expect((kit.whyOf(WHY, inv([e("AP-0001", "BTX-1"), { ...e("AP-0002", "BTX-2"), earlier: undefined }]), fmt)! as Why & { pairs?: string[] }).pairs).toEqual(["AP-0001"]);
+    expect(kit.whyOf(WHY, inv([{ level: "block", code: "duplicate", message: "x", earlier: e("AP-0001", "BTX-1").earlier }]), fmt)!).not.toHaveProperty("pairs");
+  });
+
   it("a code it does not know: a person must look, in the engine's words", () => {
     const w = kit.whyOf(WHY, inv([{ level: "review", code: "something_new", message: "a new check said so" }]), fmt)!;
     expect([w.head, w.said, w.rule]).toEqual([WHY.other.head, "A new check said so.", ""]);

@@ -22,6 +22,7 @@
 // tab); the approval goes to the same route as the console's (POST /v1/engine/proposals/{id}/approve), with the same
 // passkey ceremony (./consoleSpc.ts, ./pqHybridUi.ts). Nothing here approves: the engine checks the signature.
 
+import { HELD_KEY_JS } from "./consoleHeld.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
@@ -141,10 +142,12 @@ function avModel(t,lang){
   for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);a.spoken=avSpoken(a.currency,a.value,lang);
     if(!avCurrencyOk(a.currency))blocked.push('currency_form');else if(!avAmountOk(a.value))blocked.push('amount_form')}
   let payee=null;const pk=['beneficiary_name','payee','vendor'].find((k)=>s(k)!==null);
-  if(pk){const f=avFlags(t[pk]);payee={path:pk,text:t[pk],visible:avVisible(t[pk]),flags:f};
+  // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
+  const cr=t.kind==='bank_file_payment'&&t.creditor&&typeof t.creditor.name==='string'&&typeof t.creditor.iban_last4==='string'?t.creditor:null;
+  if(cr||pk){const name=cr?cr.name:t[pk],f=avFlags(name);payee={path:cr?'creditor.name':pk,text:name,visible:avVisible(name),flags:f};
     if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
-  const account=s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
+  const account=cr?{...avAccount('iban_last4',cr.iban_last4),path:'creditor.iban_last4'}:s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
   const lines=Array.isArray(t.lines)?t.lines.length:0;
   // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
   // first is named before signing.
@@ -236,7 +239,7 @@ async function start(){
   const kids=[headline(m),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
-  for(const w of p.warnings||[])kids.push(note(w,'warn'));
+  for(const w of factsIn(p,LANG).warnings||[])kids.push(note(w,'warn'));
   const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
@@ -268,9 +271,14 @@ async function start(){
         const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
-        act.replaceChildren(note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
+        // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
+        const show=async(n)=>{const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
+          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):r.cooldown_until&&goesNever(now,r.cooldown_until)?note(goesNever(now,r.cooldown_until),'warn'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),back());
+          if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
+        await show(1);b.remove()}
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
+    if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
     act.append(b,el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
@@ -332,13 +340,13 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offs
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled" || k.startsWith("cs.eng.why_")));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|telling|held(_failed|_silent)?|why_.*)$/.test(k)));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

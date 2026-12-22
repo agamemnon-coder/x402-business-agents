@@ -44,7 +44,7 @@ export function decideFit(facts: readonly Fact[]): Fit {
 
 /** What the page says as the agent may see it: no person's address or number, no order to an AI. */
 export function pageForAgent(text: string): { text: string; removed: number } {
-  return withoutAiOrders(minimiseForModel(text));
+  return withoutAiOrders(minimiseForModel(text, { phones: "dutch" }));
 }
 
 const FitAnswer = (p: Profile) => z.object(Object.fromEntries(p.criteria.map((c) => [c.id, z.object({ answer: z.enum(["yes", "no", "unknown"]), quote: z.string().max(2_000) })])));

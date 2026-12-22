@@ -58,8 +58,8 @@ function rgPassport(PS,id,now){const ps=((PS&&PS.passports)||[]).filter((p)=>p.a
   const st=(p)=>p.revoked_at?'revoked':p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now?'expired':'active';
   const live=ps.find((p)=>st(p)==='active');const p=live||ps[0];return Object.assign({},p,{state:st(p)})}
 function rgPassChip(p){if(!p)return el('span','rg-chip none',agrw('p_none'));
-  return el('span','rg-chip '+(p.state==='active'?'ok':p.state==='revoked'?'bad':'off'),[el('i',''),agrw('p_'+p.state),p.state==='active'&&p.mandate&&p.mandate.valid_until?el('small','',' '+agrw('p_until',{d:dday(p.mandate.valid_until)})):null])}
-function rgStatusChip(x){const s=x.face.status;return el('span','rg-chip '+(s==='active'?'ok':s==='paused'||s==='revoked'?'bad':'off'),[el('i',''),x.face.statusText])}
+  return el('span','rg-chip '+(p.state==='active'?'ok':p.state==='revoked'?'warn':'off'),[el('i',''),agrw('p_'+p.state),p.state==='active'&&p.mandate&&p.mandate.valid_until?el('small','',' '+agrw('p_until',{d:dday(p.mandate.valid_until)})):null])}
+function rgStatusChip(x){const s=x.face.status;return el('span','rg-chip '+(s==='active'?'ok':s==='paused'||s==='revoked'?'warn':'off'),[el('i',''),x.face.statusText])}
 function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','sub',x.face.last4||x.rec&&x.rec.card?'—':agrw('no_card'));
   const pct=Math.min(100,x.face.spent/x.face.cap*100),bar=el('span','rg-bar'+(x.face.spent>=x.face.cap?' full':''));const f=el('span','');f.style.width=pct.toFixed(1)+'%';bar.append(f);
   bar.setAttribute('role','img');bar.setAttribute('aria-label',Math.round(pct)+'%');
@@ -122,7 +122,7 @@ async function agentsView(q){
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
     items.length?el('section','card rg-list rise',[el('div','rg-tools',[seg,find]),box]):el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    note(t('cs.agents.controls')),sbx);
+    modelsCard(),note(t('cs.agents.controls')),sbx);
   DECK_REDRAW=draw;
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
   // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.

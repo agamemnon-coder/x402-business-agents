@@ -7,6 +7,7 @@ import type { DB } from "../db/open.js";
 import { heldRefunds, heldThenRefused, lastReconciliation } from "../finance/reconcile.js";
 import { frozen } from "../policy/rules.js";
 import { activeAlarmPause } from "../policy/alarmPause.js";
+import { standingPersonStop } from "../policy/personStop.js";
 import { pausesNotRevoked } from "../policy/pause.js";
 import { HANDOVER_AFTER, legacyUnfinished, openDecisions } from "../agents/disputeDecision.js";
 import { codeMayCarryOut, escalatedUndecided } from "../agents/disputeSource.js";
@@ -68,6 +69,9 @@ export function health(db: DB, now = new Date()): Health {
   // the chain would not; npm run pause -- sync (also run at the runner's start) finishes it.
   for (const a of pausesNotRevoked(db)) alerts.push({ code: "pause_not_revoked", severity: "critical", since: null, words: `The ${a} agent is paused, but its Metal mandate is not revoked on chain yet; run npm run pause -- sync.` });
   if (frozen(db)) alerts.push({ code: "emergency_stop", severity: "critical", since: freeze?.ts ?? null, words: "The CFO pulled the emergency stop: no agent pays until it is lifted with Face ID." });
+  // A person's stop (src/policy/personStop.ts), in the same words' place as the CFO's: /health answers 503 while it stands.
+  const personStop = standingPersonStop(db);
+  if (personStop) alerts.push({ code: "person_stop", severity: "critical", since: personStop.at, words: "A person of the company stopped every payment: nothing is paid until it is started again with an approval passkey." });
   // The alarm pause (src/policy/alarmPause.ts): a critical alarm paused every payment for at most an hour. /health answers
   // 503 while it stands, so the uptime probe pages the owner too.
   const alarmPause = activeAlarmPause(db, now);

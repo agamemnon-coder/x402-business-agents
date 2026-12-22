@@ -54,6 +54,15 @@ describe("the header's skip link (30 Nov, site audit)", () => {
   });
 });
 
+describe("the header on a Dutch page", () => {
+  it("says the same links in Dutch, and an English page is what it was", () => {
+    const en = header(null, SITE_HEADER_LINKS), nl = header(null, SITE_HEADER_LINKS, "nl"), hrefs = (h: string) => [...h.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(header(null, SITE_HEADER_LINKS, "en")).toBe(en); expect(hrefs(nl)).toEqual(hrefs(en));
+    for (const w of ["Voor bedrijven", "Beveiliging", "Documentatie", "Inloggen", "Probeer je facturen", "Naar de inhoud"]) expect(nl).toContain(`>${w}</a>`);
+    for (const w of ["For companies", "Security", "Docs", "Proof", "Log in", "Try your invoices", "Skip to content", "Books"]) expect(nl).not.toContain(`>${w}</a>`);
+  });
+});
+
 describe("the cloud pages carry the site's header", () => {
   it("reads the site's origin from package.json's homepage", () => {
     const home = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { homepage: string }).homepage;

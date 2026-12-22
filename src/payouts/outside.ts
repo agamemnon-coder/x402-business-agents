@@ -1,0 +1,125 @@
+// Whether a bill was already paid, asked of what a restored ledger does not take back (22 Dec 2026, money-path review of
+// the own bank). A ledger brought back to an earlier copy plans a bill under the request id it had
+// (src/payouts/requestId.ts). On the Airwallex route the bank refuses that repeat. A file for the company's own bank
+// reaches no bank Purser can ask, so without this file a restored ledger could pay a bill twice, both ways round:
+//
+//   - paid through Airwallex, restored, then planned from the own bank: Airwallex is asked by the bill's request ids,
+//     the planned one and its next attempts (LOOKAHEAD_ATTEMPTS), before the plan and again before the file is made.
+//     Asked when the payee on file is one Airwallex holds. Whatever the payee, what this company ever sent to Airwallex
+//     under those ids is looked up too, in Purser's own record outside the ledger (sentToAirwallex).
+//   - a file made, restored, then planned again on either route: the ids files were made under are kept outside the
+//     ledger (Purser Cloud: D1, cloud/src/engine/filedPayouts.ts), written before the file is made.
+//
+// A read that fails is a no: nothing is planned, filed or sent until it answers. The rail carries this (outsideOf), as
+// the host that holds the rail holds the register. A host without one, the runner on a company's own machine, has the
+// ledger alone: docs/ops/backup-and-restore.md says so.
+import type { DB } from "../db/open.js";
+import { recordBlocked } from "../policy/blocked.js";
+import { laterAttemptIds } from "./requestId.js";
+
+/** A file made for the company's own bank, as kept outside the ledger. No account number, no amount. */
+export interface FiledPayout {
+  request_id: string;
+  terms_sha256: string;
+  bill_id: string;
+  /** When it was written, before the file was made. */
+  filed_at: string;
+  /** When the file stood in the ledger; null: written, and the file never finished. No file is handed out before this. */
+  made_at: string | null;
+}
+
+export interface OutsidePayouts {
+  /** Whether the payee on file is one Airwallex holds. */
+  payeeAtAirwallex(beneficiaryId: string): boolean;
+  /** Runs `fn` with the rail's calls going to Airwallex. */
+  atAirwallex<T>(fn: () => Promise<T>): Promise<T>;
+  /** The transfer Airwallex holds under a request id, asked strictly; throws when Airwallex cannot answer. */
+  findAtAirwallex(requestId: string): Promise<{ status: string } | undefined>;
+  /** Which of these request ids this company's money was ever spoken for at Airwallex. Throws when unreadable. */
+  sentToAirwallex(requestIds: readonly string[]): Promise<string[]>;
+  /** The files made under these request ids. Throws when unreadable. */
+  filed(requestIds: readonly string[]): Promise<FiledPayout[]>;
+  /** Writes a file down before it is made: true when this call wrote it. Throws when another payment holds the id. */
+  keep(f: { requestId: string; termsSha256: string; billId: string; at: Date }): Promise<boolean>;
+  /** The file stands in the ledger: from now it may be handed out. */
+  made(f: { requestId: string; termsSha256: string; at: Date }): Promise<void>;
+  /** The file was not made after all: the row this payment wrote goes, unless its file was made. */
+  drop(f: { requestId: string; termsSha256: string }): Promise<void>;
+  /**
+   * Why no new file is made any more, in words, or null: a pilot past its last day (cloud/src/pilotWindow.ts pilotOver,
+   * which also says no when it cannot be read). Asked before a file is made, also one a crash left half way. A file that
+   * already stands is only finished in the record. A host without one has no last day.
+   */
+  over?(): Promise<string | null>;
+}
+
+/** What the rail's host keeps outside the ledger, or null for a host that keeps nothing. */
+export function outsideOf(rail: unknown): OutsidePayouts | null {
+  return (rail as { outside?: OutsidePayouts } | null | undefined)?.outside ?? null;
+}
+
+const RESTORED = "this company's records don't hold it: they may have been restored from an earlier copy";
+export const FILED_WORDS = `a file for this bill was already made for your own bank, and ${RESTORED}. Nothing is planned or paid; a person checks with the bank first`;
+export const FILED_UNREAD = "Purser could not check whether this bill was already paid, or put in a file for your own bank. Nothing is planned or paid until it can; try again in a few minutes";
+const SENT_WORDS = `this bill was already sent to Airwallex, and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
+const HELD_WORDS = (status: string) => `Airwallex already holds a payment of this bill (${status}), and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
+export const AWX_UNREAD = "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again in a few minutes";
+
+/**
+ * Why a payment may not be planned or made, with the refusing check's own code for the record (src/policy/blocked.ts):
+ * payment_unchecked when the look-up gave no answer, which is no sign of another payment, so it may be tried again; the
+ * others when it found one. The code comes with the words, never read from them.
+ */
+export interface OutsideRefusal { words: string; check: "payment_unchecked" | "filed_at_own_bank" | "paid_before_restore" }
+const unchecked = (words: string): OutsideRefusal => ({ words, check: "payment_unchecked" });
+const sent = (words: string): OutsideRefusal => ({ words, check: "paid_before_restore" });
+
+/** The request ids to ask about: the payment's own and the bill's next attempts, as the Airwallex executors look ahead. */
+const idsOf = (requestId: string): string[] => [requestId, ...laterAttemptIds(requestId)];
+
+/**
+ * Why a file made for the company's own bank stands in the way of paying under `requestId`, or null. `own`: the terms of
+ * the bank file payment asking, which may finish its own file (a crash between the note and the file), and only while
+ * that file was never made: once it was, a ledger that does not hold it was restored, and no second file is made.
+ */
+export async function filedRefusal(outside: OutsidePayouts | null, requestId: string, own?: string): Promise<OutsideRefusal | null> {
+  if (!outside) return null;
+  let rows: FiledPayout[];
+  try { rows = await outside.filed(idsOf(requestId)); } catch { return unchecked(FILED_UNREAD); }
+  return rows.some((r) => !(own && r.request_id === requestId && r.terms_sha256 === own && r.made_at === null)) ? { words: FILED_WORDS, check: "filed_at_own_bank" } : null;
+}
+
+/** Why a file for the own bank may not be planned or made under `requestId`, or null: a file made before, then Airwallex. */
+export async function ownBankRefusal(outside: OutsidePayouts | null, a: { requestId: string; beneficiaryId: string; own?: string }): Promise<OutsideRefusal | null> {
+  if (!outside) return null;
+  const filed = await filedRefusal(outside, a.requestId, a.own);
+  if (filed) return filed;
+  const ids = idsOf(a.requestId);
+  try { if ((await outside.sentToAirwallex(ids)).length) return sent(SENT_WORDS); } catch { return unchecked(FILED_UNREAD); }
+  if (!outside.payeeAtAirwallex(a.beneficiaryId)) return null;
+  for (const id of ids) {
+    try {
+      const held = await outside.findAtAirwallex(id);
+      if (held) return sent(HELD_WORDS(held.status));
+    } catch { return unchecked(AWX_UNREAD); }
+  }
+  return null;
+}
+
+/**
+ * Asked before an approved payment on the usual route runs, whatever its ledger row says: a file made for the own bank
+ * under its request id, or an unanswered read, stops it. The approval stays as it was, shown as blocked with the reason.
+ */
+export async function refuseIfFiled(db: DB, outside: OutsidePayouts | null, proposalId: string): Promise<void> {
+  const why = await filedLineRefusal(db, outside, proposalId);
+  if (!why) return;
+  recordBlocked(db, proposalId, why.words, new Date(), why.check);
+  throw new Error(why.words);
+}
+
+/** The same question for one payment, a batch line among them, as an answer. */
+export async function filedLineRefusal(db: DB, outside: OutsidePayouts | null, proposalId: string): Promise<OutsideRefusal | null> {
+  if (!outside) return null;
+  const p = db.prepare("SELECT json_extract(terms_json, '$.transfer_request_id') AS id FROM proposals WHERE proposal_id = ?").get(proposalId) as { id: string | null } | undefined;
+  return p?.id ? filedRefusal(outside, p.id) : null;
+}

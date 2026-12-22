@@ -20,8 +20,8 @@ sandbox, no real money moves.
    refused. A new or changed supplier account waits until you called the supplier on a phone number
    you already had (Call-backs page); an e-mail does not count. A bill your supplier collects itself is held: do not pay it.
 5. **Paid on the sandbox:** a cancel window first; then the payment, with a proof bundle you can verify yourself.
-6. **If anything looks wrong:** ask your CFO to pull the emergency stop (Settings; only a signed-in approver can), or
-   tell us.
+6. **If anything looks wrong:** press **Stop all payments**. An owner, or whoever may sign, stops everything at once;
+   starting again takes Face ID. Then tell us.
 
 **Limits:** 100 invoices a month; EUR 5,000 per payment, 20,000 a day, 100,000 a month. At a limit nothing is filed
 or sent, and the console says which limit, when it starts again and what to do; the Pilot programme and Onboarding

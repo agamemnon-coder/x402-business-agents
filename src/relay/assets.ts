@@ -3,6 +3,7 @@
 // phone script with its TypeScript types stripped, and the Inter font. npm run relay:deploy writes them to worker/src/pages.gen.ts.
 
 import { mergedWork } from "../growth/content.js";
+import type { Deadline } from "../company/api.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -218,6 +219,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     // /inbox: the owner's pilot inbox (src/ops/inboxPage.ts).
     inbox: INBOX_PAGE,
     growthWork: mergedWork(read("../../CHANGELOG.md")),
+    deadlines: (JSON.parse(read("../../docs/evidence/company-deadlines.json")) as { deadlines: Deadline[] }).deadlines,
     proofSamples: PROOF_SAMPLE_TEXT,
     trace: flow(TRACE_PAGE),
     runs: flow(RUNS_PAGE),

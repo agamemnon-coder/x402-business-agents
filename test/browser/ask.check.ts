@@ -7,6 +7,7 @@
 //     a PDF attached with the paperclip, shown by its name, asked about and gone once sent; a wrong kind refused;
 //  2. Purser Cloud's console at 1440 px, dark: the floating button opens the chat in a dialog (a same-origin frame), a
 //     question asked inside it, Escape closes it and focus returns to the button;
+//  2d. two companies in one browser: the panel can't read the session, is gone at sign-out, and carries nothing over;
 //  3. the kill switch off: the docs answer, labelled, never as live, and the header says docs-only mode in one line;
 //  4. on every page: no console or CSP error, nothing wider than the screen, no "null", "undefined" or "NaN".
 // npx tsx test/browser/ask.check.ts [screenshot dir]
@@ -19,6 +20,12 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { ingestDocument } from "../../src/ap/inbox.js";
+import { pushToCloud } from "../../src/cloudsync/client.js";
+import { openDb } from "../../src/db/open.js";
+import { EN } from "../fakes/apInvoices.js";
+import { pdfOf } from "../fakes/pdf.js";
+import { testCloud } from "../support/cloud.js";
 import { ASK_COPY } from "../../cloud/src/ask/core.js";
 import type { AskModel, Block } from "../../cloud/src/ask/model.js";
 import { ASK_ACTIONS, ASK_PAGE_COPY as C, ASK_SKILLS } from "../../cloud/src/ask/page.js";
@@ -374,6 +381,65 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   await page.waitForTimeout(300);
   ok((await frame.locator("#ctxl").textContent()) === "Overview", "the panel follows the page the person moved to");
   await ctx.close();
+}
+
+// 2d. Two companies in one browser (22 Dec 2026): the panel of a signed-in company is a page without an origin, so it can't
+// read the console's session; signed out, it is gone with its answers at once; signed in to another company, it is a new,
+// empty panel, and what was said in the first is not sent with the second's question. On another invoice's page "this
+// invoice" is the new one. In Dutch too: the notice says what goes to Claude.
+{
+  const own = testCloud(); own.clock.now = new Date();
+  const A = await own.tenant("alpha"), B = await own.tenant("bravo");
+  const books = openDb(":memory:");
+  await ingestDocument(books, { dir: join(dir, "own"), reader: { ask: async (_a: unknown, f: () => unknown) => ({ value: f(), source: "fallback", model: null, note: "no key" }) } as never }, { bytes: await pdfOf(EN.replace("Bergtex Textil GmbH", "Molen De Hoop GmbH")), filename: "a.pdf", source: "upload" });
+  await pushToCloud(books, { url: "https://cloud.test", key: A.key, fetch: own.fetch });
+  await own.env.sql.run("UPDATE users SET display_name = 'Anna Alpha' WHERE tenant_id = ?", [A.id]);
+  await own.env.sql.run("UPDATE users SET display_name = 'Berend Bravo' WHERE tenant_id = ?", [B.id]);
+  const second = createServer(async (req, res) => {
+    const chunks: Buffer[] = []; for await (const ch of req) chunks.push(ch as Buffer);
+    const r = await handle(new Request(`${OWN}${req.url}`, { method: req.method!, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), own.env);
+    res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
+  });
+  const OWN = `http://localhost:${PORT + 200}`;
+  own.env.origin = OWN; own.env.asset = env.asset!;
+  await new Promise<void>((r) => second.listen(PORT + 200, "127.0.0.1", () => r()));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light", locale: "nl-NL" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("purser.cloud.language", "nl"); } catch { /* the frame has no storage */ } });
+  const page = await ctx.newPage();
+  watch(page, "two companies");
+  const sent: { auth: string; body: { question: string; history: unknown[]; context?: unknown } }[] = [];
+  page.on("request", (r) => { if (r.url().endsWith("/v1/ask/company")) sent.push({ auth: r.headers().authorization ?? "", body: JSON.parse(r.postData() ?? "{}") as never }); });
+  const enter = (token: string, slug: string) => page.evaluate(([t, s]) => { sessionStorage.setItem("purser.cloud.session", JSON.stringify({ token: t, exp: Date.now() + 600_000, slug: s })); location.hash = "#/overview?x=" + Math.random(); }, [token, slug]);
+  await page.goto(`${OWN}/`); await enter(A.session, "alpha");
+  await page.waitForFunction(() => document.body.dataset.askKind === "overview");
+  await page.waitForTimeout(800);
+  const frame = page.frameLocator("#pask-panel iframe");
+  const say = async (text: string) => { const n = await frame.locator(".msg.bot").count(); await frame.locator("#q").fill(text); await frame.locator("#q").press("Enter"); await frame.locator(".msg.bot:not([aria-busy]) .meta").nth(n).waitFor({ timeout: 10_000 }); return frame.locator(".msg.bot").nth(n).innerText(); };
+  await page.locator("#pask-fab").click(); await frame.locator("#q").waitFor();
+  ok(await frame.locator("body").evaluate(() => { let storage = "read"; try { void sessionStorage.length; } catch { storage = "refused"; } let up = "read"; try { void parent.document.title; } catch { up = "refused"; } return `${self.origin} ${storage} ${up}`; }) === "null refused refused", "the company's panel has no origin: it can't read the session in the browser's storage or the page around it");
+  ok((await frame.locator("body").evaluate(() => [...document.fonts].filter((f) => f.status === "error").length)) === 0, "and its fonts still load");
+  ok((await say("Wie kan mijn facturen zien?")).includes("Anna Alpha"), "it answers for company A, in Dutch");
+  await sane(page, "a company's panel");
+  await shot(page, "6b-company-390-nl");
+  // Another page: the next question carries that page and no talk about the one before.
+  await page.evaluate(() => { location.hash = "#/invoices/AP-0001"; });
+  await page.waitForFunction(() => document.body.dataset.askId === "AP-0001"); await page.waitForTimeout(400);
+  const moved = await say("Waarom wordt deze factuur vastgehouden?");
+  ok(moved.includes("Molen De Hoop") && JSON.stringify(sent.at(-1)?.body.context) === JSON.stringify({ kind: "invoice", id: "AP-0001" }) && sent.at(-1)?.body.history.length === 0, "moved to another invoice, \"this invoice\" is that one, and the talk before is not sent");
+  // Signed out elsewhere in the page: the panel goes by itself.
+  await page.evaluate(() => { sessionStorage.removeItem("purser.cloud.session"); location.hash = "#/"; });
+  await page.waitForFunction(() => !document.getElementById("pask-panel"), undefined, { timeout: 2_000 });
+  ok(!(await page.locator("body").innerText()).includes("Anna Alpha"), "signed out, the panel and its answers are gone without a tap");
+  // Company B, in the same tab, with nothing of A.
+  await enter(B.session, "bravo"); await page.waitForFunction(() => document.body.dataset.askKind === "overview"); await page.waitForTimeout(800);
+  await page.locator("#pask-fab").click(); await frame.locator("#q").waitFor();
+  ok((await frame.locator(".msg").count()) === 0, "company B opens an empty panel");
+  const b = await say("Wie kan mijn facturen zien?");
+  ok(b.includes("Berend Bravo") && !b.includes("Anna") && sent.at(-1)?.auth === `Bearer ${B.session}` && sent.at(-1)?.body.history.length === 0, "and is answered from its own records, with nothing A said sent along");
+  // Straight from B to A, with no sign-out between: a new panel all the same.
+  await enter(A.session, "alpha"); await page.waitForFunction(() => !document.getElementById("pask-panel"), undefined, { timeout: 2_000 });
+  ok(true, "signed in to another company at once, the panel of the first is gone too");
+  await ctx.close(); second.close(); own.close();
 }
 
 // 3. Claude switched off: the docs answer, labelled.

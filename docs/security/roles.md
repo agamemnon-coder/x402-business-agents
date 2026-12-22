@@ -45,7 +45,9 @@ before: there the owner also holds `approve`, and the console says so on the pay
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 
 The signing views are read routes (`GET /v1/engine/proposals/{id}` and, on /try, `GET /v1/engine/proposals/{id}/terms`):
-anyone who reads may see what is to be signed; only `approve` signs it.
+anyone who reads may see what is to be signed; only `approve` signs it. One exception (22 Dec): the exact terms and the
+dossier of a payment from the company's own bank hold its full IBAN, so those two answer only who may approve and an owner (`admin`); every other
+answer about it carries the last four digits.
 
 ## The matrix
 
@@ -69,14 +71,19 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
+| Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
+| Set the company's own bank account that a bank file is paid from (the passkey over exactly its name, IBAN and BIC; a published test IBAN only; 22 Dec) | `POST /v1/engine/own-account` | yes | yes | no | no | no | no | none (session only) |
+| Record that a flagged bank statement line was checked with the bank (the passkey over the bank's answer and exactly those lines; frees no second payment; 22 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
+| "I checked it, carry on" on a held invoice (the passkey over its content and exactly the reasons shown; it only ends the hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/hold-cleared` | yes | yes | no | no | no | no | none (session only) |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
+| Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
 | Draft a delegation's terms (a record of who may prepare; never makes a deputy an approver) | `POST /v1/headless/delegations/draft` | no | yes | yes | no | no | no | never |
 | Sign a delegation with one's own passkey | `POST /v1/headless/delegations` | no | yes | yes | no | no | no | never |
-| Release a payment held because its confirmation reached no one (security review, 30 Nov) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | no | never |
+| Release a payment held because its confirmation reached no one, with a fresh passkey check (security review, 30 Nov; 22 Dec) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | no | never |
 | Pay with one's signature (/try) | `POST /v1/engine/proposals/{id}/pay` | no | yes | yes | no | no | no | never |
 | Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | no | never |
 | Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | no | never |
@@ -90,6 +97,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Upload a supplier invoice | `POST /v1/engine/documents` | yes | yes | no | no | no | yes | admin |
 | Generate a scenario pack of test invoices (a sandbox company only; 10 Dec) | `POST /v1/sandbox/generate` | yes | yes | no | no | no | yes | admin |
 | Type in a test invoice (a sandbox company only; 10 Dec) | `POST /v1/sandbox/invoices` | yes | yes | no | no | no | yes | admin |
+| Make a practice copy of one's own invoice, blocked for its real bank account (a sandbox company only, a signed-in person, never a key; 22 Dec) | `POST /v1/sandbox/copies` | yes | yes | no | no | no | yes | admin |
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
 | Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | no | admin |
@@ -109,6 +117,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
+| Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
 | Put a phone number on file that the owner found themselves, for a changed account with no number from before the change (a signed-in owner, fresh passkey assertion) | `POST /v1/engine/callbacks/accounts/{id}/phone` | yes | yes | no | no | no | no | none (session only) |

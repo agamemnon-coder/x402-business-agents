@@ -42,7 +42,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "25de2779f5503ef07aeae6cddda55fd655e55bdcdcfbf2bd0158e14a945a8159"
+      "record_sha256": "e48d918f723145e537463264af1f07b8807619796f70c4d8bc725a751eee5c64"
     },
     {
       "id": "attacks-stopped",
@@ -77,21 +77,21 @@
       "claim": "Cryptographic uses in Purser, each with a reason",
       "value": 79,
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
+      "record_sha256": "fb5c346bb302af6cc017e7be95424f633179ea33e17f423f9c71c918cd106e65"
     },
     {
       "id": "crypto-post-quantum",
       "claim": "Of those, post-quantum / hybrid / symmetric / classical only",
       "value": "21 / 17 / 20 / 21",
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
+      "record_sha256": "fb5c346bb302af6cc017e7be95424f633179ea33e17f423f9c71c918cd106e65"
     },
     {
       "id": "cbom-assets",
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "b8195a04c0bbdff7e45fea8148b929bb332a8c54543ca2077b5a040e75a8ac1e"
+      "record_sha256": "91a1563833e01f6c25ebab104e8035595598dbf9c52743543604fe51a18f9bfe"
     },
     {
       "id": "fuzz-runs",
@@ -112,7 +112,7 @@
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "4f81e88dc9f2eb7176efd5ab5ff4824bae962b9ec78f416f20cf01420b41a372"
+      "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
     },
     {
       "id": "awards",
@@ -133,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "4f81e88dc9f2eb7176efd5ab5ff4824bae962b9ec78f416f20cf01420b41a372"
+      "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
     }
   ],
-  "bundle_sha256": "c585705bc78f94ede0ccdf3b765e8f9df163190db4a8f53f3e6298e9edae12f7"
+  "bundle_sha256": "133eafbc0da5b5bc7df7ed66486172c59a18d8ae8431e011cb28276abc1a49bf"
 }

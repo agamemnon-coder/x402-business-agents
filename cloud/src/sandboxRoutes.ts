@@ -7,6 +7,7 @@
 //                              counts against the monthly quota
 //   POST /v1/sandbox/invoices  the console's manual form: a typed invoice (./sandboxSubmit.ts), test IBANs only, into the
 //                              same inbox; one's own PDF goes to POST /v1/engine/documents as any upload
+//   POST /v1/sandbox/copies    a practice copy of the company's own invoice, to try the signing with (src/lib/practiceCopy.ts)
 //   POST /v1/sandbox/reset     an owner, signed in, with a fresh passkey assertion (../stepUp.ts ASSERTION_ROUTES):
 //                              never a wipe (money-path review): refused while money is moving; otherwise the invoices
 //                              not yet paid are archived and nothing that makes a bill pay once, or approves, is touched
@@ -40,6 +41,7 @@ export const GENERATE_MAX = 25;
 const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
 const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm: \"RESET\" }: the sandbox's invoices not yet paid are archived" }) }).strict();
 
+const Copy = z.object({ invoice_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
 
 /** The caller's company, when it is a sandbox; anything else is refused (403 not_sandbox). */
 export async function requireSandbox(sql: Sql, tenantId: string): Promise<void> {
@@ -87,6 +89,21 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const out = await intakeOne(c, engine, inv, "manual");
       await engine.sync().catch(() => undefined);
       return json(201, out);
+    } },
+    { method: "POST", path: "/v1/sandbox/copies", summary: "A sandbox company only: a practice copy of one of the company's own invoices that is blocked because its bank account is real: { invoice_id }. A new invoice with its own number (Practice-copy-...), a supplier on file with a test IBAN, and the same amount, currency and due date; the original stays blocked and is never paid. 409 copy_held when Purser's checks hold the original (a duplicate, a changed account, an unverified sender), copy_not_needed, copy_of_copy, copy_amount or copy_currency. Asked again, the same copy. 201 { invoice, of }", need: "ap", run: async (c) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person makes a practice copy");
+      await requireSandbox(c.env.sql, who.tenantId);
+      const engine = engineOf(c);
+      const { invoice_id } = await kit.body(c, Copy, 500);
+      const out = await engine.practiceCopy(invoice_id, who.user);
+      if (!out.ok) return json(out.code === "not_found" ? 404 : out.code === "not_sandbox" ? 403 : 409, { error: out.reason, code: out.code });
+      if (!out.again) {
+        // Counted apart from the company's own invoices on every pilot page (./pilotFigures.ts).
+        await c.env.sql.run("INSERT OR IGNORE INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, 'practice_copy', 0, ?, ?)", [who.tenantId, out.copy.id, out.copy.doc_sha256?.slice(0, 16) ?? null, c.now.toISOString()]);
+        await engine.sync().catch(() => undefined);
+      }
+      return json(out.again ? 200 : 201, { invoice: out.copy, of: out.of });
     } },
     { method: "POST", path: "/v1/sandbox/generate", summary: "A sandbox company only: generate a scenario pack of realistic test invoices into the company's inbox: { pack (mixed, fraud_week, month_end), n (1 to 25), seed? }. Deterministic from the seed (one is made and returned when none is given). Each invoice is a fictitious supplier's (SaaS, freight, cleaning, hardware, consultants, utilities; NL, DE, FR, EN; VAT 21%, 9%, 0%, reverse charge, intra-EU; credit notes, several lines, GBP and USD), rendered to a PDF watermarked SANDBOX · TEST MONEY and, mostly, the e-mail that carries it, with fraud mixed in (a changed IBAN, a lookalike supplier, a duplicate, an inflated total, an urgent pay-today e-mail). Every one is filed through the engine's inbox and checked like any invoice, and counts against the monthly quota; past it the rest are not filed. Answers { pack, seed, filed: [{ scenario, fraud, expected, invoice: { id, status, findings } }], not_filed }.", need: "ap", run: async (c) => {
       await requireSandbox(c.env.sql, c.caller!.tenantId);

@@ -286,6 +286,22 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(find(card, (n) => n.tag === "button").map((b) => text(b))).toEqual(["Make a key"]);
   });
 
+  it("the company's own bank is a row under Your bank: its last four digits, Set it up or Change, and the bank line names it", () => {
+    const own = (o: object) => { const card = render("en", { bank: "test", own: o }); return { card, row: rowOf(card, "Your own bank") }; };
+    const none = own({ set: false, last4: null });
+    expect(statusOf(none.row)).toEqual(["Not set up yet"]);
+    expect(text(none.card)).not.toContain("your own account ending in");
+    const set = own({ set: true, last4: "4300" });
+    expect(statusOf(set.row)).toEqual(["File only"]);
+    expect(text(set.row)).toContain("Account ending in 4300");
+    expect(text(set.card)).toContain("Nothing is sent to Airwallex. You can also pay from your own account ending in 4300: Purser makes a test file, and no money moves.");
+    // A cloud without the engine, or the demo, has no such row; the console opens the account's own form from it.
+    expect(rows(render("en")).map(nameOf)).not.toContain("Your own bank");
+    const page = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" });
+    expect(page).toContain("to('own-bank',t(a.set?'cs.cx.own_change':'cs.cx.own_do'))");
+    expect(page).toContain("'own-bank':ownCard}[one]");
+  });
+
   it("says the bank this company's payments really run on, and never lets Airwallex read as used where they do not", () => {
     const bankNote = (card: Node) => text(find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your bank")!.kids.find((k) => typeof k !== "string" && k.cls === "sub cx-gn") as Node);
     const awx = (card: Node) => statusOf(rowOf(card, "Airwallex"));
@@ -362,11 +378,11 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(page).toContain("connectionsViewOf(cat,t,tk,el,{mine:");
     for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard()", "chatCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
     // 22 Dec 2026 (the owner): each form in its own view, opened from its row; none on the overview; an old ?at= link lands on its form.
-    expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx'];");
+    expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx','own-bank'];");
     expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");
     expect(page).toContain("if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}");
     expect(page).toContain("view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);");
-    expect(html).toContain("const cxf=/^\\/connections\\/([a-z]{2,20})$/.exec(path);");
+    expect(html).toContain("const cxf=/^\\/connections\\/([a-z-]{2,20})$/.exec(path);");
     const settings = html.slice(html.indexOf("async function settingsView(q){"), html.indexOf("// --- Connections (21 Nov)"));
     // 21 Nov (the owner): "remove the Connections section from Settings since there is already a Connections tab".
     expect(settings).not.toContain("cx-pointer");

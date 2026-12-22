@@ -21,6 +21,7 @@ import { passkeySignedChange } from "./aloneLimit.js";
 import { plainCents } from "./withinLimit.js";
 import { checkTaskToken, revokeTaskTokens, TASK_TOKEN_REFUSED } from "./taskTokens.js";
 import { installAloneGate } from "./aloneGate.js";
+import { realDate } from "../ap/reading.js";
 import {
   canonicalMandate, mandateIdOf, mandateKey, mandateWords, parseMandate, payeeKey, principalOfActor, widens, type TaskMandate,
 } from "./taskMandateCore.js";
@@ -120,14 +121,19 @@ export function mandateSpentCents(db: DB, id: string, exceptProposal?: string): 
   return sum;
 }
 
-/** A payment as a mandate judges it: from its stored terms, and the invoice's issue date from code (never the agent). */
+/** A payment as a mandate judges it: from its stored terms, and the invoice's issue date as Purser's own parser read it. */
 export interface MandatePayment {
   /** The acting agent (approveWithinLimit's `agent`: "payer" pays as treasury). */
   agent: string;
   kind: string;
   terms: { amount?: unknown; currency?: unknown; vendor?: unknown; beneficiary_name?: unknown };
-  /** The invoice's issue date (YYYY-MM-DD) as the payables inbox read it; null or absent: unknown. */
+  /**
+   * The invoice's issue date (YYYY-MM-DD) as Purser's own parser read it in the document (ap_invoices.own_issue_date),
+   * never a model's; null, "" or absent: unknown, and a mandate for one month does not cover it.
+   */
   issueDate?: string | null;
+  /** Every other issue date read for this invoice (the model's): it can only refuse. One in another month does. */
+  alsoRead?: readonly (string | null)[];
   /** The one mandate the payment may stand on: the one its task token carries (src/policy/taskTokens.ts). */
   only?: string;
 }
@@ -147,9 +153,12 @@ function outside(db: DB, rec: MandateRecord, pay: MandatePayment, now: Date, pro
   if (today > m.until) return { code: "mandate_expired", why: `${name} expired at the end of ${m.until}` };
   if (!(m.kinds as string[]).includes(pay.kind)) return { code: "mandate_purpose", why: `a ${pay.kind.replace(/_/g, " ")} is not what ${name} is for (${m.kinds.join(", ").replace(/_/g, " ")})` };
   if (m.invoice_month) {
-    const issued = typeof pay.issueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(pay.issueDate) ? pay.issueDate : null;
+    // 22 Dec 2026 (money-path review): the date was the model's alone, so one it read wrong got another month's invoice paid
+    // without a signature. The parser's own date is required, and every real date that was read must fall in the month.
+    const issued = realDate(pay.issueDate) ? pay.issueDate : null;
     if (!issued) return { code: "mandate_purpose", why: `${name} covers invoices of ${m.invoice_month}, and this invoice's date is not known` };
-    if (issued.slice(0, 7) !== m.invoice_month) return { code: "mandate_purpose", why: `the invoice is dated ${issued}; ${name} covers invoices of ${m.invoice_month} only` };
+    const other = [issued, ...(pay.alsoRead ?? [])].find((d) => realDate(d) && d.slice(0, 7) !== m.invoice_month);
+    if (other) return { code: "mandate_purpose", why: `the invoice is dated ${issued}${other === issued ? "" : `, and also read as ${other}`}; ${name} covers invoices of ${m.invoice_month} only` };
   }
   const payee = payeeOf(pay.terms);
   if (!payee || !m.payees.some((p) => payeeKey(p) === payeeKey(payee))) return { code: "mandate_payee", why: `${payee ? JSON.stringify(payee.slice(0, 80)) : "a payee with no name"} is not a payee of ${name}` };
@@ -272,7 +281,7 @@ installAloneGate({
       audit(db, "system", TASK_TOKEN_REFUSED, p.proposal_id, { proposal_id: p.proposal_id, agent: a.agent, token_id: token.token_id, code: token.code, reason: token.reason }, now);
       return { ok: false, code: "token", reason: token.reason };
     }
-    const scope = mandateCheck(db, { agent: a.agent, kind: p.kind, terms, issueDate: a.issueDate, ...(token?.ok ? { only: token.mandate_id } : {}) }, now, p.proposal_id);
+    const scope = mandateCheck(db, { agent: a.agent, kind: p.kind, terms, issueDate: a.issueDate, ...(a.alsoRead ? { alsoRead: a.alsoRead } : {}), ...(token?.ok ? { only: token.mandate_id } : {}) }, now, p.proposal_id);
     if (!scope.ok) {
       recordRefusal(db, p.proposal_id, a.agent, scope, now);
       return { ok: false, code: "mandate", reason: scope.reason };

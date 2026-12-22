@@ -17,6 +17,7 @@ import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/g
 import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
 import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { ALARM_PAUSE_KEY, alarmLiftRefusal, liftAlarmPause } from "../policy/alarmPause.js";
+import { liftPersonStop, PERSON_STOP_KEY, personStopLiftRefusal } from "../policy/personStop.js";
 
 export type PolicyChange = {
   key: string;
@@ -122,7 +123,7 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
     const learned = learnedRefusal(row, approvalMethod(db, proposalId), now);
     if (learned) throw new Error(learned);
     // The alarm pause (src/policy/alarmPause.ts) is lifted early only on the owner's passkey, never a typed hash.
-    const lift = alarmLiftRefusal(db, proposalId, t.changes);
+    const lift = alarmLiftRefusal(db, proposalId, t.changes) ?? personStopLiftRefusal(db, proposalId, t.changes);
     if (lift) throw new Error(lift);
     checkChanges(db, t.changes);
   }, now);
@@ -133,10 +134,11 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
 export function applyPolicyChanges(db: DB, proposalId: string, terms: PolicyChangeTerms, now = new Date()): void {
   db.transaction(() => {
     for (const c of terms.changes) {
-      // The alarm pause is no setting: its lift ends exactly the pause the owner signed (its id is the change's from);
+      // The alarm pause and a person's stop are no settings: a lift ends exactly the one signed for (it is the change's from);
       // the CFO's emergency stop is another key and is left as it is.
-      if (c.key === ALARM_PAUSE_KEY) {
-        liftAlarmPause(db, { pause_id: c.from, proposal_id: proposalId }, now);
+      if (c.key === ALARM_PAUSE_KEY || c.key === PERSON_STOP_KEY) {
+        if (c.key === ALARM_PAUSE_KEY) liftAlarmPause(db, { pause_id: c.from, proposal_id: proposalId }, now);
+        else liftPersonStop(db, { ref: c.from, proposal_id: proposalId }, now);
         audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from: c.from, to: c.to, proposal_id: proposalId }, now);
         continue;
       }

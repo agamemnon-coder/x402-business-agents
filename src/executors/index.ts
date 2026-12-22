@@ -10,6 +10,7 @@ import { executeRefundBatch } from "./refundBatch.js";
 import { executeInvoicePayment } from "./invoicePayment.js";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
 import { audit } from "../audit/log.js";
+import { filedLineRefusal, outsideOf, refuseIfFiled, type OutsidePayouts } from "../payouts/outside.js";
 import { executeDevTest } from "./devTest.js";
 import { executePolicyChange, touchesPause, type PolicyChangeTerms } from "./policyChange.js";
 import { executePauseChange, pausedCredential } from "../policy/pause.js";
@@ -80,6 +81,8 @@ async function liveRailsFor(access: AirwallexAccessToken): Promise<Rails> {
 }
 
 export async function execute(db: DB, proposalId: string, read?: DecisionsRead, hub: HubDeps = liveHub, rails?: Rails, bankKey?: BankKeyDeps): Promise<void> {
+  // What the host keeps outside the ledger (src/payouts/outside.ts), read before the bank-key quorum replaces the rails.
+  const outside = outsideOf(rails?.rail);
   const asked = await consultHub(db, proposalId, hub, read);
   // The gate in beginExecution refuses these too; stopping here also spares the executor's own reads.
   if (asked === "reject") throw new Error(`${proposalId} was rejected on the hub; nothing runs`);
@@ -111,7 +114,7 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   }
   const origin = approvalOrigin(db, proposalId);
   try {
-    await (origin ? withOrigin(origin, () => executeApproved(db, proposalId, rails)) : executeApproved(db, proposalId, rails));
+    await (origin ? withOrigin(origin, () => executeApproved(db, proposalId, rails, outside)) : executeApproved(db, proposalId, rails, outside));
   } finally {
     forget?.();
   }
@@ -120,7 +123,7 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   void t0SinkFor(db).afterMoney();
 }
 
-async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promise<void> {
+async function executeApproved(db: DB, proposalId: string, rails: Rails | undefined, outside: OutsidePayouts | null): Promise<void> {
   const row = db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined;
   if (!row) throw new Error(`no proposal ${proposalId}`);
   if (row.kind === "dev_test") return executeDevTest(db, proposalId);
@@ -205,9 +208,10 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
   }
   if (row.kind === "bank_file_payment") {
     // v1.7.0, the bank file rail (src/payouts/bankFile.ts): the approved payment as one SEPA credit transfer file
-    // (pain.001.001.09), through the same execution guard; no Airwallex rail and no outside call. Asked again, the same file.
+    // (pain.001.001.09), through the same execution guard; no money call. Asked again, the same file. `outside`: a bill
+    // Airwallex already paid, or a file made before, that a restored ledger forgot, gets no file.
     const { executeBankFile } = await import("../payouts/bankFile.js");
-    await executeBankFile(db, proposalId);
+    await executeBankFile(db, proposalId, new Date(), outside);
     return;
   }
   if (row.kind === "agent_onboard") {
@@ -216,6 +220,8 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
     await executeAgentOnboard(db, issuing.rail, proposalId);
     return;
   }
+  // A file made for the company's own bank under this payment's request id: whatever this ledger remembers, not paid again.
+  if (row.kind === "invoice_payment" || row.kind === "supplier_payment") await refuseIfFiled(db, outside, proposalId);
   const awx = rails ?? await airwallexFromEnv();
   switch (row.kind) {
     case "mandate_replace":
@@ -270,7 +276,8 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
       }
       // Once at Airwallex (a resume, or a refusal), always this path: a batch is never also run line by line.
       const atAirwallex = !!awxBatchOf(db, proposalId);
-      const notFit = atAirwallex ? null : oneBatchRefusal(db, proposalId);
+      // A line a file was made for before (src/payouts/outside.ts) never goes in the one batch: run line by line, it alone is refused.
+      const notFit = atAirwallex ? null : oneBatchRefusal(db, proposalId) ?? await filedLine(db, outside, proposalId);
       if (batchTransferOn() && awx && batches && (atAirwallex || !notFit)) {
         const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx.rail }, proposalId);
         if (r.outcome !== "SUBMITTED") throw new Error(`the Airwallex batch was refused at the read-back and deleted: ${r.differences.join("; ").slice(0, 280)}`);
@@ -279,7 +286,7 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
       if (batchTransferOn() && awx && notFit) audit(db, "system", "awx_batch.line_by_line", proposalId, { why: notFit });
       // One Face ID for many payments: each line runs as its own payment, with its own checks and idempotency.
       const { executePaymentBatch } = await import("./paymentBatch.js");
-      const r = await executePaymentBatch(db, proposalId, (id) => executeApproved(db, id, rails));
+      const r = await executePaymentBatch(db, proposalId, (id) => executeApproved(db, id, rails, outside));
       const unpaid = r.lines.filter((l) => l.outcome !== "paid");
       if (unpaid.length) throw new Error(`${unpaid.length} of ${r.lines.length} lines not paid: ${unpaid.map((l) => `${l.proposal_id} ${l.detail ?? l.status}`).join("; ").slice(0, 280)}`);
       return;
@@ -287,6 +294,15 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
     default:
       throw new Error(`no executor for ${row.kind} yet`);
   }
+}
+
+/** The first line of a batch a file for the own bank stands in the way of, in words, or null. */
+async function filedLine(db: DB, outside: OutsidePayouts | null, batchId: string): Promise<string | null> {
+  for (const l of db.prepare("SELECT proposal_id FROM batch_lines WHERE batch_id = ?").all(batchId) as { proposal_id: string }[]) {
+    const why = await filedLineRefusal(db, outside, l.proposal_id);
+    if (why) return `${l.proposal_id}: ${why.words}`;
+  }
+  return null;
 }
 
 /**

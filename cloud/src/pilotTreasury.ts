@@ -13,7 +13,7 @@ const DAY_MS = 86_400_000;
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 export const WEEKS = 13;
 // Held invoices (fraud, a real IBAN) are never paid: not an outflow, listed as excluded (money-path review note).
-const OPEN = new Set(["received", "ready", "waiting_cfo", "needs_review", "needs_vendor"]);
+const OPEN = new Set(["received", "ready", "waiting_cfo", "bank_file", "needs_review", "needs_vendor"]);
 
 /** The treasury the Cash & FX page reads (the runner's snapshot's shape), from the engine's balances and invoices. */
 export function sandboxTreasury(balances: unknown, invoices: readonly InvoiceView[], now: Date): Record<string, unknown> | null {

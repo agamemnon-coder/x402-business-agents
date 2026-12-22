@@ -714,13 +714,14 @@ CREATE TABLE IF NOT EXISTS ask_settings (tenant_id TEXT NOT NULL, id TEXT NOT NU
 -- Each company's own data encryption keys (10 Dec 2026; cloud/migrations/0024_tenant_deks.sql, cloud/src/tenantDek.ts).
 --
 -- tenant_deks: one data encryption key per company and purpose ('oauth': its OAuth tokens; 'fields': its webhook
--- secret, alert targets, chat hooks and evidence sink credential), 32 random bytes kept only wrapped (AES-256-GCM)
+-- secret, alert targets, chat hooks and evidence sink credential; 'documents': the keys of its files, since 22 Dec
+-- 2026, 0045_sealed_files.sql), 32 random bytes kept only wrapped (AES-256-GCM)
 -- under a subkey of the Worker secret OAUTH_TOKEN_KEY, the key encryption key, bound to the company, the purpose, the
 -- key's id and version. id: 8 random characters, named in each value sealed under it (v4.<id>.<iv>.<ciphertext>);
 -- kek_id: which Worker secret wrapped it (an id derived from it, telling nothing of it). One active key per company
 -- and purpose; a rotation retires it and makes the next version, and a retired key still opens what it sealed until
 -- the daily job has sealed it all again, then it is deleted. Never exported, never restored; purged with the company.
-CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
+CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields', 'documents')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, lost_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE UNIQUE INDEX IF NOT EXISTS tenant_deks_one_active ON tenant_deks (tenant_id, purpose) WHERE state = 'active';
 
 -- A pilot user's feedback (11 Dec 2026, X-591-074; POST /v1/feedback, read by the platform operator with GET
@@ -817,3 +818,12 @@ CREATE TABLE IF NOT EXISTS pilot_five_standins (tenant_id TEXT NOT NULL, origina
 CREATE TABLE IF NOT EXISTS pilot_five_events (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, signed_sha256 TEXT, sent_sha256 TEXT, changed TEXT NOT NULL, pq INTEGER NOT NULL DEFAULT 0 CHECK (pq IN (0, 1)), at TEXT NOT NULL, PRIMARY KEY (tenant_id, proposal_id, kind));
 CREATE TABLE IF NOT EXISTS pilot_five_reports (id TEXT NOT NULL PRIMARY KEY, tenant_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, body_json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS pilot_five_reports_by_tenant ON pilot_five_reports (tenant_id);
+-- A company's files encrypted at rest (22 Dec 2026, 0045_sealed_files.sql; cloud/src/sealedFiles.ts,
+-- cloud/src/engine/fileKey.ts). sealed_files: one row per encrypted object of the document store, with the file's own key
+-- wrapped under the company's 'documents' data key (or its own KMS key): without the row the object does not open; live 0
+-- until the object is written. file_seal_state: since when a plain file is refused for the company, since when every file
+-- key is under its own KMS key, and what the last check counted; job_lease: the daily job at work on it. engine_file_keys: the one key, wrapped the same way, of
+-- the documents and texts its engine keeps. Never exported, never restored; purged first when the company is purged.
+CREATE TABLE IF NOT EXISTS sealed_files (tenant_id TEXT NOT NULL, blob_key TEXT NOT NULL, fid TEXT NOT NULL, wrapped TEXT NOT NULL, bytes INTEGER NOT NULL CHECK (bytes >= 0), live INTEGER NOT NULL DEFAULT 0 CHECK (live IN (0, 1)), sealed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, blob_key, fid));
+CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_encrypted INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_key_wrong INTEGER, engine_checked_at TEXT, job_lease TEXT, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), wrapped TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

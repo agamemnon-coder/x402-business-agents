@@ -2,6 +2,7 @@
 // Durable Object (./object.ts). Every method is one call across the stub, with the company's id; the object's answer
 // is data, and a refusal in it is thrown here in the object's own words (so the routes treat this engine as they treat
 // the one in this process). Only types and the list of method names are imported: nothing of the engine.
+import { FileUnopenable } from "../sealedFiles.js";
 import { ENGINE_METHODS, SlowDown, type EngineApi } from "./api.js";
 import type { EngineAnswer } from "./object.js";
 import type { Placement } from "./placement.js";
@@ -32,7 +33,7 @@ export function engineStubs(ns: EngineNamespace, placementOf?: (tenantId: string
     })().catch((e: unknown) => { stub = null; throw e; }));
     const method = (name: keyof EngineApi) => async (...args: unknown[]): Promise<unknown> => {
       const answer = await (await stubOf()).call(tenantId, name, args);
-      if (!answer.ok) throw typeof answer.retry_ms === "number" ? new SlowDown(answer.retry_ms, answer.error) : new Error(answer.error);
+      if (!answer.ok) throw typeof answer.retry_ms === "number" ? new SlowDown(answer.retry_ms, answer.error) : answer.code === "file_unopenable" ? new FileUnopenable(answer.error) : new Error(answer.error);
       return answer.value;
     };
     return Object.fromEntries(ENGINE_METHODS.map((name) => [name, method(name)])) as unknown as EngineApi;

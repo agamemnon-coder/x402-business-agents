@@ -23,6 +23,8 @@ describe("the dashboard while the payout is retried and after", () => {
     expect(feed("transfer.left_open", { attempts: 6, amount: "EUR 240.00", reason: "the look-up by request_id after 6 attempts failed: timeout" })).toMatchObject({
       tone: "refusal", text: "Airwallex refused the EUR 240.00 payout 6 times, but it could not be shown that nothing exists under its request_id (the look-up by request_id after 6 attempts failed: timeout); the payout stays under way until a person checks it",
     });
+    // Left open after one create whose answer was "used before": no attempts were refused, so none are named.
+    expect(feed("transfer.left_open", { amount: "EUR 240.00", transfer_id: null, reason: "what Airwallex holds could not be read" }).text).toBe("The EUR 240.00 payout stays under way: what Airwallex holds could not be read");
     expect(feed("transfer.retry_stopped", { after_attempt: 2, reason: "the treasury agent is paused by the CFO" }).text)
       .toBe("The payout's retries stopped after attempt 2: the treasury agent is paused by the CFO; nothing was paid");
   });
