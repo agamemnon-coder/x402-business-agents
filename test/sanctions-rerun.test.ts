@@ -13,6 +13,7 @@ import { SANCTIONS_SCHEMA, type SanctionsDataset } from "../src/compliance/sanct
 import { SANCTIONS_LOOKUP_ONLY, SANCTIONS_REFUSED } from "../src/compliance/sanctions/gate.js";
 import { useSanctionsList } from "../src/compliance/sanctions/screen.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, type FeeRetry } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
@@ -35,7 +36,7 @@ const staleList = (): SanctionsDataset => ({ ...listNaming("2026-01-01T00:00:00.
 afterEach(() => { useSanctionsList(null); chaos.at = null; });
 
 async function approved(): Promise<{ db: DB; awx: FakeAirwallex; id: string; terms: InvoicePaymentTerms }> {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(bill), bill);

@@ -8,6 +8,7 @@ import { ingestDocument, type InboxDeps } from "../../src/ap/inbox.js";
 import { payApInvoice, syncPayments } from "../../src/ap/pay.js";
 import type { Asker } from "../../src/ap/read.js";
 import { openDb, type DB } from "../../src/db/open.js";
+import { permitTypedApprovals } from "../../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../../src/executors/invoicePayment.js";
 import { closeMonth } from "../../src/ledger/close.js";
 import { syncLedger } from "../../src/ledger/feed.js";
@@ -25,7 +26,7 @@ export async function vaultWorld(opts: { close?: boolean } = {}): Promise<VaultW
   // The executor checks the terms against the real clock, so the world runs on it.
   const now = new Date();
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "vault-world-"));
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const deps: InboxDeps = { dir: join(dir, "ap"), reader: parserOnly, now: () => now };

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury, type InvoicePaymentTerms } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, holdReason } from "../src/executors/invoicePayment.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import { toCents } from "../src/lib/money.js";
@@ -24,7 +25,7 @@ const text = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt",
 
 /** The Bergtex invoice proposed (a 370.00 EUR conversion, then the payout) and, unless `edit` changes its terms first, approved. */
 async function approved(edit?: (t: InvoicePaymentTerms) => InvoicePaymentTerms) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);

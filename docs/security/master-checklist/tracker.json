@@ -5442,7 +5442,7 @@
    "id": "P15-027",
    "title": "Measure RPO/RTO, define service objectives and verify restore against them",
    "status": "partial",
-   "evidence": "docs/ops/backup-and-restore.md (targets 1 h / 4 h); docs/evidence/restore-drill.md (RTO 124 ms local)",
+   "evidence": "docs/ops/backup-and-restore.md (targets 1 h / 4 h); docs/evidence/restore-drill.md (RTO 205 ms local)",
    "gap": "Targets are stated; only a local procedure is measured, not the real stores, so the targets are unverified.",
    "owner": "owner",
    "priority": "P2",

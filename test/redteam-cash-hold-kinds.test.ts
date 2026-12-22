@@ -13,6 +13,7 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -38,7 +39,7 @@ Betalingskenmerk: ${no}`;
 
 /** Zeeland on file, a EUR 500.00 limit to pay alone, and its first invoice ready: what the agent would pay alone. */
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   testCompanyDefaults(db); // this test's own values: the cash check is the rule under test
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);

@@ -12,8 +12,8 @@
 // The same check guards the card's other controls (26 November): wider hours (Purser's own control), a new merchant
 // category or a new currency (Airwallex's) reach the card only as signed (cardControlRefusal, allowedCardHours,
 // allowedCardControls); narrower ones are free.
-// Before any passkey is enrolled (local development, where every approval is by typed hash prefix, as `npm run verify`
-// reports it), the approval on record for the exact terms is what there is, and it is what is checked.
+// With no passkey row at all nothing is signed, so nothing goes up (22 December; until then the approval row alone was
+// enough, so deleting every passkey row opened it). Only a test's in-memory ledger may be permitted it (./typedApproval.ts).
 // What this does not close (docs/security/2026-11-19-hardening.md): someone who writes the database file AND enrols a
 // passkey of their own in it, and anyone with Airwallex web-app or API-key access, who can change the card directly.
 
@@ -28,6 +28,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
+import { typedApprovalRefusal } from "./typedApproval.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature } from "../passkey/webauthn.js";
 
 export type LimitPart = "per_tx" | "monthly";
@@ -46,8 +47,8 @@ async function signatureRefusal(db: DB, p: ProposalRow): Promise<string | null> 
   if (recomputed !== p.terms_sha256) return `the stored terms of ${p.proposal_id} no longer hash to their hash`;
   const a = db.prepare("SELECT approved_sha256, decision FROM approvals WHERE proposal_id = ?").get(p.proposal_id) as { approved_sha256: string; decision: string } | undefined;
   if (!a || a.decision !== "APPROVED" || a.approved_sha256 !== recomputed) return `${p.proposal_id} has no approval of its exact terms on record`;
-  // Before any passkey is enrolled, approvals are by typed hash prefix (local development); the approval is all there is.
-  if ((db.prepare("SELECT COUNT(*) AS n FROM passkeys").get() as { n: number }).n === 0) return null;
+  // A test's in-memory ledger permitted typed approvals: with no passkey there, the approval is all there is.
+  if (typedApprovalRefusal(db) === null && (db.prepare("SELECT COUNT(*) AS n FROM passkeys").get() as { n: number }).n === 0) return null;
   let signed: string;
   try {
     signed = approvalHashOf(p);

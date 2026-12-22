@@ -221,7 +221,7 @@ describe("the runner's local pages: security headers", () => {
 
   it("approvals page: no framing, posts only to itself, nosniff, no-store, no-referrer; other Hosts refused", async () => {
     const db = openDb(":memory:");
-    const server = approvalsApp(db, { approver: "test", execute: async () => {} }).listen(0, "127.0.0.1");
+    const server = approvalsApp(db, { approver: "test" }).listen(0, "127.0.0.1");
     await new Promise<void>((r) => server.once("listening", () => r()));
     const port = (server.address() as { port: number }).port;
     try {

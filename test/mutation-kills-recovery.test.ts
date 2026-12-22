@@ -16,6 +16,7 @@ import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, PayoutRail, Transfer } from "../src/airwallex/port.js";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { CLOSE_UNSENT_MIN_AGE_MINUTES, closeUnsent } from "../src/finance/closeUnsent.js";
@@ -55,7 +56,7 @@ const FAST = { delaysMs: [15_000, 30_000, 60_000, 90_000, 120_000], sleep: async
 
 /** A crash after the payout row was written, then a resend refused: a SUBMITTING row with no transfer behind it. */
 async function stuckRow() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FeeUnknownAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
@@ -166,7 +167,7 @@ async function sent(withFee: boolean) {
 
 describe("recheckDue: a webhook's request to read a paid payout again, until it is read", () => {
   it("is due only after a request and until the next read; a new request makes it due again", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(recheckDue(db, "tr_1")).toBe(false);
     audit(db, "awx-executor", "transfer.rechecked", "tr_1", { status: "PAID" });
     expect(recheckDue(db, "tr_1")).toBe(false);

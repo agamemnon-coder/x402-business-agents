@@ -15,6 +15,7 @@ import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
@@ -46,7 +47,7 @@ const creates = (awx: FakeAirwallex) => awx.calls.filter((c) => /^create(Transfe
 describe("invoice payment (Kit 11): a stop landing during the conversion", () => {
   const bill = readFileSync("fixtures/bergtex-invoice-BTX-2026-11.txt", "utf8");
   async function world() {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(bill), bill);
@@ -108,7 +109,7 @@ describe("supplier payment: a stop landing after the execution began", () => {
   const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
   async function world(text: string) {
     const dir = mkdtempSync(join(tmpdir(), "stop-midexec-"));
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     setSetting(db, "human", "eur_obligations", "0.00");

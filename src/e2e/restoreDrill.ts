@@ -28,14 +28,14 @@ import { verifyAuditChain, type AuditRowStored } from "../audit/log.js";
 import { openDb, type DB } from "../db/open.js";
 import { executeInvoicePayment } from "../executors/invoicePayment.js";
 import { fromCents, toCents } from "../lib/money.js";
-import { decide } from "../policy/approvals.js";
+import { drillPasskey } from "./drillPasskey.js";
 import { FakeAirwallex } from "../redteam/airwallex.js";
 import { setSetting } from "../world/settings.js";
 
 export const RESTORE_DRILL_SIMULATED = [
   "Airwallex is the repository's stand-in (src/redteam/airwallex.ts), answering a repeated request id as the live sandbox did on 20 November (400 duplicate_request_id, docs/runs/2026-11-20-airwallex-replay.md). It lives outside the company's files, as Airwallex does: the disaster does not touch it.",
   "The customer's payment that comes in after the backup raises the stand-in's EUR balance directly (its own deposits are in USD).",
-  "The CFO's approvals are the runner's CLI approval (typed prefix of the terms hash), not a passkey; the drill is about the ledger, not the signature.",
+  "The CFO's passkey is a labelled software passkey the drill enrols in its own ledger, no person's Face ID; the drill is about the ledger, not the signature.",
   "The backup is the runbook's: the ledger file with its -wal and the signed checkpoint file beside it, copied while the runner is stopped (the database closed). The disaster deletes all three. A fresh runner process opens the restored files (the checkpointer's memory of the old process is cleared, as a restart clears it).",
   "The checkpoint key is a fresh Ed25519 key made in a temporary directory outside the repository and deleted at the end with every file of the drill; only its key id is in this record.",
 ];
@@ -108,15 +108,16 @@ export async function runRestoreDrill(o: { log?: (l: string) => void } = {}): Pr
       if (out.kind !== "proposed") throw new Error(`${file}: ${out.reason}`);
       return out;
     };
-    const approve = (d: DB, p: Awaited<ReturnType<typeof plan>>) => decide(d, { proposalId: p.proposal.proposal_id, decision: "APPROVED", typedPrefix: p.proposal.terms_sha256.slice(0, 8), approver: "cfo (drill)", method: "cli" });
+    const signs = await drillPasskey(db, "cfo (drill)");
+    const approve = (d: DB, p: Awaited<ReturnType<typeof plan>>) => signs(d, p.proposal.proposal_id);
     const pay = (d: DB, p: Awaited<ReturnType<typeof plan>>) => executeInvoicePayment(d, awx, awx, p.proposal.proposal_id, undefined, { delaysMs: [], sleep: async () => {} });
 
     // 1. Before the backup: the licence fee planned, approved and paid; Bergtex's November invoice planned and approved.
     const a = await plan(db, "stockline-licence-SLL-2026-11.txt");
-    approve(db, a);
+    await approve(db, a);
     await pay(db, a);
     const b = await plan(db, "bergtex-invoice-BTX-2026-11.txt");
-    approve(db, b);
+    await approve(db, b);
     step("company.before_backup", "a demo company with a payment made and one planned and approved", awx.transfers.length === 1, `${a.terms.invoice_no} paid (transfer ${awx.transfers[0]?.id}); ${b.terms.invoice_no} approved, not yet paid, request id ${b.terms.transfer_request_id}`);
 
     // 2. The backup, as the runbook says: the runner stopped (the database closed), the files copied.
@@ -134,7 +135,7 @@ export async function runRestoreDrill(o: { log?: (l: string) => void } = {}): Pr
     db = openDb(ledger);
     await pay(db, b);
     const c = await plan(db, "bergtex-invoice-BTX-2026-12.txt");
-    approve(db, c);
+    await approve(db, c);
     await pay(db, c);
     // A customer's payment comes in, in EUR, as the bills go out: the money the two bills took is back on the balance, so
     // what the restored ledger runs again meets the reserve floor and reaches Airwallex (otherwise it stops earlier, at
@@ -178,7 +179,7 @@ export async function runRestoreDrill(o: { log?: (l: string) => void } = {}): Pr
     const createdBefore = events(db, "transfer.created").length;
     const bAgain = await pay(db, b);
     const cAgain = await plan(db, "bergtex-invoice-BTX-2026-12.txt");
-    approve(db, cAgain);
+    await approve(db, cAgain);
     const cPaid = await pay(db, cAgain);
     const settleMs = performance.now() - t0;
     const adopted = events(db, "transfer.adopted").length - adoptedBefore;

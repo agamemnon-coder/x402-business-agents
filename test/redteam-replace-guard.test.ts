@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { negotiatedInvoiceText, negotiationScene } from "../src/e2e/moneyLoopLive.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { REPLACE_WITHIN_DAYS, replaceFailedPayout } from "../src/executors/replaceFailed.js";
@@ -17,7 +18,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { setSetting } from "../src/world/settings.js";
 
 async function world(now = new Date()) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

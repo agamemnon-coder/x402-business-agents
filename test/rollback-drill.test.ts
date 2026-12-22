@@ -24,11 +24,12 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
-import { decide } from "../src/policy/approvals.js";
 import { resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { ADMIN_TOKEN, ORIGIN, testCloud, type TestCloud } from "./support/cloud.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 let c: TestCloud | null = null;
 const dirs: string[] = [];
@@ -108,7 +109,7 @@ class LiveLikeAirwallex extends FakeAirwallex {
 async function planAndApprove(db: DB, awx: FakeAirwallex) {
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
   if (out.kind !== "proposed") throw new Error(out.reason);
-  decide(db, { proposalId: out.proposal.proposal_id, decision: "APPROVED", typedPrefix: out.proposal.terms_sha256.slice(0, 8), approver: "max", method: "cli" });
+  approveSigned(db, out.proposal.proposal_id, new Date(), "max");
   return out;
 }
 
@@ -136,7 +137,7 @@ describe("rollback drill: payments", () => {
 
   it("a ledger restored from before the payout plans it again under the same request id, and the bank refuses the second", async () => {
     const awx = new LiveLikeAirwallex();
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await seedTreasury(db, awx, awx);
     const backup = db.serialize();
     const first = await planAndApprove(db, awx);

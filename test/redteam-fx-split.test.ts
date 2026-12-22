@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeFxConversion } from "../src/executors/fxConversion.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
@@ -25,7 +26,7 @@ const fx = (id: string, buy: string, sell: string, at = NOW, buyCurrency = "EUR"
 }) as unknown as Terms;
 
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

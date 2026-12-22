@@ -19,7 +19,6 @@ import { prepareDb } from "../src/db/migrate.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { toCents } from "../src/lib/money.js";
-import { decide } from "../src/policy/approvals.js";
 import { holdPayout } from "../src/policy/payoutLock.js";
 import { chaos } from "../src/policy/saga.js";
 import type { PlatformFields, SupplierPaymentTerms } from "../src/payouts/plan.js";
@@ -29,6 +28,7 @@ import { UK } from "./fakes/fxInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
 import { standInBank } from "./support/standInBank.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 const now = new Date();
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
@@ -52,10 +52,7 @@ beforeEach(async () => {
 });
 afterEach(() => { chaos.at = null; rmSync(dir, { recursive: true, force: true }); });
 
-const approve = (id: string) => {
-  const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
-  decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
-};
+const approve = (id: string) => { approveSigned(db, id, now); };
 async function ingest(text: string, filename: string): Promise<string> {
   const out = await ingestDocument(db, deps, { bytes: await pdfOf(text), filename, source: "upload" });
   if (out.kind !== "invoice") throw new Error(out.kind);

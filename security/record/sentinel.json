@@ -1,27 +1,27 @@
 {
   "schema": "purser.sentinel-posture/v1",
   "method": "purser.sentinel-method/v1 (2026-12-04)",
-  "as_of": "2026-12-13",
+  "as_of": "2026-12-22",
   "scores": {
     "design": 100,
-    "operation": 52,
+    "operation": 36,
     "findings": {
-      "score": 40,
+      "score": 20,
       "status": "attention",
       "weakest": "post-quantum",
       "rule": "purser.sentinel-score/v1 (2026-12-04)",
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 6,
-        "low": 33,
+        "medium": 7,
+        "low": 41,
         "info": 18
       }
     }
   },
   "counts": {
-    "live": 9,
-    "integrated": 8,
+    "live": 6,
+    "integrated": 11,
     "in-progress": 0,
     "planned": 0
   },
@@ -45,11 +45,11 @@
             "what": "the deployed test preview refused one cent more under the same signature",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 11 day(s) old)",
+            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 20 day(s) old)",
             "record": {
               "path": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json",
               "date": "2026-12-02",
-              "age_days": 11,
+              "age_days": 20,
               "fresh_days": 30,
               "stale": false
             }
@@ -65,8 +65,8 @@
       "records": [
         {
           "path": "docs/zero-trust/report.json",
-          "date": "2026-12-10",
-          "age_days": 3,
+          "date": "2026-12-22",
+          "age_days": 0,
           "fresh_days": 30,
           "stale": false
         }
@@ -92,11 +92,11 @@
             "what": "a passkey signed the exact terms on the deployed test preview",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 11 day(s) old)",
+            "detail": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json (2026-12-02, 20 day(s) old)",
             "record": {
               "path": "docs/evidence/live-check-2026-12-02/try-walk-1440-light.json",
               "date": "2026-12-02",
-              "age_days": 11,
+              "age_days": 20,
               "fresh_days": 30,
               "stale": false
             }
@@ -369,7 +369,7 @@
       "name": "Post-quantum TLS",
       "defence": "post-quantum",
       "weight": 6,
-      "status": "live",
+      "status": "integrated",
       "design": {
         "complete": true,
         "present": 4,
@@ -377,7 +377,7 @@
         "missing": []
       },
       "operation": {
-        "verified": true,
+        "verified": false,
         "checks": [
           {
             "what": "the nightly measurement workflow",
@@ -389,14 +389,14 @@
           {
             "what": "a measurement of the public hosts negotiating X25519MLKEM768",
             "kind": "record",
-            "ok": true,
-            "detail": "docs/evidence/pq-tls-2026-12-04-auth.jsonl (2026-12-04, 9 day(s) old)",
+            "ok": false,
+            "detail": "docs/evidence/pq-tls-2026-12-04-auth.jsonl is 18 day(s) old, more than 14",
             "record": {
               "path": "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
               "date": "2026-12-04",
-              "age_days": 9,
+              "age_days": 18,
               "fresh_days": 14,
-              "stale": false
+              "stale": true
             }
           }
         ],
@@ -404,9 +404,11 @@
       },
       "points": {
         "design": 6,
-        "operation": 6
+        "operation": 0
       },
-      "reasons": [],
+      "reasons": [
+        "not live: a measurement of the public hosts negotiating X25519MLKEM768: docs/evidence/pq-tls-2026-12-04-auth.jsonl is 18 day(s) old, more than 14"
+      ],
       "records": [],
       "owner_step": "Keep the nightly measurement running and commit its record (the owner merges the workflow's record)."
     },
@@ -429,11 +431,11 @@
             "what": "an anchor head logged in Sigstore Rekor",
             "kind": "record",
             "ok": true,
-            "detail": "docs/transparency/entries/2026-11-26-rekor-4128274903.json (2026-11-26, 17 day(s) old)",
+            "detail": "docs/transparency/entries/2026-11-26-rekor-4128274903.json (2026-11-26, 26 day(s) old)",
             "record": {
               "path": "docs/transparency/entries/2026-11-26-rekor-4128274903.json",
               "date": "2026-11-26",
-              "age_days": 17,
+              "age_days": 26,
               "fresh_days": 30,
               "stale": false
             }
@@ -475,11 +477,11 @@
             "what": "a kill-switch drill rehearsed the cut-over",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/crypto-drill-2026-12-04.json (2026-12-04, 9 day(s) old)",
+            "detail": "docs/evidence/crypto-drill-2026-12-04.json (2026-12-04, 18 day(s) old)",
             "record": {
               "path": "docs/evidence/crypto-drill-2026-12-04.json",
               "date": "2026-12-04",
-              "age_days": 9,
+              "age_days": 18,
               "fresh_days": 90,
               "stale": false
             }
@@ -500,7 +502,7 @@
       "name": "Held-out AI evaluation",
       "defence": "ai-defences",
       "weight": 5,
-      "status": "live",
+      "status": "integrated",
       "design": {
         "complete": true,
         "present": 6,
@@ -508,7 +510,7 @@
         "missing": []
       },
       "operation": {
-        "verified": true,
+        "verified": false,
         "checks": [
           {
             "what": "the weekly held-out round",
@@ -520,14 +522,14 @@
           {
             "what": "a held-out run on the pinned models",
             "kind": "record",
-            "ok": true,
-            "detail": "docs/evals/adversarial-v17.json (2026-11-21, 22 day(s) old)",
+            "ok": false,
+            "detail": "docs/evals/adversarial-v17.json is 31 day(s) old, more than 30",
             "record": {
               "path": "docs/evals/adversarial-v17.json",
               "date": "2026-11-21",
-              "age_days": 22,
+              "age_days": 31,
               "fresh_days": 30,
-              "stale": false
+              "stale": true
             }
           }
         ],
@@ -535,9 +537,11 @@
       },
       "points": {
         "design": 5,
-        "operation": 5
+        "operation": 0
       },
-      "reasons": [],
+      "reasons": [
+        "not live: a held-out run on the pinned models: docs/evals/adversarial-v17.json is 31 day(s) old, more than 30"
+      ],
       "records": [],
       "owner_step": "Merge the continuous held-out round (heldout-continuous), set its key in the workflow's environment and let the weekly run write its record (the owner)."
     },
@@ -567,11 +571,11 @@
             "what": "TLC's run of the approval model",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/formal-approval-model.json (2026-12-04, 9 day(s) old)",
+            "detail": "docs/evidence/formal-approval-model.json (2026-12-04, 18 day(s) old)",
             "record": {
               "path": "docs/evidence/formal-approval-model.json",
               "date": "2026-12-04",
-              "age_days": 9,
+              "age_days": 18,
               "fresh_days": 60,
               "stale": false
             }
@@ -588,7 +592,7 @@
         {
           "path": "docs/evidence/formal-approval-model.json",
           "date": "2026-12-04",
-          "age_days": 9,
+          "age_days": 18,
           "fresh_days": 60,
           "stale": false
         }
@@ -600,7 +604,7 @@
       "name": "Supply chain",
       "defence": "supply-chain",
       "weight": 5,
-      "status": "live",
+      "status": "integrated",
       "design": {
         "complete": true,
         "present": 4,
@@ -608,7 +612,7 @@
         "missing": []
       },
       "operation": {
-        "verified": true,
+        "verified": false,
         "checks": [
           {
             "what": "CI's jobs behind Harden-Runner",
@@ -620,14 +624,14 @@
           {
             "what": "the OpenSSF Scorecard as read",
             "kind": "record",
-            "ok": true,
-            "detail": "docs/evidence/scorecard.json (2026-11-20, 23 day(s) old)",
+            "ok": false,
+            "detail": "docs/evidence/scorecard.json is 32 day(s) old, more than 30",
             "record": {
               "path": "docs/evidence/scorecard.json",
               "date": "2026-11-20",
-              "age_days": 23,
+              "age_days": 32,
               "fresh_days": 30,
-              "stale": false
+              "stale": true
             }
           }
         ],
@@ -635,9 +639,11 @@
       },
       "points": {
         "design": 5,
-        "operation": 5
+        "operation": 0
       },
-      "reasons": [],
+      "reasons": [
+        "not live: the OpenSSF Scorecard as read: docs/evidence/scorecard.json is 32 day(s) old, more than 30"
+      ],
       "records": [],
       "owner_step": "Read the Scorecard again and commit it (npm run scorecard, the owner)."
     },
@@ -660,11 +666,11 @@
             "what": "the deployed preview's /v1/health reporting its security log",
             "kind": "record",
             "ok": true,
-            "detail": "docs/evidence/live-check-2026-12-02/api-smoke.json (2026-12-02, 11 day(s) old)",
+            "detail": "docs/evidence/live-check-2026-12-02/api-smoke.json (2026-12-02, 20 day(s) old)",
             "record": {
               "path": "docs/evidence/live-check-2026-12-02/api-smoke.json",
               "date": "2026-12-02",
-              "age_days": 11,
+              "age_days": 20,
               "fresh_days": 30,
               "stale": false
             }
@@ -723,8 +729,63 @@
       "owner_step": "Finish the owner's go-live items (docs/go-live.md: domain, Cloudflare account, Airwallex production review), fill the production configuration and commit docs/evidence/live/go-live-<date>.json (the owner)."
     }
   ],
-  "alarms": [],
-  "previous": "2026-12-11",
+  "alarms": [
+    {
+      "id": "status-down:held-out-evals",
+      "kind": "status-down",
+      "severity": "high",
+      "layer": "held-out-evals",
+      "subject": "Held-out AI evaluation",
+      "detail": "live on 2026-12-13, integrated now: not live: a held-out run on the pinned models: docs/evals/adversarial-v17.json is 31 day(s) old, more than 30",
+      "owner_step": "Merge the continuous held-out round (heldout-continuous), set its key in the workflow's environment and let the weekly run write its record (the owner)."
+    },
+    {
+      "id": "status-down:pq-tls",
+      "kind": "status-down",
+      "severity": "high",
+      "layer": "pq-tls",
+      "subject": "Post-quantum TLS",
+      "detail": "live on 2026-12-13, integrated now: not live: a measurement of the public hosts negotiating X25519MLKEM768: docs/evidence/pq-tls-2026-12-04-auth.jsonl is 18 day(s) old, more than 14",
+      "owner_step": "Keep the nightly measurement running and commit its record (the owner merges the workflow's record)."
+    },
+    {
+      "id": "status-down:supply-chain",
+      "kind": "status-down",
+      "severity": "high",
+      "layer": "supply-chain",
+      "subject": "Supply chain",
+      "detail": "live on 2026-12-13, integrated now: not live: the OpenSSF Scorecard as read: docs/evidence/scorecard.json is 32 day(s) old, more than 30",
+      "owner_step": "Read the Scorecard again and commit it (npm run scorecard, the owner)."
+    },
+    {
+      "id": "record-stale:held-out-evals:docs/evals/adversarial-v17.json",
+      "kind": "record-stale",
+      "severity": "medium",
+      "layer": "held-out-evals",
+      "subject": "docs/evals/adversarial-v17.json",
+      "detail": "31 day(s) old, its window is 30",
+      "owner_step": "Merge the continuous held-out round (heldout-continuous), set its key in the workflow's environment and let the weekly run write its record (the owner)."
+    },
+    {
+      "id": "record-stale:pq-tls:docs/evidence/pq-tls-2026-12-04-auth.jsonl",
+      "kind": "record-stale",
+      "severity": "medium",
+      "layer": "pq-tls",
+      "subject": "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
+      "detail": "18 day(s) old, its window is 14",
+      "owner_step": "Keep the nightly measurement running and commit its record (the owner merges the workflow's record)."
+    },
+    {
+      "id": "record-stale:supply-chain:docs/evidence/scorecard.json",
+      "kind": "record-stale",
+      "severity": "medium",
+      "layer": "supply-chain",
+      "subject": "docs/evidence/scorecard.json",
+      "detail": "32 day(s) old, its window is 30",
+      "owner_step": "Read the Scorecard again and commit it (npm run scorecard, the owner)."
+    }
+  ],
+  "previous": "2026-12-13",
   "probed": false,
   "visuals": {
     "money-path": "live",
@@ -736,12 +797,12 @@
     "code-transparency": "integrated",
     "payment-controls": "integrated",
     "byok": "integrated",
-    "pq-tls": "live",
+    "pq-tls": "integrated",
     "anchoring": "live",
     "crypto-agility": "live",
-    "held-out-evals": "live",
+    "held-out-evals": "integrated",
     "formal-model": "live",
-    "supply-chain": "live",
+    "supply-chain": "integrated",
     "runtime-signals": "live",
     "go-live": "integrated"
   },

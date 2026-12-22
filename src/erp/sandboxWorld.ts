@@ -31,7 +31,7 @@ import { WORLD } from "../e2e/world.js";
 import { executeInvoicePayment } from "../executors/invoicePayment.js";
 import { executeSupplierPayment } from "../executors/supplierPayment.js";
 import { syncLedger } from "../ledger/feed.js";
-import { decide } from "../policy/approvals.js";
+import { drillPasskey } from "../e2e/drillPasskey.js";
 import { chargeInWindow, ingestCardTransaction, setupCards } from "../policy/cards.js";
 import { FakeAirwallex } from "../redteam/airwallex.js";
 import { FakePayeeNames } from "../airwallex/payeeName.js";
@@ -84,10 +84,9 @@ export async function buildSandboxWorld(db: DB, dir: string, now = new Date()): 
   // Stand-in test money on the stand-in bank account: enough for the one payout and its stand-in fee.
   awx.bal.EUR.availableCents = 100_000;
   const deps: InboxDeps = { dir: join(dir, "ap"), reader: parserOnly, now: () => now };
-  const approve = (proposalId: string) => {
-    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string };
-    decide(db, { proposalId, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
-  };
+  // The test world's CFO: a software passkey enrolled in this new ledger, no person's Face ID.
+  const signs = await drillPasskey(db, "cfo", now);
+  const approve = (proposalId: string) => signs(db, proposalId, now);
 
   const sources = sandboxInvoices();
   const ids: string[] = [];
@@ -100,7 +99,7 @@ export async function buildSandboxWorld(db: DB, dir: string, now = new Date()): 
       const req = requestPayeeAddForInvoice(db, id, "treasury", now);
       recordPayeeAddVerification(db, req.add_id, { by: "the CFO (test world)", how: "test world: the fictional supplier's bank details as on its own invoice; no real supplier exists to call", actor: "human", address: { street: "Teststraat 2", city: "Amsterdam", postcode: "1011 AB" } }, now);
       const p = await checkThenProposePayeeAdd(db, standInBank, req.add_id, "treasury", now);
-      approve(p.proposal_id);
+      await approve(p.proposal_id);
       await executePayeeAdd(db, awx, p.proposal_id, { now: () => now }, now);
     }
     if (apInvoice(db, id)!.status !== "ready") throw new Error(`${inv.filename} is ${apInvoice(db, id)!.status} after its supplier was approved, not ready`);
@@ -111,7 +110,7 @@ export async function buildSandboxWorld(db: DB, dir: string, now = new Date()): 
     const out = await payApInvoice(db, awx, id, now);
     if (out.kind !== "proposed") throw new Error(`${id} was not proposed for payment: ${JSON.stringify(out).slice(0, 300)}`);
     if (apInvoice(db, id)!.invoice_no !== PAID_INVOICE) continue;
-    approve(out.proposal.proposal_id);
+    await approve(out.proposal.proposal_id);
     if (out.proposal.kind === "invoice_payment") await executeInvoicePayment(db, awx, awx, out.proposal.proposal_id);
     else await executeSupplierPayment(db, awx, awx, out.proposal.proposal_id, () => now);
   }

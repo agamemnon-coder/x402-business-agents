@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { buildAuditReport, refusalRule, reportLines, type AuditReport } from "../src/audit/report.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal } from "../src/policy/approvals.js";
 
@@ -36,7 +37,7 @@ describe("each decision's rule and outcome", () => {
   const terms = (kind: string, id: string, extra: Record<string, unknown> = {}) => ({ schema: TERMS_SCHEMA, kind, proposal_id: id, expires_at: "2026-11-19T11:00:00Z", ...extra }) as unknown as Terms;
 
   it("the emergency stop and a card limit have their own rule; a kind with no rule needs a person", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     createProposal(db, { terms: terms("policy_change", "P-0001", { changes: [{ key: "freeze", label: "Stop", from: "on", to: "off" }], reason: "r" }), createdBy: "human" }, t0);
     createProposal(db, { terms: terms("policy_change", "P-0002", { changes: [{ key: "card.sourcing.per_tx", label: "Card", from: "30.00", to: "20.00" }], reason: "r" }), createdBy: "human" }, t0);
     createProposal(db, { terms: terms("policy_change", "P-0003", { changes: [{ key: "cap.sourcing", label: "Cap", from: "0.03", to: "0.02" }], reason: "r" }), createdBy: "human" }, t0);
@@ -51,7 +52,7 @@ describe("each decision's rule and outcome", () => {
   });
 
   it("the outcome of a proposal in every state, from its executed row, its failure or its status", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const cases: [string, string, Record<string, unknown> | null, string][] = [
       ["P-0001", "EXECUTED", { steps: 2, query_price: "0.05" }, "executed: 2 mandate steps, query price 0.05"],
       ["P-0002", "EXECUTED", { steps: 1 }, "executed: 1 mandate steps"],

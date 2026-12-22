@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide, expireDue, nextProposalId } from "../src/policy/approvals.js";
 import { useDocStore } from "../src/ap/docStore.js";
@@ -51,7 +52,7 @@ const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals
 
 describe("a clock set back cannot revive an expired approval", () => {
   it("without a verified time, the local clock decides (the control case)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const id = payment(db, at(60), T0);
     approveSigned(db, id, T0);
     beginExecution(db, id, () => {}, at(30));
@@ -59,7 +60,7 @@ describe("a clock set back cannot revive an expired approval", () => {
   });
 
   it("with a verified floor two hours on, an approval that expired after one hour stays expired at a clock showing 30 minutes", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const id = payment(db, at(60), T0);
     approveSigned(db, id, T0);
     const r = await refresh(db, servers(() => at(120).getTime()), at(30));
@@ -69,7 +70,7 @@ describe("a clock set back cannot revive an expired approval", () => {
   });
 
   it("an approval that arrives with a clock set back is too late, and expireDue sees the floor too", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const late = payment(db, at(60), T0);
     const listed = payment(db, at(60), T0);
     await refresh(db, servers(() => at(120).getTime()), at(30));
@@ -94,7 +95,7 @@ describe("a clock set back cannot revive an expired approval", () => {
   });
 
   it("a floor from a bundle measured elsewhere (the runner for an engine) is verified again before it counts", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const s = servers(() => at(120).getTime());
     const m = await measure(s.map((x) => x.server), fakeTransport(s), { monotonic: () => performance.now() });
     const bundle = proofBundleOf(m);
@@ -106,7 +107,7 @@ describe("a clock set back cannot revive an expired approval", () => {
 
 describe("a clock set forward cannot end a cancel window early", () => {
   it("the verified ceiling holds the wait: true time is one minute after approval though the clock says twenty", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '10', ?)").run(COOLDOWN_KEY, T0.toISOString());
     const id = payment(db, at(90), T0);
     approveSigned(db, id, T0);
@@ -120,7 +121,7 @@ describe("time.secure_required: no quorum, nothing begins", () => {
   const required = (db: DB) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(SECURE_TIME_REQUIRED, T0.toISOString());
 
   it("refuses without a measurement, refuses after one without a quorum, and begins after one with a quorum", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     const id = payment(db, at(60), T0);
     approveSigned(db, id, T0);
@@ -136,7 +137,7 @@ describe("time.secure_required: no quorum, nothing begins", () => {
   });
 
   it("a server a day ahead is outvoted: the floor is the honest servers', and a live approval still runs", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     const id = payment(db, at(60), T0);
     approveSigned(db, id, T0);
@@ -169,7 +170,7 @@ describe("time.secure_required: no quorum, nothing begins", () => {
   // secure time off alone, on the CFO's passkey, runs without a quorum (tested below), so proof-layer-2's case of it
   // being refused is not kept; a stop bundled with a loosening change still is, as here.
   it("a policy change that loosens anything else (a stop bundled with a looser four-eyes limit) is refused without a quorum, as a payment is", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     const mixed = policyChange(db, [{ key: "freeze", from: "off", to: "on" }, { key: "approval.four_eyes_eur", from: "1000.00", to: "" }]);
     approveSigned(db, mixed, T0);
@@ -178,7 +179,7 @@ describe("time.secure_required: no quorum, nothing begins", () => {
   });
 
   it("the emergency stop runs without a quorum: a policy change that only tightens is never held by the time gate", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     const stop = policyChange(db, [{ key: "freeze", from: "off", to: "on" }]);
     approveSigned(db, stop, T0);
@@ -197,7 +198,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
   const change = (db: DB, changes: { key: string; to: string }[]) => proposePolicyChange(db, { changes, reason: "incident" }, "human", T0).proposal_id;
 
   it("with no quorum, the CFO's emergency stop runs, and a payment is still refused", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     const pay = payment(db, at(60), T0);
     approveSigned(db, pay, T0);
@@ -212,7 +213,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
   it("with no quorum, a pause runs with its chain", async () => {
     process.env.KIT11_AGENTS = "on";
     try {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       required(db);
       const calls: string[] = [];
       const chain: PauseChain = {
@@ -235,7 +236,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
   });
 
   it("with no quorum, switching secure time off runs on the CFO's passkey", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     const off = change(db, [{ key: SECURE_TIME_REQUIRED, to: "off" }]);
     approveSigned(db, off, T0);
@@ -244,7 +245,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
   });
 
   it("refused: switching secure time off without a passkey, or together with another loosening", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     required(db);
     // No passkey enrolled, so a typed approval is accepted by decide(): it is still no passkey, and it waits.
     const typed = change(db, [{ key: SECURE_TIME_REQUIRED, to: "off" }]);
@@ -264,7 +265,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
   });
 
   it("Purser Cloud's engine measures no Roughtime, so it refuses to switch secure time on, and says why", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const kept = new Map<string, Buffer>();
     useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => kept.get(path)! });
     const bank = standInBank({ load: () => null, save: () => {} });
@@ -272,7 +273,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
     expect(secureTimeUnavailable(db)).toBe(SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     expect(() => change(db, [{ key: SECURE_TIME_REQUIRED, to: "on" }])).toThrow(`cannot be switched on here: ${SECURE_TIME_UNAVAILABLE_IN_ENGINE}`);
     // A runner's ledger can.
-    const runner = openDb(":memory:");
+    const runner = permitTypedApprovals(openDb(":memory:"));
     expect(secureTimeUnavailable(runner)).toBeNull();
     expect(change(runner, [{ key: SECURE_TIME_REQUIRED, to: "on" }])).toMatch(/^P-/);
   });
@@ -280,7 +281,7 @@ describe("time.secure_required never blocks the emergency stop or a pause (4 Dec
 
 describe("audit timestamps", () => {
   it("a row stamped before a verified floor recorded earlier in the chain is listed", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await refresh(db, servers(() => at(120).getTime()), at(120));
     audit(db, "system", "test.after", null, {}, at(30));
     audit(db, "system", "test.honest", null, {}, at(121));

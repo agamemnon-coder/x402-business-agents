@@ -13,6 +13,7 @@ import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { decide } from "../src/policy/approvals.js";
 import type { SupplierPaymentTerms } from "../src/payouts/plan.js";
@@ -34,7 +35,7 @@ let awx: FakeAirwallex;
 let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "sp-holds-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

@@ -14,6 +14,7 @@ import { proposeInvoicePayment, seedTreasury, type InvoicePaymentTerms } from ".
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import type { SandboxSim, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, FEE_RETRY } from "../src/executors/invoicePayment.js";
 import { fromCents, toCents } from "../src/lib/money.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
@@ -38,7 +39,7 @@ afterEach(() => {
  * proposed (Purser's fee switched on); `edit` changes its terms before anyone signs (the hash the CFO approves is theirs).
  */
 async function approved(o: { edit?: (t: InvoicePaymentTerms) => InvoicePaymentTerms; before?: (db: DB, awx: FakeAirwallex) => Promise<void> } = {}) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   await o.before?.(db, awx);

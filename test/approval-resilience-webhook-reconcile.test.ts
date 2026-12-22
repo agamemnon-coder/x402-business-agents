@@ -19,6 +19,7 @@ import Database from "better-sqlite3";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank, type BankStore } from "../src/engine/standInBank.js";
 import { execute } from "../src/executors/index.js";
@@ -79,7 +80,7 @@ function memoryVault(): VaultSink {
 
 /** One company's engine over the stand-in bank, as test/approval-resilience.test.ts builds it. */
 function company() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const docs = memoryDocs();
   useDocStore(db, docs);
   const bankStore: BankStore & { text: string | null } = { text: null, load() { return this.text; }, save(text: string) { this.text = text; } };
@@ -368,7 +369,7 @@ describe("D for a supplier payment (payables in any currency, src/executors/supp
     const parser: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
     const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "webhook-adopt-"));
     try {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       const awx = new FakeAirwallex();
       await seedTreasury(db, awx, awx);
       setSetting(db, "human", "eur_obligations", "0.00");

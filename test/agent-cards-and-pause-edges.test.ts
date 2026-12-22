@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cardSetSummary, classifyAgentCards, type CardLite } from "../src/airwallex/agentCardSet.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
@@ -32,7 +33,7 @@ describe("each agent's card set", () => {
 
 describe("pausing an agent", () => {
   let db: DB;
-  beforeEach(() => { process.env.KIT11_AGENTS = "on"; db = openDb(":memory:"); });
+  beforeEach(() => { process.env.KIT11_AGENTS = "on"; db = permitTypedApprovals(openDb(":memory:")); });
   afterEach(() => { delete process.env.KIT11_AGENTS; });
   const approve = (id: string) => {
     const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };

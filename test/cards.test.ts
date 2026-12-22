@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { buyPlan, proposeCardRaise } from "../src/agents/cardBuyer.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { cardSpendCents, ingestCardTransaction, pollCardTransactions, setupCards, syncCardsAfterPolicy, syncCards, syncCardsIfChanged } from "../src/policy/cards.js";
@@ -20,7 +21,7 @@ describe("a company card per agent (K2)", () => {
   let db: DB;
   let awx: FakeIssuing;
   beforeEach(() => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeIssuing();
     awx.clock = () => now.getTime();
   });
@@ -69,7 +70,7 @@ describe("a company card per agent (K2)", () => {
     db.prepare("INSERT INTO metal_accounts (address, role) VALUES ('0x00000000000000000000000000000000000AbC12', 'business')").run();
     await setupCards(db, awx, now);
     expect(awx.cards[0]!.nickname).toBe("sourcing agent: warehouse and data software (0abc12)");
-    const other = openDb(":memory:");
+    const other = permitTypedApprovals(openDb(":memory:"));
     other.prepare("INSERT INTO metal_accounts (address, role) VALUES ('0x00000000000000000000000000000000000DeF34', 'business')").run();
     await setupCards(other, awx, now);
     expect(awx.cards).toHaveLength(6);

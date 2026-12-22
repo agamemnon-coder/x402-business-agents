@@ -12,6 +12,7 @@ import { publicInvoice } from "../src/ap/public.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { eventWords } from "../src/engine/recordsPdf.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -44,7 +45,7 @@ async function company() {
   const clock = { now: T0 };
   const kept = new Map<string, Buffer>();
   const docs: DocStore = { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   useDocStore(db, docs);
   const bank = new FakeAirwallex();
   const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank } as never, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Read Again Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES, now: () => clock.now });

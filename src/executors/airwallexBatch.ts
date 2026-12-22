@@ -21,6 +21,7 @@
 //  followAirwallexBatch reads it back later (GET only) and records each booked transfer id on its payout row.
 
 import { submitSealRefusal, type SealedTerms } from "../policy/submitSeal.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -331,6 +332,10 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
     let read: AwxBatchItem[] = [];
     if (batch.status === "DRAFTING") {
+      // The batch's approval itself, before anything is added: a restart may be here to look up a batch begun on an
+      // approval that does not stand (hashFirst). A draft is deleted; past DRAFTING it is adopted, below.
+      const stopped = signerStopped(db, batchId);
+      if (stopped) return await refuse(batch, [stopped], []);
       // 4: the items (≤ 100 per call; a Purser batch holds at most 50). A repeated request_id is ignored by Airwallex.
       const items = lines.map((l) => itemOf(l, sha));
       for (let i = 0; i < items.length; i += 100) batch = await rails.batches.addItems(batch.id, items.slice(i, i + 100));
@@ -346,7 +351,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       });
       if (differences.length) return await refuse(batch, differences, read);
       // The holds, the payee and each line's expiry, again just before submit (several calls have passed).
-      const late = lines.map((l) => lineRefusalNow(db, l, now())).filter((x): x is string => !!x);
+      const late = [...lines.map((l) => lineRefusalNow(db, l, now())), signerStopped(db, batchId)].filter((x): x is string => !!x);
       if (late.length) return await refuse(batch, late, read);
       // 6: submit.
       batch = await rails.batches.submitBatch(batch.id);
@@ -396,6 +401,9 @@ async function findOrCreate(db: DB, rail: BatchTransferRail, batchId: string, re
     const found = await rail.findBatchByRequestId(requestId);
     if (found) { audit(db, "awx-executor", "awx_batch.adopted", found.id, { batch_id: batchId, request_id: requestId }); return found; }
   }
+  // Nothing at Airwallex under its request id: a new batch is made only on an approval that stands now.
+  const stopped = signerStopped(db, batchId);
+  if (stopped) throw new Error(`${stopped}; no batch is created at Airwallex`);
   try {
     return await rail.createBatch({ requestId, name: `Purser ${batchId} (${n} invoices)`, metadata: { approval_sha256: sha, purser_batch: batchId } });
   } catch (err) {

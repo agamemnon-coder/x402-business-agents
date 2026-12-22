@@ -5,6 +5,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { bookCredit } from "../src/agents/sweep.js";
 import { verifyAuditChain } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { setSetting } from "../src/world/settings.js";
@@ -13,7 +14,7 @@ import { FakeAirwallex, SANDBOX_SWIFT_FEE_CENTS } from "./fakes/airwallex.js";
 const text = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt", import.meta.url), "utf8");
 
 async function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   return { db, awx };

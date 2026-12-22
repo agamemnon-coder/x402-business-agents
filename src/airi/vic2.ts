@@ -167,8 +167,8 @@ const setting = (db: DB, key: string) => (db.prepare("SELECT value FROM settings
 /** Live: the CFO's passkey (Face ID). Dry: the labelled stand-in, and nothing else. */
 function signedBy(mode: "dry" | "live", a: Approval | null): { ok: boolean; how: string } {
   if (!a || a.decision !== "APPROVED") return { ok: false, how: a ? a.decision.toLowerCase() : "no decision" };
-  if (mode === "live") return { ok: a.method === "passkey", how: a.method === "passkey" ? `the CFO's Face ID (passkey) at ${a.created_at}` : `method ${a.method}, not a passkey` };
-  const stand = a.method === "cli" && a.approver.startsWith("dry-run stand-in");
+  if (mode === "live") return { ok: a.method === "passkey" && !a.approver.startsWith("dry-run stand-in"), how: a.method === "passkey" ? `the CFO's Face ID (passkey) at ${a.created_at}` : `method ${a.method}, not a passkey` };
+  const stand = a.method === "passkey" && a.approver.startsWith("dry-run stand-in");
   return { ok: stand, how: stand ? "a stand-in approval (dry run, not Face ID)" : `method ${a.method} by ${a.approver}` };
 }
 

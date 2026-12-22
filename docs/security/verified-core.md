@@ -31,15 +31,16 @@ allocation, no I/O, `#![forbid(unsafe_code)]`:
   resume of EXECUTING); an approval on record; the hash (stored terms = hash column = approved hash); the signature
   (a sealed passkey, ACTIVE while the payment has not begun, active in a consistent approver-key log, of a type the
   tenant allows, every leg its type needs over exactly the challenge, as many people as the approval names or four
-  eyes needs; or a code approval within the limit to pay alone; or a typed prefix while no passkey was ever enrolled);
+  eyes needs; or a code approval within the limit to pay alone; or a typed prefix while no passkey was ever enrolled:
+  the TypeScript refuses it always since 22 December, `src/policy/typedApproval.ts`, and the core does not yet);
   the notary quorum; the new-payee cooling-off; another live payout for the same bill. A payment whose payout may be
   out keeps the signatures it began on but `may_send` is false (`signerStopped`): it may adopt that payout, never send.
 
 **Not ported** (the TypeScript checks them; the core neither checks nor claims them): the canary, the hub gate, the
 payee check of v2 terms, the second channel, the measured engine, the AP2 mandate chain, the browser-confirmed (SPC)
 rule, the high-risk security key, batches and `owners_execute` (refused as `NotPorted`), and `loosens()` (the caller
-states whether a policy change loosens). Where the core differs on purpose it is stricter: a typed prefix counts only
-with no passkey row at all; at most two keys of one approval are read; a payee with no record is refused here, where
+states whether a policy change loosens). Where the core differs on purpose it is stricter, except on a typed prefix, which
+it still counts with no passkey row at all and the TypeScript never does (22 December); at most two keys of one approval are read; a payee with no record is refused here, where
 the TypeScript refuses it in the executor's precondition (`src/executors/invoicePayment.ts`, "no longer the active
 account").
 

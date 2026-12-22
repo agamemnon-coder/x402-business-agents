@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import { decide } from "../src/policy/approvals.js";
@@ -41,7 +42,7 @@ class Flaky extends MidFlight {
 
 async function approved() {
   const awx = new Flaky();
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
   if (out.kind !== "proposed") throw new Error(out.reason);

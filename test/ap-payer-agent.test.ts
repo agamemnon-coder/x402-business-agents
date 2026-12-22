@@ -22,6 +22,7 @@ import { audit } from "../src/audit/log.js";
 import { MODELS } from "../src/claude/reader.js";
 import { agentStats } from "../src/dashboard/agentStats.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { payoutBeneficiary } from "../src/payouts/plan.js";
 import { decide } from "../src/policy/approvals.js";
@@ -63,7 +64,7 @@ let deps: InboxDeps;
 beforeEach(async () => {
   process.env.KIT11_AP_AGENTS = "on";
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-payer-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   // The Checker has no Claude here: code's checks decide each invoice, labelled as the fallback.

@@ -20,6 +20,7 @@ import { sandboxPayout } from "../cloud/src/engine/livePayout.js";
 import { HeldBeforeCreate, RoutedRail, type ActGuard, type Rails3 } from "../src/airwallex/routedRail.js";
 import type { Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { railStop, STOP_WORDS } from "../src/policy/emergencyStop.js";
 import { BLOCKED_EVENT } from "../src/policy/blocked.js";
 import { decide } from "../src/policy/approvals.js";
@@ -258,7 +259,7 @@ describe("the rail asks the stop once more, immediately before every create", ()
     return { rail: rail as unknown as Rails3, creates };
   }
   function setup() {
-    const db: DB = openDb(":memory:");
+    const db: DB = permitTypedApprovals(openDb(":memory:"));
     const sim = bank(""), awx = bank("AWX-");
     const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
     const spent: string[] = [], released: string[] = [];
@@ -294,7 +295,7 @@ describe("the rail asks the stop once more, immediately before every create", ()
 
 describe("an executor on the routed rail, the stop landing after its own last check", () => {
   it("nothing is created, the payout row is closed (not left under way), the holds are released and the payment FAILED", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     const bill = readFileSync("fixtures/bergtex-invoice-BTX-2026-11.txt", "utf8");
@@ -321,7 +322,7 @@ describe("an executor on the routed rail, the stop landing after its own last ch
 
 describe("/try's sandbox mirror of a paid payment asks the stop last", () => {
   it("while the stop is on, nothing is sent to the Airwallex sandbox and the skip is audited", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const kept = new Map<string, string>();
     const asked: unknown[] = [];
     const sha = "c".repeat(64);

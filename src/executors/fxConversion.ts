@@ -24,6 +24,7 @@ import { stopped } from "../policy/velocity.js";
 import { freeCents } from "../payouts/plan.js";
 import type { FxConversionTerms } from "../treasury/advisor.js";
 import { slippageProblem } from "../treasury/fxCore.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { exponentProblem } from "../lib/currencyExponent.js";
 
 type Rail = Pick<PayoutRail, "balancesAll" | "createQuoteAny" | "createConversionAny" | "findConversionByRequestId">;
@@ -74,7 +75,7 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
       db.prepare("INSERT OR IGNORE INTO fx_quotes (quote_id, pair, buy_amount, sell_amount, client_rate, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(q.quoteId, `${t.sell_currency}/${t.buy_currency}`, fromCents(q.buyAmountCents), fromCents(q.sellAmountCents), q.clientRate, q.validFrom, q.validTo);
       // Nothing converted yet: a hold set since the execution began (the stop, a pause, a revocation) stops the create.
-      const held = fxHoldReason(db, t, now());
+      const held = fxHoldReason(db, t, now()) ?? signerStopped(db, proposalId);
       if (held) {
         audit(db, "awx-executor", "fx.held_before_create", t.conversion_request_id, { proposal_id: proposalId, reason: held, quote_id: q.quoteId, approval_sha256: sha, test_money: true }, now());
         throw new Error(held);

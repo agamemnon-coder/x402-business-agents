@@ -10,6 +10,7 @@ import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { HeldBeforeCreate } from "../src/airwallex/routedRail.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -245,7 +246,7 @@ describe("a payout the freeze stopped before the bank: the row's end state (revi
   const doc = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
   async function approvedPayment() {
     const awx = new FrozenRail();
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await seedTreasury(db, awx, awx);
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(doc), doc);
     if (out.kind !== "proposed") throw new Error(out.reason);

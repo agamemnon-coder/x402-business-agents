@@ -9,6 +9,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, payeeReason, sameTransfer } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { chaos } from "../src/policy/saga.js";
@@ -31,7 +32,7 @@ class DuplicateAnswerAirwallex extends FakeAirwallex {
 }
 
 async function approved(awx: FakeAirwallex) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
   if (out.kind !== "proposed") throw new Error(out.reason);
@@ -248,7 +249,7 @@ describe("the pure checks", () => {
     expect(sameTransfer(found, want, true)).toBe(true);
   });
   it("names a payee missing from the ledger", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(payeeReason(db, { beneficiary_id: "ben-x", beneficiary_name: "Acme" } as never)).toBe("the approved payee ben-x is no longer the active account of Acme (missing); nothing is paid, a new proposal is needed");
   });
 });

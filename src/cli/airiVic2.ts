@@ -52,9 +52,10 @@ if (cmd === "dry") {
     const { runVic2, zeroRail } = await import("../airi/vic2.js");
     const { openDb } = await import("../db/open.js");
     const { StandInAiriClient } = await import("../airi/standIn.js");
-    const { decide } = await import("../policy/approvals.js");
+    const { drillPasskey } = await import("../e2e/drillPasskey.js");
     const { executePolicyChange } = await import("../executors/policyChange.js");
     const db = openDb();
+    const standIn = await drillPasskey(db, "dry-run stand-in (not the CFO)"); // a software passkey in the dry run's own new ledger
     const log = makeLog("DRY  ");
     const attempts: { op: string; by: string }[] = [];
     const rail = zeroRail(new StandInAiriClient(), attempts, log);
@@ -63,7 +64,7 @@ if (cmd === "dry") {
       awaitCfo: async (id, until) => {
         const p = db.prepare("SELECT kind, terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_sha256: string };
         log(`FACE ID    (dry: a stand-in approval of ${id}, not the CFO's Face ID)`);
-        decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not the CFO)", method: "cli" });
+        await standIn(db, id);
         // As the runner would run a policy change right after the Face ID (it runs no Airi purchase in vic-2).
         if (until === "executed" && p.kind === "policy_change") executePolicyChange(db, id);
         return (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;

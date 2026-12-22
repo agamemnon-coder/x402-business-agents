@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
@@ -47,7 +48,7 @@ const alone = (db: DB, id: string) => approveWithinLimit(db, { proposalId: id, l
 
 describe("a payment Purser's code approved within the limit to pay alone", () => {
   it("stands on its record, under a labelled limit in force then that covers the exact amount", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(setSystemDefaultAloneLimit(db, "500.00", NOW)).toBe(true);
     expect(setSystemDefaultAloneLimit(db, "500.00", NOW)).toBe(false);
     const { id } = payment(db, "120.00");
@@ -57,7 +58,7 @@ describe("a payment Purser's code approved within the limit to pay alone", () =>
   });
 
   it("does not stand without its record, with a record over other terms, or with terms changed after", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, "500.00", NOW);
     // An approval row that claims the policy approved it, written straight into the ledger: no record behind it.
     const a = payment(db, "120.00");
@@ -74,7 +75,7 @@ describe("a payment Purser's code approved within the limit to pay alone", () =>
   });
 
   it("does not stand when no limit was in force then, or the amount is above the limit that was", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     // A limit written by hand without its label: no limit was in force at the approval.
     audit(db, "system", SYSTEM_DEFAULT, ALONE_KEY, { key: ALONE_KEY, value: "500.00", label: "set by hand" }, NOW);
     const a = payment(db, "120.00");
@@ -82,7 +83,7 @@ describe("a payment Purser's code approved within the limit to pay alone", () =>
     audit(db, "system", "proposal.within_limit", a.id, { terms_sha256: a.hash }, NOW);
     expect(approvalSignatureRefusal(db, a.id)).toBe(`${a.id}: approved by the policy, but no limit to pay alone was in force then (none signed by the CFO, and no labelled system default)`);
 
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     setSystemDefaultAloneLimit(db2, "500.00", NOW);
     const b = payment(db2, "120.00");
     alone(db2, b.id);
@@ -96,7 +97,7 @@ describe("a payment Purser's code approved within the limit to pay alone", () =>
   });
 
   it("is never one for a kind code does not pay alone, nor for another method", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, "500.00", NOW);
     const r = payment(db, "10.00", "refund_batch");
     expect(alone(db, r.id)).toEqual({ ok: false, reason: `${r.id} is a refund_batch: only an invoice's payment may be paid alone` });
@@ -113,7 +114,7 @@ describe("a payment Purser's code approved within the limit to pay alone", () =>
 
 describe("the limit to pay alone the record puts in force", () => {
   it("only a labelled default or a signed, executed change; a setting written by hand is no limit", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(aloneLimitRecord(db)).toBeNull();
     expect(() => setSystemDefaultAloneLimit(db, "0.00", NOW)).toThrow('a limit to pay alone is a plain amount above zero, not "0.00"');
     expect(() => setSystemDefaultAloneLimit(db, "500", NOW)).toThrow(/plain amount above zero/);
@@ -147,7 +148,7 @@ describe("the limit to pay alone the record puts in force", () => {
 
 describe("a passkey approval's stored signatures", () => {
   async function approved() {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = payment(db, "1850.00");
     const r = await processAssertion(db, item("assertion", { proposal_id: p.id, terms_sha256: p.hash, credential: max.sign({ challenge: challengeFor(p.hash), origin: ORIGIN, rpId: RP, counter: ++counter }) }, p.id), NOW);
@@ -192,7 +193,7 @@ describe("a passkey approval's stored signatures", () => {
 
 describe("a typed hash prefix", () => {
   it("counts only in a ledger where no passkey was enrolled before it; a revoked one still counts against it", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = payment(db, "20.00");
     decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: p.hash.slice(0, 8), approver: "max", method: "cli" }, NOW);
     expect(approvalSignatureRefusal(db, p.id)).toBeNull();

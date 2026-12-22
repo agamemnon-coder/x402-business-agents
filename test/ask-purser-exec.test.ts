@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { executeTaskCard, planTask, proposeTaskCard, readTaskFallback } from "../src/agents/askPurser.js";
 import { summarize } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { cardOf, syncCards } from "../src/policy/cards.js";
 import { decide } from "../src/policy/approvals.js";
 import { fourEyes } from "../src/policy/fourEyes.js";
@@ -20,7 +21,7 @@ const approve = (db: DB, id: string, sha: string) => decide(db, { proposalId: id
 
 describe("a task card proposal", () => {
   it("binds the exact card the CFO approves: kind, merchant categories, amount, end, single use, the message's hash", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposed(db);
     expect(p).toMatchObject({ kind: "task_card", status: "PENDING_APPROVAL", created_by: "treasury" });
     expect(JSON.parse(p.terms_json)).toMatchObject({
@@ -32,7 +33,7 @@ describe("a task card proposal", () => {
   });
 
   it("needs two people above the four-eyes threshold", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposed(db);
     expect(fourEyes(db, p)).toBe(false);
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").run("approval.four_eyes_eur", "200.00", now.toISOString());
@@ -43,7 +44,7 @@ describe("a task card proposal", () => {
 describe("issuing the task card (executeTaskCard)", () => {
   // Breaks if the executor runs without an approval, or issues anything but the approved card.
   it("issues nothing before approval, then exactly the approved single-use card, and records it once", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     const p = proposed(db);
     await expect(executeTaskCard(db, awx, p.proposal_id, now)).rejects.toThrow(/not approved/);
@@ -61,7 +62,7 @@ describe("issuing the task card (executeTaskCard)", () => {
 
   // Breaks if Airwallex's answer is trusted blindly: a card that came back multi-use is frozen and not recorded.
   it("freezes and does not record a card that Airwallex issued with other controls", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     const real = awx.createCard.bind(awx);
     awx.createCard = async (a) => real({ ...a, controls: a.controls ? { ...a.controls, singleUse: false } : undefined });
@@ -74,7 +75,7 @@ describe("issuing the task card (executeTaskCard)", () => {
   });
 
   it("adopts the card already issued when the first answer was lost, instead of issuing a second", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     const p = proposed(db);
     approve(db, p.proposal_id, p.terms_sha256);
@@ -92,7 +93,7 @@ describe("the phone's approval view of a task card", () => {
   // Breaks if the phone shows a task card as "cannot be approved", or hides what the card may pay and until when.
   it("says what the card may pay, how often and until when, with the amount large", async () => {
     const { describeTerms } = await import("../src/approve/client.js");
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const d = describeTerms(JSON.parse(proposed(db).terms_json), {});
     expect(d).toMatchObject({ approvable: true, title: "Task card", big: "250.00", unit: "EUR, one purchase", label: "Flight" });
     expect(d.sentence).toBe(`Issue a single-use virtual card at Airwallex for a flight: one purchase of at most 250.00 EUR at an airline (merchant category 4511), until 12 Nov 2026, 23:59 UTC. For: ${MSG}.`);

@@ -53,8 +53,9 @@ if (cmd === "dry") {
     const { openDb } = await import("../db/open.js");
     const { StandInAiriClient, StandInCheckout } = await import("../airi/standIn.js");
     const { executeAiriPurchase } = await import("../airi/purchase.js");
-    const { decide } = await import("../policy/approvals.js");
+    const { drillPasskey } = await import("../e2e/drillPasskey.js");
     const db = openDb();
+    const standIn = await drillPasskey(db, "dry-run stand-in (not Max)"); // a software passkey in the dry run's own new ledger
     const log = makeLog("DRY  ");
     const calls: { op: string; by: string }[] = [];
     const airi = counted(new StandInAiriClient(), "airi", calls);
@@ -63,9 +64,8 @@ if (cmd === "dry") {
     const rec = await runVic1({
       db, mode: "dry", rail, airi, log,
       awaitCfo: async (id) => {
-        const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
         log(`FACE ID    (dry: a stand-in approval of ${id}, not Max's Face ID)`);
-        decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not Max)", method: "cli" });
+        await standIn(db, id);
         // Under the approval's origin, as the runner's execute() would (D24).
         const { approvalOrigin } = await import("../executors/index.js");
         const { withOrigin } = await import("../provenance/origin.js");

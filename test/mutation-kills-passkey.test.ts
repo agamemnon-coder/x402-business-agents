@@ -19,6 +19,7 @@ import { isoCBOR } from "@simplewebauthn/server/helpers";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { rejectionSha256, sha256Hex, TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment, type PasskeyRow } from "../src/passkey/ledger.js";
@@ -130,7 +131,7 @@ describe("the synchronous re-check of a stored signature (storedSignature.ts)", 
 
 describe("the runner's WebAuthn checks (webauthn.ts)", () => {
   it("refuses a new passkey whose packed self-attestation does not verify", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { window } = openEnrolment(db, { rpId: RP, origin: ORIGIN }, NOW);
     const reg = new FakeAuthenticator().register({ challenge: window.challenge, origin: ORIGIN, rpId: RP }) as RegistrationResponseJSON;
     const att = isoCBOR.decodeFirst<Map<string, unknown>>(new Uint8Array(Buffer.from(reg.response.attestationObject, "base64url")));
@@ -151,7 +152,7 @@ describe("the runner's WebAuthn checks (webauthn.ts)", () => {
 
 describe("npm run verify's re-check of passkey decisions (reverifyPasskeyApprovals)", () => {
   async function approvedOne() {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash);
@@ -159,7 +160,7 @@ describe("npm run verify's re-check of passkey decisions (reverifyPasskeyApprova
   }
 
   it("names the passkey by the first 8 characters of its id, and a rejection as one, over the rejected hash", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash, "REJECTED");
@@ -209,13 +210,13 @@ describe("npm run verify's re-check of passkey decisions (reverifyPasskeyApprova
 
 describe("npm run verify's check of approval methods (approvalMethodChecks)", () => {
   it("a typed approval made before the first passkey is no alarm; one at the same instant is", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = invoice(db);
     decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: p.hash.slice(0, 8), approver: "max", method: "cli" }, NOW);
     await enrol(db, "max", LATER);
     expect(approvalMethodChecks(db)).toEqual([{ ok: true, what: "approval methods", detail: "every approval since the passkey was enrolled was signed with it" }]);
 
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     const q = invoice(db2);
     decide(db2, { proposalId: q.id, decision: "APPROVED", typedPrefix: q.hash.slice(0, 8), approver: "max", method: "cli" }, NOW);
     await enrol(db2, "max", NOW);
@@ -223,7 +224,7 @@ describe("npm run verify's check of approval methods (approvalMethodChecks)", ()
   });
 
   it("with payments code paid alone, says so beside the passkey approvals", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await enrol(db);
     setSystemDefaultAloneLimit(db, "500.00", NOW);
     const p = invoice(db);
@@ -234,7 +235,7 @@ describe("npm run verify's check of approval methods (approvalMethodChecks)", ()
 
 describe("a payment approved alone on a limit the CFO signed", () => {
   it("does not stand once the limit's own signature no longer verifies, in the guard and in verify", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const change = proposePolicyChange(db, { changes: [{ key: "ap.alone_eur", to: "500.00" }], reason: "the agent pays small invoices alone" }, "human", NOW);
     await approve(db, max, change.proposal_id, change.terms_sha256);
@@ -251,13 +252,13 @@ describe("a payment approved alone on a limit the CFO signed", () => {
   });
 
   it("a filed proposal with no approval is refused as such, not thrown on", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = invoice(db);
     expect(policyApprovalCheck(db, p.id, { signature: true })).toEqual({ ok: false, reason: `${p.id}: no approval on record` });
   });
 
   it("a record naming no agent is judged as no agent's, not matched to an unreadable mandate row", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, "500.00", NOW);
     audit(db, "system", "policy.changed", "task_mandate.nov-invoices", { key: "task_mandate.nov-invoices", to: "" }, NOW);
     const p = invoice(db);
@@ -269,7 +270,7 @@ describe("a payment approved alone on a limit the CFO signed", () => {
 
 describe("the execution guard's re-check of a passkey approval (approvalSignatureRefusal)", () => {
   it("terms that cannot be read are refused as not hashing, not thrown on", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash);
@@ -279,7 +280,7 @@ describe("the execution guard's re-check of a passkey approval (approvalSignatur
 
   it("a passkey whose enrolment seal no longer matches signs nothing, named by 8 characters", async () => {
     useEnrolmentSealKey("test-seal-key-0123456789abcdef-0123456789");
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash);
@@ -288,7 +289,7 @@ describe("the execution guard's re-check of a passkey approval (approvalSignatur
   });
 
   it("terms whose signed hash cannot be derived are refused with the reason", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash);
@@ -301,7 +302,7 @@ describe("the execution guard's re-check of a passkey approval (approvalSignatur
   });
 
   it("one person does not approve when the four-eyes threshold cannot be read", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash);
@@ -310,7 +311,7 @@ describe("the execution guard's re-check of a passkey approval (approvalSignatur
   });
 
   it("an approval claiming a security key: refused without the security key tables, and says why a stored one fails", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const p = invoice(db);
     await approve(db, max, p.id, p.hash);
@@ -332,7 +333,7 @@ describe("the execution guard's re-check: a line of a batch", () => {
   }
 
   it("does not stand on a batch approved by typed prefix, nor on one not approved at all", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const { a, batch } = await batchOf(db);
     decide(db, { proposalId: batch.proposal_id, decision: "APPROVED", typedPrefix: batch.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, NOW);
     // The line's approval rewritten as a passkey one: only the batch's signature could back it.
@@ -340,14 +341,14 @@ describe("the execution guard's re-check: a line of a batch", () => {
     else forgeApproval(db, a.id, a.hash, "passkey");
     expect(approvalSignatureRefusal(db, a.id)).toBe(`${a.id}: no batch it is in was signed`);
 
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     const two = await batchOf(db2);
     forgeApproval(db2, two.a.id, two.a.hash, "passkey");
     expect(approvalSignatureRefusal(db2, two.a.id)).toBe(`${two.a.id}: no batch it is in was signed`);
   });
 
   it("does not stand on a passkey-approved proposal of another kind named as its batch", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const q = invoice(db, "90.00");
     await approve(db, max, q.id, q.hash);
@@ -359,7 +360,7 @@ describe("the execution guard's re-check: a line of a batch", () => {
 
   it("does not stand on a batch whose terms list it with another hash, or list its hash under another id", async () => {
     for (const change of [(l: { terms_sha256: string }) => ({ ...l, terms_sha256: "0".repeat(64) }), (l: { proposal_id: string }) => ({ ...l, proposal_id: "P-0999" })]) {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       const max = await enrol(db);
       const { a, batch } = await batchOf(db);
       await approve(db, max, batch.proposal_id, batch.terms_sha256);
@@ -371,7 +372,7 @@ describe("the execution guard's re-check: a line of a batch", () => {
   });
 
   it("does not stand past its own stored signature that fails, though its batch was signed", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const { a, batch } = await batchOf(db);
     await approve(db, max, batch.proposal_id, batch.terms_sha256);
@@ -382,7 +383,7 @@ describe("the execution guard's re-check: a line of a batch", () => {
   });
 
   it("a batch stands on its own signatures only, not on another signed batch that lists it", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const max = await enrol(db);
     const { a, batch } = await batchOf(db);
     await approve(db, max, batch.proposal_id, batch.terms_sha256);
@@ -401,7 +402,7 @@ describe("the execution guard's re-check: a line of a batch", () => {
 
 describe("the execution guard's re-check: a typed hash prefix", () => {
   async function typed(enrolAt: Date, revoke: boolean) {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = invoice(db);
     decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: p.hash.slice(0, 8), approver: "max", method: "cli" }, NOW);
     await enrol(db, "max", enrolAt);

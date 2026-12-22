@@ -5,6 +5,7 @@
 // are fakes; the ledger and the approval flow are real. No network.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CliResult } from "../src/metal/agentCli.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const h = vi.hoisted(() => ({ cli: [] as string[][], answer: null as null | ((args: string[]) => CliResult) }));
 vi.mock("../src/metal/agentCli.js", () => ({
@@ -49,7 +50,7 @@ function sale(cents = 5, payer: string = PAYER, status = "DELIVERED"): number {
 }
 
 beforeEach(() => {
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   db.prepare("INSERT INTO disputes (dispute_id, customer, email_sha256, created_at) VALUES ('D-1', 'Summit Outfitters', 'x', 'now')").run();
   h.cli = [];
   h.answer = () => cli(0, ["transaction 0xr1"]);

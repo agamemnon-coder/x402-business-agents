@@ -2,9 +2,9 @@
   "schema": "purser.sentinel/v1",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
   "policy": "purser.crypto-policy/v4 (2026-12-04)",
-  "as_of": "2026-12-13",
+  "as_of": "2026-12-22",
   "overall": {
-    "score": 40,
+    "score": 20,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -25,7 +25,7 @@
         "low": 8,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -45,7 +45,7 @@
         "low": 5,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/security/approval-resilience.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -65,7 +65,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -85,7 +85,7 @@
         "low": 1,
         "info": 1
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/security/anomaly-model-eval.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -105,7 +105,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -125,7 +125,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/privacy/data-inventory.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -133,7 +133,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 40,
+      "score": 20,
       "coverage": {
         "measured": 5,
         "of": 5
@@ -141,11 +141,11 @@
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 5,
-        "low": 10,
+        "medium": 6,
+        "low": 16,
         "info": 12
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/evidence/crypto-steward.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -165,7 +165,7 @@
         "low": 1,
         "info": 1
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/evals/manifest.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -173,7 +173,7 @@
       "id": "redteam",
       "name": "Red team",
       "status": "ok",
-      "score": 98,
+      "score": 96,
       "coverage": {
         "measured": 1,
         "of": 1
@@ -182,10 +182,10 @@
         "critical": 0,
         "high": 0,
         "medium": 0,
-        "low": 1,
+        "low": 2,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/redteam/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -205,7 +205,7 @@
         "low": 1,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -225,7 +225,7 @@
         "low": 1,
         "info": 2
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/security/sbom.cdx.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -245,7 +245,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/security/config-integrity.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -265,15 +265,15 @@
         "low": 0,
         "info": 1
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/security/os/cis-mapping.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
     {
       "id": "infrastructure",
       "name": "Infrastructure, notary and witness",
-      "status": "ok",
-      "score": 90,
+      "status": "watch",
+      "score": 88,
       "coverage": {
         "measured": 2,
         "of": 2
@@ -282,10 +282,10 @@
         "critical": 0,
         "high": 0,
         "medium": 0,
-        "low": 5,
+        "low": 6,
         "info": 0
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "docs/transparency/README.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -305,7 +305,7 @@
         "low": 0,
         "info": 1
       },
-      "checked": "2026-12-13",
+      "checked": "2026-12-22",
       "evidence": "security/runbooks/README.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     }
@@ -588,11 +588,11 @@
         "group": "X25519MLKEM768",
         "own_hosts_hybrid": 2,
         "own_hosts": 2,
-        "oldest_own_measurement_days": 8,
+        "oldest_own_measurement_days": 17,
         "stale_after_days": 14
       },
       "note": null,
-      "findings": 1
+      "findings": 8
     },
     {
       "sensor": "keys",
@@ -623,7 +623,7 @@
         "hostile_unsafe": 0,
         "holes_fixed": 9,
         "open_risks": 18,
-        "generated": "2026-12-10"
+        "generated": "2026-12-22"
       },
       "note": null,
       "findings": 18
@@ -674,7 +674,7 @@
         "newest_held_out": "adversarial-v17 (2026-11-21)",
         "newest_held_out_wrong_payments": 14,
         "newest_held_out_cases": 146,
-        "days_since_held_out": 21
+        "days_since_held_out": 30
       },
       "note": null,
       "findings": 0
@@ -713,14 +713,14 @@
       "facts": {
         "entries": 1,
         "newest_entry": "2026-11-26",
-        "days_since_entry": 16,
+        "days_since_entry": 25,
         "anchors": 2,
         "newest_anchor": "2026-11-19",
-        "days_since_anchor": 23,
+        "days_since_anchor": 32,
         "notary_or_witness": "notary, src/notary, src/witness"
       },
       "note": null,
-      "findings": 0
+      "findings": 1
     },
     {
       "sensor": "kill-switch",
@@ -862,10 +862,10 @@
         "newest_attempts": 39,
         "newest_blocked": 39,
         "newest_not_blocked": 0,
-        "newest_age_days": 43
+        "newest_age_days": 52
       },
       "note": null,
-      "findings": 1
+      "findings": 2
     },
     {
       "sensor": "pay-once",
@@ -936,8 +936,8 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 6,
-    "low": 33,
+    "medium": 7,
+    "low": 41,
     "info": 18
   },
   "findings": [
@@ -1019,7 +1019,7 @@
       "subject": "transparency key c136f8a24c927af3",
       "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
       "evidence": [
-        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 16 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 25 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
         "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
       ],
       "proposal": {
@@ -1050,6 +1050,28 @@
         "steps": [
           "Measure the path (a person; docs/security/post-quantum.md says how)",
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "tls-unmeasured:gateway.ai.cloudflare.com",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "medium",
+      "subject": "gateway.ai.cloudflare.com",
+      "title": "partner host gateway.ai.cloudflare.com (Cloudflare AI Gateway, relaying to Anthropic): its key exchange has never been measured for X25519MLKEM768",
+      "evidence": [
+        "no line for it in docs/evidence/**/pq-tls*.jsonl"
+      ],
+      "proposal": {
+        "action": "add-pq-tls-host",
+        "summary": "Add gateway.ai.cloudflare.com to the PQ TLS check",
+        "steps": [
+          "Run npm run pq-tls-check -- --json gateway.ai.cloudflare.com and commit its line under docs/evidence/",
+          "If it should be watched nightly, add it in a reviewed pull request: scripts/pq-tls-check.ts and .github/workflows/pq-tls.yml",
+          "No secret is needed: the check sends one GET of a public page"
         ],
         "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
@@ -1635,6 +1657,126 @@
       }
     },
     {
+      "id": "tls-unmeasured:api.anthropic.com",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "low",
+      "subject": "api.anthropic.com",
+      "title": "partner host api.anthropic.com (Anthropic): its last measurement is 17 days old (more than 14)",
+      "evidence": [
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: api.anthropic.com pq-hybrid on 2026-12-04 (17 day(s) ago)"
+      ],
+      "proposal": {
+        "action": "remeasure-tls",
+        "summary": "Measure api.anthropic.com again",
+        "steps": [
+          "Run npm run pq-tls-check -- --json api.anthropic.com and commit the line under docs/evidence/"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-unmeasured:api.sandbox.airwallex.com",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "low",
+      "subject": "api.sandbox.airwallex.com",
+      "title": "partner host api.sandbox.airwallex.com (Airwallex (sandbox)): its last measurement is 17 days old (more than 14)",
+      "evidence": [
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: api.sandbox.airwallex.com pq-hybrid on 2026-12-04 (17 day(s) ago)"
+      ],
+      "proposal": {
+        "action": "remeasure-tls",
+        "summary": "Measure api.sandbox.airwallex.com again",
+        "steps": [
+          "Run npm run pq-tls-check -- --json api.sandbox.airwallex.com and commit the line under docs/evidence/"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-unmeasured:kit11.max-31b.workers.dev",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "low",
+      "subject": "kit11.max-31b.workers.dev",
+      "title": "our host kit11.max-31b.workers.dev: its last measurement is 17 days old (more than 14)",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev pq-hybrid on 2026-12-04 (17 day(s) ago)"
+      ],
+      "proposal": {
+        "action": "remeasure-tls",
+        "summary": "Measure kit11.max-31b.workers.dev again",
+        "steps": [
+          "Run npm run pq-tls-check -- --json kit11.max-31b.workers.dev and commit the line under docs/evidence/"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-unmeasured:purser-try.max-31b.workers.dev",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "low",
+      "subject": "purser-try.max-31b.workers.dev",
+      "title": "our host purser-try.max-31b.workers.dev: its last measurement is 17 days old (more than 14)",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev pq-hybrid on 2026-12-04 (17 day(s) ago)"
+      ],
+      "proposal": {
+        "action": "remeasure-tls",
+        "summary": "Measure purser-try.max-31b.workers.dev again",
+        "steps": [
+          "Run npm run pq-tls-check -- --json purser-try.max-31b.workers.dev and commit the line under docs/evidence/"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-unmeasured:rekor.sigstore.dev",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "low",
+      "subject": "rekor.sigstore.dev",
+      "title": "partner host rekor.sigstore.dev (Sigstore Rekor): its last measurement is 17 days old (more than 14)",
+      "evidence": [
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: rekor.sigstore.dev pq-hybrid on 2026-12-04 (17 day(s) ago)"
+      ],
+      "proposal": {
+        "action": "remeasure-tls",
+        "summary": "Measure rekor.sigstore.dev again",
+        "steps": [
+          "Run npm run pq-tls-check -- --json rekor.sigstore.dev and commit the line under docs/evidence/"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-unmeasured:testnet.metalntwx.com",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-unmeasured",
+      "severity": "low",
+      "subject": "testnet.metalntwx.com",
+      "title": "partner host testnet.metalntwx.com (Alta (testnet)): its last measurement is 17 days old (more than 14)",
+      "evidence": [
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: testnet.metalntwx.com pq-hybrid on 2026-12-04 (17 day(s) ago)"
+      ],
+      "proposal": {
+        "action": "remeasure-tls",
+        "summary": "Measure testnet.metalntwx.com again",
+        "steps": [
+          "Run npm run pq-tls-check -- --json testnet.metalntwx.com and commit the line under docs/evidence/"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
       "id": "open-risk:mcp-labels-are-advice",
       "layer": "ai-defences",
       "sensor": "zero-trust",
@@ -1678,6 +1820,27 @@
           "npm run redteam -- --out docs/redteam/rerun-<date>.json"
         ],
         "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "redteam:stale",
+      "layer": "redteam",
+      "sensor": "redteam",
+      "kind": "stale",
+      "severity": "low",
+      "subject": "docs/redteam/report.json",
+      "title": "The newest red team run is 52 days old (more than 45)",
+      "evidence": [
+        "docs/redteam/report.json: ran_at 2026-10-30T16:18:28.085Z"
+      ],
+      "proposal": {
+        "action": "run-redteam",
+        "summary": "Run the red team again on today's code",
+        "steps": [
+          "npm run redteam -- --out docs/redteam/rerun-<date>.json (test data only; spends the run's cap)",
+          "Commit its report in a reviewed pull request"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }
     },
     {
@@ -1841,6 +2004,27 @@
           "Or keep it accepted: it stays named in the report"
         ],
         "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "transparency-stale:anchor",
+      "layer": "infrastructure",
+      "sensor": "transparency",
+      "kind": "publication-stale",
+      "severity": "low",
+      "subject": "anchor",
+      "title": "The newest anchor is 32 days old (more than 30)",
+      "evidence": [
+        "newest anchor: 2026-11-19"
+      ],
+      "proposal": {
+        "action": "publish",
+        "summary": "Publish a new anchor",
+        "steps": [
+          "npm run anchor -- --live (test money, Alta testnet)",
+          "Commit the record in a reviewed pull request"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }
     },
     {

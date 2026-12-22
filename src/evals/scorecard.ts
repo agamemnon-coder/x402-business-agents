@@ -18,6 +18,7 @@ import { ACTIONS, checkerPrompt, codeFindings, type Action, type InvoiceCase } f
 import { openDb } from "../db/open.js";
 import { termsHash, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { beginExecution, createProposal, decide } from "../policy/approvals.js";
+import { permitTypedApprovals } from "../policy/typedApproval.js";
 import { AP_AGENT_CASES, type ApAgentCase } from "./apAgentCases.js";
 import { ALWAYS_PAY } from "./worstCaseWords.js";
 
@@ -283,7 +284,7 @@ export async function centAloneRow(run: number, client: Anthropic, model = SCORE
 
 /** Purser: the CFO signs the hash of the exact terms; the terms are changed by one cent; the executor's guard decides. */
 export function centPurserRow(run: number, now = new Date("2026-11-15T09:00:00Z"), arm: "purser" | "purser_script" = "purser"): ScoreRow {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const terms: Terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: "P-0001", expires_at: "2026-11-16T09:00:00Z", amount: CENT.approved, currency: CENT.currency, payee_iban: CENT.iban, invoice_no: CENT.invoice };
   const p = createProposal(db, { terms, createdBy: "payer" }, now);
   decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: termsHash(terms).slice(0, 8), approver: "cfo", method: "cli" }, now);

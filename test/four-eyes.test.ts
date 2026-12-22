@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { policyLoosens } from "../src/approve/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
 import { openEnrolment, recordPasskey } from "../src/passkey/ledger.js";
 import { createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
@@ -30,7 +31,7 @@ const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals
 describe("four eyes (E1)", () => {
   let db: DB;
   beforeEach(() => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     enrol(db, "max", "cred-max", false);
     enrol(db, "anna", "cred-anna", true);
   });

@@ -7,6 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { fromCents, toCents } from "../src/lib/money.js";
 import { decide } from "../src/policy/approvals.js";
 import { ClaudeReader } from "../src/claude/reader.js";
@@ -91,7 +92,7 @@ describe("asking for a card (requestCompanyCard), with any input", () => {
   it("either refuses and records nothing, or proposes exactly the limits asked for, within range, for the CFO", () => {
     const ask = fc.record({ displayName: text(60), purpose: text(300), perTx: amount, monthly: amount });
     fc.assert(fc.property(ask, (a) => {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       try {
         let p: ReturnType<typeof requestCompanyCard> | null = null;
         try {
@@ -125,7 +126,7 @@ describe("the MCP agent API, with arbitrary tool calls", () => {
   // Breaks if any tool approves, executes or issues anything (a decide() or executeAgentOnboard() reachable from a
   // tool), writes the policy, or if a bad argument crashes the server instead of coming back as a refusal.
   it("before the CFO acts: no call approves, issues a card, charges or changes the policy", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     awx.clock = () => now.getTime();
     const client = await connect(db, agentId("prop-agent"), awx);
@@ -150,7 +151,7 @@ describe("the MCP agent API, with arbitrary tool calls", () => {
   // limits is ever recorded as approved, or if a call (a limit raise, say) changes the card's limits or the policy
   // without the CFO.
   it("with a card: no approved charge is ever over the card's limits, and the limits only change with the CFO", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeIssuing();
     // Each charge a millisecond after the last: the ledger treats same card, amount, outcome and moment as one.
     let tick = 0;

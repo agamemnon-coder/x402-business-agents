@@ -278,5 +278,5 @@ describe("SPC on the pages: what they are handed and how they ask", () => {
     expect(html).toContain("supportedMethods:'secure-payment-confirmation'");
     expect(html).toContain("payment:{isPayment:true}");
     expect(scriptCalls(html, "spcCreate")).toHaveLength(1);
-  });
+  }, 30_000); // building the whole console page takes seconds on a busy machine
 });

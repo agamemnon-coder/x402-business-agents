@@ -17,7 +17,7 @@ const port = Number(process.env.KIT11_DASHBOARD_PORT ?? 4300);
 const approvalsUrl = process.env.KIT11_APPROVALS_URL ?? `http://127.0.0.1:${process.env.KIT11_APPROVALS_PORT ?? 4200}`;
 
 const server = dashboardApp(db, { approvalsUrl }).listen(port, "127.0.0.1", () => {
-  console.log(`dashboard (${path}): http://127.0.0.1:${port}/  (approvals: ${approvalsUrl}, run npm run approvals)`);
+  console.log(`dashboard (${path}): http://127.0.0.1:${port}/  (the page that rejects: ${approvalsUrl}, run npm run approvals; approve with Face ID, npm run relay)`);
 });
 server.on("error", (e) => {
   console.error(`cannot listen on 127.0.0.1:${port}: ${(e as Error).message}`);

@@ -21,6 +21,7 @@ import { wake } from "../src/autonomy/runtime.js";
 import { treasuryProfile, type TreasurySim } from "../src/autonomy/teamProfiles.js";
 import { flowEvents } from "../src/dashboard/flows.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { approvalOrigin } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { createProposal, decide, expireDue } from "../src/policy/approvals.js";
@@ -51,7 +52,7 @@ const finish = (s: string) => ({ name: "finish", input: { summary: s } });
 
 /** A fresh world with the stand-in Airwallex seeded, and the licence invoice arrived for the Treasury agent. */
 async function licenceArrived() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   publish(db, "invoice.received", { vendor: "Stockline Data GmbH", file: "stockline-licence-SLL-2026-11.txt", text: text.slice(0, 1500) }, "treasury");
@@ -134,7 +135,7 @@ describe("the Treasury agent's facts about invoices (task 1)", () => {
   });
 
   it("an executed payment proposal counts as paid for code's duplicate guard, even without a payout row", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES ('P-0009', 'invoice_payment', ?, ?, 'treasury', 'EXECUTED', '2026-11-02T14:46:28Z', '2026-11-02T14:26:28Z')")
       .run(JSON.stringify({ invoice_no: "SLL-2026-11", amount: "240.00", currency: "EUR" }), "d".repeat(64));
     expect(invoiceAlreadyHandled(db, "sll-2026-11")).toBe("invoice SLL-2026-11 is already paid (P-0009 was executed)");
@@ -261,7 +262,7 @@ describe("plan_invoice runs only for the invoice code plans, once it came in as 
     return t;
   };
   async function world(texts: string[]) {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     for (const t of texts) publish(db, "invoice.received", { vendor: "(see text)", text: t.slice(0, 1500) }, "treasury");
@@ -316,7 +317,7 @@ describe("plan_invoice runs only for the invoice code plans, once it came in as 
   });
 
   it("before the licence came in, the tool refuses; a fixture code cannot read is no tool at all", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const flows: string[] = [];
     const live = treasuryProfile(30 * 60_000, { runFlow: (s: string) => { flows.push(s); return { ok: true, text: "planned" }; } });
     expect(await live.tools(db).find((t) => t.name === "plan_invoice")!.run({} as never)).toMatchObject({ blocked: "not received" });
@@ -341,7 +342,7 @@ describe("scene 3: the real licence as the main run's world event passes the gat
   });
 
   it("plan_invoice is offered and a proposal to the allowlisted licensor is created; the live path starts the licence flow", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     publish(db, "invoice.received", { vendor: "Stockline Data GmbH", file: "stockline-licence-SLL-2026-11.txt", text: readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8").slice(0, 1500) }, "treasury");
@@ -380,7 +381,7 @@ describe("the gate compares every received copy under the licence's number, and 
   ];
   for (const [name, change, field] of probes) {
     it(`${name}: differs, not offered, and plan_invoice refuses`, async () => {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       const awx = new FakeAirwallex();
       await seedTreasury(db, awx, awx);
       const copy = change(text);
@@ -399,7 +400,7 @@ describe("the gate compares every received copy under the licence's number, and 
   }
 
   it("a planned invoice's row with a misread due date does not block the licence (only world events are compared)", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
@@ -412,7 +413,7 @@ describe("the gate compares every received copy under the licence's number, and 
   });
 
   it("a planned invoice without its own clean text is no plan at all", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "invoice.received", { text }, "treasury");
     const bare = parseInvoiceFallback(text);
     expect(plannedMatch(db, bare)).toEqual({ status: "unreadable" });
@@ -421,7 +422,7 @@ describe("the gate compares every received copy under the licence's number, and 
   });
 
   it("an invoice proposal's number is taken inside the write lock: the stored terms, their hash and the returned terms agree", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     // Another kind of proposal filed first, as another process would: the invoice takes the next free number.

@@ -7,6 +7,7 @@ import { CHART } from "../src/config/gl.js";
 import { T0Client, t0AccountType } from "../src/accounting/t0.js";
 import { ratesFromEnv, T0Sink, t0SinkOnce } from "../src/accounting/t0Sink.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
 import { termsHash } from "../src/lib/terms.js";
@@ -30,7 +31,7 @@ let client: T0Client;
 const env = (over: Record<string, string> = {}) => ({ T0_ENABLED: "on", ...over }) as NodeJS.ProcessEnv;
 
 beforeEach(() => {
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   fake = new FakeT0(chartAccounts(Object.keys(CHART), (c) => t0AccountType(c) ?? "expenses"));
   client = new T0Client({ apiKey: fake.key, fetch: fake.fetch, retryDelayMs: 0 });
 });

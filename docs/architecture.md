@@ -192,7 +192,7 @@ The compliance view is [docs/compliance.md](compliance.md); the threat model [do
 | Airwallex | `src/airwallex/` (client, port, REST adapter, Issuing, webhooks); fakes for tests in `test/fakes/` |
 | Company cards | `src/policy/cards.ts` (issue, sync, record), `src/agents/cardBuyer.ts`, `src/policy/cardHooks.ts`, `src/cli/cards.ts` |
 | Claude | `src/claude/` |
-| Approval page (laptop, typed hash prefix) | `src/servers/approvals.ts` |
+| Local page that only rejects (laptop, typed hash prefix) | `src/servers/approvals.ts` |
 | Passkeys (enrolment, verification, offline re-check) | `src/passkey/` |
 | Phone pages (approve, enrol) | `src/approve/` |
 | Relay: runner side, Worker | `src/relay/`, `worker/` |

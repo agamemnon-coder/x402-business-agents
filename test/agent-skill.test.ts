@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { revokePrincipal } from "../src/policy/principals.js";
 import { agentApiServer } from "../src/platform/mcpServer.js";
@@ -31,7 +32,7 @@ function frontmatter(text: string): Record<string, string> | null {
 /** What the server really registers and returns: its tools, the fields of its structured results, its refusal codes. */
 const real = { tools: [] as string[], fields: new Set<string>(), codes: new Set<string>() };
 beforeAll(async () => {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeIssuing();
   const id = agentId("skill-check");
   requestCompanyCard(db, id, { displayName: "Skill check", purpose: "reports", perTx: "25.00", monthly: "100.00" });

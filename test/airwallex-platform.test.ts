@@ -18,6 +18,7 @@ import { Airwallex } from "../src/airwallex/client.js";
 import { AirwallexPlatformRest, platformFeeOn, platformOn, statusFromWebhook } from "../src/airwallex/platform.js";
 import { describeTerms } from "../src/approve/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { syncLedger } from "../src/ledger/feed.js";
 import { transactionRegister } from "../src/money/register.js";
@@ -141,7 +142,7 @@ let deps: InboxDeps;
 const ENV = { AIRWALLEX_PLATFORM: "on", AIRWALLEX_PLATFORM_FEE: "on", ...BINDING_ENV };
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "awx-platform-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

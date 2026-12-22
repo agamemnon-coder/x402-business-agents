@@ -1,6 +1,6 @@
 // Scenario S1, the supplier price rise, live on Metal testnet.
 //   npm run s1:raise   supplier moves to 0.04; the next purchase is refused on chain; the treasury proposes
-//   npm run approve -- <id> <prefix>   a person approves one option; mandates are replaced
+//   the CFO approves one option with Face ID (npm run relay); mandates are replaced
 //   npm run s1:resume  the old credential is refused as revoked; sales resume at the approved price
 
 import { approvalHint } from "./hint.js";

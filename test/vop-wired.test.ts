@@ -19,6 +19,7 @@ import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -44,7 +45,7 @@ const VENDOR = "Bergtex Textil GmbH";
 const IBAN = "DE02100100100006820101";
 
 function ledger(vop = "on"): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   if (vop) set(db, VOP_KEY, vop, T0);
   db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_btx', ?, ?, ?, 'PBNKDEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, IBAN.slice(-4), ibanSha(IBAN));
   return db;
@@ -444,7 +445,7 @@ describe("eighth review: odd rows and answers", () => {
   });
 
   it("4: the ask-again route says the payee's bank service did not answer, try again later; nothing changed", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     useDocStore(db, { put: (sha) => `mem:${sha}`, get: () => Buffer.alloc(0) });
     const bank = standInBank({ load: () => null, save: () => {} });
     const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "x.invalid", origin: "https://x.invalid" }, company: { name: "Ask Co", lang: "en" }, vault: null, feed: null,
@@ -468,7 +469,7 @@ describe("payApInvoice with payee.vop on", () => {
   let deps: InboxDeps;
   beforeEach(async () => {
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "vop-wired-"));
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     set(db, VOP_KEY, "on");

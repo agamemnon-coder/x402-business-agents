@@ -17,6 +17,7 @@ import { billDifferences, billExternalId, syncBills } from "../src/ap/billSync.j
 import { AirwallexBillsRest, attachmentName, billBody, billsFromEnv, billsOn, FakeBills, seededUuid, toBill, vendorExternalId, type AwxBill } from "../src/airwallex/bills.js";
 import { Airwallex } from "../src/airwallex/client.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -33,7 +34,7 @@ let bills: FakeBills;
 let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "awx-bills-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   bills = new FakeBills();
   await seedTreasury(db, awx, awx);

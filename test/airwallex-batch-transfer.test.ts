@@ -12,6 +12,7 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { batchTransferOn, FakeBatchTransfers, toBatch, toItem, itemBody } from "../src/airwallex/batchTransfers.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { batchRequestId, compareReadBack, executeAsOneAirwallexBatch, followAirwallexBatch, lineShapeRefusal } from "../src/executors/airwallexBatch.js";
 import { cancelApproved, decide } from "../src/policy/approvals.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -34,7 +35,7 @@ let awx: FakeAirwallex;
 let batches: FakeBatchTransfers;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "awxbatch-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   batches = new FakeBatchTransfers();
   await seedTreasury(db, awx, awx);
@@ -124,7 +125,7 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r.outcome).toBe("REFUSED");
     expect(r.differences.join("\n")).toMatch(/not a line the CFO signed/);
-    const b2 = await (async () => { db = openDb(":memory:"); awx = new FakeAirwallex(); batches = new FakeBatchTransfers(); await seedTreasury(db, awx, awx); setSetting(db, "treasury", "eur_floor", "1000.00"); setSetting(db, "treasury", "eur_obligations", "0.00"); return signed(); })();
+    const b2 = await (async () => { db = permitTypedApprovals(openDb(":memory:")); awx = new FakeAirwallex(); batches = new FakeBatchTransfers(); await seedTreasury(db, awx, awx); setSetting(db, "treasury", "eur_floor", "1000.00"); setSetting(db, "treasury", "eur_obligations", "0.00"); return signed(); })();
     batches.tamper = (items) => { items.pop(); };
     const r2 = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, b2.proposal_id, { env: ON });
     expect(r2.outcome).toBe("REFUSED");

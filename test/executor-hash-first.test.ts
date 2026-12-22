@@ -16,6 +16,7 @@ import { payApInvoices } from "../src/ap/batchPay.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeAsOneAirwallexBatch } from "../src/executors/airwallexBatch.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
@@ -105,7 +106,7 @@ describe("hash first: a changed proposal reaches nothing outside Purser", () => 
 
     async function signedBatch(): Promise<{ db: DB; batchId: string; lineIds: string[] }> {
       dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "hashfirst-"));
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       const awx = new FakeAirwallex();
       await seedTreasury(db, awx, awx);
       setSetting(db, "treasury", "eur_floor", "1000.00");

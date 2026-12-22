@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { checkPayeeAddName, checkThenProposePayeeAdd, executePayeeAdd, proposePayeeAdd, recordPayeeAddVerification, requestPayeeAdd } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -20,7 +21,7 @@ const BIC = "SOGEDEFFXXX";
 
 let db: DB, awx: FakeAirwallex;
 beforeEach(async () => {
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
 });

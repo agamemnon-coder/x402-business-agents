@@ -7,6 +7,7 @@
 import { withTestDefaults } from "./support/testDefaults.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { rejectionSha256, TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { AUDIT_GUARDS } from "../src/audit/intact.js";
 import { writeCheckpoint } from "../src/audit/checkpointer.js";
@@ -41,7 +42,7 @@ afterEach(() => resuming.clear());
 
 describe("the execution guard: expiry", () => {
   it("runs a millisecond before the signed expiry, and voids the approval at it (APPROVED and FAILED alike)", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db);
     const before = new Date(Date.parse(EXPIRES) - 1);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, before))).toBeNull();
@@ -52,7 +53,7 @@ describe("the execution guard: expiry", () => {
   });
 
   it("counts the earlier of the signed expiry and the column: pushing the column out buys no time, pulling it in does", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db, "P-0001");
     db.prepare("UPDATE proposals SET expires_at = '2026-11-21T00:00:00Z' WHERE proposal_id = 'P-0001'").run();
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, new Date(EXPIRES)))).toBe(`P-0001 expired at ${EXPIRES}; approval void`);
@@ -62,7 +63,7 @@ describe("the execution guard: expiry", () => {
   });
 
   it("an EXECUTING proposal is not expired by the guard (a restart's resume finishes what it began)", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db);
     beginExecution(db, "P-0001", () => {}, T0);
     resuming.add(db, "P-0001");
@@ -74,7 +75,7 @@ describe("the execution guard: expiry", () => {
 
 describe("the execution guard: the run itself", () => {
   it("hands the precondition check the signed terms; its refusal leaves the proposal APPROVED and records nothing", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = approved(db);
     let seen: unknown = null;
     expect(thrown(() => beginExecution(db, "P-0001", (t) => { seen = t; throw new Error("quote used"); }, T0))).toBe("quote used");
@@ -84,7 +85,7 @@ describe("the execution guard: the run itself", () => {
   });
 
   it("moves to EXECUTING once, recording the hash it ran on; a resume moves nothing and records nothing", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = approved(db);
     expect(beginExecution(db, "P-0001", () => {}, T0)).toEqual(p.terms);
     expect(status(db)).toBe("EXECUTING");
@@ -98,7 +99,7 @@ describe("the execution guard: the run itself", () => {
   });
 
   it("refuses a rejection on record and a missing approval as 'no approval', and each one-sided hash change", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = filed(db);
     db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = 'P-0001'").run();
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toBe("P-0001 has no approval");
@@ -116,7 +117,7 @@ describe("the execution guard: the run itself", () => {
 
 describe("the execution guard: the audit log", () => {
   it("refuses on a log that no longer verifies, records why, and still runs a policy change", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db, "P-0001");
     approved(db, "P-0002", { kind: "policy_change" });
     db.exec("DROP TRIGGER audit_log_no_update");
@@ -132,7 +133,7 @@ describe("the execution guard: the audit log", () => {
   });
 
   it("does not refuse a restart's resume on it (it was checked when it began)", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db);
     beginExecution(db, "P-0001", () => {}, T0);
     db.exec("DROP TRIGGER audit_log_no_update");
@@ -145,7 +146,7 @@ describe("the execution guard: the audit log", () => {
 
 describe("after the guard", () => {
   it("finishExecution moves EXECUTING to the outcome and records it under its own name", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db);
     beginExecution(db, "P-0001", () => {}, T0);
     finishExecution(db, "P-0001", "NEEDS_REAPPROVAL", { why: "spent moved" }, T0);
@@ -155,7 +156,7 @@ describe("after the guard", () => {
   });
 
   it("closeAsStale closes waiting, approved and failed proposals, an EXECUTING one only for a resume, and nothing else", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     filed(db, "P-0001");
     approved(db, "P-0002");
     approved(db, "P-0003");
@@ -173,7 +174,7 @@ describe("after the guard", () => {
   });
 
   it("signedTerms gives the signed terms only while both hashes stand, and says why not", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     expect(signedTerms(db, "P-0404")).toEqual({ ok: false, reason: "no proposal P-0404" });
     filed(db, "P-0001");
     expect(signedTerms(db, "P-0001")).toEqual({ ok: false, reason: "P-0001 has no approval" });
@@ -189,7 +190,7 @@ describe("after the guard", () => {
   });
 
   it("expireDue expires waiting and approved proposals at their expiry, compared as instants, and returns their ids", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     filed(db, "P-0001");
     approved(db, "P-0002");
     approved(db, "P-0003");
@@ -214,7 +215,7 @@ function payment(db: DB, id: string, o: Record<string, unknown> = {}, at = ALONE
   createProposal(db, { terms, createdBy: "treasury" }, at);
   return { id, hash: termsHash(terms) };
 }
-const aloneWorld = () => { const db = withTestDefaults(openDb(":memory:")); setSystemDefaultAloneLimit(db, ALONE_LIMIT.amount, ALONE_AT); return db; };
+const aloneWorld = () => { const db = withTestDefaults(permitTypedApprovals(openDb(":memory:"))); setSystemDefaultAloneLimit(db, ALONE_LIMIT.amount, ALONE_AT); return db; };
 const alone = (db: DB, id: string, rule = "within the EUR 500.00 limit", at = ALONE_AT) => approveWithinLimit(db, { proposalId: id, limit: ALONE_LIMIT, rule, agent: "payables" }, at);
 const daysBefore = (n: number) => new Date(ALONE_AT.getTime() - n * 86_400_000);
 
@@ -264,7 +265,7 @@ describe("a batch's lines, decided with the batch", () => {
     return { a, b, batch };
   };
   it("approving records each line against its own hash, its prefix and the batch, with one approval event per line", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const { a, b, batch } = batchOf(db);
     decide(db, { proposalId: batch.proposal_id, decision: "APPROVED", typedPrefix: batch.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, ALONE_AT);
     for (const l of [a, b]) {
@@ -276,14 +277,14 @@ describe("a batch's lines, decided with the batch", () => {
     expect(events(db, "proposal.rejected")).toEqual([]);
   });
   it("rejecting records a rejection event per line, and no approval event", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const { a, b, batch } = batchOf(db);
     decide(db, { proposalId: batch.proposal_id, decision: "REJECTED", typedPrefix: batch.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, ALONE_AT);
     expect(events(db, "proposal.rejected").filter((r) => r.subject !== batch.proposal_id).map((r) => r.subject)).toEqual([a.id, b.id]);
     expect(events(db, "proposal.approved")).toEqual([]);
   });
   it("rejecting leaves a line that no longer waits as it is", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const { a, b, batch } = batchOf(db);
     db.prepare("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ?").run(a.id);
     decide(db, { proposalId: batch.proposal_id, decision: "REJECTED", typedPrefix: batch.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, ALONE_AT);
@@ -294,7 +295,7 @@ describe("a batch's lines, decided with the batch", () => {
 
 describe("the execution guard: a clean run and a failed run's retry", () => {
   it("records no refusal on a log that verifies, and lets a failed run begin again", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db, "P-0001");
     beginExecution(db, "P-0001", () => {}, T0);
     finishExecution(db, "P-0001", "FAILED", {}, T0);
@@ -306,7 +307,7 @@ describe("the execution guard: a clean run and a failed run's retry", () => {
 
 describe("the execution guard records each refusal of an approved proposal as blocked", () => {
   it("a log that no longer verifies, terms that no longer match, an approval nobody signed", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db, "P-0001");
     const p2 = approved(db, "P-0002");
     db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = 'P-0002'").run(JSON.stringify({ ...p2.terms, total: "9.99" }));
@@ -330,7 +331,7 @@ describe("the hub gate in the execution guard (HUB_DECISIONS_ENABLED)", () => {
   const saved = process.env.HUB_DECISIONS_ENABLED;
   afterEach(() => { if (saved === undefined) delete process.env.HUB_DECISIONS_ENABLED; else process.env.HUB_DECISIONS_ENABLED = saved; });
   it("records its refusal with the terms' hash, does not count it as blocked, skips what is not approved and a resume", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = approved(db, "P-0001");
     approved(db, "P-0002");
     beginExecution(db, "P-0002", () => {}, T0);
@@ -372,7 +373,7 @@ describe("the checkpoint gate in the execution guard", () => {
   };
   it("refuses a payment on a log its checkpoint does not match, and says it is for a payment; a resume is not checked again", () => {
     fx = useCheckpointKey();
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db, "P-0001");
     approved(db, "P-0002");
     beginExecution(db, "P-0002", () => {}, T0);
@@ -384,7 +385,7 @@ describe("the checkpoint gate in the execution guard", () => {
   });
   it("checks a policy change that loosens any one of its changes, and runs one that only tightens", () => {
     fx = useCheckpointKey();
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db, "P-0001", { kind: "policy_change", changes: [{ key: "cap.a", from: "5.00", to: "1.00" }, { key: "cap.b", from: "5.00", to: "9.00" }] });
     approved(db, "P-0002", { kind: "policy_change", changes: [{ key: "cap.a", from: "5.00", to: "1.00" }] });
     expect(writeCheckpoint(db)).toMatchObject({ ok: true });
@@ -419,7 +420,7 @@ const byCli = (db: DB, id: string, hash: string, approver = "max", decision: "AP
 
 describe("filing and deciding: the refusal, the expiry, the typed prefix", () => {
   it("a guard's refusal is a ProposalRefused, by class and by name, and files nothing", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const terms = { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: EXPIRES, total: "0.60" } as Terms;
     let e: unknown = null;
     try { createProposal(db, { terms, createdBy: "support", guard: () => "a refund is already waiting" }, T0); } catch (x) { e = x; }
@@ -429,7 +430,7 @@ describe("filing and deciding: the refusal, the expiry, the typed prefix", () =>
   });
 
   it("a decision at the expiry records the expiry as code's and the attempt as the person's, and approves nothing", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = filed(db);
     expect(decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: p.hash.slice(0, 8), approver: "max", method: "cli" }, new Date(EXPIRES))).toBe("EXPIRED");
     expect(payload(db, "proposal.expired", p.id)).toEqual([["system", { expires_at: EXPIRES }]]);
@@ -438,14 +439,14 @@ describe("filing and deciding: the refusal, the expiry, the typed prefix", () =>
   });
 
   it("stores the typed prefix trimmed and in lower case, however it was typed", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = filed(db);
     expect(decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: `  ${p.hash.slice(0, 8).toUpperCase()} `, approver: "max", method: "cli" }, T0)).toBe("APPROVED");
     expect(db.prepare("SELECT typed_prefix FROM approvals WHERE proposal_id = ?").get(p.id)).toEqual({ typed_prefix: p.hash.slice(0, 8) });
   });
 
   it("outside a policy change no proposer check is made below four eyes: an approver named like the filing role approves", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = filed(db); // filed by support
     expect(byCli(db, p.id, p.hash, "support")).toBe("APPROVED");
   });
@@ -453,7 +454,7 @@ describe("filing and deciding: the refusal, the expiry, the typed prefix", () =>
 
 describe("price options: another option that shares a replaced mandate", () => {
   it("is refused once one sharing any one mandate is approved; one sharing none is approved", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const option = (id: string, hashes: string[]) => {
       const terms = { schema: TERMS_SCHEMA, kind: "mandate_replace", proposal_id: id, expires_at: EXPIRES, steps: hashes.map((h) => ({ agent: "sourcing", replaces_credential_hash: h })) } as Terms;
       createProposal(db, { terms, createdBy: "treasury" }, ALONE_AT);
@@ -471,7 +472,7 @@ describe("price options: another option that shares a replaced mandate", () => {
 
 describe("a high-risk payment (the second key) in decide()", () => {
   const highRiskWorld = () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     setting(db, "approval.second_key_eur", "100.00");
     setting(db, "approval.second_key_new_payee", "on");
     return db;
@@ -528,7 +529,7 @@ describe("a high-risk payment (the second key) in decide()", () => {
     const db = highRiskWorld();
     const p = payment(db, "P-0001");
     expect(byCli(db, p.id, p.hash, "max", "REJECTED")).toBe("REJECTED");
-    const plain = withTestDefaults(openDb(":memory:"));
+    const plain = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const q = payment(plain, "P-0001");
     expect(byPasskey(plain, q.id, q.hash, "max", "cred-yubi", { decision: "REJECTED", factor: "security_key" })).toBe("REJECTED");
   });
@@ -536,7 +537,7 @@ describe("a high-risk payment (the second key) in decide()", () => {
 
 describe("segregation of duties and four eyes in decide()", () => {
   const SOD = "segregation of duties: this loosens the CFO policy above the threshold";
-  const sodWorld = () => { const db = withTestDefaults(openDb(":memory:")); setting(db, "approval.policy_sod_eur", "1000.00"); return db; };
+  const sodWorld = () => { const db = withTestDefaults(permitTypedApprovals(openDb(":memory:"))); setting(db, "approval.policy_sod_eur", "1000.00"); return db; };
   const loosening = (db: DB, proposedBy?: string) => {
     const p = proposePolicyChange(db, { changes: [{ key: "ap.alone_eur", to: "2500.00" }], reason: "test", ...(proposedBy ? { proposedBy } : {}) }, "human", ALONE_AT);
     return { id: p.proposal_id, hash: p.terms_sha256, from: (JSON.parse(p.terms_json) as { changes: { from: string }[] }).changes[0]!.from };
@@ -567,7 +568,7 @@ describe("segregation of duties and four eyes in decide()", () => {
   });
 
   it("refuses a loosening above the threshold whose proposer is not known", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = loosening(db); // filed before the threshold was set: nobody named
     setting(db, "approval.policy_sod_eur", "1000.00");
     expect(thrown(() => byPasskey(db, p.id, p.hash, "max", "cred-max"))).toBe(`${p.id} has no proven proposer, so nobody can tell its proposer from its approver (${SOD}); propose it again naming who proposes it (--by <person>, or signed in to Purser Cloud)`);
@@ -575,7 +576,7 @@ describe("segregation of duties and four eyes in decide()", () => {
   });
 
   it("four eyes on a payment: a typed approval is refused even with a credential handed in; one person twice is named", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     setting(db, "approval.four_eyes_eur", "100.00");
     const p = payment(db, "P-0001");
     expect(thrown(() => byCli(db, p.id, p.hash, "max", "APPROVED", { passkey: { credentialId: "cred-max", assertionSha256: "a" } }))).toBe("P-0001 needs the passkeys of two different people (four eyes)");
@@ -643,7 +644,7 @@ describe("gaps of the after-run, 30 November", () => {
   afterEach(() => { if (savedHub === undefined) delete process.env.HUB_DECISIONS_ENABLED; else process.env.HUB_DECISIONS_ENABLED = savedHub; });
 
   it("stores a proposal's evidence as filed, and none when none was given", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const terms = (id: string) => ({ schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: id, expires_at: EXPIRES, total: "0.60" }) as Terms;
     createProposal(db, { terms: terms("P-0001"), createdBy: "support", evidence: { ticket: "T-1", lines: [1, 2] } }, T0);
     createProposal(db, { terms: terms("P-0002"), createdBy: "support" }, T0);
@@ -653,7 +654,7 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("a batch approved with a passkey records that passkey on each line's own approval event", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const a = payment(db, "P-0001"), b = payment(db, "P-0002", { amount: "80.00" });
     const batch = createBatch(db, [a.id, b.id], "treasury", ALONE_AT);
     expect(byPasskey(db, batch.proposal_id, batch.terms_sha256, "max", "cred-face")).toBe("APPROVED");
@@ -663,7 +664,7 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("records the guard's refusal of an approval nobody signed as the system's, the reason cut to 400 characters", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     // A long id, so the refusal is over the 400 characters the record keeps.
     const id = `P-${"9".repeat(420)}`;
     const p = filed(db, id);
@@ -679,13 +680,13 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("asks the hub gate again inside the write lock: a rejection that lands after the first gate stops the run", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = approved(db, "P-0001");
     audit(db, "system", "hub.consulted", p.id, { outcome: "unreachable", terms_sha256: p.hash }, T0);
     process.env.HUB_DECISIONS_ENABLED = "on";
     // Another process: the hub's rejection is recorded after the first gate passed, just before the guard reads the approval.
     let landed = false;
-    const racing = new Proxy(db, {
+    const racing = permitTypedApprovals(new Proxy(db, {
       get(target, key) {
         if (key === "prepare") {
           return (sql: string) => {
@@ -699,7 +700,7 @@ describe("gaps of the after-run, 30 November", () => {
         const v = Reflect.get(target, key) as unknown;
         return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
       },
-    });
+    }));
     expect(thrown(() => beginExecution(racing, p.id, () => {}, T0))).toBe("hub gate: P-0001 was rejected on the hub; nothing runs");
     expect(landed).toBe(true);
     expect(status(db)).toBe("APPROVED");
@@ -709,7 +710,7 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("an expiry in the terms that is not a timestamp string is not read as one: the column's stands", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const p = approved(db);
     // A number would parse as a year long gone ("1" is 2001); terms changed so are refused when they are hashed instead.
     db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = 'P-0001'").run(JSON.stringify({ ...p.terms, expires_at: 1 }));
@@ -719,7 +720,7 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("an expiry in the terms no earlier than the column's leaves the column's in force, the same instant spelled otherwise too", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db);
     const column = "2026-11-20T10:10:00.000Z"; // the instant of EXPIRES, spelled with milliseconds
     db.prepare("UPDATE proposals SET expires_at = ? WHERE proposal_id = 'P-0001'").run(column);
@@ -728,7 +729,7 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("closeAsStale closes a failed run, from FAILED, and records it as the system's", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     approved(db);
     beginExecution(db, "P-0001", () => {}, T0);
     finishExecution(db, "P-0001", "FAILED", {}, T0);
@@ -738,7 +739,7 @@ describe("gaps of the after-run, 30 November", () => {
   });
 
   it("closeBlocked closes only a proposal that is itself blocked, never on another proposal's block", () => {
-    const db = withTestDefaults(openDb(":memory:"));
+    const db = withTestDefaults(permitTypedApprovals(openDb(":memory:")));
     const a = approved(db, "P-0001");
     const b = approved(db, "P-0002");
     db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = 'P-0001'").run(JSON.stringify({ ...a.terms, total: "9.99" }));

@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
@@ -74,7 +75,7 @@ describe("the pure rule", () => {
 // ── On the ledger: approveWithinLimit ──
 
 function world(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   testCompanyDefaults(db); // the first-payment, new-payee and company-wide caps off: the structuring check speaks alone
   setSystemDefaultAloneLimit(db, LIMIT.amount, T0);
   return db;
