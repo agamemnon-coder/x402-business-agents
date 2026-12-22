@@ -105,6 +105,7 @@ const EN = {
   "finding.bank_details_changed": "the invoice asks for payment to another account than the one on file",
   "finding.bank_details_invalid": "the bank details are invalid; nothing is paid to them",
   "finding.country_not_paid": "Purser does not pay to this country",
+  "finding.corrected": "a person changed or typed what was read; a person compares it with the document before anything is paid",
   "finding.credit_note": "a credit note: nothing is paid; a person checks it",
   "finding.currency_not_paid": "Purser does not pay this currency; a person pays it by hand",
   "finding.duplicate": "the same invoice is already on file; a second copy is never paid",
@@ -115,7 +116,7 @@ const EN = {
   "finding.mixed_scripts": "the supplier's name mixes letters from different alphabets",
   "finding.new_supplier": "a supplier that is not on file yet",
   "finding.no_bank_details": "no bank details on the invoice",
-  "finding.no_text": "the document has no text to read (a scan): a person reads it",
+  "finding.no_text": "Purser could not read this. Type the amounts yourself, or upload the PDF your supplier sent.",
   "finding.not_read_again": "the PDF was not read yet. Purser reads this again by itself at {at}",
   "finding.not_read_last": "the PDF was not read. Purser will not read this again by itself: a person reads it",
   "finding.not_an_invoice": "this is not a supplier invoice",
@@ -156,6 +157,9 @@ const EN = {
   "tl.note": "Note written",
   "tl.note.by_code": "by Purser's code",
   "tl.note.by_model": "by {model} (advisory)",
+  "tl.corrected": "Corrected by a person",
+  "tl.typed": "Typed by a person",
+  "tl.corrected.detail": "by {by}, fields changed: {n}",
   "tl.cleared": "Cleared as not a duplicate",
   "tl.cleared.detail": "by {by}",
   "source.upload": "uploaded on this page",
@@ -1804,6 +1808,8 @@ const EN = {
   "cs.eng.ev.ap.status": "The invoice is now: {status}.",
   "cs.eng.ev.ap.status_plain": "The invoice changed status.",
   "cs.eng.ev.ap.duplicate_document": "The same file came in again. It was already filed, so nothing was added.",
+  "cs.eng.ev.ap.corrected": "A person corrected what was read from the invoice.",
+  "cs.eng.ev.ap.read_again_asked": "A person asked for the invoice to be read again.",
   "cs.eng.ev.ap.duplicate_cleared": "A person confirmed that the invoice is not a duplicate.",
   "cs.eng.ev.ap.credit_accepted": "A person accepted a credit note of {money}.",
   "cs.eng.ev.ap.credit_accepted_plain": "A person accepted a credit note.",
@@ -2624,6 +2630,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.bank_details_changed": "de factuur vraagt om betaling op een andere rekening dan bekend",
   "finding.bank_details_invalid": "de bankgegevens zijn ongeldig; er wordt niets op betaald",
   "finding.country_not_paid": "Purser betaalt niet naar dit land",
+  "finding.corrected": "een mens heeft aangepast of ingetypt wat er gelezen was; een mens vergelijkt het met het document voordat er iets betaald wordt",
   "finding.credit_note": "een creditnota: er wordt niets betaald; een mens controleert hem",
   "finding.currency_not_paid": "Purser betaalt deze valuta niet; een mens betaalt hem met de hand",
   "finding.duplicate": "dezelfde factuur staat al in de administratie; een tweede exemplaar wordt nooit betaald",
@@ -2634,7 +2641,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.mixed_scripts": "de naam van de leverancier bevat letters uit een ander alfabet",
   "finding.new_supplier": "een leverancier die nog niet bekend is",
   "finding.no_bank_details": "geen bankgegevens op de factuur",
-  "finding.no_text": "het document heeft geen tekst (een scan): een mens leest het",
+  "finding.no_text": "Purser kon dit niet lezen. Typ de bedragen zelf in, of upload de pdf die je leverancier stuurde.",
   "finding.not_read_again": "de pdf is nog niet gelezen. Purser leest dit vanzelf opnieuw op {at}",
   "finding.not_read_last": "de pdf is niet gelezen. Purser leest dit niet vanzelf opnieuw: een mens leest het",
   "finding.not_an_invoice": "dit is geen leveranciersfactuur",
@@ -2673,6 +2680,9 @@ const NL: { readonly [K in Key]: string } = {
   "tl.note": "Notitie geschreven",
   "tl.note.by_code": "door de code van Purser",
   "tl.note.by_model": "door {model} (advies)",
+  "tl.corrected": "Verbeterd door een mens",
+  "tl.typed": "Ingetypt door een mens",
+  "tl.corrected.detail": "door {by}, velden aangepast: {n}",
   "tl.cleared": "Geen dubbele factuur, vastgesteld",
   "tl.cleared.detail": "door {by}",
   "source.upload": "geüpload op deze pagina",
@@ -4303,6 +4313,8 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.ap.status": "De factuur is nu: {status}.",
   "cs.eng.ev.ap.status_plain": "De status van de factuur is gewijzigd.",
   "cs.eng.ev.ap.duplicate_document": "Hetzelfde bestand kwam nog een keer binnen. Het was al opgeslagen, dus er is niets toegevoegd.",
+  "cs.eng.ev.ap.corrected": "Een mens verbeterde wat er van de factuur gelezen was.",
+  "cs.eng.ev.ap.read_again_asked": "Een mens vroeg om de factuur opnieuw te lezen.",
   "cs.eng.ev.ap.duplicate_cleared": "Een mens bevestigde dat de factuur geen dubbele is.",
   "cs.eng.ev.ap.credit_accepted": "Een mens accepteerde een creditnota van {money}.",
   "cs.eng.ev.ap.credit_accepted_plain": "Een mens accepteerde een creditnota.",
@@ -5175,6 +5187,8 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
   // The total line Purser shows for a scanned invoice (src/ap/detail.ts scanTotalLine; the signed terms keep it as is).
   total_line: [
     ["^read from a scan: (\\S+) (\\S+) \\(two readings agree\\)$", "gelezen van een scan: $1 $2 (twee lezingen komen overeen)"],
+    ["^typed by a person: (\\S+) (\\S+)$", "ingetypt door een mens: $1 $2"],
+    ["^changed by a person to (\\S+) (\\S+); the document: (.*)$", "door een mens gewijzigd in $1 $2; het document: $3"],
     ["^read from a scan: (\\S+) (\\S+) \\(a person checks it against the page\\)$", "gelezen van een scan: $1 $2 (een mens controleert het met de pagina)"],
   ],
   // The names Purser gives keys it makes itself (cloud/src/app.ts, the console's first run); a name a person typed stays.
@@ -5237,7 +5251,7 @@ const day=(iso)=>{const m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(iso||'');return m?(
 const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(iso)+', '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC'};
 const cap=(s)=>s?String(s).charAt(0).toUpperCase()+String(s).slice(1):'';
 const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').replace(/_/g,' '));
-const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'');
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};

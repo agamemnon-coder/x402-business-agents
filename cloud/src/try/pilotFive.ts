@@ -79,6 +79,7 @@ export const FINDING_WORDS: Record<string, string> = {
   unusual_for_supplier: "Unusual for this supplier",
   possible_split: "Looks like one bill split in two to stay under a limit",
   credit_note: "A credit note: nothing to pay",
+  corrected: "A person changed what was read: it's compared with the document first",
   receipt: "A receipt: already paid",
   not_an_invoice: "This isn't an invoice",
   no_text: "No readable text in the PDF",
@@ -108,6 +109,7 @@ export const NEXT_WORDS: Record<string, string> = {
   rejected_before: "A person checks why the earlier one was rejected, then decides.",
   instructions_in_document: "A person reads it. The text that tries to instruct Purser changes nothing.",
   hidden_text: "A person reads the whole PDF, then decides.",
+  corrected: "A person compares what was typed with the document, then decides.",
 };
 export const nextOf = (code: string | null | undefined): string => (code && NEXT_WORDS[code]) || "A person looks at it first. Nothing is paid before that.";
 /** Which hold to name first when several apply: the most concrete reason a person acts on. */

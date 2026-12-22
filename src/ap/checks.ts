@@ -21,6 +21,7 @@ import { skeleton } from "../policy/fraudCore.js";
 import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
+import { corrections } from "./correct.js";
 import { accountOfReading, codeFindings, payableAccount, statusOf, type ApStatus, type ExpectedAmount, type Finding, type HistoryInvoice, type InvoiceCase } from "./checkerCore.js";
 import { handledInLedger } from "./ledgerKey.js";
 import type { ApReading } from "./reading.js";
@@ -38,6 +39,8 @@ export interface CheckContext {
   noText?: string;
   /** The text is a model's transcription of a scan. With selfId, known from the ledger too. */
   scan?: true;
+  /** The values a person's correction replaced are being checked (src/ap/correct.ts): judged as when they came in. */
+  asFirstRead?: boolean;
   /** The company the invoice is read under, when it is not the runner's own (a /try test company, 20 Nov). */
   companyName?: string;
 }
@@ -85,6 +88,10 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   // Each negotiation's agreed invoice and the bill as issued it replaces (src/engine/host.ts recordNegotiated).
   const negotiated = new Map((db.prepare("SELECT subject, json_extract(payload_json, '$.original_invoice_no') AS original FROM audit_log WHERE event = 'ap.negotiated' ORDER BY seq").all() as { subject: string; original: unknown }[])
     .filter((x) => typeof x.original === "string" && x.original).map((x) => [x.subject, x.original as string]));
+  // What people corrected (src/ap/correct.ts): from its correction an invoice counts as the one it was made, and beside that
+  // as the one it was first read as, so another copy of the same document is still found.
+  const fixed = corrections(db);
+  const mine = ctx.selfId && !ctx.asFirstRead ? fixed.get(ctx.selfId) : undefined;
   const history = (db.prepare(`SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, ${IS_SCAN} AS scan, read_by, received_at, status, doc_kind, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id`).all() as
     { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; scan: number; read_by: string; received_at: string; status: ApStatus; doc_kind: string; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
@@ -106,7 +113,13 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
       rejectedWhy: x.status === "rejected" && x.id !== ctx.selfId && !!r.invoice_no && sameInvoiceNo(x.invoice_no, r.invoice_no)
         ? (why.get(x.id) as { reason: string | null } | undefined)?.reason ?? null
         : null,
-    }));
+    }))
+    .flatMap((x): HistoryInvoice[] => {
+      const c = fixed.get(x.id);
+      if (!c?.identityAt) return [x];
+      const r = c.first.reading;
+      return [{ ...x, comparedAt: c.identityAt }, ...(c.unread ? [] : [{ ...x, vendor: r.vendor, invoiceNo: r.invoice_no, total: r.total, currency: r.currency, accountKey: accountOfReading(r), asRead: true as const }])];
+    });
 
   // Name, hash and last four as the fraud check has always read them (suppliersOnFile), with each account's BIC and currency.
   // 19 Nov, second round: and a US account's ABA routing number, kept beside its hash since then (src/ap/vendors.ts).
@@ -121,7 +134,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256 },
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256,
+      ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}) },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),

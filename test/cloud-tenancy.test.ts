@@ -111,6 +111,8 @@ describe("two companies", () => {
     expect(withId.filter((r) => r.path.startsWith("/v1/engine/")).map((r) => `${r.method} ${r.path}`)).toEqual([
       // 30 Nov: the AP clerk's work on a held invoice (a note, a call-back asked for, a call-back recorded).
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
+      // 22 Dec 2026: a person corrects what was read, or has it read again (test/correct-reading-routes.test.ts tries it across companies).
+      "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again",
       // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again; A's signed-in owner is tried
       // below with a correctly bound passkey confirmation of A's own, against B's invoice and payee.
       "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",

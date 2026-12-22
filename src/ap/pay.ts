@@ -37,6 +37,7 @@ import { writeReviewNote } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanView } from "./detail.js";
+import { correctionOf } from "./correct.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -123,7 +124,16 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   // The supplier's own total line and its currency go with the terms, so the CFO sees them beside the amount.
   // A scan has no text line: the terms carry what was read from it, and say so (the phone shows it beside the amount).
   const scan = text ? null : scanView(db, id);
-  const document = scan
+  // 22 Dec 2026 (src/ap/correct.ts): typed for a document nobody could read, or changed by a person: the terms say so,
+  // with what the document's own line says beside it, so the CFO signs knowing whose figure it is.
+  const fixed = correctionOf(db, id);
+  const money = `${inv.currency} ${inv.total}`;
+  const own = scan ? scanTotalLine(fixed?.first.reading ?? inv, scan) : totalLine(text);
+  const document = fixed?.unread
+    ? { total_line: `typed by a person: ${money}`, currency: inv.currency, reason: transferReason(inv.gl_account) }
+    : fixed && (fixed.changed.includes("total") || fixed.changed.includes("currency"))
+    ? { total_line: `changed by a person to ${money}; the document: ${own || "no total line"}`.slice(0, 120), currency: inv.currency, reason: transferReason(inv.gl_account) }
+    : scan
     ? { total_line: scanTotalLine(inv, scan), currency: inv.currency, reason: transferReason(inv.gl_account) }
     : { total_line: totalLine(text), currency: totalLineCurrency(text), reason: transferReason(inv.gl_account) };
   // An invoice agreed by negotiation carries what was agreed into the signed terms (red team round 2, finding D: on /try

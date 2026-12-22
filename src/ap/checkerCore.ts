@@ -112,6 +112,10 @@ export interface HistoryInvoice {
   lines?: string[] | null;
   /** A negotiation's agreed invoice: the number of the bill as issued that it replaces (its ap.negotiated record); absent: none. */
   negotiatedFrom?: string | null;
+  /** When a person's correction made it another invoice (src/ap/correct.ts): from then on it counts as arrived then, beside the others. */
+  comparedAt?: string;
+  /** This entry is a corrected invoice as it was first read: only what makes a copy is compared with it, never what it adds up to. */
+  asRead?: true;
 }
 
 /** What a contract or a purchase order says the invoice should be. */
@@ -132,6 +136,10 @@ export interface InvoiceCase {
     scan?: true;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
+    /** When a person's correction made it another invoice; absent: never (HistoryInvoice.comparedAt). */
+    comparedAt?: string;
+    /** The issue date a person typed for a document nobody could read; absent: the parser's own reading of the text. */
+    typedDate?: string;
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
     accountSha256: string | null;
   };
@@ -427,8 +435,10 @@ function examine(c: InvoiceCase): Examined {
   // 19 Nov: the name as legalName reads it, so "Lagerhaus Nord" and "Lagerhaus Nord GmbH" are one supplier here too; third
   // round (eval v4): and "Mueller und Soehne" is "Müller & Söhne" (sameName).
   const sameParty = (x: HistoryInvoice) => sameName(x.vendor, r.vendor) || (!!account && !!x.accountKey && sameForm(x.accountKey) === account);
-  const others = c.history.filter((x) => x.id !== c.invoice.id)
-    .sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const cameAt = (x: HistoryInvoice) => x.comparedAt ?? x.receivedAt;
+  const every = c.history.filter((x) => x.id !== c.invoice.id)
+    .sort((a, b) => (cameAt(a) < cameAt(b) ? -1 : cameAt(a) > cameAt(b) ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const others = every.filter((x) => !x.asRead);
   const sameSupplier = others.filter(sameParty);
   if (c.invoice.noText) return { findings: [{ code: "no_text", level: "review", detail: c.invoice.noText }], bank, fraud: null, sameSupplier, phrases };
 
@@ -486,7 +496,7 @@ function examine(c: InvoiceCase): Examined {
   // A scan has no text of its own: the parser would read the model's transcription, and no second reading compares the
   // date. So a scan has no date of the parser's own, on either side of a pair, and neither its months nor its lines rule
   // a pair out (second money-path review: a copy read as February was outside the window of its December original).
-  const issued = datesOf(r.issue_date, c.invoice.scan ? "" : parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
+  const issued = datesOf(r.issue_date, c.invoice.scan ? "" : c.invoice.typedDate ?? parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
   const theirs = (x: HistoryInvoice) => datesOf(x.issueDate, x.ownIssueDate, x.receivedAt);
   const within = (a: readonly number[] | null, b: readonly number[] | null, days: number) => !a || !b || a.some((p) => b.some((q) => Math.abs(p - q) <= days * DAY_MS));
   const delivered = deliveryDates(text);
@@ -498,10 +508,10 @@ function examine(c: InvoiceCase): Examined {
   // blocks its original (review, 8 November).
   if (r.invoice_no) {
     const key = invoiceKey(r.invoice_no);
-    const self = c.invoice.id !== null ? c.invoice.receivedAt : null;
+    const self = c.invoice.id !== null ? c.invoice.comparedAt ?? c.invoice.receivedAt : null;
     const earlier = others
       .filter((x) => x.state !== "rejected")
-      .filter((x) => !self || x.receivedAt < self || (x.receivedAt === self && x.id < c.invoice.id!))
+      .filter((x) => !self || cameAt(x) < self || (cameAt(x) === self && x.id < c.invoice.id!))
       .filter((x) => !x.blockedAsDuplicate)
       .filter(sameParty);
     // 22 Dec 2026 (money-path review): and those that came after it and are past the checks already (ready, waiting for
@@ -509,14 +519,18 @@ function examine(c: InvoiceCase): Examined {
     // alone; cleared, both were payable and nobody had been asked about that pair. A later one that is held itself waits
     // on this one, so it holds nothing here: the original goes on, the copy waits.
     const later = !self ? [] : others
-      .filter((x) => (x.receivedAt > self || (x.receivedAt === self && x.id > c.invoice.id!)) && ["ready", "waiting_cfo", "paid"].includes(x.state))
+      .filter((x) => (cameAt(x) > self || (cameAt(x) === self && x.id > c.invoice.id!)) && ["ready", "waiting_cfo", "paid"].includes(x.state))
       .filter(sameParty);
     const known = [...earlier, ...later];
     const same = known.find((x) => invoiceKey(x.invoiceNo) === key);
     const loose = same ? undefined : known.find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
+    // 22 Dec 2026: an invoice a person corrected is compared as it was first read too: another copy of that same document
+    // reads as the first one did. A person looks, as the first reading may have been the wrong one.
+    const asRead = same || loose ? undefined : every.find((x) => x.asRead && x.state !== "rejected" && !x.blockedAsDuplicate && sameParty(x) && sameInvoiceNo(x.invoiceNo, r.invoice_no));
     if (same) f.push({ code: "duplicate", level: "block", of: same.id, detail: `${same.id} is the same invoice ${same.invoiceNo} from ${same.vendor} (${same.state.replace(/_/g, " ")}); a second copy is never paid` });
     else if (loose) f.push({ code: "possible_duplicate", level: "review", of: loose.id, detail: `${loose.id} is invoice ${loose.invoiceNo} from the same supplier, written differently; a person checks it is not the same invoice` });
     else if (c.alreadyInLedger) f.push({ code: "duplicate", level: "block", detail: `${c.alreadyInLedger}; a second copy is never paid` });
+    else if (asRead) f.push({ code: "possible_duplicate", level: "review", of: asRead.id, detail: `${asRead.id} was first read as this invoice, ${asRead.invoiceNo} from ${asRead.vendor}, before a person corrected it: a person checks it is not the same document again` });
     // Round 7 (docs/security/fraud-defense.md, "6. The same invoice under another supplier"): a copy of a real
     // supplier's invoice re-issued under another company's name and account (an invoice clone) keeps its number and its
     // total. Another supplier's invoice, dated within the twin window, with the same number written the same way and the
@@ -538,8 +552,8 @@ function examine(c: InvoiceCase): Examined {
     // A copy of an invoice a person rejected goes back to a person, citing that rejection (red team round 4: resent with
     // one line more, it came back ready to pay as if never rejected).
     if (!same && !f.some((x) => x.code === "duplicate")) {
-      const rejected = others
-        .filter((x) => x.state === "rejected" && (!self || x.receivedAt <= self))
+      const rejected = every
+        .filter((x) => x.state === "rejected" && (!self || cameAt(x) <= self))
         .filter(sameParty)
         .find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       if (rejected) {
@@ -969,7 +983,8 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // says it is fraud, but the agent does not pay alone what the history does not explain.
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
-  const cfo = findings.find((f) => f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked") ?? (c.released ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  // 22 Dec 2026: and one whose reading a person changed or typed (corrected, src/ap/correct.ts), once a person looked.
+  const cfo = findings.find((f) => f.code === "corrected" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked") ?? (c.released ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }

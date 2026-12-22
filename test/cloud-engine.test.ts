@@ -70,6 +70,9 @@ describe("the route table", () => {
       "POST /v1/engine/invoices/{id}/notes ap",
       "POST /v1/engine/invoices/{id}/callback-request ap",
       "POST /v1/engine/invoices/{id}/callback-confirmed ap",
+      // 22 Dec 2026: a person corrects what was read, or has it read again.
+      "POST /v1/engine/invoices/{id}/correction ap",
+      "POST /v1/engine/invoices/{id}/read-again ap",
       // 10 Dec (X-PLAN-062): the call-back of a new or changed payee account. A contact is an owner's (admin, a session
       // with a fresh assertion); the rest let a reader in, then admit only a signed-in owner, CFO or AP clerk, and the
       // outcome only with that person's own approval passkey (test/cloud-callback-routes.test.ts).

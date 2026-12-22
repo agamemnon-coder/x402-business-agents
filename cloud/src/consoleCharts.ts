@@ -147,12 +147,12 @@ function cashWithTable(D,W){const g=cashChart(D,W);const last=D.cash[D.cash.leng
   return el('div','',[el('div','cv',[g]),chartTable([t('cs.ch.week'),t('cs.dash.in'),t('cs.dash.out'),t('cs.ch.cash_end')],weekFlows(D).map((w)=>[dday(w.week),amt(D,w.i),amt(D,w.o),amt(D,toCents(ends.get(w.week).net))]))])}
 // When the open invoices fall due, in their main currency (other currencies said, not mixed in).
 function dueChart(items){
-  const opn=items.filter(i=>!['paid','rejected'].includes(i.status));const per={};for(const i of opn)per[i.currency]=(per[i.currency]||0)+toCents(i.total);
+  const opn=items.filter(i=>!['paid','rejected'].includes(i.status));const per={};for(const i of opn)per[i.currency]=(per[i.currency]||0)+inC(i);
   const main=Object.entries(per).sort((a,b)=>b[1]-a[1])[0];if(!main)return el('p','lede',t('cs.due.none'));
   const days=(d)=>Math.round((Date.parse(d)-Date.parse(today))/86400000);
-  const b=[0,0,0,0];for(const i of opn){if(i.currency!==main[0])continue;const n=i.due_date?days(i.due_date):99999;b[n<=0?0:n<=7?1:n<=30?2:3]+=toCents(i.total)}
+  const b=[0,0,0,0];for(const i of opn){if(i.currency!==main[0])continue;const n=i.due_date?days(i.due_date):99999;b[n<=0?0:n<=7?1:n<=30?2:3]+=inC(i)}
   const lab=['cs.due.late','cs.due.d7','cs.due.d30','cs.due.later'];
-  return el('div','',[segbar(b.map((v,k)=>({l:t(lab[k]),v,t:mc(main[0],v)})),t('cs.due.title'),()=>'#/invoices?f=open'),Object.keys(per).length>1?el('p','fine',t('cs.due.other_cur')):null])}
+  return el('div','',[segbar(b.map((v,k)=>({l:t(lab[k]),v:Math.max(0,v),t:mc(main[0],v)})),t('cs.due.title'),()=>'#/invoices?f=open'),Object.keys(per).length>1?el('p','fine',t('cs.due.other_cur')):null])}
 // Books (21 Nov): the money at a glance above the balance sheet. One empty card when nothing has moved yet.
 function booksCharts(D,items){
   const full=view().clientWidth||960,wide=innerWidth>=980;

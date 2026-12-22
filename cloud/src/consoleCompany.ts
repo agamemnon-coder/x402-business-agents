@@ -178,7 +178,7 @@ async function companyView(){
   const kpis=el('div','kpis',[
     D&&D.money?fig(cw('k_cash'),'wallet',amt(D,toCents(D.money.net)),D.since?t('cs.dash.net_sub',{date:dday(D.since)}):'','#/transactions',toCents(D.money.net)>=0?'pos':'neg'):null,
     fig(cw('k_open'),'receipt',openC.length?mc(openC[0][0],openC[0][1]):t('cs.nothing_open'),open.length===1?cw('n_inv_1'):cw('n_inv',{n:open.length}),'#/invoices?f=open'),
-    fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+toCents(i.total);return o},{})).map(([c,v])=>mc(c,v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
+    fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+inC(i);return o},{})).map(([c,v])=>mc(c,v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
     fig(cw('k_agents'),'bot',String(agents.length),agents.filter((a)=>a.card).length?cw('policy_agents_n',{n:agents.filter((a)=>a.card).length}):'','#/agents')].filter(Boolean));
   // Profile: what the company is called, where it is, who you are in it, its Airwallex account.
   const aw=m.airwallex;
@@ -202,7 +202,7 @@ async function companyView(){
   cardLink(lims,'#/agents',sw('to_agents'));
   // Open payables and recent payments: five each, each a link to its own page.
   const row=(href,who,sub,amtx,cls,mark)=>{const a=el('a','co-row',[av(mark===undefined?who:mark),el('span','co-rb',[el('b','',who),el('span','sub num',sub)]),el('b','num'+(cls?' '+cls:''),amtx),ic('chevron-right')]);a.href=href;return a};
-  const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),ma(i.currency,i.total)))):el('p','sub',cw('open_none'))]);
+  const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),maI(i)))):el('p','sub',cw('open_none'))]);
   cardLink(openList,'#/invoices?f=open',cw('see_all'));
   const txs=(tx&&tx.items)||[];
   const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown'),day(r.at)+' · '+tk('rail.'+r.rail,r.rail_label||r.rail),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':'',r.counterparty||''))):el('p','sub',cw('recent_none'))]);

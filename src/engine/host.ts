@@ -26,7 +26,8 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, correctReading, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { correctionOf, correctionRefused, correctionView, type CorrectionFields } from "../ap/correct.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -369,6 +370,16 @@ export interface InvoiceView {
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
    */
   account_ending?: string;
+  /** 22 Dec 2026: a credit note, and the number of the invoice it credits ("" when it names none). Its amounts are money owed back: shown and added as a minus, never paid. */
+  credit_note?: { of: string };
+  /**
+   * 22 Dec 2026 (src/ap/correct.ts): what a person may do about the reading, and did. can: it may be corrected now; unread:
+   * Purser could not read the document and nobody typed it; again: a model may be asked to read it again. fields: each
+   * field a person changed, as it was read and as it is now (an account by its last four); times: who corrected it, when.
+   */
+  fix?: { can: boolean; unread: boolean; again: boolean; fields: { field: string; read: string; now: string }[]; times: { by: string; at: string }[] };
+  /** What a correction starts from: the fields as they stand that no other field here carries (never the account). */
+  reading?: { subtotal: string; tax: string; bic: string };
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -872,6 +883,23 @@ export class EngineHost {
       ...(same ? { same_invoice: same } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
+      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
+      ...this.fixOf(inv),
+    };
+  }
+
+  /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
+  private modelReads(): boolean {
+    return !!this.deps.claude || typeof (this.deps.reader as { askPdf?: unknown }).askPdf === "function";
+  }
+
+  /** What a person may do about the reading, and did (InvoiceView.fix); nothing where neither is so. */
+  private fixOf(inv: ApInvoiceRow): Pick<InvoiceView, "fix" | "reading"> {
+    const c = correctionOf(this.deps.db, inv.id), can = correctionRefused(this.deps.db, inv) === null, unread = unreadYet(this.deps.db, inv);
+    if (!c && !can) return {};
+    return {
+      fix: { can, unread, again: unread && this.modelReads(), ...(c ? correctionView(c) : { fields: [], times: [] }) },
+      reading: { subtotal: inv.subtotal, tax: inv.tax, bic: inv.bic },
     };
   }
 
@@ -2193,6 +2221,51 @@ export class EngineHost {
           { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human", twins }));
         if (next.status === "ready") this.startEarlyPayer(next.id);
         return { ok: true as const, invoice: this.view(next) };
+      } catch (e) {
+        return { ok: false as const, reason: message(e) };
+      }
+    });
+  }
+
+  /**
+   * A person corrects what was read, or types what could not be read (22 Dec 2026, src/ap/correct.ts): stored beside what
+   * was read, every check run again on the new values, and the invoice held for a person. `person` and `user`: the name and
+   * id of the cloud user behind the session, set by the route, never by the body. The sandbox's rule on real accounts is asked again, and an answer
+   * the Payer gave on the old values is dropped.
+   */
+  correctInvoice(a: { person: string; user?: string; invoice_id: string; fields: CorrectionFields; note?: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        if (!a.person.trim()) throw new Error("say which person corrects it");
+        this.early.delete(a.invoice_id);
+        const next = await correctReading(this.deps.db, { now: () => this.now(), reader: parserOnly }, a.invoice_id, { by: a.person, actor: "human", fields: a.fields, ...(a.user ? { user: a.user } : {}), ...(a.note ? { note: a.note } : {}) });
+        this.blockRealIban(next);
+        this.early.delete(a.invoice_id);
+        return { ok: true as const, invoice: this.invoice(next.id)! };
+      } catch (e) {
+        return { ok: false as const, reason: message(e) };
+      }
+    });
+  }
+
+  /**
+   * A person asks for a document Purser could not read to be read again (22 Dec 2026), where a model may read it: through
+   * the inbox as a new document, under its own number, with every check. `read`: whether anything was read this time.
+   */
+  readInvoiceAgain(a: { person: string; user?: string; invoice_id: string }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
+        if (!a.person.trim()) throw new Error("say which person asks for it");
+        if (!inv) throw new Error(`no invoice ${a.invoice_id}`);
+        if (correctionOf(db, inv.id)) throw new Error(`${inv.id} was typed by a person: it is not read over that`);
+        if (!unreadYet(db, inv)) throw new Error(`${inv.id} was read: what was read is corrected, not read again`);
+        if (!this.modelReads()) throw new Error("there is no model here to read it: type it yourself, or upload the PDF your supplier sent");
+        const filed = this.filedDoc(inv.doc_sha256);
+        if (!filed) throw new Error(`${inv.id}: its document is missing`);
+        audit(db, "human", "ap.read_again_asked", inv.id, { by: a.person.trim().slice(0, 100), ...(a.user ? { user: a.user } : {}), doc_sha256: inv.doc_sha256 }, this.now());
+        await this.ingest(filed.doc, { readAgain: { tries: 0, timedOut: 0, person: true }, task: filed.task });
+        return { ok: true as const, read: apInvoice(db, inv.id)?.doc_kind !== "unread", invoice: this.invoice(inv.id)! };
       } catch (e) {
         return { ok: false as const, reason: message(e) };
       }

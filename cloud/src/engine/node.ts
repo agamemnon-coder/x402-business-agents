@@ -231,6 +231,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       rejectInvoice: async (a) => (await host()).rejectInvoice(a),
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
+      correctInvoice: async (a) => { const h = await host(), r = await h.correctInvoice(a); if (r.ok) await h.sync(); return r; },
+      readInvoiceAgain: async (a) => { const h = await host(), r = await h.readInvoiceAgain(a); if (r.ok && r.read) await h.sync(); return r; },
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       payees: async () => (await host()).payees(),
       negotiated: async (r, f) => (await host()).negotiated(r, f),

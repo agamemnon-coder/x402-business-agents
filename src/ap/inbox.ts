@@ -33,9 +33,12 @@ import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
+import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { keepNotRead, nextRead, notReadYet } from "./notRead.js";
+import { correctionOf, storeCorrection, withCorrection, type CorrectionFields } from "./correct.js";
+import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
@@ -201,15 +204,20 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
  * `readAgain`: a document whose invoice is notReadYet is read once more (the cloud engine's alarm, src/engine/host.ts
  * readAgain), after so many tries, so many of them out of time. It goes through everything here as a new one does and keeps its number. It counts as received now: a copy
  * that was read while it waited is the earlier one, and this the duplicate. Not got to again: only its finding changes
- * (why, and when the next try is). No longer waiting when it was read: nothing changes.
+ * (why, and when the next try is). No longer waiting when it was read: nothing changes. `person`: a person asked for it
+ * (the page's "Read again"): any document nobody could read or typed yet, also one that was opened and held no text; when
+ * it still cannot be read, the invoice stays as it is.
  */
-export interface IngestOptions { resumeUnread?: boolean; readAgain?: { tries: number; timedOut: number } }
+export interface IngestOptions { resumeUnread?: boolean; readAgain?: { tries: number; timedOut: number; person?: true } }
+
+/** Whether an invoice is a document nobody could read and nobody typed: what a person may have read again, or type. */
+export const unreadYet = (db: DB, inv: ApInvoiceRow | null): boolean => inv?.status === "needs_review" && inv.doc_kind === "unread" && !inv.proposal_id && !correctionOf(db, inv.id);
 
 const envOf = (): Record<string, string | undefined> => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 
 /** What ingestDocument stores of an invoice, in the order it gives them. */
 const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
-  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines", "own_issue_date"] as const;
+  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines", "own_issue_date", "credits_no"] as const;
 
 export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: IngestOptions = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
@@ -247,11 +255,13 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const sha = createHash("sha256").update(bytes).digest("hex");
 
   const known = db.prepare("SELECT sha256 FROM ap_documents WHERE sha256 = ?").get(sha);
+  /** Whether this one may be read again: its PDF was not got to, or a person asked for one nobody could read. */
+  const waits = (inv: ApInvoiceRow | null) => (opts.readAgain?.person ? unreadYet(db, inv) : !!notReadYet(inv));
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
-    if (inv && opts.readAgain && notReadYet(apInvoice(db, inv.id))) again = inv.id;
+    if (inv && opts.readAgain && waits(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
@@ -304,6 +314,9 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     }
   }
 
+  // Still nothing to read, and a person asked: the invoice says already what they can do.
+  if (again && noText && !notReadYet(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify(peppol ? { ...meta, format: peppol.format } : meta ?? {}), text.length, now.toISOString());
@@ -324,6 +337,9 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
   const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
+  // 22 Dec 2026: a scanned credit note a model gave the number of the invoice it credits takes its own, or none.
+  const credited = scan ? creditedInvoiceNo(scan.transcription) : "";
+  if (credited && sameInvoiceNo(got.reading.invoice_no, credited)) got.reading = { ...got.reading, invoice_no: parseApFallback(scan!.transcription).invoice_no };
   const { reading, readBy } = got;
   // 21 Dec 2026 (src/lib/aiChain.ts): Claude was asked and gave no usable reading (unreachable on every configured
   // route, declined, or the wrong shape): the parser's reading is filed, held for a person (src/ap/read.ts AiHold).
@@ -400,7 +416,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const findings = agent ? agent.findings : checked.findings;
   const status = agent ? agent.status : statusOf(findings);
   // Rejected, or decided otherwise, while it was read again: it stays as the person left it.
-  if (again && !notReadYet(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+  if (again && !waits(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
   const id = again ?? nextApId(db);
   // A credit note by any sign (the model's label, its own words, or a total written negative, in brackets or with CR)
   // is stored as one (red team round 4: a negative total kept the "invoice" kind and counted as money owed).
@@ -410,7 +426,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.slice(1).map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
-      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null);
+      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null,
+      kind === "credit_note" ? cleanText(peppol?.invoice.credits ?? creditedInvoiceNo(checkText), 80) || null : null);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
   // be checked against the same receipt: the second is checked after the first has drawn on it.
@@ -555,12 +572,16 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
-    if (!text && !scanned) { out.push(inv); continue; }
+    // A document nobody could read, typed by a person (src/ap/correct.ts), is checked on what was typed.
+    const fixed = correctionOf(db, inv.id);
+    if (!text && !scanned && !fixed) { out.push(inv); continue; }
     const wasBookable = bookable(inv);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
-      const c = invoiceCase(db, inv.reading, scanned ? scanned.transcription ?? "" : text, { docSha: inv.doc_sha256, now, selfId: inv.id });
-      const findings = [...codeFindings(c)];
+      const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id };
+      const c = invoiceCase(db, inv.reading, on, about);
+      // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
+      const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), fixed.unread ? [] : codeFindings(invoiceCase(db, fixed.first.reading, on, { ...about, asFirstRead: true }))) : [...codeFindings(c)];
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
@@ -608,6 +629,16 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     out.push(needsNote(next) ? await writeReviewNote(db, deps.reader, next.id, now) : next);
   }
   return out;
+}
+
+/**
+ * A person's correction of what was read (src/ap/correct.ts): refused in words with nothing changed, or stored beside what
+ * was read, and every check run again on the new values. No agent is asked about it, and nothing of it is paid before a
+ * person has looked (finding "corrected"). Throws at once on a refusal; the promise is the invoice as it stands after.
+ */
+export function correctReading(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; actor: string; note?: string; fields: CorrectionFields }): Promise<ApInvoiceRow> {
+  storeCorrection(db, id, by, (deps.now ?? (() => new Date()))());
+  return recheck(db, { ...deps, agents: false }, [id]).then(([next]) => next ?? apInvoice(db, id)!);
 }
 
 /**

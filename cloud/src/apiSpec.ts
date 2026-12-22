@@ -173,6 +173,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "DELETE /v1/evidence-sink": "removeEvidenceSink",
   "GET /v1/engine/exceptions": "listExceptions",
   "POST /v1/engine/invoices/{id}/notes": "addInvoiceNote",
+  "POST /v1/engine/invoices/{id}/correction": "correctInvoice",
+  "POST /v1/engine/invoices/{id}/read-again": "readInvoiceAgain",
   "POST /v1/engine/invoices/{id}/callback-request": "requestSupplierCallback",
   "POST /v1/engine/invoices/{id}/callback-confirmed": "confirmSupplierCallback",
   // The out-of-band call-back of a new or changed payee account, signed with the person's passkey (X-PLAN-062).

@@ -4,8 +4,8 @@
 // Then that what was read stays beside what the person made of it, and a scan nobody could read is typed or read again.
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
-import { correctReading, type CorrectionFields } from "../src/ap/correct.js";
-import { recheck } from "../src/ap/inbox.js";
+import type { CorrectionFields } from "../src/ap/correct.js";
+import { correctReading, recheck } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
@@ -254,12 +254,12 @@ describe("what was read stays beside what the person made of it", () => {
     await e.fix(inv.id, { due_date: "2026-11-30", iban: OTHER_IBAN });
     await e.fix(inv.id, { due_date: "2026-12-01" }, "u_clerk");
     const [a, b] = events(e.db, inv.id, "ap.corrected");
-    expect(a).toMatchObject({ actor: "human", by: PERSON, fields: [{ field: "due_date", from: "2026-11-16", to: "2026-11-30" }, { field: "iban", from: "…3000", to: "…4300" }] });
+    expect(a).toMatchObject({ actor: "human", by: PERSON, fields: [{ field: "due_date", from: "2026-11-16", to: "2026-11-30" }, { field: "iban", from: "…3000", to: "…4300" }, { field: "bic", from: "COBADEFFXXX", to: "" }] });
     expect(b).toMatchObject({ actor: "human", by: "u_clerk", fields: [{ field: "due_date", from: "2026-11-30", to: "2026-12-01" }] });
     // No whole account in the audit log, which the cloud receives.
     expect(JSON.stringify([a, b])).not.toMatch(/0417|0532/);
     const v = e.host.invoice(inv.id)!;
-    expect(v.fix!.fields).toEqual([{ field: "due_date", read: "2026-11-16", now: "2026-12-01" }, { field: "iban", read: "…3000", now: "…4300" }]);
+    expect(v.fix!.fields).toEqual([{ field: "due_date", read: "2026-11-16", now: "2026-12-01" }, { field: "iban", read: "…3000", now: "…4300" }, { field: "bic", read: "COBADEFFXXX", now: "" }]);
     expect(v.fix!.times.map((x) => x.by)).toEqual([PERSON, "u_clerk"]);
     expect(v.fix!.times.every((x) => !Number.isNaN(Date.parse(x.at)))).toBe(true);
     // The first reading, whole, stays in the company's own ledger.

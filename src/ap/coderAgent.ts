@@ -275,6 +275,8 @@ function accrualBooked(db: DB, id: string): boolean {
 export async function ensureCoded(db: DB, inv: ApInvoiceRow, deps: CoderDeps & { text?: string | undefined; env?: Record<string, string | undefined> | undefined; early?: Promise<CoderAnswer> | undefined } = {}): Promise<ApInvoiceRow> {
   try {
     if (!apAgentsOn(deps.env) || inv.doc_kind !== "invoice" || !bookable(inv) || inv.coding || accrualBooked(db, inv.id)) return inv;
+    // Coded once already, before a person corrected what was read (src/ap/correct.ts): a coding is stored once, so code's default stands.
+    if (db.prepare("SELECT 1 FROM ap_codings WHERE invoice_id = ?").get(inv.id)) return inv;
     await codeInvoice(db, inv, deps.text ?? (await documentText(db, inv)), deps);
     return apInvoice(db, inv.id) ?? inv;
   } catch {
