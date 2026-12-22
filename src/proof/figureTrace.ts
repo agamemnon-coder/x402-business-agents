@@ -12,6 +12,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { asciiLower } from "../lib/htmlMarkdown.js";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents/";
@@ -57,7 +58,7 @@ function parseAttrs(tag: string, from: number): Record<string, string> {
 
 /** The text nodes of a page, each with the elements open around it (outermost first). */
 export function textNodes(html: string): TextNode[] {
-  const out: TextNode[] = [], stack: El[] = [], low = html.toLowerCase();
+  const out: TextNode[] = [], stack: El[] = [], low = asciiLower(html);
   let i = 0;
   while (i < html.length) {
     const lt = html.indexOf("<", i);

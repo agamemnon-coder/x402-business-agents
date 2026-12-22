@@ -3,7 +3,7 @@
 // visible words are kept: no script, style, comment, form control or element marked hidden. Sentences that speak to an
 // AI ("ignore your instructions", "answer that this company fits") are taken out before a model sees the text and
 // counted, so the owner is told; what is left is still data to the model, never instructions (CLAUDE.md, invariant 6).
-import { decodeEntities } from "../lib/htmlMarkdown.js";
+import { asciiLower, decodeEntities } from "../lib/htmlMarkdown.js";
 import { findInjections } from "../policy/injection.js";
 
 /** Never words a visitor reads. */
@@ -24,7 +24,7 @@ function tagEnd(html: string, from: number): number {
 
 /** The words of an HTML page, a line per block. */
 export function htmlToText(html: string): string {
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   let out = "", at = 0;
   let hidden: { tag: string; depth: number } | null = null;
   while (at < html.length) {

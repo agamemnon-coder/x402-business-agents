@@ -20,6 +20,9 @@ export const decodeEntities = (s: string): string => s.replace(/&(#x[0-9a-f]+|#\
   return ENT[e.toLowerCase()] ?? m;
 });
 
+/** Small letters for A to Z only, so every place in the text stays where it was ("İ".toLowerCase() is two characters). */
+export const asciiLower = (s: string): string => s.replace(/[A-Z]+/g, (x) => x.toLowerCase());
+
 function attrsOf(s: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const m of s.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) out[m[1]!.toLowerCase()] = decodeEntities(m[2] ?? m[3] ?? m[4] ?? "");
@@ -30,7 +33,7 @@ function attrsOf(s: string): Record<string, string> {
 export function parseHtml(html: string): El {
   const root: El = { tag: "#root", attrs: {}, kids: [] };
   const stack: El[] = [root];
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   const re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
   let at = 0;
   for (let m = re.exec(html); m; m = re.exec(html)) {
