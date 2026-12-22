@@ -49,6 +49,8 @@ export interface CheckTarget {
   /** What the address must answer for the check to pass, in words (shown on /status.json). */
   expect: string;
   pass(status: number, contentType: string, body: string): boolean;
+  /** Why it did not pass, in this code's own fixed words (never the page's); null: "unexpected answer". */
+  why?(status: number, body: string): string | null;
 }
 
 const isHtml = (status: number, type: string, body: string) => status === 200 && type.startsWith("text/html") && /<html[\s>]/i.test(body);
@@ -113,7 +115,7 @@ export async function runChecks(fetchFn: FetchLike, now: () => number, targets: 
       status = res.status;
       const body = (await res.text()).slice(0, MAX_BODY);
       ok = t.pass(status, (res.headers.get("content-type") ?? "").toLowerCase(), body);
-      if (!ok) error = `unexpected answer (expected ${t.expect})`;
+      if (!ok) error = t.why?.(status, body) ?? `unexpected answer (expected ${t.expect})`;
     } catch (e) {
       error = ac.signal.aborted ? `no answer within ${timeoutMs / 1000} s` : `network error: ${String((e as Error)?.message ?? e).slice(0, 120)}`;
     } finally {

@@ -44,8 +44,15 @@ function only(db: DB, event: string, subject: string): Record<string, unknown> |
   return typeof v === "object" && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
 }
 
-/** A person ended a hold on it (src/ap/holdClearance.ts): the checks saw something, so it keeps the wait, whoever made it. */
-const clearedByPerson = (findingsJson: string): boolean => (JSON.parse(findingsJson) as { code?: unknown }[]).some((f) => f.code === CLEARED_FINDING);
+/**
+ * A person ended a hold on it (src/ap/holdClearance.ts, and the older ways in src/ap/inbox.ts) or corrected what was read of it (src/ap/correct.ts): then it is
+ * no longer only what Purser made and checked, so it keeps the wait. From the finding, whatever its level or whether it
+ * was let go since, and from the audit log, which a later check does not rewrite.
+ */
+const PERSON_FINDINGS: ReadonlySet<unknown> = new Set([CLEARED_FINDING, "corrected"]);
+const personActed = (db: DB, invoiceId: string, findingsJson: string): boolean =>
+  (JSON.parse(findingsJson) as { code?: unknown }[]).some((f) => PERSON_FINDINGS.has(f.code))
+  || !!db.prepare("SELECT 1 FROM audit_log WHERE subject = ? AND event IN ('ap.corrected', 'ap.hold_cleared', 'ap.duplicate_cleared', 'ap.clone_released', 'ap.words_released') LIMIT 1").get(invoiceId);
 
 /** Written by the engine when it made the document itself and read back exactly what it printed. */
 export function recordPracticeMade(db: DB, invoiceId: string, d: PracticeDoc, now: Date): void {
@@ -62,7 +69,7 @@ function practiceOf(db: DB, proposalId: string): PracticeNow | null {
   if (t.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return null;
   if (db.prepare("SELECT 1 FROM batch_lines WHERE proposal_id = ? LIMIT 1").get(proposalId)) return null;
   const bills = db.prepare("SELECT id, doc_sha256, vendor, invoice_no, total, currency, findings_json FROM ap_invoices WHERE proposal_id = ? LIMIT 2").all(proposalId) as { id: string; doc_sha256: string; vendor: string; invoice_no: string; total: string; currency: string; findings_json: string }[];
-  if (bills.length !== 1 || clearedByPerson(bills[0]!.findings_json)) return null;
+  if (bills.length !== 1 || personActed(db, bills[0]!.id, bills[0]!.findings_json)) return null;
   const inv = bills[0]!, made = only(db, PRACTICE_MADE, inv.id);
   if (!made || !SHA.test(String(made.doc_sha256)) || made.doc_sha256 !== inv.doc_sha256) return null;
   // The invoice as it stands and the terms both still say what Purser printed.
@@ -141,7 +148,7 @@ export function practiceFirst(db: DB, now: Date, bankOf: (beneficiaryId: string)
     const rows = db.prepare(`SELECT i.id, i.status, i.proposal_id, i.doc_sha256, i.total, i.currency, i.findings_json FROM ap_invoices i JOIN audit_log a ON a.subject = i.id AND a.event = ?
       WHERE i.status IN ('waiting_cfo', 'ready') ORDER BY i.status = 'ready', a.seq LIMIT 100`).all(PRACTICE_MADE) as { id: string; status: string; proposal_id: string | null; doc_sha256: string; total: string; currency: string; findings_json: string }[];
     return rows.filter((i) => {
-      if (clearedByPerson(i.findings_json)) return false;
+      if (personActed(db, i.id, i.findings_json)) return false;
       if (i.status === "waiting_cfo") return i.proposal_id !== null && practiceNowIfSigned(db, i.proposal_id, now) !== null;
       const made = only(db, PRACTICE_MADE, i.id), amount = cents(i.total);
       if (!made || made.doc_sha256 !== i.doc_sha256 || i.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return false;

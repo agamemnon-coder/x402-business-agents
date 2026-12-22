@@ -27,7 +27,9 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { clearPossibleDuplicate, clearReasons, holdClearRefusal, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, clearReasons, correctReading, holdClearRefusal, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { correctionOf, correctionRefused, correctionView } from "../ap/correct.js";
+import type { CorrectionFields } from "../lib/correctionFields.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -39,7 +41,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
-import { firstScreenFacts, isPayablesPayment, payablesFacts } from "../approve/client.js";
+import { documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
@@ -435,6 +437,16 @@ export interface InvoiceView {
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
    */
   account_ending?: string;
+  /** 22 Dec 2026: a credit note, and the number of the invoice it credits ("" when it names none). Its amounts are money owed back: shown and added as a minus, never paid. */
+  credit_note?: { of: string };
+  /**
+   * 22 Dec 2026 (src/ap/correct.ts): what a person may do about the reading, and did. can: it may be corrected now; unread:
+   * Purser could not read the document and nobody typed it; again: a model may be asked to read it again. fields: each
+   * field a person changed, as it was read and as it is now (an account by its last four); times: who corrected it, when.
+   */
+  fix?: { can: boolean; unread: boolean; again: boolean; fields: { field: string; read: string; now: string }[]; times: { by: string; at: string }[] };
+  /** What a correction starts from: the fields as they stand that no other field here carries (never the account). */
+  reading?: { subtotal: string; tax: string; bic: string; reference: string };
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -528,11 +540,16 @@ const callbackWords = (e: unknown): string => (e instanceof Error && e.name === 
 
 /** What the phone's approval page shows of these terms, in the company's language, and what it warns about. */
 function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
-  if (terms.kind === BANK_FILE_KIND) return bankFileFacts(terms as unknown as BankFileTerms, lang);
-  if (!isPayablesPayment(terms)) return { facts: firstScreenFacts(terms), warnings: [] };
+  const file = terms.kind === BANK_FILE_KIND;
+  if (!file && !isPayablesPayment(terms)) return { facts: firstScreenFacts(terms), warnings: [] };
   // The phone page's words come with the page (src/relay/assets.ts ships them as PURSER_PHRASES); here they are the same catalogue's.
   const g = globalThis as { PURSER_PHRASES?: unknown };
   g.PURSER_PHRASES ??= phonePhrases();
+  // A bank file's own facts, then what its terms say of the invoice: its total line, and what a person changed in it.
+  if (file) {
+    const f = bankFileFacts(terms as unknown as BankFileTerms, lang), d = documentFacts(terms, lang);
+    return { facts: [...f.facts, ...d.facts], warnings: [...f.warnings, ...d.warnings] };
+  }
   const p = payablesFacts(terms, lang);
   const facts: [string, string][] = [[t(lang, "ph.amount"), p.amount], ...p.first, ...p.details];
   return { facts: facts.map(([k, v]): [string, string] => [k === t(lang, "ph.bank_fee") ? STAND_IN_FEE[lang] : k, v]), warnings: p.warnings };
@@ -702,6 +719,9 @@ export class EngineHost {
     };
   }
 
+  /** What an action's calls are about: the invoice's document, by its hash, whether the action names the document or the invoice. */
+  private aboutOf(idOrSha: string): string { return apInvoice(this.deps.db, idOrSha)?.doc_sha256.slice(0, 16) ?? idOrSha; }
+
   /**
    * One action that may ask Claude: its ceiling reserved first. Refused, the parser reads and a claude.capped row says
    * why. Reserved, `run` gets a reader spending from the action's budget, and afterwards the reservation is settled to
@@ -724,7 +744,8 @@ export class EngineHost {
     const budget = actionBudget(micros);
     const from = lastSeq(db);
     try {
-      return await run(claude.reader(db, budget), { on: agentsOn, client: claude.agents?.(budget) ?? null });
+      const about = this.aboutOf(task.slice(task.lastIndexOf(":") + 1));
+      return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null });
     } finally {
       await settle(Math.min(micros, Math.max(claudeCost(db, from), micros - budget.left())));
     }
@@ -755,7 +776,7 @@ export class EngineHost {
         const budget = actionBudget(micros);
         let cost = 0;
         try {
-          slot.value = await earlyPayer(db, rails.rail, invoiceId, this.now(), claude.agents!(budget));
+          slot.value = await earlyPayer(db, rails.rail, invoiceId, this.now(), claude.agents!(budget, this.aboutOf(invoiceId)));
           cost = slot.value?.out.run.costMicros ?? 0;
         } finally {
           slot.done = true;
@@ -939,7 +960,7 @@ export class EngineHost {
   private view(inv: ApInvoiceRow): InvoiceView {
     const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
-      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
+      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
       issue_date: inv.issue_date, paid_at: inv.paid_at, received_at: inv.received_at,
       findings: findingsTold(inv).map((f) => this.findingView(f)),
@@ -954,6 +975,23 @@ export class EngineHost {
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
+      ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
+      ...this.fixOf(inv),
+    };
+  }
+
+  /** Whether a model could be asked to read a document again: the engine's Claude access, or a reader that reads pages. */
+  private modelReads(): boolean {
+    return !!this.deps.claude || typeof (this.deps.reader as { askPdf?: unknown }).askPdf === "function";
+  }
+
+  /** What a person may do about the reading, and did (InvoiceView.fix); nothing where neither is so. */
+  private fixOf(inv: ApInvoiceRow): Pick<InvoiceView, "fix" | "reading"> {
+    const c = correctionOf(this.deps.db, inv.id), can = correctionRefused(this.deps.db, inv, this.now()) === null, unread = unreadYet(this.deps.db, inv);
+    if (!c && !can) return {};
+    return {
+      fix: { can, unread, again: unread && this.modelReads(), ...(c ? correctionView(c) : { fields: [], times: [] }) },
+      reading: { subtotal: inv.subtotal, tax: inv.tax, bic: inv.bic, reference: inv.reading.reference },
     };
   }
 
@@ -2502,6 +2540,51 @@ export class EngineHost {
           { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human", twins }));
         if (next.status === "ready") this.startEarlyPayer(next.id);
         return { ok: true as const, invoice: this.view(next) };
+      } catch (e) {
+        return { ok: false as const, reason: message(e) };
+      }
+    });
+  }
+
+  /**
+   * A person corrects what was read, or types what could not be read (22 Dec 2026, src/ap/correct.ts): stored beside what
+   * was read, every check run again on the new values, and the invoice held for a person. `person` and `user`: the name and
+   * id of the cloud user behind the session, set by the route, never by the body. The sandbox's rule on real accounts is asked again, and an answer
+   * the Payer gave on the old values is dropped.
+   */
+  correctInvoice(a: { person: string; user?: string; invoice_id: string; fields: CorrectionFields; note?: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        if (!a.person.trim()) throw new Error("say which person corrects it");
+        this.early.delete(a.invoice_id);
+        const next = await correctReading(this.deps.db, { now: () => this.now(), reader: parserOnly }, a.invoice_id, { by: a.person, actor: "human", fields: a.fields, ...(a.user ? { user: a.user } : {}), ...(a.note ? { note: a.note } : {}) });
+        this.blockRealIban(next);
+        this.early.delete(a.invoice_id);
+        return { ok: true as const, invoice: this.invoice(next.id)! };
+      } catch (e) {
+        return { ok: false as const, reason: message(e) };
+      }
+    });
+  }
+
+  /**
+   * A person asks for a document Purser could not read to be read again (22 Dec 2026), where a model may read it: through
+   * the inbox as a new document, under its own number, with every check. `read`: whether anything was read this time.
+   */
+  readInvoiceAgain(a: { person: string; user?: string; invoice_id: string }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
+        if (!a.person.trim()) throw new Error("say which person asks for it");
+        if (!inv) throw new Error(`no invoice ${a.invoice_id}`);
+        if (correctionOf(db, inv.id)) throw new Error(`${inv.id} was typed by a person: it is not read over that`);
+        if (!unreadYet(db, inv)) throw new Error(`${inv.id} was read: what was read is corrected, not read again`);
+        if (!this.modelReads()) throw new Error("there is no model here to read it: type it yourself, or upload the PDF your supplier sent");
+        const filed = this.filedDoc(inv.doc_sha256);
+        if (!filed) throw new Error(`${inv.id}: its document is missing`);
+        audit(db, "human", "ap.read_again_asked", inv.id, { by: a.person.trim().slice(0, 100), ...(a.user ? { user: a.user } : {}), doc_sha256: inv.doc_sha256 }, this.now());
+        await this.ingest(filed.doc, { readAgain: { tries: 0, timedOut: 0, person: true }, task: filed.task });
+        return { ok: true as const, read: apInvoice(db, inv.id)?.doc_kind !== "unread", invoice: this.invoice(inv.id)! };
       } catch (e) {
         return { ok: false as const, reason: message(e) };
       }

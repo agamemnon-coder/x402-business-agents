@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { canonicalJson } from "../lib/canonicalJson.js";
-import { CLEARED_FINDING, holdClearText, holdWays, reasonOf, REAL_IBAN_FINDING, stopsPayment, type HoldReason, type HoldWays } from "../lib/holdClear.js";
+import { CHECKER_HOLD, CLEARED_FINDING, holdClearText, holdWays, reasonOf, REAL_IBAN_FINDING, stopsPayment, type HoldReason, type HoldWays } from "../lib/holdClear.js";
 import type { ApInvoiceRow, Finding } from "./store.js";
 
 export interface HoldClearance { clearance_id: string; invoice_id: string; content_sha256: string; hold_sha256: string; reasons: HoldReason[]; cleared_by: string; note: string; cleared_at: string }
@@ -72,6 +72,20 @@ export function settleClearance(db: DB, inv: Pick<ApInvoiceRow, "id">, c: HoldCl
  */
 export function forgetChangedPairs(db: DB, inv: Pick<ApInvoiceRow, "id">, content: string): void {
   db.prepare("DELETE FROM ap_duplicate_clearances WHERE invoice_id = ? AND cleared_at IN (SELECT cleared_at FROM ap_hold_clearances WHERE invoice_id = ? AND content_sha256 <> ?)").run(inv.id, inv.id, content);
+}
+
+/**
+ * Ends the clearance standing on an invoice for a reason of its own (a person corrected it, or the invoice it was compared
+ * with: ./correct.ts), inside the caller's transaction. Answers the invoice's findings as holds again, with the agent's
+ * own reason among them when it was one of those cleared (code does not find that one again); null when none stood.
+ */
+export function endClearance(db: DB, inv: Pick<ApInvoiceRow, "id" | "findings">, why: string, now: Date): Finding[] | null {
+  const c = standingClearance(db, inv);
+  if (!c) return null;
+  db.prepare("UPDATE ap_hold_clearances SET ended_at = ?, ended_why = ? WHERE invoice_id = ? AND ended_at IS NULL").run(now.toISOString(), why, inv.id);
+  audit(db, "system", "ap.hold_clearance_ended", inv.id, { clearance_id: c.clearance_id, why, codes: c.reasons.map((r) => r.code) }, now);
+  const held = asHeld(inv.findings);
+  return [...held, ...c.reasons.filter((r) => r.code === CHECKER_HOLD && !held.some((f) => f.code === CHECKER_HOLD)).map((r): Finding => ({ code: r.code, level: "review", detail: r.detail }))];
 }
 
 /** Ends a clearance that no check could apply (the document could not be read again): nothing is cleared. */

@@ -353,6 +353,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     rejectInvoice: async (a) => host.rejectInvoice(a),
     rejectionFrees: async (id) => host.rejectionFrees(id),
     releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
+    // The clerk who corrects an invoice may not start a sync: the read model is fed here, so the page shows it at once.
+    correctInvoice: async (a) => { const r = await host.correctInvoice(a); if (r.ok) await kept(host.sync()); return r; },
+    readInvoiceAgain: async (a) => { const r = await host.readInvoiceAgain(a); if (r.ok && r.read) await kept(host.sync()); return r; },
     askPayeeBank: async (a) => host.askPayeeBank(a),
     payees: async () => host.payees(),
     negotiated: async (r, f) => host.negotiated(r, f),

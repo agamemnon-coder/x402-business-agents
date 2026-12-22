@@ -22,6 +22,11 @@ export interface UptimeTarget extends CheckTarget {
   host: Host;
   /** The objective for this address's p95 time to the full answer, over 24 hours. */
   p95_ms: number;
+  /**
+   * 22 Dec 2026: an alarm read from an address that is probed anyway, not an address of its own: it fires at the first
+   * probe that names it (the page keeps it as a row, so there is no blip to wait out) and counts in no objective.
+   */
+  alarm?: true;
 }
 
 const parsed = (body: string): unknown => { try { return JSON.parse(body); } catch { return null; } };
@@ -31,6 +36,17 @@ const isHtml = (status: number, type: string, body: string) => status === 200 &&
 /** The pages' and the APIs' p95 objectives (5 Dec, from /status.json's 7-day p95 measured from the same Worker: 0.3 to 1.6 s for pages, 3.0 s for the APIs). */
 export const PAGE_P95_MS = 2_500;
 export const API_P95_MS = 5_000;
+
+/** What the alarm says when Claude refuses every call because of the key or the bill (cloud/src/aiOutage.ts): one of these, word for word. */
+const CLAUDE_REFUSES = {
+  bill: "Claude refuses: the bill", key: "Claude refuses: the key",
+  requests: "Claude refuses every request. Invoices are held for a person. Check the account's credit, its spend limit and the settings at Anthropic.",
+} as const;
+const refusesOf = (status: number, body: string): string | null => {
+  const list = status === 200 ? obj(obj(parsed(body))?.ai)?.refuses : null;
+  const x = Array.isArray(list) ? list.map(obj).find((r) => r?.hop === "anthropic") : null;
+  return x?.why === "bill" || x?.why === "key" || x?.why === "requests" ? CLAUDE_REFUSES[x.why] : null;
+};
 
 /** The addresses probed every five minutes: each host's front page, its security page, its health routes. */
 export const UPTIME_TARGETS: readonly UptimeTarget[] = [
@@ -68,6 +84,16 @@ export const UPTIME_TARGETS: readonly UptimeTarget[] = [
   },
 ];
 
+/** Alarms read from a page that answers (GitHub's independent probe does not ask them: one alarm, not two). */
+export const ALARM_TARGETS: readonly UptimeTarget[] = [
+  {
+    key: "claude", host: "purser-cloud", label: "Claude, as app.purseragent.com/v1/health sees it", method: "GET", url: `${STATUS_APP}/v1/health`, p95_ms: API_P95_MS, alarm: true,
+    expect: "200, JSON that names no refusal by Claude (ai.refuses)", pass: (status, _t, body) => status === 200 && obj(parsed(body))?.ok === true && refusesOf(status, body) === null, why: refusesOf,
+  },
+];
+/** What the Worker's cron asks each round. */
+const ROUND_TARGETS: readonly UptimeTarget[] = [...UPTIME_TARGETS, ...ALARM_TARGETS];
+
 /** The availability objective, per host, over a rolling 30 days ([docs/ops/slo.md](../../docs/ops/slo.md), objective 1). */
 export const SLO = {
   availability_pct: 99.5,
@@ -86,7 +112,7 @@ export const SLO = {
 export const PROBE_INTERVAL = "every 5 minutes";
 export const RECORD_FORMAT = "purser-uptime-record/v1";
 
-export type ConditionKind = "down" | "budget" | "burn" | "latency";
+export type ConditionKind = "down" | "budget" | "burn" | "latency" | "refuses";
 export interface Condition {
   /** Stable: an alert's identity across runs, e.g. down:kit11_home, budget:kit11. */
   key: string;
@@ -95,17 +121,28 @@ export interface Condition {
   /** Too few probes to judge: a firing alert is left as it stands, a quiet one stays quiet. */
   insufficient: boolean;
   summary: string;
+  /** The notice's subject, where the summary's first words do not say it. */
+  subject?: string;
 }
 
 const pct = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2)}%`;
 
 /** The objectives evaluated over the stored probes, as of `nowMs`. Rows in the future are ignored. */
-export function evaluate(all: readonly CheckRow[], nowMs: number, targets: readonly UptimeTarget[] = UPTIME_TARGETS): Condition[] {
+export function evaluate(all: readonly CheckRow[], nowMs: number, targets: readonly UptimeTarget[] = ROUND_TARGETS): Condition[] {
   const rows = all.filter((r) => { const t = Date.parse(r.at); return Number.isFinite(t) && t <= nowMs; }).sort((a, b) => a.at.localeCompare(b.at));
   const since = (ms: number) => rows.filter((r) => Date.parse(r.at) > nowMs - ms);
   const out: Condition[] = [];
   for (const t of targets) {
     const mine = rows.filter((r) => r.target === t.key);
+    if (t.alarm) {
+      const l = mine.at(-1), words = Object.values(CLAUDE_REFUSES).find((w) => w === l?.error);
+      out.push({
+        key: `${t.key}:refuses`, kind: "refuses", firing: !!words, insufficient: !words && !l?.ok, subject: words ?? "Claude answers again",
+        summary: words ? `${words}. Seen since ${mine.slice(mine.findLastIndex((r) => r.ok) + 1).find((r) => r.error === l!.error)!.at}. Every company's invoices are read by the next service, or by Purser's own code and held for a person. Fix it in the Claude Console: ${words === CLAUDE_REFUSES.bill ? "Billing and Spend limits" : "API keys, then the Worker's secret"}`
+          : l?.ok ? `Claude refuses nothing (${l.at})` : "not known: the health page did not say",
+      });
+      continue;
+    }
     const lastN = mine.slice(-SLO.down_after);
     const down = lastN.length === SLO.down_after && lastN.every((r) => !r.ok);
     const last = mine.at(-1);
@@ -123,7 +160,7 @@ export function evaluate(all: readonly CheckRow[], nowMs: number, targets: reado
   }
   const allowed = 1 - SLO.availability_pct / 100;
   for (const host of [...new Set(targets.map((t) => t.host))]) {
-    const keys = new Set(targets.filter((t) => t.host === host).map((t) => t.key));
+    const keys = new Set(targets.filter((t) => t.host === host && !t.alarm).map((t) => t.key));
     const win = since(SLO.window_days * 86_400_000).filter((r) => keys.has(r.target));
     const failed = win.filter((r) => !r.ok).length;
     const avail = win.length ? (1 - failed / win.length) * 100 : null;
@@ -151,7 +188,7 @@ export interface AlertState { key: string; firing: boolean; since: string; summa
 export type NoticeKind = "alert" | "recovery" | "info";
 export interface Notice { id: string; key: string; kind: NoticeKind; at: string; subject: string; text: string }
 
-const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)" };
+const KIND_WORDS: Record<ConditionKind, string> = { down: "DOWN", budget: "SLO missed (availability)", burn: "SLO at risk (error budget burning)", latency: "SLO missed (latency)", refuses: "ALARM" };
 
 /**
  * The alerts after this run, and the notices to send: one when an alert starts firing, one when it stops. An alert
@@ -167,10 +204,10 @@ export function transitions(prev: readonly AlertState[], conds: readonly Conditi
     if (c.firing && !p?.firing) {
       const incident = (p?.incident ?? 0) + 1;
       next.set(c.key, { key: c.key, firing: true, since: at, summary: c.summary, incident });
-      notices.push({ id: `${c.key}#${incident}:alert`, key: c.key, kind: "alert", at, subject: `Purser ${KIND_WORDS[c.kind]}: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nSeen by ${from} at ${at}. Runbook: docs/runbook.md#uptime-and-slo-alerts-added-5-december. Status: ${STATUS_SITE}/status/uptime.json` });
+      notices.push({ id: `${c.key}#${incident}:alert`, key: c.key, kind: "alert", at, subject: c.subject ? `Purser: ${c.subject}` : `Purser ${KIND_WORDS[c.kind]}: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nSeen by ${from} at ${at}. Runbook: docs/runbook.md#uptime-and-slo-alerts-added-5-december. Status: ${STATUS_SITE}/status/uptime.json` });
     } else if (!c.firing && !c.insufficient && p?.firing) {
       next.set(c.key, { ...p, firing: false, since: at, summary: c.summary });
-      notices.push({ id: `${c.key}#${p.incident}:recovery`, key: c.key, kind: "recovery", at, subject: `Purser RECOVERED: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nFiring since ${p.since}; recovered at ${at}, seen by ${from}.` });
+      notices.push({ id: `${c.key}#${p.incident}:recovery`, key: c.key, kind: "recovery", at, subject: c.subject ? `Purser: ${c.subject}` : `Purser RECOVERED: ${c.summary.split(":")[0]}`, text: `${c.summary}\n\nFiring since ${p.since}; recovered at ${at}, seen by ${from}.` });
     } else if (c.firing && p?.firing) {
       next.set(c.key, { ...p, summary: c.summary });
     }
@@ -297,7 +334,7 @@ export interface UptimeStatus {
 }
 
 export function uptimeStatus(rows: readonly CheckRow[], nowMs: number, opts: { from: string; alerting: Alerting; alerts: readonly AlertState[]; notices?: UptimeStatus["notices"]; targets?: readonly UptimeTarget[] }): UptimeStatus {
-  const targets = opts.targets ?? UPTIME_TARGETS;
+  const targets = opts.targets ?? ROUND_TARGETS;
   const day = rows.filter((r) => { const t = Date.parse(r.at); return t > nowMs - 86_400_000 && t <= nowMs; });
   return {
     format: RECORD_FORMAT, generated_at: new Date(nowMs).toISOString(), from: opts.from, interval: PROBE_INTERVAL,
@@ -316,4 +353,4 @@ export function uptimeStatus(rows: readonly CheckRow[], nowMs: number, opts: { f
 }
 
 /** One round of probes (the shared runner of ./syntheticChecks.ts, with the uptime targets). */
-export const probeOnce = (fetchFn: FetchLike, now: () => number, targets: readonly UptimeTarget[] = UPTIME_TARGETS): Promise<CheckRow[]> => runChecks(fetchFn, now, targets);
+export const probeOnce = (fetchFn: FetchLike, now: () => number, targets: readonly UptimeTarget[] = ROUND_TARGETS): Promise<CheckRow[]> => runChecks(fetchFn, now, targets);

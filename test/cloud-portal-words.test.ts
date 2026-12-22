@@ -8,6 +8,7 @@ import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
+import { FIX_JS } from "../cloud/src/consoleFix.js";
 import { SECURITY_TOP_JS } from "../cloud/src/consoleSecurity.js";
 import { UI_JS } from "../cloud/src/consoleUi.js";
 import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
@@ -23,7 +24,7 @@ interface Page {
 const page = (nl = false): Page => runInNewContext(
   `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);
    const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-21';
-   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${SECURITY_TOP_JS};({payState,trailOf,happenedOf,whyOf,moneyIn,homeCount,wayRows,fileRows,securityTopOf})`,
+   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${FIX_JS};${UI_JS};${SECURITY_TOP_JS};({payState,trailOf,happenedOf,whyOf,moneyIn,homeCount,wayRows,fileRows,securityTopOf})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const P = page(), H = "a".repeat(64);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], ...o });
@@ -104,6 +105,10 @@ describe("what happened, from the engine's own events", () => {
     expect(rows.at(-1)).toMatchObject({ bad: true, b: expect.stringMatching(/[Rr]ejected/) });
     // A rejected payment says it once.
     expect(P.happenedOf(inv({ status: "rejected", proposal_id: "P-1" }), [got, ev("proposal.rejected", "P-1"), no], null).filter((r) => /[Rr]ejected|said no|No\b/.test(r.b))).toHaveLength(1);
+  });
+  it("a person's correction is a line of its own, with the fields and never a value", () => {
+    const rows = P.happenedOf(inv({ status: "needs_review", findings: [] }), [ev("ap.received", "AP-0001", { status: "ready" }), ev("ap.corrected", "AP-0001", { fields: "total,iban" })], null);
+    expect(rows.at(-1)).toMatchObject({ b: "Corrected what was read", s: "Changed: total, bank account (IBAN).", bad: false });
   });
   it("another invoice's events are left out", () => {
     expect(P.happenedOf(inv(), [ev("ap.received", "AP-0002", { status: "ready" }), ev("proposal.executed", "P-7", { status: "PAID" })], null)).toEqual([]);

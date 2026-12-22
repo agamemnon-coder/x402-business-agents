@@ -529,8 +529,8 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
       // 21 Dec 2026, the portal: its stop button and the Security centre show the stop (and the alarm pause); they let nothing spend.
       "cloud/src/consoleOverviewPlus.ts": "the Overview's folded figures: says the stop is on",
       "cloud/src/consoleShell.ts": "the stop button's state on every page",
-      // 22 Dec 2026, a held payment's card: words only, so it names no time a stopped payment goes out at.
-      "cloud/src/consoleHeld.ts": "the held payment's words: names no time while the stop is on; lets nothing go",
+      // 22 Dec 2026: a held payment's card names no time while a stop stands; it asks all three stops, and lets nothing spend.
+      "cloud/src/consoleHeld.ts": "the held card's \"it goes out at\" line: the CFO's stop, a person's stop and the alarm pause",
       "cloud/src/consoleSecurity.ts": "the Security centre's first part: shows the stop, and the alarm pause beside it",
       // 13 Dec 2026, Headless Purser: the CFO app's Stats and brief show the stop and the alarm pause; they let nothing spend.
       "cloud/src/headless/stats.ts": "the CFO app's Stats and Daily brief: shows the stop, and the alarm pause beside it",
@@ -550,7 +550,9 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
     // The helpers themselves ask halt().
     expect(code("src/policy/rules.ts")).toMatch(/export function capRefusal[\s\S]*?halt\(db, now\)/);
     expect(code("src/policy/emergencyStop.ts")).toMatch(/export function railStop[\s\S]*?haltWords\(db, now\(\)\)/);
-    // The rail of Purser Cloud's engine is handed companyStop (a closed company first, then railStop: 22 Dec 2026), and its
+    // The held card asks all three, so it never names a time while one of them stands.
+    expect(code("cloud/src/consoleHeld.ts")).toMatch(/goesNever=[^;]*eng\.emergency_stop\.on\|\|eng\.person_stop\|\|eng\.alarm_pause/);
+    // The rail of Purser Cloud's engine is handed companyStop (a closed company or a pilot past its end first, then railStop), and its
     // sandbox payout halted().
     expect(code("cloud/src/engine/awxWire.ts")).toMatch(/export function companyStop[\s\S]*?const stop = railStop\(db, now\);[\s\S]*?if \(!words\) return stop\(what, ref\);/);
     for (const f of ["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts"]) {

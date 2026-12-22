@@ -396,8 +396,14 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
       if (err instanceof DuplicateUnread) leftUnread(db, t, err);
       if (!(err instanceof AirwallexAmbiguous)) throw err;
       // Strict: an unclear answer throws, so nothing is sent again and the row stays SUBMITTING, to be looked up again.
-      const listed = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
-      const found = listed && await withPayee(rail, listed);
+      let found: Transfer | undefined;
+      try {
+        const listed = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
+        found = listed && await withPayee(rail, listed);
+      } catch (unread) {
+        audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, transfer_id: null, status: null, reason: "Airwallex's answer was lost, and what it holds could not be read; nothing is sent again, a re-run looks it up first" });
+        throw unread;
+      }
       if (found && !sameTransfer(found, create)) throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout; nothing is sent, a person checks it`, { cause: err });
       if (found) ({ transfer: tr, adopted } = { transfer: found, adopted: true });
       else {

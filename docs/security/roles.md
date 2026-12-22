@@ -115,6 +115,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |
 | See the company's money service levels (approval correctness, reconciliation, pay once) | `GET /v1/engine/slo` | yes | yes | yes | yes | yes | yes | read |
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
+| Correct what was read from an invoice, or type what could not be read (a signed-in person; it only ever holds the invoice) | `POST /v1/engine/invoices/{id}/correction` | yes | yes | no | no | no | yes | none (session only) |
+| Have a document read again that could not be read (a signed-in person) | `POST /v1/engine/invoices/{id}/read-again` | yes | yes | no | no | no | yes | none (session only) |
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |

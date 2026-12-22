@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { companyStop, PRACTICE_NOT_THERE } from "../cloud/src/engine/awxWire.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
+import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
 import { sandboxPdf } from "../src/engine/sandboxDocs.js";
 import { sha256Hex, termsHash, type Terms } from "../src/lib/terms.js";
@@ -339,8 +340,33 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
     const bill = (await small())[0]!, p = await pay(bill.id); expect(p.practice_now).toBe(true);
     db().prepare("UPDATE ap_invoices SET findings_json = ? WHERE id = ?").run(JSON.stringify([{ code: "cleared_by_person", level: "warn", detail: "x" }]), bill.id);
     expect(practiceNowIfSigned(db(), p.id, c.clock.now)).toBeNull();
+    // Every way a person ends a hold, or changes what was read, is enough on its own.
+    db().prepare("UPDATE ap_invoices SET findings_json = '[]' WHERE id = ?").run(bill.id);
+    for (const event of ["ap.corrected", "ap.hold_cleared", "ap.duplicate_cleared", "ap.clone_released", "ap.words_released"]) {
+      expect(practiceNowIfSigned(db(), p.id, c.clock.now), event).not.toBeNull();
+      db().exec("SAVEPOINT s"); audit(db(), "human", event, bill.id, {}, c.clock.now);
+      expect(practiceNowIfSigned(db(), p.id, c.clock.now), event).toBeNull();
+      db().exec("ROLLBACK TO s; RELEASE s");
+    }
     db().prepare("UPDATE ap_invoices SET findings_json = 'not json' WHERE id = ?").run(bill.id);
     expect(practiceNowIfSigned(db(), p.id, c.clock.now), "unreadable: it waits").toBeNull();
+  });
+
+  it("one a person corrected waits too: while it is held, once that is let go, and when a later check no longer says so", async () => {
+    for (const [k, findings] of [[{ code: "corrected", level: "warn", detail: "x", cleared: "HC-1" }], [] as object[]].entries()) {
+      await company(`gecorrigeerd-${k}`); await generate(seedWith(`fix-${k}`));
+      const first = async () => (await get<{ practice_first?: string }>("/v1/engine")).practice_first, id = (await first())!;
+      const due = new Date(c.clock.now.getTime() + 25 * 86_400_000).toISOString().slice(0, 10);
+      const r = await c.req("POST", `/v1/engine/invoices/${id}/correction`, { key: A.session, body: { due_date: due } });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json.invoice).toMatchObject({ status: "needs_review", payable: false }); expect(made(id)).toBe(1); expect(await first()).not.toBe(id);
+      // No route lets a corrected invoice go yet: its row as such a release would leave it.
+      db().prepare("UPDATE ap_invoices SET status = 'ready', findings_json = ? WHERE id = ?").run(JSON.stringify(findings), id);
+      expect(await first()).not.toBe(id);
+      const p = await pay(id);
+      expect(db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ?").get(PRACTICE_PLANNED, p.id)).toEqual({ n: 0 });
+      await waits(p);
+    }
   });
 
   it("a practice copy of a person's own invoice, small and at the made-up bank, says nothing of at once and waits its ten minutes", async () => {

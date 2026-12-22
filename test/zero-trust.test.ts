@@ -2242,6 +2242,7 @@ SCENARIOS["rail-fails-after-accepting"] = async () => {
   expect(dropped).not.toBe("");
   expect(c.awx.transfers).toHaveLength(0);
   expect(events(c.db, "transfer.left_open")).toHaveLength(1);
+  expect(JSON.stringify(events(c.db, "transfer.left_open"))).toMatch(/amount/);
   await executeSupplierPayment(c.db, c.awx, c.awx, idC);
   await refusalOf(() => executeSupplierPayment(c.db, c.awx, c.awx, idC));
   expect(c.awx.transfers.map((t) => t.status)).toEqual(["PAID"]);

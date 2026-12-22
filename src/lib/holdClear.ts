@@ -4,7 +4,7 @@
 // words use the same list.
 //
 // Deny by default: only the reasons named here, and only at level "review". Everything else keeps its own way out:
-//   - a changed account, or a change of bank announced by a supplier not on file: the call-back (docs/security/fraud-defense.md);
+//   - a changed account, or a change of bank or a doubtful bank code for a supplier not on file: the call-back (docs/security/fraud-defense.md);
 //   - another supplier's invoice with the same number and total: both are compared, and an owner rejects one or releases both;
 //   - an earlier invoice with the same number, written differently: never cleared (src/ap/inbox.ts clearPossibleDuplicate);
 //   - what the checks block, and what cannot be paid as it is (no account, no total, a credit note, a reminder).
@@ -26,10 +26,15 @@ export interface HoldWays {
   next: HoldNext | null;
 }
 
+/** The Checker agent's own hold (src/ap/checkerAgent.ts): code's checks never find it again by themselves. */
+export const CHECKER_HOLD = "checker_hold";
 /** The reasons a person can answer by looking. Anything not named here is not. */
 export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
-  "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", "checker_hold", "ai_unavailable", "ai_reading_refused",
+  "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", CHECKER_HOLD, "ai_unavailable", "ai_reading_refused",
+  // 22 Dec 2026: a payment reference that fails its own check, and what may be a BIC beside the IBAN on file. The BIC of
+  // plainly another bank is possible_fraud, a block. "corrected" is not here: a person's own correction waits for its release.
+  "bic_unclear", "reference_wrong",
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */
@@ -48,8 +53,8 @@ function otherWay(f: HeldFinding, all: readonly HeldFinding[]): HoldNext | null 
   if (f.level !== "review" || !CLEARABLE_HOLDS.has(f.code)) return "reject";
   // The same number written differently: a person rejects it, or pays it by hand.
   if (f.code === "possible_duplicate" && !f.twin_of) return "reject";
-  // "Our bank details have changed" on an invoice of a supplier not on file: there is no account on file it could match.
-  if (f.code === "bank_change_language" && all.some((x) => x.level === "wait")) return "callback";
+  // "Our bank details have changed", or a doubtful bank code, for a supplier not on file: there is no account on file it could match.
+  if ((f.code === "bank_change_language" || f.code === "bic_unclear") && all.some((x) => x.level === "wait")) return "callback";
   return null;
 }
 

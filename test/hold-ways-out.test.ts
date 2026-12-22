@@ -157,10 +157,11 @@ describe("\"I checked it, carry on\", refused", { timeout: 60_000 }, () => {
     for (const [bad, next] of [
       [f("bank_details_changed"), "callback"], [f("possible_fraud", { level: "block" }), "callback"], [f("possible_duplicate", { of: "AP-1", other_supplier: true, twin_of: "AP-1" }), "compare"],
       [f("possible_duplicate", { of: "AP-1" }), "reject"], [f("duplicate", { level: "block" }), "reject"], [f("sender_unverified", { level: "block" }), "reject"], [f("sender_unverified", { level: "severe" }), "reject"],
-      [f("missing_fields"), "reject"], [f("corrected"), "reject"], [f("reference_wrong"), "reject"], [f("credit_note"), "reject"], [f("canary", { level: "block" }), "reject"], [f("a_code_of_tomorrow"), "reject"],
+      [f("missing_fields"), "reject"], [f("corrected"), "reject"], [f("credit_note"), "reject"], [f("canary", { level: "block" }), "reject"], [f("a_code_of_tomorrow"), "reject"],
     ] as [HeldFinding, string][]) for (const all of [[bad], [f("read_from_scan"), bad], [bad, f("pressure_language")]]) expect(holdWays(all), bad.code).toMatchObject({ clear: false, next, because: bad.code });
     // A change of bank announced by a supplier not on file: there is no account to hold it against.
     expect(holdWays([f("bank_change_language"), f("new_supplier", { level: "wait" })])).toMatchObject({ clear: false, next: "callback" });
+    expect(holdWays([f("bic_unclear"), f("new_supplier", { level: "wait" })])).toMatchObject({ clear: false, next: "callback", because: "bic_unclear" });
     expect(holdWays([f("new_supplier", { level: "wait" })])).toMatchObject({ clear: false, next: "supplier", reasons: [] });
     expect(holdWays([])).toEqual({ reasons: [], clear: false, because: null, next: null });
   });
@@ -237,7 +238,7 @@ describe("\"I checked it, carry on\" ends the hold and nothing else", { timeout:
     const clean = cleanSanctionsList();
     useSanctionsList({ ...clean, entries: [...clean.entries, { id: "EU.970.01", list: "EU" as const, type: "entity" as const, names: ["Bergtex Textil GmbH"], countries: [] }] });
     try {
-      expect(listState(new Date()).state).not.toBe("none");
+      expect(listState(7)).toMatchObject({ status: "fresh" });
       const p = await pay(inv.id);
       expect([p.status, String(p.json.error)]).toEqual([409, expect.stringMatching(/sanction/i)]);
     } finally { useSanctionsList(null); }

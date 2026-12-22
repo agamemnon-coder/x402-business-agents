@@ -17,6 +17,7 @@ import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { decide } from "../src/policy/approvals.js";
 import type { SupplierPaymentTerms } from "../src/payouts/plan.js";
 import { setSetting } from "../src/world/settings.js";
+import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { US, UK } from "./fakes/fxInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -60,6 +61,29 @@ async function approvedPayment(text: string): Promise<{ id: string; terms: Suppl
   return { id: p.proposal.proposal_id, terms: JSON.parse(p.proposal.terms_json) as SupplierPaymentTerms };
 }
 const moved = () => ({ transfers: awx.transfers.length, conversions: awx.conversions.length });
+
+describe("a create whose answer does not say what Airwallex holds, and a look-up that fails", () => {
+  it.each([["duplicate", /this request_id was used, and what it holds could not be read/], ["lost", /answer was lost, and what it holds could not be read/]] as const)("%s: nothing is sent again, the record says it was left open and for how much, and the next run adopts the one there is", async (how, words) => {
+    const { id, terms } = await approvedPayment(UK), create = awx.createPayoutTransfer.bind(awx), find = awx.findTransferByRequestIdStrict.bind(awx);
+    let creates = 0, silent = true;
+    awx.createPayoutTransfer = async (t) => {
+      creates++;
+      await create(t);
+      throw how === "lost" ? new AirwallexAmbiguous("/transfers/create", new Error("socket hang up")) : new AirwallexError(400, "duplicate_request_id", { code: "duplicate_request_id" }, "/transfers/create");
+    };
+    awx.findTransferByRequestIdStrict = async (rid) => { if (creates && silent) throw new Error("the read timed out"); return find(rid); };
+    await expect(executeSupplierPayment(db, awx, awx, id)).rejects.toThrow("the read timed out");
+    const row = () => db.prepare("SELECT transfer_id, status FROM transfers WHERE request_id = ?").get(terms.transfer_request_id);
+    expect(row()).toEqual({ transfer_id: null, status: "SUBMITTING" });
+    const left = (db.prepare("SELECT payload_json FROM audit_log WHERE event = 'transfer.left_open'").all() as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
+    expect(left).toEqual([expect.objectContaining({ request_id: terms.transfer_request_id, amount: `${terms.currency} ${terms.amount}`, reason: expect.stringMatching(words) as string })]);
+    silent = false;
+    await executeSupplierPayment(db, awx, awx, id);
+    expect(creates).toBe(1);
+    expect(awx.transfers).toHaveLength(1);
+    expect(row()).toMatchObject({ transfer_id: awx.transfers[0]!.id });
+  });
+});
 
 describe("an approved supplier payment stopped before money moves", () => {
   const cases: [string, (t: SupplierPaymentTerms) => void, RegExp][] = [

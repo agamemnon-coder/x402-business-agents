@@ -24,6 +24,7 @@ import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
 import { pilotWindow } from "../pilotWindow.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
+import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
@@ -196,6 +197,8 @@ const HoldCleared = z.object({ note: z.string().trim().min(10).max(300), ...Hold
 const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500), ...HoldProof }).strict();
 const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldProof }).strict();
 
+/** No body, or an empty one. */
+const Nothing = z.object({}).strict();
 /** The company's own account for bank files (src/payouts/ownBank.ts): the engine takes a published test IBAN only. */
 const OwnAccount = z.object({ name: z.string().trim().min(1).max(140).regex(/^[^\p{Cc}]*$/u, "one line"), iban: z.string().trim().min(15).max(42), bic: z.string().trim().min(8).max(11), ...HoldProof }).strict();
 /** An owner checked a flagged bank statement line with the bank (src/payouts/ownBank.ts clearOwnBankCheck). */
@@ -212,6 +215,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
+  "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing,
   "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
@@ -513,6 +517,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (inv instanceof Response) return inv;
       await kit.body(c, CallbackConfirmed, 200);
       return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "callback_confirmed", null, c.now), approves: false, note: CALLBACK_NOTE });
+    }) },
+    // 22 Dec 2026 (src/ap/correct.ts): a person corrects what was read, or types what could not be read. It pays, approves
+    // and releases nothing: every check runs again and the invoice is held for a person.
+    { method: "POST", path: "/v1/engine/invoices/{id}/correction", summary: "Correct what was read from an invoice, or type what could not be read (a session only; the ap scope: an owner or the AP clerk; never a key, an agent or a model): any of { vendor, invoice_no, issue_date, due_date (YYYY-MM-DD), currency, subtotal, tax, total, iban, bic, credit_note: true, credits_invoice_no }, each as text; what is left out stays as it was read. What was read is kept beside it with who and when, every check runs again, and the invoice is held for a person; another account counts as a changed account. Answers { invoice }. 409 when it waits for a signature, was paid, rejected or sent for payment, or when a value is not one.", need: "ap", run: on(async (c, e) => {
+      const user = workPerson(c.caller!), b = await kit.body(c, CorrectionSchema, 4_000);
+      const out = await e.correctInvoice({ person: await displayName(c, user), user, invoice_id: c.params[0]!, fields: b });
+      return out.ok ? json(200, { invoice: out.invoice }) : err(409, out.reason);
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/read-again", summary: "Read a document again that Purser could not read, where a model may read it (a session only; the ap scope). Answers { read, invoice }: read is false when it still could not be read, and then nothing changed. 409 when it was read or typed already, or when no model is available.", need: "ap", run: on(async (c, e) => {
+      const user = workPerson(c.caller!);
+      await kit.body(c, Nothing, 200);
+      const out = await e.readInvoiceAgain({ person: await displayName(c, user), user, invoice_id: c.params[0]! });
+      return out.ok ? json(200, { read: out.read, invoice: out.invoice }) : err(409, out.reason);
     }) },
     // Paying from the company's own bank (src/payouts/ownBank.ts, docs/integrations/bank-file.md): the account its files
     // are paid from. The number goes in once and never comes back out here: a reader sees the last four digits.

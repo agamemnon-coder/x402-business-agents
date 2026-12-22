@@ -8,7 +8,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ClaudeReader, MODELS } from "../../../src/claude/reader.js";
 import { budgetedClient, tryClaudeClient, type ClaudeAccess } from "../../../src/engine/budget.js";
 import type { Sql } from "../store.js";
-import type { AiChainEnv, AiStop } from "../../../src/lib/aiChain.js";
+import type { AiChainEnv, AiFetchOptions, AiStop } from "../../../src/lib/aiChain.js";
 import { d1Spend } from "./spend.js";
 
 /** The most an answer may hold for a visitor's company (the agents' turns get 2,000: AGENT_MAX_TOKENS, task A6). */
@@ -74,13 +74,15 @@ export function claudeAccess(o: {
   baseUrl?: string;
   /** The fallback chain's settings for the default client (src/lib/aiChain.ts): retries, breakers, Bedrock when configured. */
   chain?: AiChainEnv;
+  /** Hears whether each service answers or refuses because of the key or the bill (src/lib/aiChain.ts `told`). */
+  told?: AiFetchOptions["told"];
   /** The reader's models, asked when a reader is made (after the action's reservation); absent: the demo's fast pair. */
   models?: () => { act: string; review: string };
   /** Tests: the wait between tries when every turn is taken (BUSY_WAIT). */
   sleep?: (ms: number) => Promise<void>;
 }): ClaudeAccess | undefined {
   if (o.engineClaude !== "on") return undefined;
-  const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain, o.stop)))(o.key) : null;
+  const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain, o.stop, o.told)))(o.key) : null;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const spend = async () => d1Spend(o.sql, await (o.switches ?? noSwitches)(o.sql), { tenantId: o.tenantId, ...(await (o.scopes ?? smokePool)(o.sql, o.tenantId)) });
   return {
@@ -96,9 +98,9 @@ export function claudeAccess(o: {
         await sleep(BUSY_WAIT.ms);
       }
     },
-    reader: (db, budget) => new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true }),
+    reader: (db, budget, about) => new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true, ...(about ? { about } : {}) }),
     // Task A6: the payables agents, on the same key and the same action's budget (each call's worst case first).
-    agents: (budget) => (client ? budgetedClient(client, budget) : null),
+    agents: (budget, about) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null),
     status: async () => (client ? (await spend()).status() : { on: false, cap_micros: null, spent_micros: null }),
   };
 }
