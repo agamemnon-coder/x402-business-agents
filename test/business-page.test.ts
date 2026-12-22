@@ -26,6 +26,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { moreLinks, PILOT_LABEL, tabLinks } from "../src/ui/more.js";
 import { SEAL_PART_JS } from "../src/redesign/parts.js";
+import { PASS_JS, PILOT_OFFLINE } from "../src/redesign/pilotPass.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
 import { ttDefaultJs } from "../src/ui/trustedTypes.js";
 
@@ -130,7 +131,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PILOT_JS).toContain('form.hidden = true; fin.hidden = false;');
     expect(text(form)).toContain(PILOT_FORM_NOTE);
     // 20 Dec 2026: one line, what a sign-in shares (data minimisation) and how long a request is kept.
-    expect(PILOT_FORM_NOTE).toBe("Name and email only, kept 12 months.");
+    expect(PILOT_FORM_NOTE).toBe("Name and e-mail only, kept 12 months."); // 22 Dec 2026: one spelling in the dialog
     // 30 Nov, the owner: the personal address only on /privacy; the fallback is the contact there.
     expect(form).toContain(`<a id="pilot-contact" href="${PILOT_CONTACT}">${PILOT_CONTACT_LABEL}</a>`);
     expect(PILOT_CONTACT).toBe("privacy#contact");
@@ -219,7 +220,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     f.fire("submit");
     await f.settle();
     await f.settle();
-    expect([f.sent.length, f.st.textContent]).toEqual([2, PILOT_FAILED]);
+    // 22 Dec 2026 (the pilot pass): a fetch that failed itself is said as the connection's failure, the contact still named.
+    expect([f.sent.length, f.st.textContent]).toEqual([2, PILOT_OFFLINE]);
+    expect(PILOT_OFFLINE).toContain("use the contact on the privacy page");
     // The counter heard "start" once, however many inputs.
     f.fire("input");
     expect(f.told).toEqual([{ event: "start" }]);
@@ -229,7 +232,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
   // seal of a payment's own terms. Every figure on it is read from a record.
   it("answers in parts: the pilot, why, the team, the seven rules, the proof, the rails, then the form; no video, no frame", () => {
     expect(m).not.toMatch(/<img\b|<video\b|<iframe\b/);
-    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(BUSINESS_WEBMCP_JS, "").replace(SEAL_PART_JS, "").trim()).toBe(PILOT_JS);
+    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(BUSINESS_WEBMCP_JS, "").replace(SEAL_PART_JS, "").replace(PASS_JS, "").trim()).toBe(PILOT_JS);
     expect([...m.matchAll(/<section class="([^"]+)"(?: id="([a-z]+)")?/g)].map((x) => x[2] ?? x[1])).toEqual(["phead", "how", "why", "team", "rules", "proof", "rails", "bzf pr"]);
     // Seven guarantees, the money path's (CLAUDE.md), and five connections, each said for what it is here.
     expect(GUARANTEES).toHaveLength(7);
