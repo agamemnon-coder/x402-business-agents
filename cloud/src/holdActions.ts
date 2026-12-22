@@ -84,7 +84,7 @@ export async function takeHoldAction(sql: Sql, o: { tenantId: string; user: stri
   const row = await sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [o.challengeId, o.tenantId, iso]);
   const bound = ((): z.infer<typeof Bound> | null => { try { return row ? Bound.parse(JSON.parse(row.challenge)) : null; } catch { return null; } })();
   if (!bound) return { ok: false, status: 403, reason: used };
-  if (bound.user !== o.user || bound.statement_sha256 !== holdStatementSha256(o.statement)) return { ok: false, status: 403, reason: "the passkey confirmation was made for another person, invoice, action or text: confirm this one" };
+  if (bound.user !== o.user || bound.statement_sha256 !== holdStatementSha256(o.statement)) return { ok: false, status: 403, reason: "the passkey confirmation was made for another person, invoice, action or text, or the invoices it sets free changed since: confirm this one" };
   const s = o.signer;
   if (!s || s.user_id !== o.user || s.erased_at) return { ok: false, status: 403, reason: "the confirmation is signed by the signed-in person, with their own passkey" };
   const v = await verifyAssertion(o.assertion, { x: s.x, y: s.y }, { challenge: holdChallengeOf(bound.statement_sha256, bound.nonce), origin: o.origin, rpId: o.rpId, lastCounter: s.counter });

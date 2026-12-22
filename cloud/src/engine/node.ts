@@ -211,6 +211,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       clearHold: async (id) => (await host()).clearHold(id),
       rejectHold: async (id, credential) => (await host()).rejectHold(id, credential),
       rejectInvoice: async (a) => (await host()).rejectInvoice(a),
+      rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       negotiated: async (r, f) => (await host()).negotiated(r, f),

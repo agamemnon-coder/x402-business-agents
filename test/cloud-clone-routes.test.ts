@@ -42,6 +42,7 @@ let c: TestCloud;
 let A: TestTenant;
 let B: TestTenant;
 let clerk: TestPerson;
+let olga: TestPerson;
 let s1 = "";
 let genuine = "";
 let copy = "";
@@ -71,6 +72,7 @@ beforeAll(async () => {
   B = await c.tenant("bravo");
   for (const t of [A, B]) expect((await c.req("POST", "/v1/company", { key: t.session, body: { language: "en" } })).status).toBe(200);
   clerk = await addPerson(c, "northwind", A.session, "clerk", "Carl Clerk");
+  olga = await addPerson(c, "northwind", A.session, "owner", "Olga Second");
   s1 = await signIn(c, "northwind", A.ownerPasskey);
   // The owner's approval passkey (the phone): it signs payments.
   const st = await c.req("POST", "/v1/engine/passkey/start", { key: s1 });
@@ -151,6 +153,54 @@ describe("refusals: nothing changes", () => {
   });
 });
 
+describe("the confirmation's own limits (sixth review, items 2 and 5)", () => {
+  it("a rejection is bound to the invoices it sets free: answered with the challenge, and refused when that list changed since", async () => {
+    const ch = await c.req("POST", "/v1/engine/hold-actions/challenge", { key: s1, body: { action: "reject", target: copy, text: "a copy under another name" } });
+    expect(ch.json.frees).toEqual([genuine]);
+    // The page may not name them: a rejection takes no other invoice.
+    expect((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: s1, body: { action: "reject", target: copy, other: genuine, text: "a copy under another name" } })).status).toBe(400);
+    const proof = { challenge_id: ch.json.challenge_id as string, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, holdChallengeOf(ch.json.statement_sha256 as string, ch.json.nonce as string)) };
+    // A third supplier's invoice with the same number and total arrives: the rejection would now set it free too.
+    const third = await upload(invoice("Duinzicht Handel B.V.", "ZV-4471", "NL75 RABO 0123 4567 89", "RABONL2U"), "duinzicht.pdf");
+    const r = await c.req("POST", `/v1/engine/invoices/${copy}/rejection`, { key: s1, body: { reason: "a copy under another name", ...proof } });
+    expect(r.status).toBe(403);
+    expect(String(r.json.error)).toMatch(/the invoices it sets free changed since/);
+    expect(row(copy).status).not.toBe("rejected");
+    // The third goes, with its own confirmation, so the pair below is as it was.
+    const t = await confirm(s1, A.ownerPasskey, { action: "reject", target: third, text: "a third copy" });
+    expect((await c.req("POST", `/v1/engine/invoices/${third}/rejection`, { key: s1, body: { reason: "a third copy", ...t } })).status).toBe(200);
+  });
+
+  it("an expired confirmation is refused", async () => {
+    const proof = await confirm(s1, A.ownerPasskey, { action: "reject", target: copy, text: "a copy" });
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+    vi.setSystemTime(c.clock.now);
+    s1 = await signIn(c, "northwind", A.ownerPasskey);
+    const r = await c.req("POST", `/v1/engine/invoices/${copy}/rejection`, { key: s1, body: { reason: "a copy", ...proof } });
+    expect(r.status).toBe(403);
+    expect(String(r.json.error)).toMatch(/unknown, used or expired/);
+    expect(row(copy).status).not.toBe("rejected");
+  });
+
+  it("a colleague's passkey over the owner's confirmation is refused", async () => {
+    const ch = await c.req("POST", "/v1/engine/hold-actions/challenge", { key: s1, body: { action: "reject", target: copy, text: "a copy" } });
+    const proof = { challenge_id: ch.json.challenge_id as string, credential_id: olga.passkey.credential_id, assertion: cloudAssertion(olga.passkey, holdChallengeOf(ch.json.statement_sha256 as string, ch.json.nonce as string)) };
+    const r = await c.req("POST", `/v1/engine/invoices/${copy}/rejection`, { key: s1, body: { reason: "a copy", ...proof } });
+    expect(r.status).toBe(403);
+    expect(String(r.json.error)).toMatch(/signed by the signed-in person, with their own passkey/);
+    expect(row(copy).status).not.toBe("rejected");
+  });
+
+  it("the same confirmation sent twice at once runs once", async () => {
+    const proof = await confirm(s1, A.ownerPasskey, { action: "ask_bank", target: "ben_twice", text: "NL91ABNA0417164300" });
+    const body = { iban: "NL91 ABNA 0417 1643 00", ...proof };
+    const both = await Promise.all([c.req("POST", "/v1/engine/payees/ben_twice/ask-bank", { key: s1, body }), c.req("POST", "/v1/engine/payees/ben_twice/ask-bank", { key: s1, body })]);
+    const statuses = both.map((x) => x.status).sort();
+    expect(statuses).toEqual([403, 409]);
+    expect(String(both.find((x) => x.status === 403)!.json.error)).toMatch(/unknown, used or expired/);
+  });
+});
+
 describe("an owner with the confirmation", () => {
   it("asks the payee's bank again through the engine's own Airwallex wiring; with no gateway the stand-in never answers, and the answer says so", async () => {
     const ledger = ledgers.get(A.id)!;
@@ -158,7 +208,7 @@ describe("an owner with the confirmation", () => {
     const proof = await confirm(s1, A.ownerPasskey, { action: "ask_bank", target: ben.beneficiary_id, text: "DE89 3704 0044 0532 0130 00" });
     const r = await c.req("POST", `/v1/engine/payees/${ben.beneficiary_id}/ask-bank`, { key: s1, body: { iban: "DE89 3704 0044 0532 0130 00", ...proof } });
     expect(r.status).toBe(409);
-    expect(String(r.json.error)).toMatch(/could not be asked through Airwallex here .*the no match stands/);
+    expect(String(r.json.error)).toMatch(/the payee.s bank was not asked: Airwallex was switched off, missing, or gave an error .*the no match stands/);
     expect(ledger.prepare("SELECT result, provider FROM vop_checks ORDER BY check_id DESC LIMIT 1").get()).toEqual({ result: "not_possible", provider: "stand-in" });
   });
 

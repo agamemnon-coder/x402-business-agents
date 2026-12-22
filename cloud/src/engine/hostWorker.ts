@@ -321,6 +321,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     clearHold: async (id) => host.clearHold(id),
     rejectHold: async (id, credential) => host.rejectHold(id, credential),
     rejectInvoice: async (a) => host.rejectInvoice(a),
+    rejectionFrees: async (id) => host.rejectionFrees(id),
     releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
     askPayeeBank: async (a) => host.askPayeeBank(a),
     negotiated: async (r, f) => host.negotiated(r, f),
