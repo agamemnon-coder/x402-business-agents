@@ -116,9 +116,9 @@ export const TEAMS_WINDOW_SEC = 300;
 /** A Teams message without the bot's own mention (<at>Purser</at>) and markup: data, the grammar reads what is left. */
 export const teamsText = (html: string): string => html.replace(/<at>[^<]*<\/at>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
-/** The company a verified Slack workspace or Teams team belongs to, by the company's own link; null: unlinked. */
+/** The company a verified Slack workspace or Teams team belongs to, by the company's own link; null: unlinked, or the company is closed. */
 export async function linkedCompany(sql: Sql, channel: "slack" | "teams", externalId: string): Promise<string | null> {
-  const r = await sql.first<{ tenant_id: string }>("SELECT tenant_id FROM headless_channel_links WHERE channel = ? AND external_id = ? AND removed_at IS NULL", [channel, externalId]);
+  const r = await sql.first<{ tenant_id: string }>("SELECT l.tenant_id FROM headless_channel_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.channel = ? AND l.external_id = ? AND l.removed_at IS NULL AND t.closed_at IS NULL", [channel, externalId]);
   return r?.tenant_id ?? null;
 }
 
@@ -142,7 +142,7 @@ export async function teamsMessage(env: TalkEnv & { teamsTokens?: Record<string,
   // The signature first, by the slug's own token: an unknown company and a bad signature answer alike (no slug probing).
   const v = teamsSigned(env.teamsTokens?.[slug], headers, body);
   if (!v.ok) throw new HeadlessRefused(401, "bad_signature", "the Teams signature does not match");
-  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ?", [slug]);
+  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ? AND closed_at IS NULL", [slug]);
   if (!t) throw new HeadlessRefused(401, "bad_signature", "the Teams signature does not match");
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { throw new HeadlessRefused(400, "bad_request", "not JSON"); }
@@ -182,7 +182,7 @@ export interface AskMail { to: string; from: string; raw: Uint8Array }
 export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mail: AskMail, now: Date): Promise<{ outcome: "asked" | "quarantined" | "ignored"; reason: string; ask_id?: string }> {
   const slug = env.mailDomain ? askAddressSlug(mail.to, env.mailDomain) : null;
   if (!slug) return { outcome: "ignored", reason: "not an ask address" };
-  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ?", [slug]);
+  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ? AND closed_at IS NULL", [slug]);
   if (!t) return { outcome: "ignored", reason: "no such company" };
   const db = new TenantDb(env.sql, t.id);
   const quarantine = async (reason: string) => {

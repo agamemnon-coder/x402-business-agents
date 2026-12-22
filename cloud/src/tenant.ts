@@ -111,8 +111,9 @@ export type Table = keyof typeof COLUMNS;
 export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
- *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces"]);
+ *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
+ *  company's ask-mail senders; nothing else). */
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;

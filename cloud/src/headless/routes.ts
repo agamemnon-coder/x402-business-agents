@@ -16,7 +16,7 @@ import { guardGate } from "../guard.js";
 import { pilotPrecheck } from "../pilot.js";
 import { askView, createAsk, fileAsk, HeadlessRefused, listAsks, oneAsk, proposerOf, rejectAsk, waitingCount } from "./asks.js";
 import { AuditLinkBody, auditView, makeAuditLink, revokeAuditLink } from "./auditor.js";
-import { answerIntent, intentFor, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
+import { answerIntent, intentFor, linkedCompany, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
 import { delegationView, draftDelegation, DraftBody, issueDelegation, IssueBody, revokeDelegation, type DelegationRow } from "./delegation.js";
 import { KybBody, kybView, saveKyb } from "./kyb.js";
 import { pushWaiting, subscribe, SubscriptionBody, unsubscribe } from "./push.js";
@@ -130,8 +130,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
     { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "linking a chat workspace");
       const b = await kit.body(c, LinkBody, 1_000);
-      const taken = await c.env.sql.first<{ tenant_id: string }>("SELECT tenant_id FROM headless_channel_links WHERE channel = ? AND external_id = ? AND removed_at IS NULL", [b.channel, b.external_id]);
-      if (taken) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
+      if (await linkedCompany(c.env.sql, b.channel, b.external_id)) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
       const id = `hl_${randomBytes(12).toString("hex")}`;
       await c.db!.apply([c.db!.insert("headless_channel_links", { id, channel: b.channel, external_id: b.external_id, linked_by: who.user, linked_at: c.now.toISOString(), removed_at: null })]);
       return { id, ...b };

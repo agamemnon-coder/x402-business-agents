@@ -60,6 +60,13 @@ const NOT_ERASED: Record<string, string> = {
   api_keys: "a key's name is the label its maker typed; the key is revoked on the erasure",
 };
 const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|name)$/;
+/**
+ * Tables whose rows are one person's (a user_id column) that eraseUser does not touch, and why (22 Dec 2026: a person's
+ * push devices were missed, because the rule above reads column names only).
+ */
+const OWN_ROWS_NOT_ERASED: Record<string, string> = {
+  people_access: "when a person last signed in and whether an owner switched them off, by the id alone, which names no one once the person is erased",
+};
 
 describe("every Purser Cloud table with a company's data has a decision", () => {
   it("the schema is read: the company tables are found", () => {
@@ -95,6 +102,13 @@ describe("every Purser Cloud table with a company's data has a decision", () => 
     const handled = (t: string) => new RegExp(`"${t}"|FROM ${t} `).test(erase);
     expect(personal.filter((t) => !handled(t) && !Object.hasOwn(NOT_ERASED, t)).map((t) => `${t}: holds a person's data, not in eraseUser, no reason`)).toEqual([]);
     for (const [t, why] of Object.entries(NOT_ERASED)) expect(why.length, t).toBeGreaterThan(40);
+    // eraseUser alone: what a person may read of their own (personalDataOf, further down) is not an erasure.
+    const itself = erase.slice(0, erase.indexOf("\n}\n"));
+    const gone = (t: string) => new RegExp(`db\\.(delete|update)\\("${t}"|DELETE FROM ${t} `).test(itself);
+    const own = cloudTables.filter(([, v]) => v.columns.has("user_id")).map(([t]) => t);
+    expect(own).toEqual(expect.arrayContaining(["credentials", "headless_push_subs", "sessions"]));
+    expect(own.filter((t) => !gone(t) && !Object.hasOwn(OWN_ROWS_NOT_ERASED, t)).map((t) => `${t}: a person's own rows, not in eraseUser, no reason`)).toEqual([]);
+    for (const [t, why] of Object.entries(OWN_ROWS_NOT_ERASED)) expect(gone(t) ? "" : why, t).toMatch(/.{40}/);
   });
 });
 const EXTRA_SECRET = () => EXPORT_EXTRA_TABLES.filter((t) => level.get(t) === "Secret");
