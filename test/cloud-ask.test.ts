@@ -601,6 +601,14 @@ describe("the page and its button", () => {
     const own = await (await c.fetch(`${ORIGIN}/ask?embed=1&ctx=invoices`)).text();
     expect(own).toMatch(/<body class="embed has-ctx own-co">/);
     expect(own).toContain(`<h2 id="hh">${ASK_PAGE_COPY.helpHead}</h2>`);
+    // 22 Dec 2026: it says it reads this company, offers questions about it, and keeps nothing of it in the browser.
+    expect(own).toContain(ASK_PAGE_COPY.ownLine);
+    expect(own).toContain('data-q="What is waiting for me?"');
+    expect(own).toContain("function save() { if (own()) return;");
+    // The console asks for the frame, only this frame, only this one route; the session is never passed to it.
+    expect(ASK_BUTTON_JS).toMatch(/purser-ask:company' && f && e\.source === f\.contentWindow && e\.ports\[0\]/);
+    expect(ASK_BUTTON_JS).toContain("fetch(ORIGIN + '/v1/ask/company'");
+    expect(ASK_BUTTON_JS).not.toMatch(/postMessage\([^)]*session\(\)/);
     // The launcher: the logo alone, named "Ask Purser".
     expect(ASK_BUTTON_JS).toContain("fab.setAttribute('aria-label', C.fab)");
     expect(ASK_BUTTON_JS).not.toContain("pask-t");

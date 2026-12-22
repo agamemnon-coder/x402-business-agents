@@ -54,7 +54,7 @@ export const TODAY_WORDS = {
 } as const;
 
 /** A check's finding (src/ap/checks.ts codes) as one plain line; any other says a person needs to look. */
-const WHY: Record<string, string> = {
+export const WHY: Record<string, string> = {
   bank_details_changed: "w_bank", bank_change_language: "w_bank", possible_fraud: "w_bank", payee_blocked: "w_person", new_supplier: "w_new", possible_duplicate: "w_dup", duplicate: "w_dup", possible_split: "w_dup",
   sum_mismatch: "w_sum", totals_mismatch: "w_sum", ambiguous_total: "w_sum", pressure_language: "w_pressure", sandbox_real_iban: "w_real", sender_unverified: "w_sender", country_not_paid: "w_country", currency_not_paid: "w_currency", account_currency: "w_currency",
   missing_fields: "w_missing", no_bank_details: "w_missing", iban_invalid: "w_iban", bank_details_invalid: "w_iban", instructions_in_document: "w_text", hidden_text: "w_text", text_under_picture: "w_text", read_from_scan: "w_scan", text_not_read: "w_scan", no_text: "w_scan",

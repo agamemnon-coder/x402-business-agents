@@ -49,7 +49,8 @@ form.append(tip);
 // While the empty state shows, the page is not yet a conversation (body.chatting off): the live AI notice stays in sight.
 const chatting = () => {
   const on = !!hello.hidden || chat.childElementCount > 0; document.body.classList.toggle('chatting', on);
-  const open = on || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden);
+  // A company's own panel opens in full: its questions are the way in (22 Dec 2026).
+  const open = on || document.body.classList.contains('own-co') || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden);
   // In the button's panel: small (the box alone) until there is a conversation (page.ts ASK_BUTTON_JS, #pask-panel.small).
   if (CFG.embed) { try { parent.postMessage({ type: 'purser-ask:size', small: !open }, location.origin); } catch (e) {} }
 };
@@ -151,7 +152,7 @@ body:not(.chatting) #ainote{position:static !important;width:auto;height:auto;ov
  * I can do" tiles; the glass shows the page through it; the bar and the box float on it.
  */
 export const PANEL_LIQUID_CSS = `body.embed{background:transparent}body.embed .shell{background:transparent}body.embed .bar{background:transparent;border-bottom:0;padding:10px 10px 4px 14px}body.embed .bar .status{display:none}body.embed .cx,body.embed .ctxbar{display:none}
-body.embed #hello{display:none !important}body.embed .scroll{padding:0 14px 8px}body.embed .composer{background:transparent;border-top:0;padding:0 10px 10px}
+body.embed:not(.own-co) #hello{display:none !important}body.embed .scroll{padding:0 14px 8px}body.embed .composer{background:transparent;border-top:0;padding:0 10px 10px}
 body.embed .box{border-radius:22px;background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}body.embed textarea{min-height:28px}`;
 
 /**

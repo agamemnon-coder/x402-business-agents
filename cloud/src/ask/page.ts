@@ -16,7 +16,7 @@ import { ATTACH_MAX_BYTES, ATTACH_TYPES } from "./attach.js";
 import { ASK_COPY, QUESTION_MAX } from "./core.js";
 import { BRAND_LOGOS } from "../brandLogos.gen.js";
 import { AIRWALLEX_LOGO_SRC } from "../../../src/ui/builtOn.js";
-import { ASK_CONTEXT_KINDS, ASK_NAV, CONTEXT_ID, OPEN_APPROVAL, OPEN_APPROVAL_LABEL, approvalHash, contextJs, contextLabel, parseContext, quickActions, type AskContext } from "./context.js";
+import { ASK_CONTEXT_KINDS, ASK_NAV, CONTEXT_ID, OPEN_APPROVAL, OPEN_APPROVAL_LABEL, approvalHash, contextJs, contextLabel, parseContext, ownQuestions, quickActions, type AskContext } from "./context.js";
 import { askGeoHead } from "../geo.js";
 import { EXTRAS_CSS, EXTRAS_JS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "./extras.js";
 import { ASK_CONNECTIONS_NL, ASK_CONTEXT_NL, ASK_PAGE_COPY_NL, ASK_READS_NL, ASK_SKILLS_NL } from "./pageNl.js";
@@ -116,7 +116,14 @@ export const ASK_PAGE_COPY = {
   dropHere: "Attach an invoice or a CSV",
   viewing: "Viewing",
   demoCompany: "demo data",
-  ownCompany: "your company · I read demo data only",
+  // 22 Dec 2026 (the pilot walk): in a company the panel asks that company's own Ask (POST /v1/ask/company), never the demo's.
+  ownCompany: "your company",
+  ownLine: "I read your company's records. I can't pay or approve.",
+  ownStatus: "Reads your company only",
+  ownAsk: "Ask about your invoices",
+  ownRecords: "Read from your company's records by Purser's code, without AI.",
+  ownLive: "Answered by Claude (Haiku) from your company's records. Check it against the page it names.",
+  ownOpen: "What waits for a signature",
   quick: "Quick actions",
   fab: "Ask Purser",
   // 21 Nov (Max: "jury mode, so a jury can ask something"): the floating panel's empty state for a visitor, a juror or a
@@ -304,7 +311,7 @@ const MODERN_CSS = `
  * panel only, no logo strip, no paragraph under the heading, the first four skills by name alone; the full page at
  * /ask keeps everything. The honesty stays: the status (docs only or live AI), the footer and the AI notice.
  */
-export const PANEL_CLEAN_CSS = `body.embed .cx,body.embed #hl,body.embed .skills small{display: none;}body.embed .skills li:nth-child(n+5){display: none;}body.embed .hello{padding-top: 14px;}body.embed .skills{gap: 6px;}`;
+export const PANEL_CLEAN_CSS = `body.own-co .skills,body.own-co .clip,body.own-co .bar a.ib{display: none;}body.embed.own-co #hl{display: block;}body.embed .cx,body.embed #hl,body.embed .skills small{display: none;}body.embed .skills li:nth-child(n+5){display: none;}body.embed .hello{padding-top: 14px;}body.embed .skills{gap: 6px;}`;
 const AGENT_CSS = `
 .bar{flex-wrap: wrap;row-gap: 0;}.cx{flex-basis: 100%;display: flex;align-items: center;gap: 4px 14px;flex-wrap: wrap;list-style: none;margin: 0;padding: 1px 0 7px;min-width: 0;}.cx .ck{font-size: 14px;font-weight: 400;color: var(--faint);}.cx li{display: inline-flex;align-items: center;gap: 5px;height: 20px;font-size: 14px;font-weight: 400;color: var(--muted);white-space: nowrap;}.cx .m{display: block;flex: none;width: 12px;height: 12px;background: currentColor;-webkit-mask: center/contain no-repeat;mask: center/contain no-repeat;}.cx .m-airwallex{width: 60px;height: 10px;}.cx .m-visa{width: 30px;height: 12px;-webkit-mask-size: 30px 30px;mask-size: 30px 30px;}.cx .m-alta{width: 26px;height: 14px;}@media (max-width:400px){.cx .ck{display: none;}.cx{gap: 4px 12px;}}.cx .t0{font: 600 14px/1 var(--mono,ui-monospace,monospace);}.cx .d{flex: none;width: 5px;height: 5px;border-radius: 50%;background: color-mix(in srgb,var(--accent) 70%,var(--muted));}.cx .d.on{background: var(--ok);}.cx .d.off{background: var(--warn);}
 __MASKS__
@@ -329,15 +336,16 @@ let busy = false;
 let pending = null;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const okHost = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && CFG.hosts.some((h) => (x.host + x.pathname).startsWith(h)); } catch (e) { return false; } };
-function save() { try { sessionStorage.setItem(KEY, JSON.stringify(history.slice(-12))); } catch (e) {} }
-function setLive(live) { statusDot.className = 'dot' + (live ? '' : ' docs'); statusText.textContent = live ? C.statusLive : C.statusDocs; const d = $('cxd'); if (d) d.className = 'd ' + (live ? 'on' : 'off'); }
+function save() { if (own()) return; try { sessionStorage.setItem(KEY, JSON.stringify(history.slice(-12))); } catch (e) {} }
+const own = () => CFG.embed && !!CTX && !CTX.demo;
+function setLive(live) { if (own()) { statusDot.className = 'dot'; statusText.textContent = C.ownStatus; return; } statusDot.className = 'dot' + (live ? '' : ' docs'); statusText.textContent = live ? C.statusLive : C.statusDocs; const d = $('cxd'); if (d) d.className = 'd ' + (live ? 'on' : 'off'); }
 const kb = (n) => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 
 // ---- The terminal (26 Nov, Max: "also have a terminal"): this chat's tool calls as the agent made them, each with its
 // input, what it read and the rows it returned, as text in a monospace pane; read only, nothing typed there runs. ----
 const TKEY = 'purser.ask.term';
 let TERM = (() => { try { const a = JSON.parse(sessionStorage.getItem(TKEY) || '[]'); return Array.isArray(a) ? a.slice(-12) : []; } catch (e) { return []; } })();
-function termSave() { try { sessionStorage.setItem(TKEY, JSON.stringify(TERM.slice(-12))); } catch (e) {} }
+function termSave() { if (own()) return; try { sessionStorage.setItem(TKEY, JSON.stringify(TERM.slice(-12))); } catch (e) {} }
 function termDraw() {
   const out = $('tout'); if (!out) return; out.textContent = '';
   // Each line a row (a long one wraps under its own text, not under the prompt); the plain text kept for Copy.
@@ -564,6 +572,8 @@ const CKEY = 'purser.ask.convos';
 let CONVO = (() => { try { return sessionStorage.getItem('purser.ask.convo') || ''; } catch (e) { return ''; } })();
 function convos() { try { const a = JSON.parse(localStorage.getItem(CKEY) || '[]'); return Array.isArray(a) ? a.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.turns)) : []; } catch (e) { return []; } }
 function keepConvo() {
+  // A company's figures are never kept in the browser's storage: closed or signed out, they are gone.
+  if (own()) return;
   if (!history.length) return;
   if (!CONVO) { CONVO = 'c' + Date.now().toString(36); try { sessionStorage.setItem('purser.ask.convo', CONVO); } catch (e) {} }
   const all = convos().filter((c) => c.id !== CONVO);
@@ -599,14 +609,14 @@ function meta(m, sources, cited, mode, note, reason) {
       if (link) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; }
       a.title = s.title;
       // Numbered as the answer's chips are: the order of use (cited is in that order), not the passage's place.
-      a.append(el('b', null, String(i + 1)), el('span', null, s.title + (s.kind === 'data' ? ' (' + C.demo + ')' : '')));
+      a.append(el('b', null, String(i + 1)), el('span', null, s.title + (s.kind === 'data' && !own() ? ' (' + C.demo + ')' : '')));
       li.append(a); ol.append(li);
     }
     box.append(ol);
   }
   if (note) box.append(el('p', 'note', note));
   railSources(shown);
-  box.append(el('span', 'how', (mode === 'live' ? C.live : mode === 'refused' ? C.refused : mode === 'records' ? C.records : C.docs) + (reason && mode !== 'live' && mode !== 'refused' ? ' ' + reason : '')));
+  box.append(el('span', 'how', (mode === 'live' ? (own() ? C.ownLive : C.live) : mode === 'refused' ? C.refused : mode === 'records' ? (own() ? C.ownRecords : C.records) : C.docs) + (reason && mode !== 'live' && mode !== 'refused' ? ' ' + reason : '')));
   m.append(box);
 }
 // The rail's sources: each source an answer cited, once, newest first (the page on a wide screen).
@@ -660,6 +670,22 @@ function take(f) {
   r.readAsDataURL(f);
 }
 
+// A signed-in company's question: the console asks it (POST /v1/ask/company) with its own session and passes the lines on,
+// through a port only this frame and its parent hold. This page's code never handles the session or sends it anywhere (it shares the console's origin, so that is a rule of the code, not a wall).
+function askOwn(payload) {
+  return new Promise((resolve, reject) => {
+    const ch = new MessageChannel(), wait = setTimeout(() => reject(new Error(C.error)), 60000);
+    const body = new ReadableStream({ start(out) {
+      ch.port1.onmessage = (e) => {
+        const d = e.data || {};
+        if (d.head) { clearTimeout(wait); resolve({ ok: !!d.ok, body, json: async () => ({ message: typeof d.message === 'string' ? d.message : '' }) }); }
+        else if (typeof d.text === 'string') out.enqueue(new TextEncoder().encode(d.text));
+        else if (d.end) { clearTimeout(wait); try { out.close(); } catch (x) {} ch.port1.close(); reject(new Error(C.error)); }
+      };
+    } });
+    parent.postMessage({ type: 'purser-ask:company', payload }, location.origin, [ch.port2]);
+  });
+}
 async function ask(question) {
   question = question.trim();
   if (!question || busy) return;
@@ -680,9 +706,10 @@ async function ask(question) {
   let text = '', sources = [], done = null, settled = false; const cards = [], cardBox = el('div', 'cards'); const te = termStart(question);
   try {
     const payload = { question, history: history.slice(-6).map((t) => ({ role: t.role, text: t.text })) };
-    if (CTX) payload.context = CTX;
+    const mine = own() && !file;
+    if (CTX) payload.context = mine ? { kind: CTX.kind, ...(CTX.id ? { id: CTX.id } : {}) } : CTX;
     if (file) payload.attachment = { name: file.name, type: file.type, data: file.data };
-    const r = await fetch('/v1/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    const r = mine ? await askOwn(payload) : await fetch('/v1/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
     if (!r.ok || !r.body) {
       let msg = C.error; try { const j = await r.json(); if (j && (j.message || j.error)) msg = j.message || j.error; } catch (e) {}
       throw new Error(msg);
@@ -744,7 +771,7 @@ const hasFile = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).
 document.addEventListener('dragenter', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth++; drop.hidden = false; });
 document.addEventListener('dragover', (e) => { if (hasFile(e)) e.preventDefault(); });
 document.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) drop.hidden = true; });
-document.addEventListener('drop', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; drop.hidden = true; take(e.dataTransfer.files[0]); });
+document.addEventListener('drop', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; drop.hidden = true; if (!own()) take(e.dataTransfer.files[0]); });
 for (const b of hello.querySelectorAll('button[data-q]')) b.addEventListener('click', () => ask(b.dataset.q));
 // The page Ask Purser is open on (./context.ts): from the address on load, then from the console's button as the person
 // moves (a message from the frame's own parent, this origin only). In the panel its three quick actions are the empty
@@ -755,19 +782,19 @@ const ctxbar = $('ctxbar');
 function drawCtx() {
   document.body.classList.toggle('has-ctx', !!CTX);
   if (CFG.embed) {
-    const own = !!CTX && !CTX.demo; document.body.classList.toggle('own-co', own); $('hh').textContent = own ? C.helpHead : C.juryHead; $('hl').textContent = own ? C.helpLine : C.juryLine;
+    const mine = own(); document.body.classList.toggle('own-co', mine); $('hh').textContent = mine ? C.helpHead : C.juryHead; $('hl').textContent = mine ? C.ownLine : C.juryLine; q.placeholder = mine ? C.ownAsk : C.placeholder; if (mine) setLive(false);
     const sug = $('sugctx'); sug.textContent = '';
-    if (CTX) for (const x of quickOf(CTX)) { const b = el('button', 'act'); b.type = 'button'; b.dataset.q = x.q; b.dataset.k = x.key; b.append(el('span', null, x.label)); b.disabled = busy; b.addEventListener('click', () => ask(x.q)); const li = el('li'); li.append(b); sug.append(li); }
+    if (CTX) for (const x of mine ? ownQuick(CTX) : quickOf(CTX)) { const b = el('button', 'act'); b.type = 'button'; b.dataset.q = x.q; b.dataset.k = x.key; b.append(el('span', null, x.label)); b.disabled = busy; b.addEventListener('click', () => ask(x.q)); const li = el('li'); li.append(b); sug.append(li); }
   }
   if (!ctxbar) return;
   ctxbar.hidden = !CTX; if (!CTX) return;
   $('ctxl').textContent = ctxLabel(CTX); $('ctxd').textContent = '· ' + (CTX.demo ? C.demoCompany : C.ownCompany);
   const old = ctxbar.querySelector('.qa-go'); if (old) old.remove();
   const hash = CFG.embed ? approvalOf(CTX) : null;
-  if (hash) { const a = el('button', 'qa-go', QUICK.open); a.type = 'button'; a.setAttribute('aria-label', QUICK.openLabel); a.addEventListener('click', () => { try { parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin); } catch (e) {} }); ctxbar.append(a); }
+  if (hash) { const a = el('button', 'qa-go', own() ? C.ownOpen : QUICK.open); a.type = 'button'; a.setAttribute('aria-label', own() ? C.ownOpen : QUICK.openLabel); a.addEventListener('click', () => { try { parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin); } catch (e) {} }); ctxbar.append(a); }
 }
 drawCtx();
-addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:context') return; CTX = parseCtx(e.data.ctx); drawCtx(); });
+addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:context') return; const was = own(); CTX = parseCtx(e.data.ctx); if (was !== own()) { history = []; TERM = []; chat.textContent = ''; hello.hidden = false; termDraw(); } drawCtx(); });
 // A question typed in the console's own field (its home page, its search): asked here as if it were typed here.
 addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:question') return; const x = e.data.q; if (typeof x === 'string' && x.trim() && x.length <= CFG.max && !busy) ask(x); });
 const tterm = $('tterm'), termBox = $('term');
@@ -795,7 +822,7 @@ const bye = () => { try { parent.postMessage({ type: 'purser-ask:close' }, locat
 if (close) close.addEventListener('click', bye);
 if (CFG.embed) document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bye(); });
 // The conversation of this tab, if it had one.
-try { const old = JSON.parse(sessionStorage.getItem(KEY) || '[]'); if (Array.isArray(old)) for (const t of old) if (t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string') { history.push(t); bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined); } } catch (e) {}
+if (!own()) try { const old = JSON.parse(sessionStorage.getItem(KEY) || '[]'); if (Array.isArray(old)) for (const t of old) if (t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string') { history.push(t); bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined); } } catch (e) {}
 if (history.length) { hello.hidden = true; document.body.classList.remove('empty'); scroll(); }
 ready();
 const pre = new URLSearchParams(location.search).get('q');
@@ -849,12 +876,12 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   // that page (./context.ts); else jury mode (21 Nov, Max): three questions about Purser. The script redraws them as the
   // person moves; signed in to their own company the greeting is the console's.
   const own = o.embed && !!ctx && !ctx.demo;
-  const ctxButtons = ctx ? quickActions(ctx).map((x) => `<li><button class="act" type="button" data-q="${esc(x.q)}" data-k="${x.key}"><span>${esc(nl ? ASK_CONTEXT_NL.labels[x.key] : x.label)}</span></button></li>`).join("") : "";
+  const ctxButtons = !ctx ? "" : (own ? ownQuestions(ctx, lang) : quickActions(ctx).map((x) => ({ ...x, label: nl ? ASK_CONTEXT_NL.labels[x.key] : x.label }))).map((x) => `<li><button class="act" type="button" data-q="${esc(x.q)}" data-k="${x.key}"><span>${esc(x.label)}</span></button></li>`).join("");
   // 26 Nov (Max: "a real agent: skills, integrations"): the panel opens on its skills, each one of its read-only tools,
   // the page's three quick actions over them when it is opened from a page of Purser Cloud, and one line on its limits.
   const skillButtons = ASK_SKILLS.map((x) => { const w = (nl && ASK_SKILLS_NL[x.tool]) || x; return `<li><button class="sk t-${x.tone}" type="button" data-q="${esc(x.q)}" data-tool="${x.tool}"><span class="ki">${icon(x.icon, 16)}</span><b>${esc(w.name)}</b><small>${esc(w.line)}</small></button></li>`; }).join("");
   const helloBlock = o.embed
-    ? `<section class="hello" id="hello" aria-labelledby="hh"><h2 id="hh">${esc(own ? C.helpHead : C.juryHead)}</h2><p id="hl">${esc(own ? C.helpLine : C.juryLine)}</p>`
+    ? `<section class="hello" id="hello" aria-labelledby="hh"><h2 id="hh">${esc(own ? C.helpHead : C.juryHead)}</h2><p id="hl">${esc(own ? C.ownLine : C.juryLine)}</p>`
       + `<div class="forpage"><h3>${esc(C.forPage)}</h3><ul class="acts ctx" id="sugctx" aria-label="${esc(C.quick)}">${ctxButtons}</ul></div>`
       + `<h3 class="sr">${esc(C.suggestionsHead)}</h3><ul class="skills" aria-label="${esc(C.juryHead)}">${skillButtons}</ul></section>`
     : `<section class="hello app" id="hello" aria-labelledby="hh"><span class="lg">${icon("feather", 26)}</span><h2 id="hh">${esc(C.helpHead)}</h2><p>${esc(C.helpLine)}</p><p class="scope">${esc(C.scope)}</p>`
@@ -874,7 +901,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
     + (app ? `<ul class="acts actmenu" id="actmenu" hidden aria-label="${esc(C.actionsLabel)}">${actButtons}</ul>` : "")
     + `<div class="box">`
     + `<div class="att" id="att" hidden>${icon("file", 16)}<span class="fn" id="fname"></span><span class="fs" id="fsize"></span><button class="ib" id="unatt" type="button" aria-label="${esc(C.removeFile)}" title="${esc(C.removeFile)}">${icon("x", 14)}</button></div>`
-    + `<label class="sr" for="q">${esc(C.label)}</label><textarea id="q" name="q" rows="1" maxlength="${QUESTION_MAX}" placeholder="${esc(C.placeholder)}" aria-describedby="${live ? "aiwho foot ainote" : "foot"}"></textarea>`
+    + `<label class="sr" for="q">${esc(C.label)}</label><textarea id="q" name="q" rows="1" maxlength="${QUESTION_MAX}" placeholder="${esc(own ? C.ownAsk : C.placeholder)}" aria-describedby="${live ? "aiwho foot ainote" : "foot"}"></textarea>`
     + `<div class="row">${app ? `<button class="ib" id="plus" type="button" aria-label="${esc(C.actionsLabel)}" aria-controls="actmenu" aria-expanded="false">${icon("plus", 18)}</button>` : ""}<button class="ib clip" id="clip" type="button" aria-label="${esc(`${C.attach} (${C.attachHint})`)}" title="${esc(`${C.attach}: ${C.attachHint}`)}">${icon("clip", 18)}</button><input class="sr" type="file" id="file" accept=".pdf,.csv,.txt,${ATTACH_TYPES.join(",")}" tabindex="-1" aria-hidden="true">`
     + `<span class="grow"><span class="count" id="count" aria-live="polite"></span></span>${app ? `<kbd class="kbd" title="⌘K / Ctrl+K">${esc(C.kbd)}</kbd>` : ""}<button class="send" id="send" type="submit" aria-label="${esc(C.send)}" title="${esc(C.send)}">${icon("up", 18)}</button></div></div>`
     + `<p class="ferr" id="ferr" role="alert" hidden></p>${live ? `<p class="foot" id="aiwho">${esc(C.aiWho)}</p>` : ""}<p class="foot" id="foot">${esc(C.privacy)}</p>${live ? `<p class="foot" id="ainote">${esc(C.aiNotice)}</p>` : ""}</form>`;
@@ -959,9 +986,24 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     if (!panel || panel.hidden) return;
     panel.hidden = true; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; fab.focus();
   };
-  let first = '';
+  const session = () => (typeof S !== 'undefined' && S && typeof S.token === 'string' ? S.token : '');
+  const company = async (port, payload) => {
+    const end = () => { try { port.postMessage({ end: true }); } catch (e) {} };
+    try {
+      const r = await fetch(ORIGIN + '/v1/ask/company', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session() }, body: JSON.stringify(payload) });
+      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); port.postMessage({ head: true, ok: false, message: String(j.message || j.error || '') }); return end(); }
+      port.postMessage({ head: true, ok: true });
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      for (;;) { const { value, done } = await rd.read(); if (done) break; port.postMessage({ text: dec.decode(value, { stream: true }) }); }
+      end();
+    } catch (e) { end(); }
+  };
+  let first = '', openFor = '';
   const send = (f, x) => { try { f.contentWindow.postMessage({ type: 'purser-ask:question', q: x }, ORIGIN); } catch (e) {} };
   const open = (x) => {
+    // Another person or company signed in here: a new panel, with nothing of the one before.
+    if (panel && openFor !== session()) { panel.remove(); panel = null; }
+    openFor = session();
     if (!panel) {
       first = x || '';
       panel = document.createElement('div');
@@ -989,6 +1031,8 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     // The page where the CFO approves (a hash of this console, checked): the person acts there, with their own passkey.
     const f = panel && panel.querySelector('iframe');
     if (e.data.type === 'purser-ask:size' && f && e.source === f.contentWindow) panel.classList.toggle('small', e.data.small === true);
+    // A question about the signed-in company (22 Dec 2026): asked here, with this page's own session, which is never passed to the frame; only the answer's lines go back, over the port it sent. Read only: this one route, nothing else.
+    if (e.data.type === 'purser-ask:company' && f && e.source === f.contentWindow && e.ports[0]) company(e.ports[0], e.data.payload);
     if (e.data.type === 'purser-ask:navigate' && f && e.source === f.contentWindow && typeof e.data.hash === 'string' && NAV.test(e.data.hash)) { close(); location.hash = e.data.hash; }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });

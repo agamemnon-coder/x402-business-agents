@@ -17,7 +17,8 @@ describe("Ask Purser's extras", () => {
   it("the panel: no welcome, no tiles, no lines at its foot; the fine print one tap away, still read by screen readers", async () => {
     const { html } = await page("?embed=1");
     expect(html).toContain(PANEL_LIQUID_CSS);
-    expect(PANEL_LIQUID_CSS).toContain("body.embed #hello{display:none !important}");
+    // Only in a signed-in company's own panel the questions show (22 Dec 2026): an owner has to see what can be asked.
+    expect(PANEL_LIQUID_CSS).toContain("body.embed:not(.own-co) #hello{display:none !important}");
     // The lines stay in the page (the question box's aria-describedby) and in the info tip; only their place changes.
     expect(html).toMatch(/<p class="foot" id="foot">Read-only · test money · nothing stored by Purser · can be wrong<\/p>/);
     expect(html).toContain('aria-describedby="foot"');

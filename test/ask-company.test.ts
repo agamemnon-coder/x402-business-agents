@@ -247,9 +247,12 @@ describe("X-PLAN-113: Ask safety for a company", () => {
     expect((await c.req("POST", "/v1/ask/settings", { key: A.session, body: { live: true }, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
     expect(await events(A.id, "ask.switched_on")).toHaveLength(1);
     await set("ask", "off");
+    // Off for the platform, no model is asked: code answers what it can read of this company itself (test/ask-own.test.ts).
+    const before = asked.length;
     const p = await askCo("What waits for the CFO?");
-    expect(p.status).toBe(503);
-    expect(p.json).toMatchObject({ code: "ask_off", by: "platform" });
+    expect(p.status).toBe(200);
+    expect(p.done).toMatchObject({ mode: "records", ai_generated: false });
+    expect(asked).toHaveLength(before);
     // A body that is not exactly { live } is refused.
     expect((await c.req("POST", "/v1/ask/settings", { key: A.session, body: { live: "no" }, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(400);
   });
