@@ -71,7 +71,7 @@ was sent. The negotiation and Ask Purser over a company's own books ask the same
 as off. Nothing of a call that was not sent is counted as spent.
 
 **Other fields a model reads.** A printed BIC of another bank than the one on file blocks the invoice, also when the
-model writes the BIC on file or none. A payment reference goes to the bank only when a line of the document has it;
+model writes the BIC on file or none. It is read only behind its own label, never from a line about a correspondent bank (`src/ap/bic.ts`). A payment reference goes to the bank only when a line of the document has it;
 otherwise the invoice number goes. An invoice that was ready before 22 December 2026 is checked once more at Pay.
 
 **Dates.** The duplicate windows are measured from the model's issue date and from the parser's own; where the parser

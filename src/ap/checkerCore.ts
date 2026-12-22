@@ -29,6 +29,7 @@ import { wordsDifferFromTotal } from "./amountWords.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
+import { bicsIn } from "./bic.js";
 import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
@@ -342,8 +343,10 @@ function bankLinesDisagree(r: ApReading, text: string, onFile: SupplierOnFile | 
   const country = BANK_COUNTRY_LINE.exec(text)?.[1]?.toUpperCase() ?? (iban && r.bank_country ? r.bank_country.toUpperCase() : "");
   if (iban && country && country !== iban.slice(0, 2)) return `the invoice names the bank's country as ${country}, but its IBAN is an account in ${iban.slice(0, 2)}`;
   const had = onFile?.bic || onFile?.bank?.swiftCode || "";
-  // The BIC the reader gave and the one the parser finds printed (22 Dec 2026): a model that leaves another bank's BIC out hides it no more.
-  const other = had ? [r.bic, parseApFallback(text).bic].find((bic) => bic && institution(bic) !== institution(had)) : undefined;
+  // The BIC the reader gave, and those the document prints for the supplier's own bank (22 Dec 2026, bic.ts): a model that
+  // leaves another bank's BIC out hides it no more. With two banks printed, the one on file must be one of them.
+  const printed = bicsIn(text), foreign = (bic: string) => institution(bic) !== institution(had);
+  const other = !had ? undefined : r.bic && foreign(r.bic) ? r.bic : printed.every(foreign) ? printed[0] : undefined;
   if (other) return `the invoice asks for the account on file through BIC ${other.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})`;
   return null;
 }

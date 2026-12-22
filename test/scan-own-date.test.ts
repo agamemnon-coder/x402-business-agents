@@ -23,7 +23,7 @@ const bill = (no: string, date: string, more = "") => EN.replace("1,554.62", "15
 const read = (text: string): ScanReading => ({ ...parseApFallback(text), doc_kind: "invoice", gl_account: "6200", boxes: [], transcription: text });
 
 /** An engine whose company pays alone up to EUR 500.00; `page`: what every model reads on a scan; `says`: what the reader changes in a document with text. */
-async function world(o: { page?: ScanReading; says?: Partial<ApReading> } = {}) {
+async function world(o: { page?: ScanReading | (() => ScanReading); says?: Partial<ApReading> } = {}) {
   const db = openDb(":memory:");
   const docs = new Map<string, Buffer>();
   useDocStore(db, { put: (sha, b) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => docs.get(p)! });
@@ -34,7 +34,7 @@ async function world(o: { page?: ScanReading; says?: Partial<ApReading> } = {}) 
       ? { value: fallback(), source: "fallback", model: null, note: "no key" }
       : { value: { ...(fallback() as object), ...o.says }, source: "claude", model: "stand-in" },
     askPdf: async (a: { role: string }, fallback: () => unknown) => {
-      const r = o.page;
+      const r = typeof o.page === "function" ? o.page() : o.page;
       if (!r) return { value: fallback(), source: "fallback", model: null, note: "no key" };
       return { source: "claude", model: a.role === "review" ? "stand-in-second" : "stand-in", value: a.role !== "review" ? r
         : { supplier: r.vendor, iban: r.iban, account_number: r.account_number, routing_value: r.routing_value, amount: r.total, currency: r.currency, due_date: r.due_date } };
@@ -53,7 +53,8 @@ async function world(o: { page?: ScanReading; says?: Partial<ApReading> } = {}) 
     return { id, status: r.status, codes: findings.map((f) => f.code), twins: findings.filter((f) => f.code === "possible_duplicate").map((f) => f.twin_of), why: findings.map((f) => f.detail).join(" | ") };
   };
   const text = async (body: string) => row((await host.upload({ bytes: await pdfOf(body), filename: "a.pdf" })).invoice!.id);
-  const scan = async () => row((await host.upload({ bytes: await scanPdf(), filename: "scan.pdf" })).invoice!.id);
+  let page = 300;
+  const scan = async () => row((await host.upload({ bytes: await scanPdf(page++), filename: "scan.pdf" })).invoice!.id);
   /** Pay it: what became of it, and the terms that were filed. */
   const pay = async (id: string) => {
     const p = await host.propose(id).catch((e: unknown) => ({ ok: false as const, reason: (e as Error).message }));
@@ -103,6 +104,26 @@ describe("a scan's date is a model's word", { timeout: 60_000 }, () => {
     expect((await two.text(dec)).twins).toEqual([s.id]);
   });
 
+  /** Both photographed: neither has a date of its own. */
+  it("two scans of one supplier with the same total are asked about, whatever months the model read", async () => {
+    let page = read(bill("BTX-2026-21", "2 February 2026"));
+    const w = await world({ page: () => page });
+    const a = await w.scan();
+    expect(a.status, a.why).toBe("ready");
+    page = read(bill("BTX-2026-94", "2 December 2026"));
+    const b = await w.scan();
+    expect(b).toMatchObject({ status: "needs_review", twins: [a.id] });
+    expect((await w.pay(b.id)).paid).toBe(false);
+  });
+
+  it("a scan with almost the same total, and other lines in its transcription, is asked about", async () => {
+    const w = await world({ page: read(bill("BTX-2026-94", "2 December 2026", "\nCotton twill 3 pieces EUR 155.46").replace("185.00", "185.01").replace("29.54", "29.55")) });
+    const a = await w.text(bill("BTX-2026-21", "2 December 2026", "\nLinen canvas 7 metres EUR 155.46"));
+    const b = await w.scan();
+    expect(b, b.why).toMatchObject({ status: "needs_review", twins: [a.id] });
+    expect((await w.pay(b.id)).paid).toBe(false);
+  });
+
   it("two documents with text, ten months apart, are still no copy: nothing changes for them", async () => {
     const w = await world();
     await w.text(bill("BTX-2026-94", "2 February 2026"));
@@ -119,6 +140,30 @@ describe("the BIC the document prints", { timeout: 60_000 }, () => {
       const i = await w.text(page);
       expect(i, JSON.stringify(says)).toMatchObject({ status: "blocked", codes: expect.arrayContaining(["possible_fraud"]) as unknown });
       expect(i.why).toMatch(/BIC INGBNL2A, another institution/);
+      expect((await w.pay(i.id)).paid).toBe(false);
+    }
+  });
+
+  it("is read only behind its own label: words that look like one, and a bank on the way, block nothing", async () => {
+    const own = bill("BTX-2026-21", "2 December 2026");
+    for (const [from, to] of [
+      ["BIC: COBADEFFXXX", "SWIFT PAYMENTS ACCEPTED\nBIC: COBADEFFXXX"], ["BIC: COBADEFFXXX", "SWIFT DELIVERY\nBIC: COBADEFFXXX"],
+      ["BIC: COBADEFFXXX", "Correspondent bank: Chase, SWIFT: CHASUS33\nBIC: COBADEFFXXX"], ["BIC: COBADEFFXXX", "BIC: COBADEFFXXX\nOther account, BIC: INGBNL2A"], ["BIC: COBADEFFXXX", "BIC: COBADEFFXXX\nIntermediary bank\nSWIFT: CHASUS33"],
+    ] as const) {
+      const body = own.replace(from, to);
+      expect(body).not.toBe(own);
+      for (const says of [undefined, { bic: "COBADEFFXXX" }]) {
+        const i = await (await world(says ? { says } : {})).text(body);
+        expect(i, `${to}: ${i.why}`).toMatchObject({ status: "ready" });
+      }
+    }
+  });
+
+  it("the fraud case stays blocked with those words around it", async () => {
+    for (const to of ["SWIFT PAYMENTS ACCEPTED\nBIC: INGBNL2A", "Correspondent bank: Chase, SWIFT: CHASUS33\nBIC: INGBNL2A", "BIC: INGBNL2A\nBIC: ABNANL2A", "BIC INGBNL2A", "Swift code: INGBNL2A", "BIC/SWIFT: INGBNL2A"]) {
+      const w = await world({ says: { bic: "COBADEFFXXX" } });
+      const i = await w.text(bill("BTX-2026-21", "2 December 2026").replace("BIC: COBADEFFXXX", to));
+      expect(i, `${to}: ${i.why}`).toMatchObject({ status: "blocked", codes: expect.arrayContaining(["possible_fraud"]) as unknown });
       expect((await w.pay(i.id)).paid).toBe(false);
     }
   });
