@@ -12,6 +12,7 @@
 // A company whose row is gone counts as closed. A row that cannot be read is not "open": the action is refused, and the
 // alarm keeps its windows and asks again. Reads only, always one company's row.
 import type { Sql } from "../store.js";
+import { ERASED_WORDS } from "./openable.js";
 
 /** The actions a closed company's engine still takes: the approval keys dropped, and the wipe. */
 export const CLOSED_ACTS: ReadonlySet<string> = new Set(["forgetPasskey", "wipe"]);
@@ -21,16 +22,19 @@ export const UNREADABLE_WORDS = "whether this company is open could not be read;
 export type CompanyState = "open" | "closed" | "unreadable";
 
 export async function companyState(sql: Sql, tenantId: string): Promise<CompanyState> {
-  try {
-    const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
-    return t && t.closed_at === null ? "open" : "closed";
-  } catch { return "unreadable"; }
+  const words = await closedWords(sql, tenantId);
+  return words === null ? "open" : words === UNREADABLE_WORDS ? "unreadable" : "closed";
 }
 
 /** Why this company's engine does nothing now but CLOSED_ACTS, or null while the company is open. */
 export async function closedWords(sql: Sql, tenantId: string): Promise<string | null> {
-  const s = await companyState(sql, tenantId);
-  return s === "open" ? null : s === "closed" ? CLOSED_WORDS : UNREADABLE_WORDS;
+  try {
+    const t = await sql.first<{ name: string; closed_at: string | null }>("SELECT name, closed_at FROM tenants WHERE id = ?", [tenantId]);
+    if (!t) return "no such company";
+    // Said as ./openable.ts says it: an erased company's engine does not even open.
+    if (t.name === "[purged]" || t.name === "[swept]") return ERASED_WORDS;
+    return t.closed_at === null ? null : CLOSED_WORDS;
+  } catch { return UNREADABLE_WORDS; }
 }
 
 /** Throws when this action may not run now; CLOSED_ACTS always may. */

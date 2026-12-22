@@ -18,13 +18,14 @@ export class EngineClosed extends Error {
   constructor(message: string) { super(message); this.name = "EngineClosed"; }
 }
 
+export const ERASED_WORDS = "this company was erased: its engine does not open again";
 const TRY_ID = /^t_try_[0-9a-f]{16}$/;
 
 /** The company's name and language when its engine may open; throws EngineClosed (or the read's own error) otherwise. */
 export async function openableCompany(sql: Sql, tenantId: string, now: Date): Promise<{ name: string; language: string }> {
   const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
   if (!company) throw new Error("no such company");
-  if (company.name === "[purged]" || company.name === "[swept]") throw new EngineClosed("this company was erased: its engine does not open again");
+  if (company.name === "[purged]" || company.name === "[swept]") throw new EngineClosed(ERASED_WORDS);
   if (TRY_ID.test(tenantId)) {
     const t = await sql.first<{ expires_at: string; wiped_at: string | null }>("SELECT expires_at, wiped_at FROM try_companies WHERE tenant_id = ?", [tenantId]);
     if (t && (t.wiped_at || t.expires_at <= now.toISOString())) throw new EngineClosed("this test company is gone: its engine does not open again");

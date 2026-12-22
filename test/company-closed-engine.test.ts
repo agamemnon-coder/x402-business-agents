@@ -82,7 +82,7 @@ describe("a closed company's engine that is loaded already", () => {
     let asked = 0;
     const sql = new Proxy(c.env.sql, { get: (s, k) => k !== "first" ? Reflect.get(s, k).bind(s) as unknown : async (q: string, a?: never) => {
       const row = await s.first(q, a);
-      if (/^SELECT closed_at FROM tenants/.test(q) && armed && asked++ === 0) await close();
+      if (/^SELECT name, closed_at FROM tenants/.test(q) && armed && asked++ === 0) await close();
       return row;
     } }) as Sql;
     let armed = false;

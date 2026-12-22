@@ -23,7 +23,8 @@ describe("why Face ID", () => {
   it("is on the console's approval card and on the dedicated approval screen, closed by default", () => {
     const console = consolePage("n", { ...cfg, mailDomain: "", engine: true });
     expect(console).toContain("function whyFaceId()");
-    expect(console).toMatch(/whyFaceId\(\),mine&&!keyNext/);
+    // Under the button with the rest of what only explains (21 Dec 2026): the sign button stays in the first screen.
+    expect(console).toMatch(/el\('div','acts',\[b,[^\n]*\n[^\n]*whyFaceId\(\),print\(p\)/);
     const view = approveViewPage("n", cfg);
     expect(view).toContain("el('details','why'");
     // The screen carries the words it needs, and no <details open>: the terms stay first.

@@ -150,12 +150,31 @@ describe("a closed company's payout SUBMITTING at Airwallex, its engine not load
     const w = await submittingThenDied(bank);
     const created = bank.creates;
     bank.forget();
+    const asked = bank.calls.length;
     await alarmsOver(w.kept, w.env, 3);
     expect(bank.creates, bank.calls.join("\n")).toBe(created);
     expect(bank.transfers).toEqual([]);
-    // Nothing paid in the books either: the payout is not PAID, and the refusal says the company is closed.
+    // Nothing paid in the books either: the payout is not PAID.
     expect(w.kept.raw.prepare("SELECT status FROM transfers").all()).not.toContainEqual({ status: "PAID" });
-    expect(JSON.stringify(w.kept.raw.prepare("SELECT payload_json FROM audit_log ORDER BY seq DESC LIMIT 40").all())).toContain("this company is closed: nothing more is sent to Airwallex");
+    // Since the closed company's alarm resumes nothing (cloud/src/engine/closedCompany.ts), a create is not even tried.
+    expect(bank.calls.slice(asked).filter((x) => !x.startsWith("GET "))).toEqual([]);
+  });
+});
+
+describe("the approval keys dropped after the close, from an engine that is not loaded", () => {
+  it("the key goes and is not usable, the payout already at the bank is still adopted exactly once, and nothing is created", { timeout: 60_000 }, async () => {
+    vi.setSystemTime(T0);
+    const bank = new FakeAirwallexGateway();
+    const w = await submittingThenDied(bank);
+    const created = bank.creates;
+    const b = await object(w.kept.storage, w.env);
+    for (const person of ["u_owner", "u_second"]) expect(await b.call(CO, "forgetPasskey", [person])).toMatchObject({ ok: true });
+    expect(w.kept.raw.prepare("SELECT DISTINCT status FROM passkeys").all()).toEqual([{ status: "REVOKED" }]);
+    // Everything else is refused, the same act of a moment ago among it.
+    expect(await b.call(CO, "approve", [{ proposal_id: "P-0001", terms_sha256: "0".repeat(64), credential: {} }])).toMatchObject({ ok: false, error: expect.stringMatching(/this company is closed/) });
+    await alarmsOver(w.kept, w.env, 3);
+    expect(bank.creates, bank.calls.join("\n")).toBe(created);
+    expect(w.kept.raw.prepare("SELECT transfer_id FROM transfers").all()).toEqual([{ transfer_id: bank.transfers[0]!.id }]);
   });
 });
 

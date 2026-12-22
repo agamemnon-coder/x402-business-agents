@@ -613,7 +613,7 @@ describe("the money-path review's refusals (21 Dec 2026)", () => {
     } finally { c.env.engine = engine; }
     expect(during).toBe(410);
     // And its engine does not open again (re-review M3): nothing of the company can be kept after its erasure.
-    await expect(engine(A.tenant).invoices()).rejects.toThrow(/does not open again|this company is closed/);
+    await expect(engine(A.tenant).invoices()).rejects.toThrow(/does not open again/);
     expect(await c.env.sql.first("SELECT wiped_at FROM try_companies WHERE tenant_id = ?", [A.tenant])).toEqual({ wiped_at: expect.any(String) });
   });
 
@@ -663,9 +663,9 @@ describe("the re-review's M3: a request that passed the gate before Delete now a
     expect((await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } })).status).toBe(200);
     // What the route would hand the engine once its body was read: the gate was passed before the delete.
     const e = c.env.engine!(A.tenant);
-    await expect(e.upload({ bytes: await pdfOf(invoiceText({ no: "LATE-2026-2", iban: ON_FILE, total: "310.00" })), filename: "late.pdf" })).rejects.toThrow(/does not open again|this company is closed/);
-    await expect(e.propose(invoice)).rejects.toThrow(/does not open again|this company is closed/);
-    await expect(e.paySigned("P-0001", {}, {})).rejects.toThrow(/does not open again|this company is closed/);
+    await expect(e.upload({ bytes: await pdfOf(invoiceText({ no: "LATE-2026-2", iban: ON_FILE, total: "310.00" })), filename: "late.pdf" })).rejects.toThrow(/does not open again/);
+    await expect(e.propose(invoice)).rejects.toThrow(/does not open again/);
+    await expect(e.paySigned("P-0001", {}, {})).rejects.toThrow(/does not open again/);
     for (const t of ["invoices", "documents", "payments", "pilot_five", "company_modes", "engine_placements"]) {
       expect((await c.env.sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t} WHERE tenant_id = ?`, [A.tenant]).catch(() => ({ n: 0 })))!.n, t).toBe(0);
     }

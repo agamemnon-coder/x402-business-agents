@@ -167,7 +167,10 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       return;
     }
     // A closed company: what was sent is looked up, and that is all. Its windows and rows stay as they are, for the purge.
+    // An object that died inside a create has no row for that look-up yet (it is written after the answer, or when the
+    // engine opens), and no resume will open the engine now: so it is opened here, and the look-up set when something is open.
     if (state === "closed") {
+      try { await this.reconcileLater(await this.open(tenant)); } catch (e) { logEvent("error", "engine_closed_open_failed", { error: e }); }
       await this.reconcileIfDue(tenant);
       await this.nextAlarm({ closed: true });
       return;
