@@ -8,16 +8,17 @@ import { morningDue, morningWords, opening } from "../src/company/chief.js";
 import { costItems, costs, RECORDED, type CostsInput } from "../src/company/costs.js";
 import { INBOX_KEY_MIN, PilotDesk } from "../worker/src/pilotDesk.js";
 import { fakeGet } from "./support/companyDesk.js";
+import { TRY_DAILY_BUDGET_USD, TryDesk } from "../worker/src/try.js";
 import { sqlOver } from "./support/trySign.js";
 
 const NOW = Date.parse("2026-12-22T09:12:00Z"), DAY = 86_400_000, day = (n: number) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
-const input = (o: Partial<CostsInput> = {}): CostsInput => ({ now: NOW, growth: [{ day: day(0), usd: 0.12 }, { day: day(1), usd: 0.3 }, { day: "2026-11-30", usd: 9 }], demo: [], caps: { growth: 0.5, demo: 50 }, ...o });
+const input = (o: Partial<CostsInput> = {}): CostsInput => ({ now: NOW, growth: [{ day: day(0), usd: 0.12 }, { day: day(1), usd: 0.3 }, { day: "2026-11-30", usd: 9 }], demo: [], tries: [{ day: day(0), usd: 0.05 }], caps: { growth: 0.5, demo: 50, tries: 3 }, ...o });
 const amount = (c: CostsInput, id: string) => costs(c).find((x) => x.id === id)!.amount?.en ?? null;
 const item = (id: string, group: Group): Item => ({ id, from: "pilots", group, due: null, title: { en: "Answer Molenaar Techniek", nl: "Antwoord Molenaar Techniek" }, why: { en: "Sanne waits.", nl: "Sanne wacht." }, act: { do: "go", to: "watch", label: { en: "x", nl: "x" } } });
 
 describe("costs", () => {
   it("adds up this month's ledger, says nil only when a ledger said so, and unknown for the rest", () => {
-    expect([amount(input(), "growth"), amount(input(), "demo"), amount(input({ demo: null }), "demo"), amount(input(), "cloud"), amount(input(), "hosting")]).toEqual(["USD 0.42", "USD 0.00", null, null, null]);
+    expect([amount(input(), "growth"), amount(input(), "demo"), amount(input({ demo: null }), "demo"), amount(input(), "tries"), amount(input({ tries: null }), "tries"), amount(input(), "cloud"), amount(input(), "ask"), amount(input(), "hosting")]).toEqual(["USD 0.42", "USD 0.00", null, "USD 0.05", null, null, null, null]);
     for (const c of costs(input())) { expect(c.says.nl, c.id).toBeTruthy(); expect(c.says.en, c.id).not.toMatch(/undefined|NaN/); }
   });
   it("names only figures the records hold", () => {
@@ -28,7 +29,8 @@ describe("costs", () => {
     const full = (n: number) => Array.from({ length: n }, (_, i) => ({ day: day(i + 1), usd: 49.9 }));
     expect(costItems(input({ demo: full(2) }))).toEqual([]);
     expect(costItems(input({ demo: full(3) }))).toMatchObject([{ id: "costs:demo:2026-12-22", group: "security", act: { do: "go", to: "costs" } }]);
-    expect(costItems(input({ demo: null, growth: null }))).toEqual([]);
+    expect(costItems(input({ demo: null, growth: null, tries: null }))).toEqual([]);
+    expect(costItems(input({ tries: Array.from({ length: 3 }, (_, i) => ({ day: day(i + 1), usd: 2.9 })) }))).toMatchObject([{ id: "costs:tries:2026-12-22" }]);
   });
 });
 
@@ -75,5 +77,14 @@ describe("the morning message", () => {
     await missing(off); await off.desk.watchRun(); expect(off.sent).toEqual([]);
     const none = setup({ silent: true }); await missing(none); await none.desk.watchRun(); expect((await none.ask()).morning.channel).toBe(false);
   });
-  it("shows the demo's spending on the desk", async () => expect((await setup().ask()).costs.find((c) => c.id === "demo")!.amount).toEqual({ en: "USD 1.50", nl: "USD 1,50" }));
+  it("shows the demo's spending on the desk, and a ledger that did not answer as unknown", async () => {
+    const c = (await setup().ask()).costs;
+    expect(c.find((x) => x.id === "demo")!.amount).toEqual({ en: "USD 1.50", nl: "USD 1,50" });
+    expect(c.find((x) => x.id === "tries")!.amount).toBeNull();
+  });
+  it("reads the ledger of the box for a visitor's task", () => {
+    const db = new Database(":memory:"), desk = new TryDesk(sqlOver(db), {});
+    db.prepare("INSERT INTO try_spend (day, usd, tries) VALUES ('2026-11-01', 9, 1), ('2026-12-21', 0.25, 4)").run();
+    expect(desk.spentSince("2026-12-01")).toEqual({ days: [{ day: "2026-12-21", usd: 0.25 }], cap: TRY_DAILY_BUDGET_USD });
+  });
 });

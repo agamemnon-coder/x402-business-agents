@@ -31,6 +31,8 @@ export interface CompanyOptions {
   seen?: (ids: string[]) => Promise<boolean>;
   /** What the site's live demo spent on Claude, per UTC day, and its cap; asked of its own instance. */
   demoSpend?: () => Promise<{ days: Ledger; cap: number }>;
+  /** What the box for a visitor's task spent (./try.ts), the same way. */
+  trySpend?: () => Promise<{ days: Ledger; cap: number }>;
   settings: Settings;
   /** GITHUB_READ_TOKEN, optional: for api.github.com only. */
   githubToken?: string;
@@ -77,8 +79,9 @@ export class CompanyDesk {
   }
 
   private async money(): Promise<CostsInput> {
-    const demo = (await this.o.demoSpend?.().catch(() => null)) ?? { days: null, cap: 0 }, own = this.o.growthSpend();
-    return { now: this.o.now().getTime(), growth: own.days, demo: demo.days, caps: { growth: own.cap, demo: demo.cap } };
+    const read = async (ask?: () => Promise<{ days: Ledger; cap: number }>) => (await ask?.().catch(() => null)) ?? { days: null, cap: 0 };
+    const [demo, tries] = await Promise.all([read(this.o.demoSpend), read(this.o.trySpend)]), own = this.o.growthSpend();
+    return { now: this.o.now().getTime(), growth: own.days, demo: demo.days, tries: tries.days, caps: { growth: own.cap, demo: demo.cap, tries: tries.cap } };
   }
   private morning(): { off: boolean; sent_day: string | null } { const r = this.sql.exec("SELECT off, sent_day FROM company_morning WHERE id = 1").toArray()[0] as { off: number; sent_day: string | null } | undefined; return { off: r?.off === 1, sent_day: r?.sent_day ?? null }; }
   /** The hourly job's: one message in the morning, counts only. The day is written down before it is sent, so never twice. */

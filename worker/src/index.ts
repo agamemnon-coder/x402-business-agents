@@ -116,7 +116,7 @@ export interface Env extends GatewayEnv {
   GROWTH_AGENTS?: string;
   /** Optional: a GitHub token that can only read public repositories, so Watch (./companyDesk.ts) is not turned away when it asks which scheduled checks failed. Sent to api.github.com only. */
   GITHUB_READ_TOKEN?: string;
-  /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. */
+  /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. Unset, nobody signs in that way. */
   PILOT_OWNER_EMAILS?: string;
   /**
    * The key pilot requests' sample invoices and optional fields are sealed under at rest (./pilotSeal.ts, 21 Dec 2026):
@@ -282,7 +282,7 @@ export class RelayObject extends DurableObject<Env> {
       // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
       growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] },
       // The company desk: Watch asks the public health pages, GitHub and the registers, and this Worker's own probes.
-      company: { get: (url, init) => fetch(url, init), uptime: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeStatus(), alarms: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeOpen(), seen: (ids) => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeSeen(ids), demoSpend: () => this.env.RELAY.get(this.env.RELAY.idFromName("try-sign")).demoSpend(new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10)), deadlines: PAGES.deadlines ?? [], ...(this.env.GITHUB_READ_TOKEN ? { githubToken: this.env.GITHUB_READ_TOKEN } : {}),
+      company: { get: (url, init) => fetch(url, init), uptime: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeStatus(), alarms: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeOpen(), seen: (ids) => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeSeen(ids), demoSpend: () => this.env.RELAY.get(this.env.RELAY.idFromName("try-sign")).demoSpend(new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10)), trySpend: () => this.env.RELAY.get(this.env.RELAY.idFromName("try")).trySpend(new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10)), deadlines: PAGES.deadlines ?? [], ...(this.env.GITHUB_READ_TOKEN ? { githubToken: this.env.GITHUB_READ_TOKEN } : {}),
         settings: settingsFrom(this.env as unknown as Record<string, unknown>, pilotChannelReport(this.env as unknown as Record<string, unknown>).channels.length, inboxDoors(this.env as unknown as Record<string, unknown>)) } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
@@ -333,6 +333,8 @@ export class RelayObject extends DurableObject<Env> {
   async uptimeOpen(): Promise<ReturnType<UptimeDesk["open"]>> { return this.uptimeDesk().open(); }
   /** What the live demo spent, by RPC from the pilot instance's desk behind /inbox only. */
   async demoSpend(day: string): Promise<ReturnType<TrySignDesk["spentSince"]>> { return this.trySignDesk().spentSince(day); }
+  /** The same for the box for a visitor's task: the "try" instance's ledger. */
+  async trySpend(day: string): Promise<ReturnType<TryDesk["spentSince"]>> { return this.tries().spentSince(day); }
   async uptimeSeen(ids: string[]): Promise<boolean> { return ids.map((id) => this.uptimeDesk().markSeen(id)).some(Boolean); }
 
   /** /try's sandbox payout, by RPC from the AwxFx entrypoint only: the "awx-payout" instance's desk, with the payout key inside its client. */
@@ -376,6 +378,8 @@ export class RelayObject extends DurableObject<Env> {
   }
 
   /** The try-sign instance's desk, made on its first request (it holds only its own tables). */
+  /** The box for a visitor's task (./try.ts), one per instance. */
+  private tries(): TryDesk { return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY, anthropicBase: anthropicBaseUrl(this.env), fetcher: aiFetch(this.env) })); }
   private trySignDesk(): TrySignDesk {
     const { AIRWALLEX_CLIENT_ID: id, AIRWALLEX_API_KEY: key } = this.env;
     return (this.trySign ??= new TrySignDesk(this.ctx.storage.sql, {
@@ -411,7 +415,7 @@ export class RelayObject extends DurableObject<Env> {
     // The reconciliation badge on /proof and Home (./awxBooks.ts): the same instance's reads, kept 5 minutes.
     // Its own instance ("awx-books"): it can only ask the gateway's instance for the financial view, and answers counts.
     if (isAwxBooksPath(path)) return awxBooksResponse(req, (this.awxBooks ??= booksCache(async () => (await this.env.RELAY.get(this.env.RELAY.idFromName("awx-read")).fetch(`https://relay.internal${AWX_READ_PATH}?view=financial`)).json())));
-    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY, anthropicBase: anthropicBaseUrl(this.env), fetcher: aiFetch(this.env) })).fetch(req);
+    if (path === "/api/try") return this.tries().fetch(req);
     const vapid = vapidFromEnv(this.env);
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.

@@ -5,7 +5,7 @@ import { dayOf, DAY_MS } from "./when.js";
 
 /** One ledger's days, UTC day to US dollars; null: it could not be asked. */
 export type Ledger = { day: string; usd: number }[] | null;
-export interface CostsInput { now: number; growth: Ledger; demo: Ledger; caps: { growth: number; demo: number } }
+export interface CostsInput { now: number; growth: Ledger; demo: Ledger; tries: Ledger; caps: { growth: number; demo: number; tries: number } }
 export interface Cost { id: string; name: Words; amount: Words | null; says: Words }
 
 /** What the repository's records say (src/business/unitEconomics.ts): test/company-costs.test.ts keeps them the same. */
@@ -23,8 +23,10 @@ export function costs(c: CostsInput): Cost[] {
   });
   return [
     claude("demo", { en: "The live demo on the site", nl: "De live demo op de site" }, c.demo, c.caps.demo),
+    claude("tries", { en: "The box where a visitor types a task", nl: "Het vak waarin een bezoeker een taak typt" }, c.tries, c.caps.tries),
     claude("growth", { en: "This desk's own agents", nl: "De agents van deze pagina" }, c.growth, c.caps.growth),
     { id: "cloud", name: { en: "Reading invoices in Purser Cloud", nl: "Facturen lezen in Purser Cloud" }, amount: null, says: { en: "This desk cannot read it. Look at the usage in your Claude console.", nl: "Deze pagina kan dat niet lezen. Kijk bij het gebruik in je Claude-console." } },
+    { id: "ask", name: { en: "Ask Purser in Purser Cloud", nl: "Vraag Purser in Purser Cloud" }, amount: null, says: { en: "It has its own ledger in the portal. This desk cannot read it.", nl: "Dat heeft een eigen administratie in het portaal. Deze pagina kan die niet lezen." } },
     { id: "hosting", name: { en: "Cloudflare", nl: "Cloudflare" }, amount: null, says: { en: `The bill is in your Cloudflare account. The plan itself starts at USD ${RECORDED.workers_plan_usd} a month.`, nl: `De rekening staat in je Cloudflare-account. Het abonnement zelf begint bij USD ${RECORDED.workers_plan_usd} per maand.` } },
     {
       id: "invoice", name: { en: "Claude per invoice", nl: "Claude per factuur" }, amount: { en: `USD ${RECORDED.per_invoice_usd}`, nl: `USD ${RECORDED.per_invoice_usd.replace(".", ",")}` },
@@ -41,5 +43,5 @@ export function costItems(c: CostsInput): Item[] {
     id: `costs:${id}:${dayOf(c.now)}`, from: "costs", group: "security", due: null, title: { en: `${name.en} used its whole budget three days running`, nl: `${name.nl} gebruikte drie dagen achter elkaar het hele budget` },
     why: { en: `That is ${usd(cap).en} a day. Look whether people use it, or a script does.`, nl: `Dat is ${usd(cap).nl} per dag. Kijk of het mensen zijn, of een script.` }, act: { do: "go", to: "costs", label: { en: "Show the costs", nl: "Toon de kosten" } },
   });
-  return [...(full(c.demo, c.caps.demo) ? [item("demo", { en: "The live demo", nl: "De live demo" }, c.caps.demo)] : []), ...(full(c.growth, c.caps.growth) ? [item("growth", { en: "This desk", nl: "Deze pagina" }, c.caps.growth)] : [])];
+  return [...(full(c.demo, c.caps.demo) ? [item("demo", { en: "The live demo", nl: "De live demo" }, c.caps.demo)] : []), ...(full(c.tries, c.caps.tries) ? [item("tries", { en: "The box for a visitor's task", nl: "Het vak voor een taak" }, c.caps.tries)] : []), ...(full(c.growth, c.caps.growth) ? [item("growth", { en: "This desk", nl: "Deze pagina" }, c.caps.growth)] : [])];
 }
