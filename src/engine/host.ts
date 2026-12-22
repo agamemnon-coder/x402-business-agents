@@ -85,7 +85,7 @@ import { ibanSha } from "../agents/invoice.js";
 import { personName } from "../lib/personName.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
-import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
+import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
 import { outsideOf } from "../payouts/outside.js";
 import { bankFileFacts, clearOwnBankCheck, FILE_AGAIN_WARNING, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
@@ -2013,7 +2013,9 @@ export class EngineHost {
         } finally {
           try { this.deps.afterMoney?.(); } catch (e) { failed.push(`after the payment: ${message(e)}`); }
         }
-      }, now, (id) => over ?? this.resumeHold(id, now)?.why ?? null);
+      }, now, (id) => over ?? this.resumeHold(id, now)?.why ?? null,
+      // Nothing of it went anywhere and no file is made now: not tried, so the log gets no line each hour. Too late, it is closed.
+      (id) => !!over && begunWithoutFile(db, id, now)?.late === null);
       let settled: Settled | null = null;
       if (resumed.length) {
         const s = await this.settle(null);

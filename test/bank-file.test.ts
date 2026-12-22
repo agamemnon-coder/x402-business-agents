@@ -21,7 +21,7 @@ import { termsHash, type PayeeCheck, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
-import { BANK_FILE_KIND, bankFileOf, executeBankFile, pain001, proposeBankFilePayment, type BankFileTerms } from "../src/payouts/bankFile.js";
+import { BANK_FILE_KIND, bankFileOf, begunWithoutFile, executeBankFile, pain001, proposeBankFilePayment, type BankFileTerms } from "../src/payouts/bankFile.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { execute } from "../src/executors/index.js";
 import { resuming } from "../src/policy/approvals.js";
@@ -240,6 +240,41 @@ describe("the bank file: one SEPA credit transfer file, only after the CFO's pas
       expect((await executeBankFile(db, p.id, new Date(), r.outside)).xml).toBe(f.xml);
       expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 1 });
     } finally { vi.useRealTimers(); }
+  });
+
+  /** Begun, and the process died before the file: what a restart finds. */
+  const begun = async () => { const { db, phone } = await ledger(), r = register(), p = propose(db); await sign(db, phone, p.id, p.hash); db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(p.id); r.rows.set(p.terms.transfer_request_id, { terms: p.hash, made: false }); return { db, phone, r, p }; };
+  const resumeAt = (db: DB, r: ReturnType<typeof register>, at: Date, notYet?: (id: string) => boolean) => {
+    const rail = { rail: { outside: r.outside } } as unknown as Parameters<typeof execute>[4];
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    return resumeInterrupted(db, (d, id) => execute(d, id, undefined, undefined, rail), at, undefined, notYet).finally(() => { vi.useRealTimers(); });
+  };
+  const last = (db: DB, event: string) => db.prepare("SELECT payload_json AS p FROM audit_log WHERE event = ? ORDER BY seq DESC LIMIT 1").get(event) as { p: string } | undefined;
+
+  it("begun, and more days only weeks after the signed time: no file, closed for a new signature, and the bill can be planned again", async () => {
+    const { db, r, p } = await begun(), late = new Date(Date.parse(String((p.terms as unknown as { expires_at: string }).expires_at)) + 21 * 86_400_000);
+    // Also while the pilot is over: closed all the same, so nothing is asked about it again.
+    for (const ended of [true, false]) { r.ended = ended; const out = await resumeAt(db, r, late); if (ended) expect(out).toEqual([{ id: p.id, outcome: expect.stringMatching(/expired at .*needs a new signature/) }]); else expect(out).toEqual([]); }
+    expect([rows(db), bankFileOf(db, p.id), statusOf(db, p.id), r.rows.size]).toEqual([[], null, "NEEDS_REAPPROVAL", 0]);
+    expect(last(db, "proposal.needs_reapproval")!.p).toMatch(/expired at/);
+    expect(proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: check("match", late.toISOString()) }, late).kind).toBe("proposed");
+  });
+
+  it("begun, and the key that signed stopped before the file: no file, closed for a new signature", async () => {
+    const { db, r, p } = await begun();
+    db.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    expect(await resumeAt(db, r, new Date(NOW.getTime() + 600_000))).toEqual([{ id: p.id, outcome: expect.stringMatching(/revoked.*needs a new signature/) }]);
+    expect([rows(db), bankFileOf(db, p.id), statusOf(db, p.id), r.rows.size]).toEqual([[], null, "NEEDS_REAPPROVAL", 0]);
+  });
+
+  it("a file that stands is finished, whatever the time or the key: only one not made yet is closed", async () => {
+    const { db, phone } = await ledger(), r = register(), p = propose(db);
+    await sign(db, phone, p.id, p.hash);
+    const f = await executeBankFile(db, p.id, NOW, r.outside);
+    db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(p.id); db.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    expect(begunWithoutFile(db, p.id, NOW)).toBeNull();
+    expect(await resumeAt(db, r, new Date(NOW.getTime() + 60 * 86_400_000))).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+    expect(bankFileOf(db, p.id)!.xml).toBe(f.xml);
   });
 
   it("the last day passes while the note outside the ledger is written: no file and no note, and it is not failed", async () => {

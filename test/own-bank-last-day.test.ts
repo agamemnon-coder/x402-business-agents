@@ -5,7 +5,9 @@
 // Fakes only, published test IBANs, no network.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { pilotWindow } from "../cloud/src/pilotWindow.js";
+import { filedRegister } from "../cloud/src/engine/filedPayouts.js";
+import { pilotOver, pilotWindow } from "../cloud/src/pilotWindow.js";
+import { EngineHost } from "../src/engine/host.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import type { DB } from "../src/db/open.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
@@ -86,8 +88,25 @@ describe("around a pilot's last day", () => {
     expect(two.json).toEqual(one.json);
   });
 
+  it("begun and not filed when the pilot ended: the hourly resume leaves it and writes nothing, and with more days makes one file", async () => {
+    const { p, send } = await signed(); await send;
+    await lastDay(new Date(c.clock.now.getTime() - 1_000));
+    db().prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(p.id);
+    const log = () => (db().prepare("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n, before = log();
+    // The object's own resume (src/engine/host.ts), over this ledger, with what the cloud hands it.
+    const over = () => pilotOver(c.env.sql, T.id, new Date()), rail = { outside: { ...filedRegister(c.env.sql, T.id), over, payeeAtAirwallex: () => false, atAirwallex: <X>(fn: () => Promise<X>) => fn(), findAtAirwallex: async () => undefined } };
+    const host = new EngineHost({ db: db(), reader: null as never, rails: { rail, sim: rail } as never, over, rp: { rpId: RP, origin: ORIGIN }, company: { name: "x", lang: "en" }, vault: null, feed: null });
+    const resume = () => host.resume();
+    for (let n = 0; n < 3; n++) expect((await resume()).resumed).toEqual([]);
+    expect([log(), files(p.id)]).toEqual([before, 0]);
+    await lastDay(new Date(c.clock.now.getTime() + 86_400_000));
+    expect((await resume()).resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+    expect((await resume()).resumed).toEqual([]);
+    expect(files(p.id)).toBe(1);
+  });
+
   it("after the last day the file is not handed out: no bytes and no row that it was read, also when the day passes during the ask or cannot be read", async () => {
-    const id = (db().prepare("SELECT proposal_id AS id FROM bank_files").get() as { id: string }).id, before = taken();
+    const id = (db().prepare("SELECT proposal_id AS id FROM bank_files ORDER BY rowid LIMIT 1").get() as { id: string }).id, before = taken();
     const refused = async (why: RegExp) => { const r = await file(id); expect(r.status, JSON.stringify(r.json)).toBe(409); expect(r.json.error).toMatch(why); expect(JSON.stringify(r.json)).not.toMatch(/Document|<IBAN>/); expect(taken()).toBe(before); };
     const open = new Date(c.clock.now.getTime() + 86_400_000);
     await lastDay(new Date(c.clock.now.getTime() - 1_000));
@@ -106,7 +125,7 @@ describe("around a pilot's last day", () => {
   });
 
   it("what the bank did is still recorded after the last day: a statement, and an owner's answer to a check", async () => {
-    const id = (db().prepare("SELECT proposal_id AS id FROM bank_files").get() as { id: string }).id;
+    const id = (db().prepare("SELECT proposal_id AS id FROM bank_files ORDER BY rowid LIMIT 1").get() as { id: string }).id;
     await lastDay(new Date(c.clock.now.getTime() - 1_000));
     const add = (xml: string) => c.fetch(`${ORIGIN}/v1/engine/bank-statements`, { method: "POST", headers: { authorization: `Bearer ${T.session}`, "content-type": "application/xml", origin: ORIGIN }, body: xml });
     const s = await add(lineOf(id, { AMOUNT: "1.00" }));

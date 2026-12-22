@@ -35,11 +35,13 @@ import { ibanValid } from "../lib/iban.js";
 import { toCents, fromCents } from "../lib/money.js";
 import { sha256Hex, payeeCheckProblem, type PayeeCheck, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
-import { beginExecution, createProposal, finishExecution, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
+import { beginExecution, closeAsStale, createProposal, finishExecution, ProposalRefused, resuming, signedExpiry, type ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { haltWords } from "../policy/emergencyStop.js";
 import { recordBlocked } from "../policy/blocked.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { signerStopped } from "../policy/signedApproval.js";
+import { secureTimes } from "../time/secureClock.js";
 import { entityRefusal } from "../policy/entities.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
@@ -261,6 +263,21 @@ const billIdOf = (db: DB, proposalId: string): string =>
  * `outside`: what the host keeps outside the ledger (./outside.ts). With it, a bill paid or filed before that a restored
  * ledger forgot gets no file, and the file's request id is written there before the file is made.
  */
+/**
+ * A payment from the company's own bank that was begun and has no file yet (a crash in between, or a pilot that ended
+ * there), or null when it is not one. `late`: why its file may not be made any more, though it was signed: the time the
+ * CFO signed for is over, or the key that signed has stopped. A restart's resume asks no other payment for these (its
+ * payout may be at the bank already); here nothing went anywhere, so the signature must still count.
+ */
+export function begunWithoutFile(db: DB, proposalId: string, now: Date): { late: string | null } | null {
+  const p = db.prepare("SELECT kind, status, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(proposalId) as Pick<ProposalRow, "kind" | "status" | "terms_json" | "expires_at"> | undefined;
+  if (!p || p.kind !== BANK_FILE_KIND || p.status !== "EXECUTING" || bankFileOf(db, proposalId)) return null;
+  const until = signedExpiry(p);
+  if (!(Date.parse(until) > secureTimes(db, now).expiry.getTime())) return { late: `${proposalId} expired at ${until}, before its file was made; nothing was made, and the bill needs a new signature` };
+  const stopped = signerStopped(db, proposalId);
+  return { late: stopped ? `${stopped}; no file was made, and the bill needs a new signature` : null };
+}
+
 export async function executeBankFile(db: DB, proposalId: string, now = new Date(), outside: OutsidePayouts | null = null): Promise<BankFileResult> {
   const filed = bankFileOf(db, proposalId);
   if (filed) {
@@ -270,6 +287,19 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
     const st = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined)?.status;
     if (st === "EXECUTING") finishExecution(db, proposalId, "EXECUTED", { request_id: filed.request_id, msg_id: filed.msg_id, xml_sha256: filed.xml_sha256, status: "FILED" }, now);
     return { ...filed, again: true };
+  }
+  // Begun before a crash and too late now: closed for good, so an old signature makes no file weeks later.
+  const tooLate = resuming.has(db, proposalId) ? begunWithoutFile(db, proposalId, now)?.late : null;
+  if (tooLate) {
+    const h = db.prepare("SELECT terms_sha256 AS h, json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals WHERE proposal_id = ?").get(proposalId) as { h: string; r: string };
+    db.transaction(() => {
+      // A row of a file that was never made (it is written with the file, in one step, so none is expected) frees the bill.
+      db.prepare("UPDATE transfers SET status = 'FAILED', updated_at = ? WHERE request_id = ? AND method = ? AND status = 'SUBMITTING'").run(now.toISOString(), h.r, BANK_FILE_METHOD);
+      closeAsStale(db, proposalId, { error: tooLate }, { resuming: true }, now);
+    }).immediate();
+    // Its note outside the ledger goes with it (only one of a file never made does); else it keeps the bill for a person.
+    await outside?.drop({ requestId: h.r, termsSha256: h.h }).catch(() => undefined);
+    throw new Error(tooLate);
   }
   // No new file after a pilot's last day, whatever was signed or begun before it: it stays as it is, and is made when the
   // pilot gets more days. A restart's resume comes here too, so a crash between "begun" and "file made" is no way round.
