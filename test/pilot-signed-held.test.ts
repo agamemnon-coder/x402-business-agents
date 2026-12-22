@@ -7,7 +7,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import type { DB } from "../src/db/open.js";
 import { CONFIRMATION_LOST, CONFIRMATION_SILENT } from "../src/engine/host.js";
-import { HELD_KEY_JS } from "../cloud/src/consoleHeld.js";
+import { HELD_JS, HELD_KEY_JS } from "../cloud/src/consoleHeld.js";
 import { NO_ALERT_TARGET, type EmailProvider } from "../cloud/src/alerts.js";
 import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -258,6 +258,11 @@ describe("signed, with nobody told on a second channel", () => {
     await minutes(11);
     expect((await release(b.id)).status).toBe(200);
     for (const l of planned) expect(paidOf(l.proposal_id), l.id).toBe(1);
+  });
+
+  it("while all payments are stopped, the card names no time it goes out at", () => {
+    const go = new Function("t", "note", `${/const goesNote=.*;/.exec(HELD_JS)![0]};return goesNote`)((k: string) => k, (x: string, cls: string) => [x, cls]) as (eng: object, when: string, cls?: string) => string[];
+    expect(go({ emergency_stop: { on: true } }, "at 14:02")).toEqual(["cs.eng.goes_stopped", "warn"]); expect(go({ emergency_stop: { on: false } }, "at 14:02")).toEqual(["at 14:02", "info"]);
   });
 
   it("a batch let go while all payments are stopped: each line says stopped, is not run again by itself, and is freed by cancelling it", async () => {

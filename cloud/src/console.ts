@@ -1362,7 +1362,7 @@ function payCard(o){
   const noChannel=(p)=>p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   function proposal(p){
     if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,awxBankNote(i.id),print(p)]);
-      signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?note(t('cs.eng.goes_at',{when:stamp(w.not_before)}),'info'):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,awxBankNote(i.id),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
+      signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?goesNote(eng,t('cs.eng.goes_at',{when:stamp(w.not_before)})):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,awxBankNote(i.id),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,awxBankNote(i.id),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),awxBankNote(i.id),print(p)]);return}
@@ -1426,7 +1426,7 @@ function payCard(o){
     sealOf(p).to('signed',null,noteSigs(nt));
     engineStale();eng=await engineStatus();
     if(r.cooldown_until&&decidedCard(Object.assign({},p,{status:'APPROVED'}),eng,decided(p))){await o.moved();return}
-    if(r.cooldown_until){draw([note(t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
+    if(r.cooldown_until){draw([goesNote(eng,t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     const s=r.settled||{};
     draw([sealOf(p),note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
     await o.moved()}
