@@ -240,13 +240,15 @@ async function booksView(){const onPage=running();
 const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
 // EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines.
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
+// The accrual that stands: a booking a person changed is taken back by a later entry, and posted anew (src/ledger/feed.ts).
+const standsFor=(entries)=>(entries||[]).filter((e)=>/^ap-accrual\|/.test(e.source_key||'')&&!entries.some((x)=>x.reverses===e.entry_id)).pop();
 // p, eng: the engine's payment request and its status, when there are any: signed is signed, whatever still holds it.
 function trailOf(i,entries,p,eng){
   const s=i.status,fs=i.findings||[];
   // A rejection after the checks passed (it had a payment for the CFO) is the CFO's; otherwise the checks stopped it.
   const byCfo=s==='rejected'&&!!i.proposal_id,stop=s==='blocked'||(s==='rejected'&&!byCfo);
   // Booked: the payment's own entry, once paid, ticks it. Before that the bill may already be in the books: since when.
-  const accrued=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||'')),settled=(entries||[]).find((e)=>!/^ap-accrual\|/.test(e.source_key||''));
+  const accrued=standsFor(entries),settled=(entries||[]).find((e)=>!/^ap-accrual\|/.test(e.source_key||'')&&!e.reverses);
   const booked=s==='rejected'?null:i.paid_at&&settled||accrued,since=booked&&booked.posting_date;
   const st=(done,now)=>done?'done':now?'now':'todo';
   const gone=s==='waiting_cfo'&&!!p&&['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(p.status),way=gone?wayOf(p,eng):null;
@@ -267,18 +269,18 @@ function invoiceDoc(i,entries){
   // A credit note's amounts are money owed back: a minus on every one (./consoleFix.ts maI).
   const m1=(v)=>v?maI({doc_kind:i.doc_kind,currency:c,total:v}):'–';
   const acct=r.iban?'IBAN '+String(r.iban):r.account_number?t('dt.account')+' …'+String(r.account_number).slice(-4):(i.iban_last4?'…'+i.iban_last4:'');
-  const accrual=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||''));
+  const accrual=standsFor(entries);
   // The cost lines (accounts 4 to 9) on either side: a credit note books them as credits, shown as a minus.
   const lines=accrual?accrual.lines.filter((l)=>/^[4-9]/.test(l.account)):[];
   const tb=el('tbody','');const lab=(td,l)=>{td.dataset.l=l;return td};
-  if(lines.length)for(const l of lines){const sg=l.debit_cents?1:-1;tb.append(el('tr','',[el('td','',[el('span','',l.memo?data('memo',l.memo):l.account),el('span','sub',t('cs.inv.account',{a:l.account})+(l.vat_code?' · '+vatWord(l.vat_code):''))]),lab(el('td','r num',mc(l.currency,sg*(l.debit_cents||l.credit_cents))),t('cs.inv.net')),lab(el('td','r num',l.vat_cents?mc(l.currency,sg*l.vat_cents):'–'),t('cs.inv.vat_amt'))]))}
+  if(lines.length)for(const l of lines){const sg=l.debit_cents?1:-1;tb.append(el('tr','',[el('td','',[el('span','',l.memo?data('memo',l.memo):l.account),el('span','sub',t('cs.inv.account',{a:l.own_account||l.account})+(l.vat_code?' · '+vatWord(l.vat_code):''))]),lab(el('td','r num',mc(l.currency,sg*((l.debit_cents||l.credit_cents)-(/^P(9|21)N$/.test(l.vat_code||'')?l.vat_cents||0:0)))),t('cs.inv.net')),lab(el('td','r num',l.vat_cents?mc(l.currency,sg*l.vat_cents):'–'),t('cs.inv.vat_amt'))]))}
   else tb.append(el('tr','',[el('td','',[el('span','',t('cs.inv.whole')),el('span','sub',entries===null?t('loading'):entries.length?t('cs.inv.as_read'):t('cs.inv.not_booked'))]),lab(el('td','r num',m1(r.subtotal)),t('cs.inv.net')),lab(el('td','r num',m1(r.tax)),t('cs.inv.vat_amt'))]));
   const tot=el('dl','totals',[el('dt','',t('dt.subtotal')),el('dd','num',m1(r.subtotal)),el('dt','',t('dt.vat')),el('dd','num',m1(r.tax)),el('dt','grand',t('dt.total')),el('dd','grand num',m1(r.total||i.total))]);
   const meta=(k,v)=>v?el('div','',[el('span','',k),el('b','',v)]):null;
   return el('section','card paper',[readIsAi(i.read_by)?aiLine(t('cs.inv.ai_read')):null,
     el('div','pp-top',[el('div','pp-from',[av(r.vendor||i.vendor),el('div','',[el('b','',r.vendor||i.vendor||t('unknown_supplier')),r.vat_id?el('span','sub',t('cs.vat_number')+' '+r.vat_id):null,acct?el('span','sub mono',[acct,r.bic?' · BIC '+r.bic:'',r.bank_country?' · '+r.bank_country:'']):null])]),
       el('div','pp-title',[el('span','',isCn(i)?fxw('credit_h'):t('cs.invoice')),el('b','num',r.invoice_no||i.invoice_no||t('no_number'))])]),
-    el('div','pp-meta',[meta(t('dt.invoice_date'),day(r.issue_date||i.issue_date)),meta(t('dt.due_date'),day(r.due_date||i.due_date)),meta(fxw('credits'),i.credits_no),meta(t('dt.reference'),r.reference),meta(t('dt.booked_to'),i.gl_account?(i.gl_account+(i.cost_centre?' · '+i.cost_centre:'')):''),meta(t('cs.inv.our_ref'),i.id)]),
+    el('div','pp-meta',[meta(t('dt.invoice_date'),day(r.issue_date||i.issue_date)),meta(t('dt.due_date'),day(r.due_date||i.due_date)),meta(fxw('credits'),i.credits_no),meta(t('dt.reference'),r.reference),meta(t('dt.booked_to'),lines.length?[...new Set(lines.map((l)=>(l.own_account||l.account)+(l.cost_centre?' · '+l.cost_centre:'')))].join(', '):i.gl_account?(i.gl_account+(i.cost_centre?' · '+i.cost_centre:'')):''),meta(t('cs.inv.our_ref'),i.id)]),
     el('div','scroll',el('table','table lines',[el('thead','',el('tr','',[el('th','',t('cs.inv.line')),el('th','r',t('cs.inv.net')),el('th','r',t('cs.inv.vat_amt'))])),tb])),tot])}
 // Why its payment was paid this way, or refused (GET /v1/invoices/{id} rationale: the payment.rationale record as stored):
 // short sentences on the page (whyOf, ./consolePayment.ts), and the runner's own full ones, with the policy's key, the hash and
@@ -356,6 +358,8 @@ async function invoiceView(id){
   const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
+  // How it is booked, and "Change booking" for whoever does the books (./consoleBookCodes.ts).
+  const booked=el('div','bk-at');booked.hidden=true;bookingCard(id,again).then((c)=>{if(c){booked.replaceChildren(c);booked.hidden=false}}).catch(()=>{});
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);
   const besides=!!ways&&waysFixed(mine.hold);
   const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);doc.id='as-received';
@@ -366,7 +370,7 @@ async function invoiceView(id){
   // What was read wrong (./consoleFix.ts): a card here while it is held, one quiet line under the invoice otherwise.
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   // What a person changed is compared with the document: the card that asks for it stands beside the page as it came in.
-  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,booked,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
   view().replaceChildren(...[back,kept,top,trail,chain,noteAt,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));

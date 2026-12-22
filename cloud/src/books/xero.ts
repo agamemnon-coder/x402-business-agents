@@ -9,14 +9,14 @@
 // From Xero's documentation (developer.xero.com, Accounting API "Invoices" and "Connections", read 20 Nov 2026):
 //   POST https://api.xero.com/api.xro/2.0/Invoices?summarizeErrors=false   { Invoices: [ { Type: "ACCPAY", Contact: { Name },
 //        InvoiceNumber, Reference, Date, DueDate, CurrencyCode, Status: "DRAFT", LineAmountTypes: "Exclusive",
-//        LineItems: [ { Description, Quantity, UnitAmount, AccountCode, TaxAmount } ] } ] }
-//   A contact named that does not exist yet is made by Xero. TaxType is left to the account's default tax rate, and
-//   TaxAmount carries Purser's VAT (Xero takes an override of its own calculation); the draft is for a person to check.
+//        LineItems: [ { Description, Quantity, UnitAmount, AccountCode, TaxType?, TaxAmount } ] } ] }
+//   A contact named that does not exist yet is made by Xero. TaxType is left to the account's default tax rate unless
+//   the company named its own for the VAT code, and TaxAmount carries Purser's VAT (Xero takes an override of its own calculation); the draft is for a person to check.
 //   GET https://api.xero.com/connections: the organisations a token may call (tenantId, authEventId).
 // Status: built and tested against a stand-in shaped like these pages; not yet run against a Xero demo company.
 
 import { accessToken, ConnectRefused, type ConnectEnv } from "../connect.js";
-import { bills, type Bill } from "../connections.js";
+import { bookedBills, type BookedBill } from "../bookCodes.js";
 import { fromB64, sha256Hex } from "../crypto.js";
 import { logEvent } from "../log.js";
 import type { Sql } from "../store.js";
@@ -44,13 +44,15 @@ export async function xeroTenantOf(f: typeof fetch, token: string): Promise<stri
 
 const clean = (s: string, n = 200) => [...s].map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? " " : ch)).join("").replace(/ +/g, " ").trim().slice(0, n);
 
-/** One Purser supplier invoice as a Xero draft bill. */
-export function xeroBill(b: Bill): Record<string, unknown> {
-  const net = b.subtotal ?? b.total, tax = b.tax ?? "0.00";
+/**
+ * One Purser supplier invoice as a Xero draft bill: one line per line the ledger booked, in the company's own account.
+ * TaxType is set only when the company named its own Xero tax rate for that VAT code (../bookCodes.ts).
+ */
+export function xeroBill(b: BookedBill): Record<string, unknown> {
   return {
     Type: "ACCPAY", Contact: { Name: clean(b.vendor, 255) || "Unknown supplier" }, InvoiceNumber: clean(b.invoice_no, 255), Reference: `Purser ${b.id}`,
     ...(b.issue_date ? { Date: b.issue_date.slice(0, 10) } : {}), DueDate: b.due_date.slice(0, 10), CurrencyCode: b.currency, Status: "DRAFT", LineAmountTypes: "Exclusive",
-    LineItems: [{ Description: clean(`${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`, 4000), Quantity: 1, UnitAmount: Number(net), ...(b.gl_account ? { AccountCode: b.gl_account } : {}), TaxAmount: Number(tax) }],
+    LineItems: b.lines.map((l) => ({ Description: clean(`${b.vendor} invoice ${b.invoice_no} (Purser ${b.id})`, 4000), Quantity: 1, UnitAmount: l.net_cents / 100, ...(l.account ? { AccountCode: l.account } : {}), ...(l.own_vat ? { TaxType: l.vat_code } : {}), TaxAmount: l.vat_cents / 100 })),
   };
 }
 
@@ -62,6 +64,8 @@ export interface XeroPushResult {
   failed: { invoice_id: string; reason: string }[];
   /** Invoices left for the next push (more than XERO_PUSH_MAX, or Xero asked to slow down). */
   remaining: number;
+  /** Bills not sent because a line has no code yet (GET /v1/books/codes, `needs`). */
+  needs_code: number;
 }
 
 /**
@@ -74,9 +78,9 @@ export async function pushBillsToXero(sql: Sql, env: ConnectEnv, a: { tenantId: 
   if (!org || !GUID.test(org)) throw new ConnectRefused(409, "the connected Xero organisation is not known; disconnect and connect Xero again");
   const db = new TenantDb(sql, a.tenantId);
   const done = new Set((await db.select<{ invoice_id: string }>("books_pushes", { provider: "xero" })).map((r) => r.invoice_id));
-  const all = await bills(db, a.from, a.to);
+  const { bills: all, needs } = await bookedBills(db, a.from, a.to);
   const todo = all.filter((b) => !done.has(b.id));
-  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0 };
+  const out: XeroPushResult = { organisation: org, status: "draft", pushed: [], already: all.length - todo.length, failed: [], remaining: 0, needs_code: needs.filter((n) => !done.has(n.invoice_id)).length };
   let i = 0;
   for (; i < todo.length && i < XERO_PUSH_MAX; i++) {
     const b = todo[i]!;

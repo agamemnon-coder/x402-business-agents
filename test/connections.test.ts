@@ -120,14 +120,18 @@ describe("accounting exports (CSV format exports)", () => {
     return out;
   });
 
-  it("writes bills in Xero's, QuickBooks Online's and Exact Online's import columns, one row per invoice", async () => {
+  it("writes bills in Xero's, QuickBooks Online's and Exact Online's import columns, one row per booked line", async () => {
     await pushToCloud(db, target(), NOW);
-    const n = ids().length;
+    // From the ledger itself: the cost lines of the bills in the books, less any bill with a line without a VAT code.
+    const cost = db.prepare(`SELECT e.source_key AS k, l.vat_code AS v FROM ledger_lines l JOIN ledger_entries e USING (entry_id)
+      WHERE e.source_key LIKE 'ap-accrual|%' AND l.account GLOB '[56]*' AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id)`).all() as { k: string; v: string | null }[];
+    const bare = new Set(cost.filter((x) => !x.v).map((x) => x.k)), n = cost.filter((x) => !bare.has(x.k)).length;
+    expect(n).toBeGreaterThan(0);
     const want: Record<string, string[]> = {
       xero: ["*ContactName", "*InvoiceNumber", "*InvoiceDate", "*DueDate", "Description", "*Quantity", "*UnitAmount", "*AccountCode", "*TaxType", "TaxAmount", "Currency"],
       quickbooks: ["Bill No", "Supplier", "Bill Date", "Due Date", "Account", "Line Description", "Line Amount", "Line Tax Code", "Line Tax Amount", "Currency"],
     };
-    for (const f of ["xero", "quickbooks", "exact"]) {
+    for (const f of ["xero", "quickbooks", "exact", "lines"]) {
       const r = await c.req("GET", `/v1/export/csv/${f}/bills`, { key: tenant.key });
       expect(r.status).toBe(200);
       expect(r.res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
@@ -135,6 +139,7 @@ describe("accounting exports (CSV format exports)", () => {
       const rows = parse(await r.res.text());
       if (want[f]) expect(rows[0]).toEqual(want[f]);
       expect(rows.length).toBe(n + 1);
+      expect(r.res.headers.get("x-purser-left-out")).toBe(String(bare.size));
       for (const row of rows) expect(row.length).toBe(rows[0]!.length);
       if (f === "xero") expect(rows[1]![2]).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
       if (f === "exact") { expect(rows[0]!.slice(0, 5)).toEqual(["Dagboek: Code", "Boekjaar", "Periode", "Boekstuknummer", "Omschrijving: Kopregel"]); expect(rows[0]).toHaveLength(31); }
