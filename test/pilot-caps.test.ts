@@ -220,7 +220,7 @@ describe("the cloud's routes refuse a payment over a pilot's cap before anything
     expect(refused.json).toMatchObject({ code: "pilot_cap" });
     expect(String(refused.json.error)).toMatch(/cap per payment is EUR 1,000.00 of test money and this payment is EUR 1,190.00: nothing was filed/);
     expect((await c.env.engine!(P.id).invoice(id))!.proposal).toBeNull();
-    await c.req("POST", `/v1/admin/tenants/${P.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_max_eur: 5_000 } });
+    await c.req("POST", `/v1/admin/tenants/${P.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_max_eur: 5_000, reason: "back to the default" } });
     const filed = await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: P.session, body: {} });
     expect(filed.status).toBe(200);
     expect((filed.json.proposal as { id: string }).id).toMatch(/^P-/);
