@@ -27,8 +27,9 @@
 // suppliers together at most half of it, reserved in the same statement that writes the task. A key is bound to the
 // supplier's exact name in NFC (its SHA-256), never a lossy slug. A task's document carries the task's own key, so after
 // a lost answer or a crash the same message again files nothing more, and the invoice is found and adopted; a task says
-// failed only when nothing was certainly filed; and an invoice counts against the caps on the day it is filed (tryAgain). And a supplier is told one neutral state until its invoice is paid or
-// rejected, and one fixed sentence when it is not taken: never a check's outcome, the CFO's limit or the company's quota.
+// failed only when nothing was certainly filed. An invoice counts against the caps on the day it is filed (tryAgain). And
+// a supplier is told one neutral state until its invoice is paid or rejected, and one fixed sentence when it is not taken:
+// never a check's outcome, the CFO's limit or the company's quota.
 import { z } from "zod";
 import { A2A_SUPPLIER_KEY_MAX_DAYS, A2A_SUPPLIER_PREFIX, AuthError, newApiKey, supplierOfA2aKey, withinRate, type A2aSupplierPurpose } from "./auth.js";
 import { a2a as publicA2a, A2aBody, A2A_SKILLS, type AgentPassCtx } from "./agentPassRoutes.js";
