@@ -16,7 +16,7 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { approvalMethodChecks, challengeFor } from "../src/passkey/webauthn.js";
 import { approveWithinLimit, beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
-import { aloneLimitInForce, setSystemDefaultAloneLimit, SYSTEM_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
+import { aloneLimitInForce, setSystemDefaultAloneLimit, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
 import { loosens } from "../src/policy/rules.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { aloneLimit, setSetting } from "../src/world/settings.js";
@@ -55,6 +55,18 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
     expect(aloneLimit(db)).toBeNull();
     const p = invoice(db, "120.00");
     expect(alone(db, p.id)).toMatchObject({ ok: false, reason: expect.stringMatching(/no limit to pay alone is in force/) });
+  });
+
+  it("a trial's own limit counts under its own label; a default under any other label is no limit, and none can be written", () => {
+    const db = withTestDefaults(openDb(":memory:"));
+    expect(setSystemDefaultAloneLimit(db, "700.00", NOW, TRIAL_DEFAULT_LABEL)).toBe(true);
+    expect(aloneLimitInForce(db)?.source).toEqual({ kind: "system_default", label: TRIAL_DEFAULT_LABEL });
+    expect(() => setSystemDefaultAloneLimit(db, "900.00", NOW, "a label of my own")).toThrow(/its own labels only/);
+    // A default written into the record by hand, under another label: refused, no limit, the CFO signs every invoice.
+    const other = withTestDefaults(openDb(":memory:"));
+    other.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('ap.alone_eur', '900.00', ?)").run(NOW.toISOString());
+    audit(other, "system", "policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "900.00", label: "a label of my own" }, NOW);
+    expect(aloneLimitInForce(other)).toBeNull();
   });
 
   it("a test company's default counts, labelled as one in the record, and its payments run", () => {

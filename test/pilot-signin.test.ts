@@ -297,9 +297,11 @@ describe("finishing a sign-in", () => {
       const res = await signIn(w, p);
       const me = (await w.ask(PILOT_SIGNIN_PATH, `${IDENTITY_COOKIE}=${cookieOf(res, IDENTITY_COOKIE)}`))!;
       const meBody = await me.text();
-      // The identity cookie's own contents: the provider, the name, the e-mail and its time; nothing more.
+      // The identity cookie's own contents: the provider, the name, the e-mail, the account's fixed id at the provider (the
+      // trial's only notion of who someone is, since 21 Dec 2026) and its time; nothing more, and never a token.
       const id = JSON.parse(Buffer.from(cookieOf(res, IDENTITY_COOKIE)!.split(".")[0]!, "base64url").toString()) as Record<string, unknown>;
-      expect(Object.keys(id).sort()).toEqual(["email", "exp", "k", "name", "p"]);
+      expect(Object.keys(id).filter((k) => k !== "sid").sort()).toEqual(["email", "exp", "k", "name", "p"]);
+      if ("sid" in id) expect(id.sid).toMatch(/^[A-Za-z0-9:_.-]{1,200}$/);
       const everything = [JSON.stringify(w.logs), ...res.headers.getSetCookie(), res.headers.get("location") ?? "", meBody, ...me.headers.getSetCookie(), Buffer.from(cookieOf(res, IDENTITY_COOKIE)!.split(".")[0]!, "base64url").toString()].join("\n");
       for (const secret of [ACCESS, REFRESH, "the-code/1", ENV[PROVIDERS[p].env.key]!, "c2lnbmF0dXJl", SECRET]) expect({ p, secret, found: everything.includes(secret) }).toEqual({ p, secret, found: false });
     }

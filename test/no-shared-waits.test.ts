@@ -2,8 +2,9 @@
 // test/cloud-once-per-isolate.test.ts). A Worker's promise belongs to the request that made it: when that request ends
 // first, the promise never settles, and whoever shares it waits for nothing. Each test starts a request that never
 // finishes, then a second one, which must get its answer.
+import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pdfText, setPurserOsCheck, usePdfReader } from "../src/ap/pdfText.js";
+import { PDF_MAX_DECODED_BYTES, PDF_MAX_MS, PDF_READS_AT_ONCE, pdfText, setPurserOsCheck, usePdfReader } from "../src/ap/pdfText.js";
 import { agentCardsLive, READ_WAIT_MS, resetAgentCardsCache } from "../worker/src/agentCardsLive.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -111,5 +112,55 @@ describe("reading PDFs in one isolate (src/ap/pdfText.ts)", () => {
     const all = await Promise.allSettled([1, 2, 3].map(() => pdfText(pdf, { ledger: a })));
     expect(all.map((x) => x.status)).toEqual(["rejected", "fulfilled", "fulfilled"]);
     expect(most).toBe(1);
+  });
+  /** A PDF whose one stream decodes to this many bytes. */
+  const decodesTo = (n: number) => Buffer.concat([Buffer.from("%PDF-1.4\n1 0 obj << /Filter /FlateDecode >>\nstream\n"), deflateSync(Buffer.alloc(n)), Buffer.from("\nendstream endobj\n")]);
+
+  it("several companies at once: at most PDF_READS_AT_ONCE, and together never more decoded bytes than one PDF may have", async () => {
+    let now = 0, most = 0, bytes = 0, mostBytes = 0;
+    const size = new Map<Uint8Array, number>();
+    usePdfReader(async (b) => {
+      most = Math.max(most, ++now); mostBytes = Math.max(mostBytes, bytes += size.get(b)!);
+      await new Promise((r) => setTimeout(r, 30));
+      now--; bytes -= size.get(b)!;
+      return { text: "read", pages: 1 };
+    });
+    const read = (n: number) => { const pdf = decodesTo(n); size.set(pdf, n); return pdfText(pdf, { ledger: {} }); };
+    await Promise.all(Array.from({ length: 10 }, () => read(1000)));
+    expect(most).toBe(PDF_READS_AT_ONCE);
+    most = mostBytes = 0;
+    await Promise.all(Array.from({ length: 3 }, () => read(PDF_MAX_DECODED_BYTES - 1000)));
+    expect(most).toBe(1);
+    expect(mostBytes).toBeLessThanOrEqual(PDF_MAX_DECODED_BYTES);
+  }, 30_000);
+
+  it("stuck PDFs in every place stop another company for at most PDF_MAX_MS, and their own readers are told", async () => {
+    const pdf = await pdfOf(EN);
+    vi.useFakeTimers();
+    let n = 0;
+    usePdfReader(() => (n++ < PDF_READS_AT_ONCE ? never() : Promise.resolve({ text: "read", pages: 1 })));
+    const stuck = Promise.allSettled(Array.from({ length: PDF_READS_AT_ONCE }, () => pdfText(pdf, { ledger: {} })));
+    let got: unknown = null;
+    void pdfText(pdf, { ledger: {} }).then((r) => { got = r; });
+    await vi.advanceTimersByTimeAsync(PDF_MAX_MS - 500);
+    expect(got, "it waits for a place").toBeNull();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(got).toEqual({ text: "read", pages: 1 });
+    for (const r of await stuck) expect(String((r as PromiseRejectedResult).reason)).toMatch(/took longer than 10 s/);
+  });
+
+  it("a request that ended takes its timers with it: its place is free again after PDF_MAX_MS all the same", async () => {
+    const pdf = await pdfOf(EN);
+    vi.useFakeTimers();
+    let n = 0;
+    usePdfReader(() => (n++ < PDF_READS_AT_ONCE ? never() : Promise.resolve({ text: "read", pages: 1 })));
+    for (let i = 0; i < PDF_READS_AT_ONCE; i++) void pdfText(pdf, { ledger: {} }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(n).toBe(PDF_READS_AT_ONCE);
+    vi.clearAllTimers();
+    let got: unknown = null;
+    void pdfText(pdf, { ledger: {} }).then((r) => { got = r; });
+    await vi.advanceTimersByTimeAsync(PDF_MAX_MS + 1_000);
+    expect(got).toEqual({ text: "read", pages: 1 });
   });
 });

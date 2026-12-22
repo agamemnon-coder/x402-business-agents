@@ -10,7 +10,7 @@ import { ledgerKey } from "../db/sameLedger.js";
 /**
  * One queue per ledger. Several companies' engines share one process (Purser Cloud's Durable Objects in one isolate):
  * with one queue for all, a payment of one company that never ended (its object was reset while it read a balance)
- * stopped every other company's payments there. Two handles on one ledger file still share one queue.
+ * stopped every other company's payments there. Two handles on one ledger (one file, one object's storage) share one.
  */
 const queues = new WeakMap<object, Promise<unknown>>();
 

@@ -22,6 +22,7 @@ import { noteReader } from "./metrics.js";
 import { stageFiled, stagePay } from "./stage.js";
 import { normaliseAmount } from "./amount.js";
 import { isTryTenant, TryRefused } from "./start.js";
+import { notePilotPay } from "./pilotFive.js";
 
 /** What these routes need of the request's context beyond the engine's: the cloud's database and the request's time. */
 export interface TryEngineCtx extends EngineCtx { env: EngineCtx["env"] & { sql: Sql }; now: Date }
@@ -144,6 +145,8 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       const out = await e.paySigned(c.params[0]!, b.terms, b.credential, b.pq);
       await tallyPay(c.env.sql, out, c.now);
       await stagePay(c.env.sql, c.caller!.tenantId, b.terms, out, c.now);
+      // The trial's report (./pilotFive.ts): its test copy's first refused change, and its signed payment.
+      await notePilotPay(c.env.sql, c.caller!.tenantId, c.params[0]!, out, c.now, b.pq !== undefined, async () => ({ signed: (await e.terms(c.params[0]!))?.terms.amount, sent: b.terms.amount }));
       if (!out) return err(404, "no proposal");
       if ("bad" in out) return json(400, { error: out.bad, code: "bad_terms", message: out.bad });
       return json(200, { ...out, sandbox_calls: await sandboxCalls(c.env.sql, c.caller!.tenantId, c.params[0]!, since), request_id: `req_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}` });

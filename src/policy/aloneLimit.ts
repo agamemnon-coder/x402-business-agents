@@ -18,6 +18,13 @@ export const ALONE_KEY = "ap.alone_eur";
 export const SYSTEM_DEFAULT = "policy.system_default";
 /** How the record and verify name such a limit. */
 export const SYSTEM_DEFAULT_LABEL = "system default of a /try test company (TRY_ALONE_LIMIT), not signed by the CFO";
+/**
+ * A trial's limit (21 Dec 2026, cloud/src/try/pilotFive.ts): the amount its visitor chose once at its start, in a test
+ * company on test money; written by its seed like the demo's default, under its own label, never signed by the CFO.
+ */
+export const TRIAL_DEFAULT_LABEL = "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO";
+/** The only labels a default may carry; any other label is no limit. */
+const DEFAULT_LABELS: readonly string[] = [SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL];
 
 export type AloneSource = { kind: "signed"; proposal_id: string } | { kind: "system_default"; label: string };
 export interface AloneRecord { currency: "EUR"; amount: string; source: AloneSource; seq: number }
@@ -35,7 +42,7 @@ export function aloneLimitRecord(db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): A
   let payload: { proposal_id?: unknown; to?: unknown; value?: unknown; label?: unknown };
   try { payload = JSON.parse(last.payload_json) as typeof payload; } catch { return null; }
   if (last.event === SYSTEM_DEFAULT) {
-    return valid(payload.value) && payload.label === SYSTEM_DEFAULT_LABEL ? { currency: "EUR", amount: payload.value, source: { kind: "system_default", label: SYSTEM_DEFAULT_LABEL }, seq: last.seq } : null;
+    return valid(payload.value) && typeof payload.label === "string" && DEFAULT_LABELS.includes(payload.label) ? { currency: "EUR", amount: payload.value, source: { kind: "system_default", label: payload.label }, seq: last.seq } : null;
   }
   if (last.event !== "policy.changed" || !valid(payload.to)) return null;
   const signed = passkeySignedChange(db, ALONE_KEY, payload);
@@ -83,15 +90,16 @@ export function sourceWords(s: AloneSource): string {
  * A /try test company's default limit (its seed): written with its label, once; never over a limit the CFO signed, and
  * never again while the same default is in force. True when it was written.
  */
-export function setSystemDefaultAloneLimit(db: DB, amount: string, now = new Date()): boolean {
+export function setSystemDefaultAloneLimit(db: DB, amount: string, now = new Date(), label: string = SYSTEM_DEFAULT_LABEL): boolean {
   if (!valid(amount)) throw new Error(`a limit to pay alone is a plain amount above zero, not ${JSON.stringify(amount)}`);
+  if (!DEFAULT_LABELS.includes(label)) throw new Error("a default limit to pay alone carries one of its own labels only");
   return db.transaction((): boolean => {
     const r = aloneLimitInForce(db);
-    if (r?.source.kind === "system_default" && r.amount === amount) return false;
+    if (r?.source.kind === "system_default" && r.amount === amount && r.source.label === label) return false;
     if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'policy.changed' AND subject = ? LIMIT 1").get(ALONE_KEY)) return false;
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
       .run(ALONE_KEY, amount, now.toISOString());
-    audit(db, "system", SYSTEM_DEFAULT, ALONE_KEY, { key: ALONE_KEY, value: amount, label: SYSTEM_DEFAULT_LABEL }, now);
+    audit(db, "system", SYSTEM_DEFAULT, ALONE_KEY, { key: ALONE_KEY, value: amount, label }, now);
     return true;
   }).immediate();
 }

@@ -7,6 +7,7 @@
 
 export const ASSET_VERSIONS = {
   "inter.woff2": "3100e775e861",
+  "mona-sans.woff2": "5ea3740633e5",
   "logo-airwallex.png": "8ff76b83dde9",
   "logo-claude-slate.svg": "02737f748297",
 } as const;
