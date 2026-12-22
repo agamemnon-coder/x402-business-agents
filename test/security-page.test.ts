@@ -269,7 +269,8 @@ describe("one example seal; the seven rules; what is still classical; the detail
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // The limits and the way to report are one press from the heading, and never folded.
-    for (const id of ["not-finished", "report"]) expect(main).toMatch(new RegExp(`<a class="btn[^"]*" href="#${id}">`));
+    // 22 Dec 2026: the main button shows how a payment is guarded; what is not finished stands beside it, never hidden.
+    expect(main).toContain('<a class="btn primary" href="#invariants">See the seven rules</a><a class="btn" href="#not-finished">What is not finished</a><a href="#report">Report a vulnerability</a>');
     const detail = main.slice(main.indexOf('id="detail"'), main.indexOf('id="limits"'));
     for (const id of ["s-notyet", "not-finished", "classical", "invariants", "report"]) expect({ id, folded: detail.includes(`id="${id}"`) }).toEqual({ id, folded: false });
   });

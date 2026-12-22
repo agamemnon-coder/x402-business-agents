@@ -5,6 +5,8 @@
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
+import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
+import { connectionsPage } from "../redesign/connectionsPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -127,6 +129,10 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // Home's motion (21 Dec 2026, src/ui/sealMotion.ts): the page loads it by its hash.
   [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
+  // The four scenes of "Built on" (22 Dec 2026, src/ui/railScenes.ts): the script, by its hash, and each scene's still picture
+  // per theme (npx tsx scripts/rail-stills.ts).
+  [RAILS_FILE]: { type: "text/javascript; charset=utf-8", body: RAILS_BODY },
+  ...Object.fromEntries(Object.values(RAIL_STILLS).flatMap((s) => [s.light, s.dark]).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // Site audit, 19 Nov: the official wordmark scaled to 306 x 42 (3x the badge), resized only; the original stays in src/ui/logos/.
   "logo-airwallex.png": { type: "image/png", body: readFileSync(new URL("../ui/logos/airwallex-306x42.png", import.meta.url)) },
   "logo-metal.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/logos/metal.svg", import.meta.url)) },
@@ -340,7 +346,9 @@ export async function sendAltaTx(path: string, res: Response): Promise<void> {
 export const ALTA_TX_ROUTE = `${ALTA_TX_PATH}/:hash`;
 // /metal has one script (jury panel, 12 Nov): it asks this origin's read-only inspector (GET /api/metal/mandates) for
 // the mandates' spend; so its hash and connect-src 'self', nothing else.
-export const METAL_CSP = cspFor(METAL_PAGE);
+/** A page with a scene of its own (src/ui/railScenes.ts) also runs the two drawing files, each by its hash. */
+const withRails = (csp: string) => { if (!/script-src/.test(csp)) throw new Error("a page with a scene has a script policy"); return csp.replace(/script-src [^;]+/, (s) => `${s} '${MOTION_SRI}' '${RAILS_SRI}'`); };
+export const METAL_CSP = withRails(cspFor(METAL_PAGE));
 export const VISA_PAGE = withSeo(visaPage(), "/visa");
 export const AIRWALLEX_PAGE = withSeo(airwallexPage(), "/airwallex");
 export const CLAUDE_PAGE = withSeo(claudePage(), "/claude");
@@ -348,8 +356,8 @@ export const CLAUDE_PAGE = withSeo(claudePage(), "/claude");
 // 15 Nov it also reads the agents' cards live from this origin (GET /api/awx/agent-cards, src/redesign/cardCent.ts), so
 // its policy allows requests to the site itself only (connect-src 'self'), as /metal's and /status's do.
 const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_CSP].join("; ");
-export const VISA_CSP = VISA_PAGE.includes("<script>") ? styleAndScriptCsp(VISA_PAGE) : styleOnlyCsp(VISA_PAGE);
-export const AIRWALLEX_CSP = AIRWALLEX_PAGE.includes("<script>") ? cspFor(AIRWALLEX_PAGE) : styleOnlyCsp(AIRWALLEX_PAGE);
+export const VISA_CSP = withRails(styleAndScriptCsp(VISA_PAGE));
+export const AIRWALLEX_CSP = withRails(cspFor(AIRWALLEX_PAGE));
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
 export const CLAUDE_CSP = CLAUDE_PAGE.includes("<script>") ? styleAndScriptCsp(CLAUDE_PAGE) : styleOnlyCsp(CLAUDE_PAGE);
 /** /airwallex/calls (15 Nov): every Airwallex sandbox API call in the run records (src/redesign/awxTrailPage.ts); no script, a style-only policy. */
@@ -388,6 +396,9 @@ export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);
 /** /pilot-scope (P25-034): the pilot's Annex A drafted in the browser; it can send nothing (connect-src 'none'). */
 export const PILOT_SCOPE_PAGE = withSeo(pilotScopePage(), "/pilot-scope");
 export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-src 'self'", "img-src 'self'; connect-src 'none'");
+/** /connections (22 Dec 2026): every connection with how far it is, from Purser Cloud's own list (src/redesign/connectionsPage.ts). */
+export const CONNECTIONS_PAGE = withSeo(connectionsPage(), "/connections");
+export const CONNECTIONS_CSP = styleOnlyCsp(CONNECTIONS_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
@@ -449,7 +460,7 @@ export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 // and nothing else; no request leaves the page before the visitor presses Sign.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
 // Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
-const homeCsp = (html: string) => { const csp = cspFor(html).replace(/script-src [^;]+/, (s) => `${s} '${MOTION_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
+const homeCsp = (html: string) => { const csp = withRails(cspFor(html)); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();
@@ -673,6 +684,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/pilot-scope", (_req, res) => {
     res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
     res.type("html").send(PILOT_SCOPE_PAGE);
+  });
+  app.get("/connections", (_req, res) => {
+    res.setHeader("Content-Security-Policy", CONNECTIONS_CSP);
+    res.type("html").send(CONNECTIONS_PAGE);
   });
   app.get("/one-pager", (_req, res) => {
     res.setHeader("Content-Security-Policy", ONE_PAGER_CSP);

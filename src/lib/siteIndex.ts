@@ -31,6 +31,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/for-agents",
   // 13 Dec 2026 (the owner: easy for agents to find every public page): the partner page for Airwallex and the pilot's scope.
   "/partners/airwallex", "/pilot-scope", "/press",
+  // 22 Dec 2026: every connection, each with how far it is (src/redesign/connectionsPage.ts).
+  "/connections",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
   "/trust",
   // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record, and the public policies
