@@ -305,10 +305,10 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   if (step === "start") {
     // Only from this site's own page (or typed by the person): another site may not start a sign-in, which would send
     // the pilot request in the visitor's name. Back to the form, nothing set, one word in the log.
-    const back = url.searchParams.get("to") === "pilot" ? { r: "pilot" as const, ...(url.searchParams.get("lang") === "nl" ? { l: "nl" as const } : {}) } : {};
+    const back: { r?: "pilot"; l?: "nl" } = url.searchParams.get("to") === "pilot" ? { r: "pilot" as const, ...(url.searchParams.get("lang") === "nl" ? { l: "nl" as const } : {}) } : {};
     if (!startedHere(req)) {
       log({ level: "warn", event: "pilot_signin", provider, ok: false, fault: "cross-site" });
-      return redirect(inTheirLanguage(back.r ? PILOT_FIVE_FAILED : SIGNIN_FAILED, "l" in back));
+      return redirect(inTheirLanguage(back.r ? PILOT_FIVE_FAILED : SIGNIN_FAILED, back.l === "nl"));
     }
     const verifier = randomB64u(48), state = randomB64u(32), nonce = randomB64u(24);
     const challenge = b64u(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
