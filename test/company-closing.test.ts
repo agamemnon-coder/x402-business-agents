@@ -94,6 +94,58 @@ describe("the engine's approval keys after the close", () => {
   });
 });
 
+describe("a hold is read again for each company, just before its engine is asked", () => {
+  it("one set on the second company while the first one's engine answers: the second engine is not asked", async () => {
+    const q = await c.tenant("other-co");
+    for (const id of [p.id, q.id]) {
+      await c.env.sql.run("UPDATE tenants SET closed_at = 'x' WHERE id = ?", [id]);
+      await c.env.sql.run("INSERT INTO closing_keys (tenant_id, since) VALUES (?, ?)", [id, id === p.id ? "1" : "2"]);
+    }
+    const asked: string[] = [];
+    const holding = ((id: string) => ({ forgetPasskey: async () => {
+      asked.push(id);
+      await c.env.sql.run("INSERT OR IGNORE INTO legal_holds (tenant_id, set_at, set_by, reason) VALUES (?, 'x', 'x', 'x')", [q.id]);
+      return { revoked: 1 };
+    } })) as unknown as NonNullable<PilotEndEnv["engine"]>;
+    expect(await dropClosedKeys({ sql: c.env.sql, engine: holding }, at(1))).toEqual({ tried: 1, done: 1 });
+    expect(asked).toEqual([p.id]);
+    expect(await c.env.sql.all("SELECT tenant_id FROM closing_keys")).toEqual([{ tenant_id: q.id }]);
+  });
+
+  it("one set while a company's own people are done: the next person's key stays, and the marker with it", async () => {
+    await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, created_at) VALUES (?, 'u_zz', 'Second', 'cfo', 'x')", [p.id]);
+    await c.env.sql.run("UPDATE tenants SET closed_at = 'x' WHERE id = ?", [p.id]);
+    await c.env.sql.run("INSERT INTO closing_keys (tenant_id, since) VALUES (?, 'x')", [p.id]);
+    const asked: string[] = [];
+    const holding = (() => ({ forgetPasskey: async (u: string) => { asked.push(u); await hold(); return { revoked: 1 }; } })) as unknown as NonNullable<PilotEndEnv["engine"]>;
+    expect(await dropClosedKeys({ sql: c.env.sql, engine: holding }, at(1))).toEqual({ tried: 1, done: 0 });
+    expect(asked).toHaveLength(1);
+    expect(await c.env.sql.all("SELECT tenant_id FROM closing_keys")).toEqual([{ tenant_id: p.id }]);
+  });
+});
+
+describe("POST /v1/close stores the same marker", () => {
+  const closing = async () => c.req("POST", "/v1/close", { key: await signIn(c, "pilot-co", p.ownerPasskey), body: {} });
+  it("an engine that is away: closed, the answer says the keys follow, and the next run drops them", async () => {
+    c.env.engine = engine; away = true;
+    expect((await closing()).json).toMatchObject({ approval_keys: "pending" });
+    expect(await pendingClosingKeys(c.env.sql)).toEqual([p.id]);
+    away = false;
+    expect(await dropClosedKeys(env(), c.clock.now)).toEqual({ tried: 1, done: 1 });
+    expect(forgot).toEqual([`${p.id}:${p.owner}`]);
+  });
+
+  it("closed under a legal hold: the marker waits and the engine is not asked", async () => {
+    c.env.engine = engine;
+    await hold();
+    const r = await closing();
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ approval_keys: "pending" });
+    expect(forgot).toEqual([]);
+    expect(await c.env.sql.all("SELECT tenant_id FROM closing_keys")).toEqual([{ tenant_id: p.id }]);
+  });
+});
+
 describe("an owner's offboarding keeps the same order", () => {
   const exported = async () => {
     const s = await c.req("POST", "/v1/export/staged", { key: p.key });
@@ -160,6 +212,34 @@ describe("told means that it arrived", () => {
     expect((await c.req("GET", "/v1/pilot/summary", { key: owner })).json).toMatchObject({ closes_on: new Date(t0 + (30 + CLOSE_DAYS) * DAY).toISOString().slice(0, 10) });
     expect(await pilotsNotTold(c.env.sql)).toEqual([]);
     expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 1 });
+  });
+});
+
+describe("told counts only an active owner", () => {
+  it("a Slack channel or a WhatsApp number alone does not: a channel is not an owner", async () => {
+    mail = false;
+    for (const [id, channel, target] of [["at_1", "slack", "https://hooks.slack.com/services/T0/B0/x"], ["at_2", "whatsapp", "+31600000000"]] as const) {
+      await c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_at, created_by) VALUES (?, ?, ?, ?, 'x', 'x')", [p.id, id, channel, target]);
+    }
+    const posts: string[] = [];
+    const over: Partial<PilotEndEnv> = { outbound: async (url) => { posts.push(url); return new Response("ok", { status: 200 }); } };
+    await run(30, over);
+    expect(posts.some((u) => u.startsWith("https://hooks.slack.com/"))).toBe(true);
+    expect(await pilotsNotTold(c.env.sql)).toHaveLength(1);
+    expect(await run(30 + CLOSE_DAYS, over)).toMatchObject({ closed: 0 });
+    expect(await closedAt()).toBeNull();
+  });
+
+  it("a deactivated owner's address does not; an active owner's beside it does", async () => {
+    await c.env.sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, updated_at) VALUES (?, ?, 'x', 'x', 'x') ON CONFLICT (tenant_id, user_id) DO UPDATE SET deactivated_at = 'x'", [p.id, p.owner]);
+    await run(30);
+    expect(mails.length).toBeGreaterThan(0);
+    expect(await pilotsNotTold(c.env.sql)).toHaveLength(1);
+    expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 0 });
+    await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, email, created_at) VALUES (?, 'u_new', 'New owner', 'owner', 'new@pilot.example', 'x')", [p.id]);
+    await run(50);
+    expect(await pilotsNotTold(c.env.sql)).toEqual([]);
+    expect(await run(50 + CLOSE_DAYS)).toMatchObject({ closed: 1 });
   });
 });
 

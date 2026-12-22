@@ -14,8 +14,9 @@
 //
 // "Told" is the company's security events, its signed webhook, an e-mail to each owner and its Slack, Teams, ntfy or
 // WhatsApp alert targets, each only where it is set up; the portal shows the same line whatever is off. It counts as
-// reached when an owner's e-mail or another alert channel took it, or when an owner opened the portal after it; until
-// then it is sent again on every run, the company stays open, and the platform admin sees it waits (pilotsNotTold).
+// reached only when an active owner had it: the e-mail to their address was taken, or they opened the portal after it. A
+// channel alone is no owner, and an address of someone deactivated is not an owner's any more. Until then it is sent
+// again on every run, the company stays open, and the platform admin sees it waits (pilotsNotTold).
 // Every query names its company, but for the one that finds which pilots' ends are near.
 import type { Caller } from "./auth.js";
 import { liveTargetsOf, sendPlain, type AlertProviders } from "./alerts.js";
@@ -71,18 +72,19 @@ export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { 
   return (nl ? dutch : en)[kind];
 }
 
-/** Sends one notice everywhere it can go. True when it reached a person: an owner's e-mail or another alert channel took it. */
+/** Sends one notice everywhere it can go. True when it reached an active owner: the e-mail to their own address was taken. */
 async function tell(env: PilotEndEnv, tenantId: string, kind: "ending" | "ended", w: PilotWindow, row: EndRow, now: Date): Promise<boolean> {
   const nl = (await env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
   const closes = closesOn(w.ends_at, now.toISOString()), say = endWords(kind, nl, { ends: w.ends_at.slice(0, 10), closes, deletes: "", receipt: receiptUrl(env.origin, row.receipt) });
   // Tried again after nobody got it: the company's log keeps one event for the end, not one per try.
   const sent = await tellEveryOwner(env, tenantId, { ...(kind === "ended" && row.told_ended_at ? { event: false } : {}), kind: `pilot.${kind}`, actor: "purser", hook: `pilot.${kind}`, detail: { pilot_ends: w.ends_at.slice(0, 10), ...(kind === "ended" ? { closes_on: closes } : {}) }, say }, now);
-  let reached = sent.emails.some((e) => e.status === "sent");
-  // The owners' own addresses had the e-mail above: here the company's other alert channels.
+  const active = new Set((await env.sql.all<{ id: string }>(`SELECT u.id FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
+    WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND pa.deactivated_at IS NULL`, [tenantId])).map((u) => u.id));
+  // The owners' own addresses had the e-mail above: here the company's other alert channels, which count for nobody.
   for (const t of (await liveTargetsOf(env.sql, tenantId, now)).filter((x) => x.channel !== "email" && x.target)) {
-    if ((await sendPlain({ out: env.outbound, providers: env.alerts }, t.channel, t.target!, { subject: nl ? "Purser-pilot" : "Purser pilot", text: say }, `pilot-${kind}:${w.ends_at}:${t.id}`))?.ok) reached = true;
+    await sendPlain({ out: env.outbound, providers: env.alerts }, t.channel, t.target!, { subject: nl ? "Purser-pilot" : "Purser pilot", text: say }, `pilot-${kind}:${w.ends_at}:${t.id}`);
   }
-  return reached;
+  return sent.emails.some((e) => e.status === "sent" && active.has(e.owner));
 }
 
 /** Closes one ended pilot: everything in the database in one guarded write, then the engine's approval keys (./closing.ts). */
@@ -105,7 +107,7 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date)
   return true;
 }
 
-/** The notice about this end reached someone: Purser may close the company CLOSE_DAYS after this. Only once it was sent, and once. */
+/** The notice about this end reached an owner: Purser may close the company CLOSE_DAYS after this. Only once it was sent, and once. */
 const reached = (sql: Sql, tenantId: string, endsAt: string, iso: string) =>
   sql.run("UPDATE pilot_end SET ended_reached_at = ? WHERE tenant_id = ? AND ends_at = ? AND told_ended_at IS NOT NULL AND ended_reached_at IS NULL AND closed_at IS NULL", [iso, tenantId, endsAt]);
 

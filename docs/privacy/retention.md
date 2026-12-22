@@ -38,7 +38,7 @@ personal and financial information"). What is stored, where and on which legal b
 | Export links | A spent download link's nonce | 15 minutes | Swept by the daily job |
 | Sign-in challenges | Single-use passkey challenges | A day after expiry | Daily job |
 | Owner recovery requests | Two platform admins' recovery of an owner | Unapproved: a day after expiry. Approved: a year | Daily job (`pruneRecoveryRequests`) |
-| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end; the notice of the end is sent again every day until an owner's e-mail or another alert channel took it, or an owner opened the portal. 14 days after it reached someone (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
+| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end; the notice of the end is sent again every day until an active owner has it: the e-mail to their address was taken, or they opened the portal. A Slack channel or a WhatsApp number alone does not count, nor does the address of a deactivated owner. 14 days after it reached an owner (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
 | The company's security events | Who changed what in its security settings | Until the purge | Purged with the company |
 | The platform's security log | Sign-in failures, refusals, admin actions (IP cut to its network) | A year; a database trigger refuses an earlier delete | Daily job (`pruneSecurityLog`) |
 | Rate counters | Requests per key, person or network | A day | Daily job |
@@ -110,7 +110,9 @@ There is no route yet for the platform administrator to export a closed company 
 are still there for the 30 days and the administrator can delay the purge by hand (an open item below).
 
 `POST /v1/close` (closing without the minimisation above) still exists for owners and admin keys; it sets the same
-30-day grace period and takes no archive instruction. Offboarding is the complete procedure.
+30-day grace period and takes no archive instruction. Offboarding is the complete procedure. Whichever way a company
+closes, the approval keys in its engine go right after it (`cloud/src/closing.ts`; a legal hold makes them wait), and its
+engine pays nothing any more (`cloud/src/engine/closedCompany.ts`).
 
 ## Erasing one person
 

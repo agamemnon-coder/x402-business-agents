@@ -2048,7 +2048,11 @@ export const ROUTES: Route[] = [
     const r = await download(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.params[0]!, c.params[1]!, c.url.searchParams, c.now, c.req.headers.get(EXPORT_LINK_HEADER));
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
-  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7).", need: "admin", run: async (c) => json(200, await closeTenant(c.env.sql, c.caller!.tenantId, c.now)) },
+  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold.", need: "admin", run: async (c) => {
+    const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
+    const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, id) : null;
+    return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
+  } },
   { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the approval keys in its engine go right after (approval_keys: removed, or pending when the engine is away: Purser tries again, and no one can sign in or sign meanwhile); the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
     const caller = c.caller!;
     if (caller.kind !== "session" || caller.role !== "owner" || caller.via) throw new AuthError(403, "only a signed-in owner offboards the company, with their passkey");

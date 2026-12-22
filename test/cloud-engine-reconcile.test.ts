@@ -81,7 +81,7 @@ function engineOver(w: World, db: DB) {
 
 let counter = 0;
 /** A company with its passkey and the new supplier's invoice, the supplier added at Airwallex and the payment planned there. */
-async function company(o: { airwallex?: boolean } = {}) {
+async function company(o: { airwallex?: boolean; cancelWindow?: true } = {}) {
   const awxFake = new FakeAirwallex();
   const sim = new FakeAirwallex();
   const calls: string[] = [];
@@ -99,6 +99,7 @@ async function company(o: { airwallex?: boolean } = {}) {
   const added = await e.acts.addSupplier(invoiceId, { by: "Test Owner", how: "Called Zeeland's finance desk on the number in our contract file", address: { street: "Havenweg 1", city: "Vlissingen", postcode: "4381 AA" } });
   if (!added.ok) throw new Error(added.reason);
   expect((await e.acts.approve(sign(added.proposal))).status).toBe("approved");
+  if (o.cancelWindow) e.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.cooldown_minutes', '5', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(new Date().toISOString());
   const planned = await e.acts.propose(invoiceId);
   if (!planned.ok) throw new Error(planned.reason);
   return { ...w, ...e, sign, invoiceId, p: planned.proposal };
@@ -358,13 +359,13 @@ function objectStorage() {
   const s = Object.assign(sqliteDoStorage(sdb), { setAlarm: async (t: number) => { alarms.push(t); }, getAlarm: async () => alarms.at(-1) ?? null, deleteAlarm: async () => {}, deleteAll: async () => {} });
   return { s, sdb, alarms };
 }
-async function object(s: unknown): Promise<TestObject> {
+async function object(s: unknown, env: unknown = {}): Promise<TestObject> {
   const { CompanyEngine } = await import("../cloud/src/engine/object.js");
-  return new (CompanyEngine as unknown as new (ctx: unknown, env: unknown) => TestObject)({ storage: s }, {});
+  return new (CompanyEngine as unknown as new (ctx: unknown, env: unknown) => TestObject)({ storage: s }, env);
 }
 /** The engine as hostWorker.ts opens it (cloud/src/engine/hostWorker.ts): its actions through the Cloud's, its resume and reconciliation. */
 const real = (e: ReturnType<typeof engineOver>): Handle => ({
-  api: { status: () => e.host.status() as never, approve: (a) => e.acts.approve(a), retry: (id) => e.acts.retry(id) },
+  api: { status: () => e.host.status() as never, approve: (a) => e.acts.approve(a), retry: (id) => e.acts.retry(id), forgetPasskey: (p) => e.host.forgetPasskey(p) },
   resume: () => e.acts.resume(),
   pending: () => e.host.resumable(),
   reconcile: async () => { world.reconciles++; const r = await e.acts.reconcile(); return { adopted: r.adopted.filter((a) => a.outcome === "adopted").length }; },
@@ -465,5 +466,139 @@ describe("the company's Durable Object runs the reconciliation on its alarm", ()
     expect(events(after.db, "transfer.adopted")).toBe(1);
     expect(creates(c.calls)).toBe(made);
     expect(c.awxFake.transfers).toHaveLength(1);
+  });
+});
+
+// ---- A closed company (review of 21 Dec 2026): its object only drops the approval keys, wipes, and looks up what was sent ----
+
+describe("a closed company's Durable Object", () => {
+  /** The cloud's database as the object reads it: the company's row (and the platform freeze's table, which its reader makes). */
+  function cloudDb() {
+    const db = new Database(":memory:");
+    db.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    db.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Reconcile Co')").run(A);
+    const stmt = (sql: string, params: unknown[] = []) => ({
+      bind: (...v: unknown[]) => stmt(sql, v),
+      run: async () => ({ meta: { changes: db.prepare(sql).run(...params).changes } }),
+      first: async () => (db.prepare(sql).get(...params) as unknown) ?? null,
+      all: async () => ({ results: db.prepare(sql).all(...params) as unknown[] }),
+    });
+    const DB = { prepare: (sql: string) => stmt(sql), batch: async (x: { run(): Promise<unknown> }[]) => { const out = []; for (const y of x) out.push(await y.run()); return out; } };
+    return { db, DB, close: () => db.prepare("UPDATE tenants SET closed_at = ? WHERE id = ?").run(new Date().toISOString(), A) };
+  }
+  const window = (sdb: Database.Database) => sdb.prepare("SELECT key FROM do_state WHERE key LIKE 'window:%'").all();
+  /** The payment signed, waiting in a cancel window of 5 minutes; nothing sent yet. */
+  async function signedInWindow(c: Company, o: TestObject) {
+    const out = await o.call(A, "approve", [c.sign(c.p)]);
+    expect(out).toMatchObject({ ok: true, value: { status: "approved", cooldown_until: expect.any(String) as string } });
+    await c.host.confirmation({ proposal_id: c.p.id, delivered: true });
+    expect(creates(c.calls)).toBe(0);
+  }
+
+  it("a signed payment whose cancel window ends after the close is never paid, by the loaded engine or by one started anew; the same payment is paid while the company is open", async () => {
+    for (const closed of [false, true]) for (const anew of [false, true]) {
+      const c = await company({ cancelWindow: true });
+      const { s, sdb, alarms } = objectStorage();
+      const cloud = cloudDb();
+      world.make = () => real(c);
+      let o = await object(s, { DB: cloud.DB });
+      await signedInWindow(c, o);
+      expect(window(sdb)).toHaveLength(1);
+      if (closed) cloud.close();
+      if (anew) o = await object(s, { DB: cloud.DB });
+      later(6 * 60_000);
+      await o.alarm();
+      later(3 * 60_000);
+      await o.alarm(); // the resume's turn, when it has one
+      expect(c.awxFake.transfers.length + c.sim.transfers.length, `closed ${closed}, anew ${anew}`).toBe(closed ? 0 : 1);
+      if (!closed) continue;
+      expect(creates(c.calls)).toBe(0);
+      expect(statusOf(c.db, c.p.id)).toBe("APPROVED");
+      // No alarm left that would only find the same again.
+      const set = alarms.length;
+      later(HOUR);
+      await o.alarm();
+      expect(alarms.length).toBe(set);
+    }
+  });
+
+  it("what was sent before the close is still looked up every hour: a late return is recorded, and nothing is sent", async () => {
+    const c = await company();
+    const { s, sdb } = objectStorage();
+    const cloud = cloudDb();
+    world.make = () => real(c);
+    const o = await object(s, { DB: cloud.DB });
+    expect((await o.call(A, "approve", [c.sign(c.p)])).ok).toBe(true);
+    const made = creates(c.calls);
+    expect(c.awxFake.transfers).toHaveLength(1);
+    cloud.close();
+    const due = Number(reconcileAt(sdb));
+    vi.setSystemTime(new Date(due));
+    await o.alarm();
+    expect(world.reconciles).toBe(1);
+    expect(Number(reconcileAt(sdb))).toBe(due + HOUR);
+    Object.assign(c.awxFake.transfers[0]!, { status: "CANCELLED", failureType: "BENEFICIARY_BANK_RETURNED" });
+    vi.setSystemTime(new Date(due + HOUR));
+    await o.alarm();
+    expect(events(c.db, "transfer.returned_after_paid")).toBe(1);
+    expect(creates(c.calls)).toBe(made);
+  });
+
+  it("a payout whose answer was lost before the close is adopted by its request id; it is not sent again and nothing is resumed", async () => {
+    const c = await company();
+    const after = await diedAfterCreate(c);
+    const { s, sdb } = objectStorage();
+    const cloud = cloudDb();
+    const resumes: number[] = [];
+    world.make = () => { const h = real(after); return { ...h, resume: async () => { resumes.push(1); return h.resume!(); } }; };
+    const o = await object(s, { DB: cloud.DB });
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    cloud.close();
+    const made = creates(c.calls);
+    vi.setSystemTime(new Date(Number(reconcileAt(sdb))));
+    await o.alarm();
+    later(2 * HOUR);
+    await o.alarm();
+    expect(events(after.db, "transfer.adopted")).toBe(1);
+    expect(resumes).toEqual([]);
+    expect(creates(c.calls)).toBe(made);
+    expect(c.awxFake.transfers).toHaveLength(1);
+  });
+
+  it("every other action is refused, on an engine loaded before the close too; the approval keys are dropped and the wipe runs", async () => {
+    const { ENGINE_METHODS } = await import("../cloud/src/engine/api.js");
+    const c = await company();
+    const { s } = objectStorage();
+    const cloud = cloudDb();
+    world.make = () => real(c);
+    const o = await object(s, { DB: cloud.DB });
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    cloud.close();
+    for (const m of ENGINE_METHODS.filter((x) => x !== "forgetPasskey" && x !== "wipe")) {
+      expect(await o.call(A, m, [c.p.id]), m).toEqual({ ok: false, error: "this company is closed: its engine only drops the approval keys, looks up the payouts already sent and wipes" });
+    }
+    expect(await o.call(A, "forgetPasskey", ["u_1"])).toMatchObject({ ok: true });
+    expect(await o.call(A, "wipe", [])).toEqual({ ok: true, value: undefined });
+    expect(creates(c.calls)).toBe(0);
+  });
+
+  it("a company whose row cannot be read, or is gone, is not open: nothing is paid; the alarm asks again", async () => {
+    const c = await company({ cancelWindow: true });
+    const { s, sdb, alarms } = objectStorage();
+    const cloud = cloudDb();
+    world.make = () => real(c);
+    const o = await object(s, { DB: cloud.DB });
+    await signedInWindow(c, o);
+    cloud.db.exec("ALTER TABLE tenants RENAME TO tenants_away");
+    later(6 * 60_000);
+    expect(await o.call(A, "retry", [c.p.id])).toMatchObject({ ok: false, error: expect.stringMatching(/could not be read/) as string });
+    await o.alarm();
+    expect(c.awxFake.transfers.length + c.sim.transfers.length).toBe(0);
+    expect(window(sdb)).toHaveLength(1);
+    expect(alarms.at(-1)! - Date.now()).toBeGreaterThan(4 * 60_000);
+    cloud.db.exec("ALTER TABLE tenants_away RENAME TO tenants");
+    cloud.db.exec("DELETE FROM tenants");
+    expect((await o.call(A, "retry", [c.p.id])).ok).toBe(false);
+    expect(c.awxFake.transfers.length + c.sim.transfers.length).toBe(0);
   });
 });

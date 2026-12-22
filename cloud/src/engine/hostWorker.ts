@@ -58,12 +58,12 @@ import { airwallexActions, type ActNote, type ActStore } from "../../../src/engi
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import type { Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
-import { wireAirwallex } from "./awxWire.js";
+import { companyStop, wireAirwallex } from "./awxWire.js";
+import { closedWords } from "./closedCompany.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
 import { halted } from "../../../src/policy/rules.js";
-import { railStop } from "../../../src/policy/emergencyStop.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
@@ -218,8 +218,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // The simulated side is /try's quoting bank when it has one (./liveFx.ts), else the stand-in itself.
   const actStore = doActStore(storage);
   const guard = cloudGuard({ sql: d1Sql(env.DB), tenantId, gateway: !!env.AWX_GATEWAY });
-  // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: railStop(db) });
+  // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts),
+  // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, () => closedWords(sql, tenantId)) });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.

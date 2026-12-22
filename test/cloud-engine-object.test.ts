@@ -207,6 +207,9 @@ describe("the platform freeze at the object's alarm (review 1.1)", () => {
     const alarms: number[] = [];
     Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); } });
     const cloud = new Database(":memory:");
+    // The company's row, which the object asks before every action: open (cloud/src/engine/closedCompany.ts).
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id) VALUES (?)").run(A);
     const DB = d1(cloud);
     const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
     const past = new Date(Date.now() - 1_000).toISOString();

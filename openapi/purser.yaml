@@ -5032,7 +5032,7 @@ paths:
       operationId: closeCompany
       tags:
         - Company
-      summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7)."
+      summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold."
       security:
         - bearer:
             - admin

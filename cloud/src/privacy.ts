@@ -259,14 +259,18 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
 /** When a closed company is purged: the end of the grace period, or, on its archive instruction, the archive's day. */
 const purgeAfter = async (sql: Sql, tenantId: string, now: Date, archive: boolean): Promise<string> => archive ? retentionDay(sql, tenantId, now) : graceDay(now);
 
-/** Closing without the minimisation of offboarding: access ends; the books go after the grace period (30 Nov, item 4). */
-export async function closeTenant(sql: Sql, tenantId: string, now: Date): Promise<{ closed_at: string; purge_after: string }> {
+/**
+ * Closing without the minimisation of offboarding: access ends; the books go after the grace period (30 Nov, item 4).
+ * `engine`: the company has one, so the marker of its approval keys is stored in the same write (./closing.ts): they go
+ * right after it, not only with the purge.
+ */
+export async function closeTenant(sql: Sql, tenantId: string, now: Date, engine = false): Promise<{ closed_at: string; purge_after: string }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
   const purge_after = await purgeAfter(sql, tenantId, now, false);
   const iso = now.toISOString();
-  await sql.batch(closeStatements(tenantId, iso, purge_after));
+  await sql.batch([...closeStatements(tenantId, iso, purge_after), ...(engine ? [closingKeysMarker(tenantId, iso)] : [])]);
   return { closed_at: iso, purge_after };
 }
 
