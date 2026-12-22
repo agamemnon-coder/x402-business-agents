@@ -2,8 +2,10 @@
 // Durable Object (./hostWorker.ts openHost) and in Node (./node.ts start), before anything of the company is loaded.
 //   - the company must exist and not be purged or swept (tenants.name '[purged]', ../privacy.ts purgeExpired; '[swept]',
 //     ../try/sweep.ts): nothing reopens after either. A company that is only closed still opens (re-review, 22 Dec 2026):
-//     in its retention window its hourly reconciliation adopts a payout still SUBMITTING at the bank (invariant 3) and
-//     its people may still drop approval keys; the routes that take new work refuse a closed company themselves;
+//     in its retention window its alarm's reconciliation adopts a payout still SUBMITTING at the bank (invariant 3) and
+//     the portal may still drop its approval keys. Its people no longer reach it (closing revokes its API keys and ends
+//     every session, ../privacy.ts closeTenant), and nothing more is sent to Airwallex for it (./awxGuard.ts spend
+//     refuses a closed company; the reconciliation's reads still go through);
 //   - a visitor's test company (t_try_<16 hex>) must not be swept or past its time by its try_companies row: an upload
 //     or a payment that passed the gate before "Delete now" or the sweep and reaches the engine afterwards finds no
 //     engine to open again, so nothing of the company is kept after its erasure. Every visitor's company is written with
