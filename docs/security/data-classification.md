@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![387 tables, each once, by protection level](https://img.shields.io/badge/tables-387_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 222 tables](https://img.shields.io/badge/Restricted-222_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 134 tables](https://img.shields.io/badge/Internal-134_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![401 tables, each once, by protection level](https://img.shields.io/badge/tables-401_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 229 tables](https://img.shields.io/badge/Restricted-229_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 141 tables](https://img.shields.io/badge/Internal-141_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 222
-  "Internal" : 134
+  "Restricted" : 229
+  "Internal" : 141
   "Secret" : 31
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 387 tables, each named once; Restricted 222, Internal 134, Secret 31; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 401 tables, each named once; Restricted 222, Internal 134, Secret 31; none Public.</sub>
 
 ### Secret
 

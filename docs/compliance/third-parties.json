@@ -451,7 +451,23 @@
       "contract": "none: a public service, used without an account",
       "substitutes": "Another CT log monitor, or the logs' own APIs",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/domainCheck/ct.ts", "src/cli/domainCheck.ts"]
+      "code": ["src/domainCheck/ct.ts", "src/cli/domainCheck.ts", "src/company/watchReads.ts"]
+    },
+    {
+      "id": "verisign-rdap",
+      "name": "Verisign (the .com registry's RDAP)",
+      "service": "The public registration record of a .com domain (RFC 9082), read without an account",
+      "functions": ["Says until when Purser's own domain is registered, for the owner's company desk (Watch)"],
+      "criticality": "optional",
+      "hosts": ["rdap.verisign.com"],
+      "data_shared": [
+        { "level": "Public", "what": "Purser's own domain name; no company or personal data" }
+      ],
+      "location": "Verisign's public service",
+      "contract": "none: a public service, used without an account",
+      "substitutes": "The registrar's own page, read by a person",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/company/watchReads.ts"]
     },
     {
       "id": "opentimestamps",

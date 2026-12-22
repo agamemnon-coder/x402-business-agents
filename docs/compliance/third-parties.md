@@ -6,7 +6,7 @@
 
 **Every outside service Purser's code calls: what it does for Purser, what it receives, how critical it is, and how it would be replaced.**
 
-[![Providers: 35](https://img.shields.io/badge/providers-35-007f78?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md)
+[![Providers: 36](https://img.shields.io/badge/providers-36-007f78?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md)
 
 </div>
 
@@ -41,13 +41,13 @@ flowchart LR
   P --> github
   eusanctionslist["European Commission (EU consolidated financial sanctions list)<br/>important"]
   P --> eusanctionslist
-  OPT["27 optional integrations<br/>opt-in, per company"]
+  OPT["28 optional integrations<br/>opt-in, per company"]
   P -.-> OPT
 ```
 
 ## The register
 
-35 providers: 3 critical, 4 important, 27 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
+36 providers: 3 critical, 4 important, 28 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
 
 | Provider | Function for Purser | Data it receives (level) | Criticality | Hosts the code calls | Location | Contract | Exit and substitution |
 |---|---|---|---|---|---|---|---|
@@ -79,6 +79,7 @@ flowchart LR
 | **Sigstore (Rekor)** | Records and returns the transparency log entries of Purser's releases (npm run transparency) | A SHA-256 digest of a release's evidence, its Ed25519 signature and the public key; no company or personal data (Public) | optional (opt-in) | `rekor.sigstore.dev` | Sigstore's public-good instance (docs/transparency/) | none: Sigstore's public-good service on its terms of use | Another transparency log, or the signed digests in the repository alone |
 | **Google Cloud KMS (a company's own key)** | Wraps and unwraps the company's data keys (cryptoKeys.encrypt and decrypt); Signs with a key that stays in Cloud KMS (asymmetricSign) | A company's 32-byte data key, sent to be wrapped by the company's own key, with the tenant id and purpose as additional authenticated data (Secret); A message, digest or ML-DSA mu to sign; the public key read back (Internal) | optional (opt-in) | `cloudkms.googleapis.com` | The region of the company's own key ring, in the company's own Google Cloud project | none: the company's own Google Cloud account; Purser holds no contract | The company's AWS KMS key, or Purser's own key (the default) |
 | **crt.sh (Sectigo)** | Lists the certificates issued for Purser's domains, so one from an unexpected issuer raises an alert (npm run domain-check) | Purser's own domain names; no company or personal data (Public) | optional (opt-in) | `crt.sh` | Sectigo's public service | none: a public service, used without an account | Another CT log monitor, or the logs' own APIs |
+| **Verisign (the .com registry's RDAP)** | Says until when Purser's own domain is registered, for the owner's company desk (Watch) | Purser's own domain name; no company or personal data (Public) | optional (opt-in) | `rdap.verisign.com` | Verisign's public service | none: a public service, used without an account | The registrar's own page, read by a person |
 | **OpenTimestamps calendars** | Takes the SHA-256 of a ledger head and returns its timestamp proof once it is in a block (npm run witness) | A SHA-256 digest of a ledger head; no company or personal data (Public) | optional (opt-in) | `a.pool.opentimestamps.org`, `b.pool.opentimestamps.org`, `a.pool.eternitywall.com`, `ots.btc.catallaxy.com` | The calendar operators' public servers | none: public calendars, used without an account | Another calendar, or the ledger head's other witnesses alone |
 | **Blockstream Esplora** | Returns the 80-byte headers of the blocks a timestamp proof names, so the proof is then checked offline (npm run witness -- upgrade) | Bitcoin block heights and hashes; no company or personal data (Public) | optional (opt-in) | `blockstream.info` | Blockstream's public service | none: a public API, used without an account | Any other Esplora instance (--esplora), or a Bitcoin node of one's own |
 | **npm registry** | Reads each published package's visibility, publishers and how its latest version was published (npm run owner-account-check: src/ops/ownerAccounts.ts) | Purser's own package names; no company or personal data (Public) | optional (opt-in) | `registry.npmjs.org` | npm's public registry | none: the public registry on its terms of use | Another registry or a git dependency; the check itself is optional |
@@ -121,6 +122,7 @@ Per provider: who Purser would contract with, that entity's country, where the d
 | **Sigstore (Rekor)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Google Cloud KMS (a company's own key)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **crt.sh (Sectigo)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Verisign (the .com registry's RDAP)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **OpenTimestamps calendars** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Blockstream Esplora** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **npm registry** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
