@@ -113,7 +113,7 @@ function securityTop(m,o){
   const go1=(r,words,cls)=>{if(r.act==='stop'){const b=btn(words,cls);b.onclick=openStop;return b}
     if(r.at){const b=btn(words,cls);b.onclick=()=>{const d=document.querySelector('.st-rest');if(d)d.open=true;const n=document.getElementById(r.at);if(n)n.scrollIntoView({block:'start'})};return b}
     const a=el('a','btn'+(cls?' '+cls:''),words);a.href=r.href;return a};
-  for(const r of T.open){const c=el('div','card rows st-open',[el('div','row-s',[el('div','',[el('b','',r.h||st1(r.k)),el('span','m',r.p||st1(r.k+'_p'))]),go1(r,st1(r.k+'_b'),'primary')])]);out.push(c)}
+  for(const r of T.open){const c=el('div','card rows st-open',[el('div','row-s',[ic('triangle-alert'),el('div','',[el('b','',r.h||st1(r.k)),el('span','m',r.p||st1(r.k+'_p'))]),go1(r,st1(r.k+'_b'),'primary')])]);out.push(c)}
   const list=(h,rows,more)=>{if(!rows.length)return;out.push(tdLab(h,more?st1('all_set'):null,'#/security-settings'),el('div','card rows',rows.map((r)=>{const right=r.act?go1(r,st1(r.act),''):r.on===null?null:el('span','st'+(r.on?' ok':' held'),r.said||st1(r.on?'on':'off'));
     return el('div','row-s st-row',[el('div','',[el('b','',r.h),el('span','m',r.p)]),right])})))};
   list(st1('s_h'),T.sign,!!o.area);list(st1('w_h'),T.watch);return out}

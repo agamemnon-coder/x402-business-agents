@@ -106,7 +106,7 @@ const EXTRA_CSS = `
 .card.list.selectable > .selrow:first-child { border-top: 0; }
 .card.list.selectable > .selrow > .row { border-top: 0; }
 .card.list.selectable > .selrow.th { position: sticky; top: var(--top, 0); z-index: 3; background: color-mix(in srgb, var(--sunken) 70%, var(--surface)); }
-.selcb { display: flex; justify-content: center; } .selcb input { width: 16px; height: 16px; accent-color: var(--text); }
+.selcb { display: flex; justify-content: center; } 
 .selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
 .selbar .sub { font-weight: 400; letter-spacing: .01em; margin-right: auto; }
 /* 12 Dec 2026: hidden means hidden (its display: flex showed an empty bar above every company's invoices). */
@@ -1337,7 +1337,8 @@ function payCard(o){
   const box=el('section','card panel pay');box.id='pay';
   const said=el('div','');said.setAttribute('role','status');
   // The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign.
-  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}return seal};
+  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}
+    const by=p.cosigned_by||[];seal.so(by.length>0,by.some((k)=>myIds().includes(k)));return seal};
   const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   const draw=(kids)=>box.replaceChildren(el('h2','',t('cs.eng.pay_h')),...kids.filter(Boolean));
   // A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first.

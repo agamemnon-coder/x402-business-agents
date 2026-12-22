@@ -32,7 +32,7 @@ export const PAYMENT_WORDS = {
     seal_ask: "Not signed yet", seal_signing: "Signing", seal_signed: "Signed", seal_refused: "Not signed. Nothing was sent.",
     seal_cosigned: "Signed by you. A second person signs next.", seal_second: "One person signed. A second person signs next.", seal_key: "Face ID is in. Your security key signs next.", seal_other_key: "Someone else's Face ID is in. Their security key signs next.", seal_unknown: "We do not know yet whether it is signed.",
     keys_both: "You sign with Face ID and your post-quantum key (ML-DSA-87) together.", keys_some: "You sign with Face ID, together with the post-quantum key on {n} of your {m} passkeys.", keys_one: "You sign with Face ID. Your post-quantum key is not on.",
-    keys_need: "Your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_on: "Turn it on", bar_set: "Set up", bar_read: "Read and sign",
+    keys_need: "Your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_on: "Turn it on", keys_did: "You signed with Face ID.", bar_set: "Set up", bar_read: "Read and sign",
   },
   nl: {
     to: "{amount} aan {payee}", credit: "Creditnota van {amount} van {payee}", inv: "Factuur {no}", all: "Alle facturen",
@@ -54,7 +54,7 @@ export const PAYMENT_WORDS = {
     seal_ask: "Nog niet getekend", seal_signing: "Bezig met tekenen", seal_signed: "Getekend", seal_refused: "Niet getekend. Er is niets verzonden.",
     seal_cosigned: "Door jou getekend. Een tweede persoon tekent hierna.", seal_second: "Een persoon tekende. Een tweede persoon tekent hierna.", seal_key: "Face ID is binnen. Je beveiligingssleutel tekent hierna.", seal_other_key: "De Face ID van iemand anders is binnen. Hun beveiligingssleutel tekent hierna.", seal_unknown: "We weten nog niet of hij getekend is.",
     keys_both: "Je tekent met Face ID en je post-kwantumsleutel (ML-DSA-87) samen.", keys_some: "Je tekent met Face ID, samen met de post-kwantumsleutel op {n} van je {m} passkeys.", keys_one: "Je tekent met Face ID. Je post-kwantumsleutel staat niet aan.",
-    keys_need: "Je bedrijf vraagt om Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_on: "Zet hem aan", bar_set: "Instellen", bar_read: "Lees en teken",
+    keys_need: "Je bedrijf vraagt om Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_on: "Zet hem aan", keys_did: "Je tekende met Face ID.", bar_set: "Instellen", bar_read: "Lees en teken",
   },
 } as const;
 
@@ -144,11 +144,14 @@ function sealAfter(x,p,ids){const r=x.answer;
   if(['approved','executing','paid','failed'].includes(x.state))return 'signed';
   const now=sealStateOf(x.proposal,ids);return ['cosigned','key'].includes(now)?now:'unknown'}
 /** The seal of a payment that waits for a signature. to(state, asked): ask, signing, signed, refused, or one of the
- *  states between (cosigned, second, key, other_key, unknown: drawn as not complete); the words follow. */
-function paySeal(sha,keys){const art=el('div','ps-art'),say=el('b','ps-say','');art.setAttribute('aria-hidden','true');let h=null,sigs='passkey';
+ *  states between (cosigned, second, key, other_key, unknown: drawn as not complete); the words follow. so(part, mine):
+ *  one of the two people signed, by the engine's own record of it (cosigned_by), so half of it is drawn and the rest stays
+ *  blank; mine: that signature is the reader's, and the line about their keys says so. It is never told on a guess. */
+function paySeal(sha,keys){const art=el('div','ps-art'),say=el('b','ps-say','');art.setAttribute('aria-hidden','true');let h=null,sigs='passkey',part=false,last=['ask'];
   const box=el('div','ps',[art,el('div','ps-w',[say,keys].filter(Boolean))]);box.id='pay-seal';
-  box.to=(state,asked,signatures)=>{if(signatures)sigs=signatures;box.dataset.state=state;say.textContent=pmw('seal_'+state);
-    const o={sha,signatures:sigs,state:state==='signed'?'signed':state==='refused'&&asked&&asked!==sha?'refused':'waiting',asked};
+  box.so=(some,mine)=>{if(mine&&keys){keys.dataset.keys='did';keys.replaceChildren(pmw('keys_did'))}if(some!==part){part=some;box.dataset.part=String(some);box.to(...last)}};
+  box.to=(state,asked,signatures)=>{last=[state,asked];if(signatures)sigs=signatures;box.dataset.state=state;say.textContent=pmw('seal_'+state);
+    const o={sha,signatures:sigs,state:state==='signed'?'signed':state==='refused'&&asked&&asked!==sha?'refused':'waiting',part,asked};
     try{if(!h)h=PurserSeal.seal(art,o);else if(state==='signed')h.print(o);else h.set(o)}catch(e){art.hidden=true}};
   box.to('ask');return box}
 /** Which keys sign this person's approval, from the engine's own list of their passkeys (GET /v1/engine my_passkeys: a
@@ -160,8 +163,10 @@ function payKeys(eng){const s=payKeysOf(eng);if(!s)return null;const p=el('p','m
 /** On a phone the button to sign is a scroll away: this bar holds the way to it in reach, with the amount and the payee. It
  *  signs nothing and opens no prompt: a tap brings the reader to the terms, and once those are in view to the card's own
  *  button below them. Face ID opens on that button only. Hidden while the card's button is on screen. */
+/** A payee's line with the account's ending kept whole: "IBAN …3000" never breaks between the dots and the digits. Pure but for its nodes. */
+const whole=(s)=>{const m=/^(.*?)((?:IBAN )?(?:…|\.{2,}|•+ ?)[0-9A-Za-z]{2,}\S*|(?:ending|eindigt op) [0-9A-Za-z]{4}\b)(.*)$/.exec(s);return m?[m[1],el('span','nb',m[2]),m[3]].filter(Boolean):s};
 function signBar(p,b,mine){const f=p.facts||[],go=el('button','btn sign',pmw(mine?'bar_read':'bar_set'));go.type='button';
-  const say=(k)=>f[k]?String(f[k][1]):'',bar=el('div','signbar',[el('div','sb-t',[el('b','num',say(0)),el('span','m',say(1))]),go]);
+  const say=(k)=>f[k]?String(f[k][1]):'',bar=el('div','signbar',[el('div','sb-t',[el('b','num',say(0)),el('span','m',whole(say(1)))]),go]);
   go.setAttribute('aria-label',[go.textContent,say(0),say(1)].filter(Boolean).join(', '));let read=false;
   go.onclick=()=>{const card=b.closest('.pay');if(!read&&card){read=true;card.scrollIntoView({block:'start'});return}b.scrollIntoView({block:'center'});b.focus({preventScroll:true})};
   if(typeof IntersectionObserver==='function'){bar.hidden=true;const io=new IntersectionObserver((es)=>{if(!bar.isConnected){io.disconnect();return}bar.hidden=es[es.length-1].isIntersecting});io.observe(b)}

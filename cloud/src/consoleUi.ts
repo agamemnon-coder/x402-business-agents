@@ -522,7 +522,7 @@ ol.trail li:first-child::before { display: none; }
 ol.trail .tdot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border); color: var(--faint); }
 ol.trail .tdot svg { width: 15px; height: 15px; }
 ol.trail li.done .tdot { background: var(--ok); border-color: var(--ok); color: var(--bg); }
-ol.trail li.now .tdot { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 14%, transparent); }
+ol.trail li.now .tdot { border-color: var(--text); color: var(--text); }
 ol.trail li.stop .tdot { border-color: var(--bad); background: var(--bad); color: var(--bg); }
 ol.trail li.todo b { color: var(--muted); font-weight: 600; }
 ol.trail .sub { font-size: 12.5px; }

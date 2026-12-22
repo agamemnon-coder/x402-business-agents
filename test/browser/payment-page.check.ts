@@ -95,16 +95,26 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok(box.y + box.height <= tabs.y + 1 && box.y > 0, `${at}: the bar to sign stands above the tabs`);
     const said = (await bar.textContent()) ?? "", facts = await p.$$eval("#pay > dl.facts dd", (d) => d.map((x) => x.textContent ?? ""));
     ok(said.includes(facts[0]!) && said.includes(facts[1]!), `${at}: with the same amount and payee as the terms (${facts.slice(0, 2).join(", ")})`);
+    const lines = await p.$$eval(".sb-t .nb", (l) => l.map((e) => e.getClientRects().length));
+    ok(lines.length === 1 && lines[0] === 1, `${at}: the account's ending stands on one line in the bar`);
     await bar.locator(".btn").click(); await p.waitForTimeout(300);
     const card = (await p.locator("#pay").boundingBox())!;
     ok(card.y < 300 && (await p.evaluate(() => (window as unknown as { asked: number }).asked)) === 0, `${at}: a tap on it brings the terms into view (${Math.round(card.y)} px) and asks for no passkey`);
     await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200);
   }
+  const red = await p.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--warn)"; const warn = getComputedStyle(probe).color; probe.remove(); const dot = document.querySelector("ol.trail li.now .tdot")!; return [getComputedStyle(dot).borderTopColor, getComputedStyle(dot).color].includes(warn); });
+  ok(!red, `${at}: the step that waits is not red`);
   await narrow("the payment page");
   await shot("waiting");
 
   await go(two.id);
   ok((await p.getAttribute("#pay-seal", "data-state")) === "cosigned" && /Signed by you\. A second person signs next\./.test((await p.textContent("#pay-seal")) ?? "") && await p.locator("#pay .btn.sign, .signbar").count() === 0, `${at}: signed by this person, waiting for a second one: the seal says so and offers no second signature`);
+  const inked = await p.evaluate(() => { // how many coloured pixels each half of the seal has
+    const n = [0, 0];
+    for (const c of document.querySelectorAll<HTMLCanvasElement>("#pay-seal canvas")) { if (!c.width) continue; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3]! > 60 && Math.max(d[i]!, d[i + 1]!, d[i + 2]!) - Math.min(d[i]!, d[i + 1]!, d[i + 2]!) > 90) n[(i / 4) % c.width < c.width / 2 ? 0 : 1]!++; }
+    return n; });
+  ok(inked[0]! > 200 && inked[1] === 0, `${at}: the half that is signed is drawn, the other half is blank (${inked.join(" and ")} coloured pixels)`);
+  ok(/You signed with Face ID\./.test((await p.textContent("#pay-seal")) ?? "") && !/You sign with/.test((await p.textContent("#pay-seal")) ?? ""), `${at}: and says "You signed with Face ID"`);
   await shot("cosigned");
 
   // The copy: this supplier's invoice waits for a signature, and another supplier's has the same number and total.
@@ -136,6 +146,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok(await p.locator(".ilist-tools input[type=date]:visible").count() === 2 && (await p.getAttribute(".il-more", "aria-expanded")) === "true", `${at}: Filter opens them`);
     await p.click(".il-more");
   }
+  const box = await p.$eval('.selcb input[type="checkbox"]', (e) => { const s = getComputedStyle(e), card = getComputedStyle(e.closest(".card")!); return { look: s.appearance, same: s.backgroundColor === card.backgroundColor || s.backgroundColor === "rgba(0, 0, 0, 0)" }; }).catch(() => null);
+  ok(!box || (box.look === "none" && box.same), `${at}: the list's checkboxes are drawn in the page's own colours (${JSON.stringify(box)})`);
   await narrow("the invoices");
   await shot("invoices");
 

@@ -127,7 +127,7 @@ export const OWN_BANK_CSS = `
 .ob-offer { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); } .ob-offer:empty { display: none; } .ob-offer p { margin: 8px 0 0; } .ob-offer p:first-child { margin: 0 0 6px; }
 .ob-file { margin: 4px 0 18px; padding: 0 0 18px; border-bottom: 1px solid var(--border); } .ob-file:empty { display: none; } .ob-file p { margin: 0 0 8px; max-width: 64ch; } .ob-file .acts { margin: 12px 0 0; }
 .ob-state { display: flex; gap: 10px; align-items: flex-start; } .ob-state .ic { flex: none; margin-top: 3px; } .ob-state b { font-weight: 650; font-size: 17px; }
-.ob-warn, .ob-file[data-state="check"] .ob-state .ic, .ob-file[data-state="returned"] .ob-state .ic { color: var(--warn); } .ob-warn { font-weight: 600; }
+.ob-warn { font-weight: 600; }
 :is(.ob-file, #own-bank) > [role=status]:not(:empty) { margin-top: 12px; } #own-bank .form2 { margin-top: 14px; } #own-bank .acts { margin-top: 14px; }
 @media (max-width: 760px) { .ob-offer .btn, .ob-file .acts .btn { width: 100%; min-height: 44px; } }
 `;
