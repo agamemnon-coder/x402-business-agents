@@ -35,8 +35,14 @@ import { isPilotFive } from "../try/pilotFiveCompany.js";
  */
 async function trialRefusal(sql: Sql, tenantId: string): Promise<string | null> {
   try {
-    return (await isPilotFive(sql, tenantId)) ? TRIAL_WORDS : null;
+    return (await readAgain(() => isPilotFive(sql, tenantId))) ? TRIAL_WORDS : null;
   } catch { return "whether this company is a trial could not be read: nothing is sent to Airwallex"; }
+}
+/** A read that failed is asked again at once, up to twice (./closedCompany.ts askedAgain); then its error is thrown, and the caller sends nothing. */
+async function readAgain<T>(read: () => Promise<T>): Promise<T> {
+  const got = await askedAgain(() => read().then((v) => ({ v }), (e: unknown) => ({ e })), (r) => "e" in r);
+  if ("e" in got) throw got.e;
+  return got.v;
 }
 const TRIAL_WORDS = "a trial of the pilot in 5 minutes sends nothing to Airwallex: its payments stand on the simulated bank";
 
@@ -61,7 +67,7 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
   const switches = async (): Promise<Switches | null> => {
     if (cached && now().getTime() - cached.at < (o.cacheMs ?? 5000)) return cached.s;
     let s: Switches | null;
-    try { s = await readSwitches(o.sql); } catch { s = null; }
+    try { s = await readAgain(() => readSwitches(o.sql)); } catch { s = null; }
     cached = { at: now().getTime(), s };
     return s;
   };
@@ -124,10 +130,10 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       let pilot: PilotCaps | null;
       let ended: string | null = null;
       try {
-        const mode = await companyMode(o.sql, o.tenantId);
+        const mode = await readAgain(() => companyMode(o.sql, o.tenantId));
         pilot = mode?.caps ?? null;
         // 18 Dec 2026: after a pilot's 30 days nothing is sent, also a payment approved before its end (../pilotWindow.ts).
-        const w = mode?.pilot ? await pilotWindow(o.sql, o.tenantId, now()) : null;
+        const w = mode?.pilot ? await readAgain(() => pilotWindow(o.sql, o.tenantId, now())) : null;
         if (w?.ended === "days") ended = endedWords(w, "pay");
       } catch { throw new ActCapReached("the pilot's caps could not be read; nothing is sent"); }
       if (ended) throw new ActCapReached(ended);
