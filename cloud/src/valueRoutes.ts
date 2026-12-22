@@ -46,7 +46,7 @@ const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
   "proposal.rejected": { code: "rejected", words: "Rejected" },
   "proposal.cosigned": { code: "cosigned", words: "First of two signatures" },
   "proposal.factor_signed": { code: "factor_signed", words: "First of two keys" },
-  "proposal.within_limit": { code: "within_limit", words: "Within the CFO's limit: paid by Purser's code, no signature needed" },
+  "proposal.within_limit": { code: "within_limit", words: "Within the CFO's limit: approved by Purser's code, no signature needed" },
   "approval.too_late": { code: "too_late", words: "Signed after the terms expired: refused" },
 };
 

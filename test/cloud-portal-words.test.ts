@@ -47,6 +47,18 @@ describe("what happened, from the engine's own events", () => {
     expect(rows.some((r) => r.bad)).toBe(false);
     expect(rows.filter((r) => /^Paid/.test(r.b))).toHaveLength(1);
   });
+  // Review of 22 Dec 2026, finding 7: the approval within the limit was told as the payment, one step early.
+  it("approved within the limit is not paid: only the bank's own answer says paid", () => {
+    for (const nl of [false, true]) {
+      const paid = nl ? /betaal/i : /\bpaid\b/i, run = (end: object[]) => page(nl).happenedOf(inv({ status: "ready", proposal_id: "P-1" }), [ev("ap.received", "AP-0001", { status: "ready" }), ev("proposal.within_limit", "P-1"), ...end], null);
+      const waits = run([]), failed = run([ev("proposal.executed", "P-1", { status: "FAILED" })]), done = run([ev("proposal.executed", "P-1", { status: "PAID" })]);
+      expect(waits.at(-1)!.b).toMatch(nl ? /goed binnen de limiet, zonder handtekening/ : /approved it within the limit, without a signature/);
+      expect(waits.some((r) => paid.test(r.b))).toBe(false);
+      expect(failed.at(-1)).toMatchObject({ bad: true });
+      expect(failed.slice(0, -1).some((r) => paid.test(r.b))).toBe(false);
+      expect(done.filter((r) => paid.test(r.b))).toHaveLength(1);
+    }
+  });
   it("a rejected one never says it was signed or paid", () => {
     const rows = P.happenedOf(inv({ status: "rejected", proposal_id: "P-1" }), [ev("ap.received", "AP-0001", { status: "ready" }), ev("proposal.created", "P-1"), ev("proposal.rejected", "P-1")], null);
     expect(rows.at(-1)).toMatchObject({ bad: true });
