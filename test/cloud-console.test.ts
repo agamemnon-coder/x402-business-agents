@@ -219,7 +219,8 @@ describe("the console of a cloud with an engine", () => {
     // 12 Dec, later (fewer groups, cloud/src/consoleShell.ts NAV_GROUPS): Passports & asks and the Security centre joined
     // the menu, and the pilot report moved into the pilot's own group.
     // 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (Settings links to it).
-    expect(html.match(/data-tab="/g)).toHaveLength(21);
+    // 22 Dec 2026 (governance): Records, the one page for the accountant or auditor (cloud/src/consoleRecords.ts).
+    expect(html.match(/data-tab="/g)).toHaveLength(22);
     // A pilot company's menu is cut to seven pages in the pilot's order (cloud/src/console.ts PILOT_TABS); the others stay
     // in the menu's search (test/cloud-pilot-logic.test.ts).
     expect(html).toContain('<a href="#/exit" data-tab="exit" data-t="cs.nav.exit" hidden>Pilot report</a>');

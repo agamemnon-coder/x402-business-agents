@@ -9,7 +9,7 @@ import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { EN } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
-import { addPerson, testCloud } from "../support/cloud.js";
+import { addPerson, stepUpHeaders, testCloud } from "../support/cloud.js";
 
 const shots = process.argv[2] ?? "";
 const AXE = process.argv[3] ? readFileSync(process.argv[3], "utf8") : "";
@@ -27,8 +27,13 @@ const up = await c.req("POST", "/v1/engine/documents", { key: t.session, body: {
 ok(up.status === 200, "an invoice is read");
 ok((await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: t.session })).status === 200, "its payment is filed");
 ok((await c.req("POST", "/v1/engine/sync", { key: t.session })).status === 200, "the read model is fed");
-await addPerson(c, "northwind-gov", t.session, "viewer", "Vera Viewer");
-await c.req("POST", "/v1/keys", { key: t.session, body: { name: "Accounting export", scopes: ["read"] } });
+await addPerson(c, "northwind-gov", t.session, "viewer", "Vera de Vries");
+const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
+await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
+await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Accounting export", scopes: ["read"] } });
+await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
+const fp = (await c.req("GET", "/v1/access-review", { key: t.session })).json.fingerprint as string;
+ok((await c.req("POST", "/v1/access-review/sign-off", { key: t.session, headers: h, body: { fingerprint: fp } })).status === 200, "the owner signed the access review off");
 const PORT = 9500 + Math.floor(Math.random() * 300), ORIGIN = `http://localhost:${PORT}`;
 c.env.origin = ORIGIN; c.env.rpId = "localhost";
 const server = createServer(async (req, res) => {
@@ -46,6 +51,13 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
     return [[keys.join("|") === "What the AI read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
       [(await p.locator(".why-dossier button").allTextContents()).join("|").includes("The full file (PDF)"), "the full file behind one button"]];
+  } },
+  { name: "access", hash: "#/records", wait: ".rec-rows li.rec-row", check: async (p) => {
+    const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
+    return [[heads.join("|") === "People|API keys|Outside agents", `people, keys, outside agents (${heads.join(", ")})`],
+      [/^Signed off on /.test((await p.locator(".rec-state").textContent()) ?? ""), "the last sign-off said"],
+      [(await p.locator("#rec-sign").count()) === 1, "an owner may sign it off"],
+      [(await p.locator("#view .pill").count()) === 0, "no pills"]];
   } },
 ];
 const only = (process.env.GOV_PAGES ?? "").split(",").filter(Boolean);

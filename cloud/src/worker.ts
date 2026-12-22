@@ -1,6 +1,7 @@
 // The Worker's entry point: HTTP (the API), e-mail (Cloudflare Email Routing) and the scheduled job (retention purge,
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
+import { remindDueReviews } from "./accessReviewSign.js";
 import { freezeState } from "./platformFreeze.js";
 import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
@@ -563,6 +564,8 @@ export default {
     // The deployment's own sanctions list, when none or an older one is stored (./sanctionsList.ts seedSanctionsList).
     await edge("sanctions_list_seed_refused", () => seedSanctionsList(env.sql, env.asset, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));
+    // The access review due (./accessReviewSign.ts): 90 days after the last sign-off, every owner told once.
+    await edge("access_review_remind_failed", async () => { await remindDueReviews({ sql: env.sql, outbound: env.outbound, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
     await edge("evidence_forward_failed", async () => {

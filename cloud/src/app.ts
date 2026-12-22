@@ -47,6 +47,7 @@ import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
+import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REVIEW_EVERY_DAYS, ReviewRefused, signOff } from "./accessReviewSign.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
@@ -1914,6 +1915,25 @@ export const ROUTES: Route[] = [
     const rows = await accessReview(c.env.sql, c.caller!.tenantId);
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
     return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  } },
+  { method: "GET", path: "/v1/access-review", summary: "The access review (an owner): everyone who can reach the company now (people with their role, status, passkeys and last sign-in; live API keys with their last use; outside agents: AI connector tokens and agent passports), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it).", need: "admin", run: async (c) => {
+    const tenantId = c.caller!.tenantId;
+    const list = await accessList(c.env.sql, tenantId, c.now);
+    const last = await lastSignOff(c.env.sql, tenantId);
+    return json(200, { ...list, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
+  } },
+  { method: "POST", path: "/v1/access-review/sign-off", summary: "An owner signs the access review off (a signed-in owner, with a fresh passkey assertion): { fingerprint } as GET /v1/access-review showed it. Recorded as a row of the company's audit trail (access_review.signed) with that fingerprint; 409 when the list changed since. Changes nobody's access.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "signs the access review off");
+    const sent = await body(c, z.object({ fingerprint: z.string().max(80) }).strict(), 1_000);
+    const me = await c.env.sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [c.caller!.tenantId, c.caller!.principal]);
+    try {
+      const s = await signOff({ sql: c.env.sql, outbound: c.env.outbound, retryDelayMs: c.env.retryDelayMs }, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, name: me?.display_name ?? "", fingerprint: sent.fingerprint, now: c.now });
+      c.audit.detail = { ...(c.audit.detail ?? {}), fingerprint: s.fingerprint };
+      return json(200, { signed: s, due_at: new Date(Date.parse(s.at) + REVIEW_EVERY_DAYS * 86_400_000).toISOString() });
+    } catch (e) {
+      if (e instanceof ReviewRefused) return json(e.status, { error: e.message, code: e.code });
+      throw e;
+    }
   } },
   { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");

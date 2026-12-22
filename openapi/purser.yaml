@@ -4653,6 +4653,53 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/access-review":
+    get:
+      operationId: getAccessReview
+      tags:
+        - Company
+      summary: "The access review (an owner): everyone who can reach the company now (people with their role, status, passkeys and last sign-in; live API keys with their last use; outside agents: AI connector tokens and agent passports), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/access-review/sign-off":
+    post:
+      operationId: signOffAccessReview
+      tags:
+        - Company
+      summary: "An owner signs the access review off (a signed-in owner, with a fresh passkey assertion): { fingerprint } as GET /v1/access-review showed it. Recorded as a row of the company's audit trail (access_review.signed) with that fingerprint; 409 when the list changed since. Changes nobody's access."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/deactivate":
     post:
       operationId: deactivateUser
