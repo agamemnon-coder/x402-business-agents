@@ -319,6 +319,9 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The pilot's end (./pilotWindow.ts endedWords).
+  ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
+  ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],
+  ["^This payment is not held, so there is nothing to let go$", "Deze betaling wordt niet vastgehouden, dus er is niets om vrij te geven"],
   ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
   ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
   ["^(.+) is blocked by the CFO policy: the file is not handed out$", "$1 is geblokkeerd door het CFO-beleid: het bestand wordt niet uitgegeven"],

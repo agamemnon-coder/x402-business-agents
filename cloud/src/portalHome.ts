@@ -118,6 +118,8 @@ export async function homeFigures(db: TenantDb, now: Date) {
   const waiting = await db.select<{ id: string; body_json: string }>("invoices", { status: "waiting_cfo" }, { order: ["due_date"], limit: 200 });
   const pids = new Map<string, string>(); for (const w of waiting) { const p = str(obj(w.body_json).proposal_id); if (p) pids.set(p, w.id); }
   const asks = await ofSubjects([...pids.keys()], (subject) => db.select<{ subject: string; payload_json: string }>("audit_rows", { event: "proposal.created", subject }, { order: ["seq"] }));
+  // Signed for a file of the company's own bank: Purser sends it nowhere, so the page never says it is on its way.
+  const files = new Set(asks.filter((a) => str(obj(a.payload_json).kind) === "bank_file_payment").map((a) => pids.get(a.subject)!));
   const terms: Record<string, string> = {}; for (const a of asks) { const h = str(obj(a.payload_json).terms_sha256); if (HEX.test(h)) terms[pids.get(a.subject)!] = h; }
 
   const last = out.filter((t) => t.b.invoice || sub(t.b.approval).required === true).slice(0, 5);
@@ -134,7 +136,7 @@ export async function homeFigures(db: TenantDb, now: Date) {
     currency, from: start, as_of: now.toISOString(), weeks, totals: { alone: sum("alone"), alone_cents: sum("alone_cents"), signed: sum("signed"), signed_cents: sum("signed_cents") },
     other_currencies: [...n.keys()].filter((c) => c && c !== currency),
     held: { total: held.length, waiting: held.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)).length, paid: held.filter((i) => i.status === "paid").length, reasons: [...why.entries()].sort((a, b) => b[1] - a[1]).map(([code, count]) => ({ code, count })) },
-    terms, stands: Object.fromEntries(stands.map(([id, x]) => [id, x.stand])), stopped_by: Object.fromEntries(stands.flatMap(([id, x]) => (x.check ? [[id, x.check]] : []))), paid,
+    terms, stands: Object.fromEntries(stands.map(([id, x]) => [id, x.stand === "signed" && files.has(id) ? "file" : x.stand])), stopped_by: Object.fromEntries(stands.flatMap(([id, x]) => (x.check ? [[id, x.check]] : []))), paid,
   };
 }
 

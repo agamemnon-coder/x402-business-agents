@@ -1165,11 +1165,11 @@ export class EngineHost {
       db.exec(CONFIRMATIONS_TABLE);
       const now = this.now();
       const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string } | undefined;
-      if (!p || p.status !== "APPROVED") return { ok: false as const, reason: `${a.proposal_id} is not an approved payment that waits: nothing to release` };
+      if (!p || p.status !== "APPROVED") return { ok: false as const, reason: "This payment does not wait any more, so nothing was let go. It may be cancelled or paid already" };
       await this.holdSilent(a.proposal_id);
-      if (this.holdOf(a.proposal_id)?.state === "awaiting") return { ok: false as const, reason: `Purser is still telling your alert channels what was signed in ${a.proposal_id}: nothing to release yet` };
+      if (this.holdOf(a.proposal_id)?.state === "awaiting") return { ok: false as const, reason: "Purser is still telling your alert channels what was signed, so there is nothing to let go yet" };
       const moved = db.prepare("UPDATE engine_confirmations SET state = 'released', at = ?, by = ? WHERE proposal_id = ? AND state = 'held'").run(now.toISOString(), a.by.slice(0, 100), a.proposal_id).changes;
-      if (!moved) return { ok: false as const, reason: `${a.proposal_id} is not held for its confirmation: nothing to release` };
+      if (!moved) return { ok: false as const, reason: "This payment is not held, so there is nothing to let go" };
       audit(db, "human", "payment.hold_released", a.proposal_id, { by: a.by.slice(0, 100) }, now);
       await this.tell();
       return { ok: true as const, cooldown_until: cancelWindowOf(db, a.proposal_id)?.not_before ?? null };

@@ -1065,7 +1065,7 @@ function invoiceRow(i){
   const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
   // The status said it already for these: a reason stands only where it adds one.
   const w=why(i);const wy=el('span','why',['ready','waiting_cfo','paid','bank_file'].includes(i.status)?'':['needs_review','needs_vendor','blocked'].includes(i.status)?heldWhy(i):w[1]);wy.title=w[2]||w[1];
-  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[i.status==='waiting_cfo'&&STANDS[i.id]?standChip(STANDS[i.id]):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
+  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[i.status==='waiting_cfo'&&STANDS[i.id]&&!i.own_bank?standChip(STANDS[i.id]):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 // Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list.
 let BOOKED={};
@@ -1310,7 +1310,8 @@ async function approvalPasskey(add){
   // PRF extension (./pqHybridUi.ts), so the key can hold its post-quantum leg.
   const made=await spcCreate({rp:{id:s.rp.id,name:s.rp.name},user:{id:new TextEncoder().encode(s.user.id),name:s.user.name,displayName:s.user.displayName},challenge:fromB64u(s.challenge),
     pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
-    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()});
+    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()})
+    .catch((e)=>{throw e&&e.name==='InvalidStateError'?new Error(t('cs.eng.key_here')):e});
   const body={code:s.code,credential:registrationOf(made)};
   let r;
   try{r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body})}
@@ -1325,7 +1326,8 @@ async function approvalPasskey(add){
       // Else a second owner signs in-place with their own Purser passkey.
       if(!confirm(t('cs.eng.cosign_q')))throw new Error(t('cs.eng.endorse_needed'));
       const o=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
-      r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{cosign:{credential_id:b64u(o.rawId),assertion:assertionOf(o)}})});
+      r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{cosign:{credential_id:b64u(o.rawId),assertion:assertionOf(o)}})})
+        .catch((x)=>{throw x&&(x.code==='endorsement_refused'||x.status===403)?new Error(t('cs.eng.endorse_needed')):x});
     }
   }
   engineStale();

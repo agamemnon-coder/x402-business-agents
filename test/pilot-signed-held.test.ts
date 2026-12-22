@@ -5,7 +5,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
-import { setCompanyMode } from "../cloud/src/pilot.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -50,8 +49,8 @@ const signed = async (): Promise<{ p: Proposal; invoice: string }> => {
 };
 
 /** A fresh company, its owner signed in and this phone able to sign; nobody set an alert channel. */
-const company = async (name: string) => {
-  slug = name; counter = 0; phone = new FakeAuthenticator("platform"); A = await c.tenant(name);
+const company = async (name: string, pilot = false) => {
+  slug = name; counter = 0; phone = new FakeAuthenticator("platform"); A = await c.tenant(name, { pilot });
   const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
   expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
 };
@@ -278,7 +277,7 @@ describe("signed, with nobody told on a second channel", () => {
   it("the engine's answer says so itself: Purser stopped for every company, and when a pilot ends", async () => {
     await company("goesnot");
     expect(await engine()).not.toHaveProperty("frozen"); expect(await engine()).not.toHaveProperty("pilot_ends_at");
-    await setCompanyMode(c.env.sql, A.id, { sandbox: true, pilot: true }, "platform:test", c.clock.now);
+    await company("goespilot", true);
     await pilotWindow(c.env.sql, A.id, c.clock.now);
     await setFreeze(c.env.sql, { on: true, by: "x", reason: "a test of the freeze", now: c.clock.now });
     try { expect(await engine()).toMatchObject({ frozen: true, pilot_ends_at: expect.stringMatching(/^\d{4}-/) }); } finally { await setFreeze(c.env.sql, { on: false, by: "x", reason: "over", now: c.clock.now }); }

@@ -11,8 +11,6 @@ import { engineRoutes } from "../cloud/src/engine/routes.js";
 import { ROUTES } from "../cloud/src/app.js";
 import { APPROVE_TERMS_JS } from "../cloud/src/approveView.js";
 import { ibanSha } from "../src/agents/invoice.js";
-import { setCompanyMode } from "../cloud/src/pilot.js";
-import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import type { DB } from "../src/db/open.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
 import { planFromOwnBank } from "../src/payouts/ownBank.js";
@@ -236,26 +234,19 @@ describe("a bill paid from the company's own bank", () => {
     expect((await file()).status).toBe(200);
   });
 
-  it("not while the payment is held, not once the pilot's last day is over, and not to a closed company: nothing is handed out or noted", async () => {
+  it("not while the payment is held, and not to a closed company: nothing is handed out or noted", async () => {
     const file = () => get(`/v1/engine/proposals/${p.id}/bank-file`), taken = () => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bank_file.downloaded'").get() as { n: number }).n, before = taken();
     const refused = async (why: RegExp) => { const r = await file(); expect(r.status, JSON.stringify(r.json)).toBe(409); expect(r.json.error).toMatch(why); expect(JSON.stringify(r.json)).not.toContain("Document"); };
     // Held until it is confirmed once more: a file exists only after the payment ran, so a hold beside one is a doubt.
     db().prepare("INSERT OR REPLACE INTO engine_confirmations (proposal_id, state, at, reason) VALUES (?, 'held', ?, 'x')").run(p.id, new Date().toISOString());
     await refused(/^this payment is held until it is confirmed once more/);
     db().prepare("DELETE FROM engine_confirmations WHERE proposal_id = ?").run(p.id);
-    // A pilot past its last day.
-    await setCompanyMode(c.env.sql, A.id, { sandbox: true, pilot: true }, "platform:test", new Date());
-    await pilotWindow(c.env.sql, A.id, new Date());
-    expect((await file()).status).toBe(200);
-    await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", ["2026-01-01T00:00:00.000Z", A.id]);
-    await refused(/^Your pilot ended on 2026-01-01: the file is not handed out\. Everything stays readable\./);
-    await c.env.sql.run("DELETE FROM pilot_window WHERE tenant_id = ?", [A.id]);
-    await c.env.sql.run("DELETE FROM company_modes WHERE tenant_id = ?", [A.id]);
+    // A pilot past its last day: test/own-bank-last-day.test.ts.
     // Closed: the engine's own door refuses, whoever asks.
     await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [new Date().toISOString(), A.id]);
     expect((await file()).status).toBeGreaterThanOrEqual(400);
     await c.env.sql.run("UPDATE tenants SET closed_at = NULL WHERE id = ?", [A.id]);
-    expect(taken()).toBe(before + 1); // the one while the pilot ran
+    expect(taken()).toBe(before);
     expect((await file()).status).toBe(200);
   });
 

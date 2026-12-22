@@ -18,12 +18,12 @@ type Row = { at: string; b: string; s: string; bad: boolean };
 type Top = { open: { k: string; h?: string; p?: string; href?: string; at?: string }[]; sign: { h: string; p: string; on: boolean | null }[]; watch: { h: string; p: string; on: boolean | null; said?: string | null }[]; h: string; p: string };
 interface Page {
   payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object): string; trailOf(i: object, entries: object[] | null, p: object | null, eng: object): [string, string, string, string][]; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
-  homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number }; securityTopOf(m: object, o: object): Top;
+  homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number; out: { id: string }[] }; wayRows(out: object[], at: object): { id: string }[]; fileRows(items: object[], at: object): { id: string }[]; securityTopOf(m: object, o: object): Top;
 }
 const page = (nl = false): Page => runInNewContext(
   `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);
    const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-21';
-   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${SECURITY_TOP_JS};({payState,trailOf,happenedOf,whyOf,moneyIn,homeCount,securityTopOf})`,
+   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${SECURITY_TOP_JS};({payState,trailOf,happenedOf,whyOf,moneyIn,homeCount,wayRows,fileRows,securityTopOf})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const P = page(), H = "a".repeat(64);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], ...o });
@@ -142,11 +142,21 @@ describe("Home's one number", () => {
     const one = [inv({ id: "AP-1", status: "waiting_cfo" })];
     const cfo = { scopes: ["read", "approve"], approves: "cfo" }, owner = { scopes: ["read", "admin"], approves: null }, sole = { scopes: ["read", "admin", "approve"], approves: "owner_without_cfo" }, clerk = { scopes: ["read", "ap"], approves: null }, viewer = { scopes: ["read"], approves: null };
     const n = (stand: string) => [cfo, owner, sole, clerk, viewer].map((m) => P.homeCount(m, one, { "AP-1": stand }).n);
-    for (const s of ["signed", "alone", "running"]) expect(n(s), s).toEqual([0, 0, 0, 0, 0]);
+    for (const s of ["signed", "alone", "running", "file"]) expect(n(s), s).toEqual([0, 0, 0, 0, 0]);
     expect(n("no_channel"), "who approves lets it go").toEqual([1, 0, 1, 0, 0]);
     expect(n("guard"), "an owner decides, not the CFO").toEqual([0, 1, 1, 0, 0]);
     expect(n("blocked"), "who approves, and an owner who may try it again").toEqual([1, 1, 1, 0, 0]);
     expect(n("unfinished"), "whoever approves or does the invoices looks at the bank").toEqual([1, 1, 1, 1, 0]);
+  });
+});
+
+describe("a payment signed for a file of the company's own bank, on Home", () => {
+  it("stands under its own heading, in its waiting time and once the file is made, and never under On its way", () => {
+    const items = [inv({ id: "AP-1", status: "waiting_cfo" }), inv({ id: "AP-2", status: "waiting_cfo" }), inv({ id: "AP-3", status: "bank_file", own_bank: { state: "filed" } }), inv({ id: "AP-4", status: "bank_file", own_bank: { state: "booked" } })];
+    const at = { "AP-1": "file", "AP-2": "signed" }, Q = P.homeCount({ scopes: ["admin"], approves: true }, items, at);
+    expect(P.wayRows(Q.out, at).map((i) => i.id)).toEqual(["AP-2"]);
+    expect(P.fileRows(items, at).map((i) => i.id)).toEqual(["AP-1", "AP-3"]);
+    expect(Q.n, "nobody is asked to do anything about it").toBe(0);
   });
 });
 
