@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![410 tables, each once, by protection level](https://img.shields.io/badge/tables-410_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 231 tables](https://img.shields.io/badge/Restricted-231_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 145 tables](https://img.shields.io/badge/Internal-145_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![413 tables, each once, by protection level](https://img.shields.io/badge/tables-413_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 232 tables](https://img.shields.io/badge/Restricted-232_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 147 tables](https://img.shields.io/badge/Internal-147_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 231
-  "Internal" : 145
+  "Restricted" : 232
+  "Internal" : 147
   "Secret" : 34
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 410 tables, each named once; Restricted 231, Internal 145, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 413 tables, each named once; Restricted 232, Internal 147, Secret 34; none Public.</sub>
 
 ### Secret
 
@@ -201,6 +201,9 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `ai_provenance` | Restricted | none | Since 4 December: the hash-chained record of each AI step on an invoice (the invoice id, the step, agent, model and template, the input's and output's SHA-256 and the record) (src/provenance/aiRecords.ts); runner SQLite |
 | `keylog_entries`, `keylog_heads`, `keylog_anchors`, `approval_key_revocations`, `key_rotation_log`, `key_rotation_heads`, `key_rotation_witness` | Restricted | `entry_json`, `note` | Since 4 December: the key transparency logs: each enrolment, replacement and revocation of a key (who, which public key, when), their signed heads and witnesses, and where a head is anchored (src/keylog/, src/crypto/rotation/log.ts, cloud/src/keylog/); since 12 December the approval keys and post-quantum legs a company revoked (credential ids, kinds and times only), mirrored to D1 from the engine's own rows so a restore cannot bring one back (P07-023, cloud/src/keylog/revocations.ts); runner SQLite and D1 (cloud) |
 | `filed_payouts` | Internal | none | Since 22 December: the files made for a company's own bank, kept outside its engine so a restore never pays a bill twice: the request id, the bill's id, the terms' SHA-256 and two times, never an account number or an amount (cloud/src/engine/filedPayouts.ts); D1 (cloud) |
+| `monthly_digests` | Restricted | `digest_json` | Since 22 December: each month's report kept for the owners: what was paid (payee, amount, who signed), what was held and why, limit and supplier changes, exports; its SHA-256; purged with the company (cloud/src/monthlyDigest.ts); D1 (cloud) |
+| `digest_settings` | Internal | `changed_by` | Since 22 December: whether the monthly report's e-mail is on, who changed it (a person's id) and when; purged with the company; D1 (cloud) |
+| `agent_models_seen` | Internal | none | Since 22 December: the models each agent was seen running per kind of task, and since when; purged with the company (cloud/src/agentModels.ts); D1 (cloud) |
 | `rotation_keys`, `rotations` | Restricted | none | Since 4 December: the rotation engine's keys, public descriptors only (never a private key), their generations and status, and each rotation with its proofs (src/crypto/rotation/engine.ts); runner SQLite |
 | `pq_legs`, `pq_leg_windows`, `pq_leg_assertions`, `pq_leg_attestations`, `pq_policy`, `app_enclave_legs` | Internal | `description` | Since 4 December: the CFO's post-quantum signing legs: public keys, enrolment windows, verified assertions over terms' SHA-256, attestation chains and statuses, the leg policy, and App Attest legs (public key and receipt) (src/passkey/pqLeg.ts, pqSecurityKeyLeg.ts, pqLegGuard.ts, appEnclaveCheck.ts); runner SQLite |
 | `principal_identity_pq`, `principal_identity_revoked`, `agent_identity_settings` | Internal | `name` | Since 4 December: the agents' post-quantum identity keys, public halves only, their revocations and the identity settings (src/policy/agentIdentity.ts); runner SQLite |

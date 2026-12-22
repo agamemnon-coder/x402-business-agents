@@ -122,7 +122,7 @@ async function agentsView(q){
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
     items.length?el('section','card rg-list rise',[el('div','rg-tools',[seg,find]),box]):el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    note(t('cs.agents.controls')),sbx);
+    modelsCard(),note(t('cs.agents.controls')),sbx);
   DECK_REDRAW=draw;
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
   // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.

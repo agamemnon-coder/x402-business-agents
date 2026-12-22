@@ -91,6 +91,9 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `export_links_used` | Spent download links (a nonce) | Technical | Security (f) | 15 minutes | `sweepExports` |
 | `security_events` | The company's own security events: who (an id), what, when | Security | Security (f) | Until the purge | `purgeExpired` |
 | `security_log` | The platform's security log: kind, company id, actor id, network (IP cut to its network), route, status | Personal: online identifiers | Security (f) | A year; a database trigger refuses an earlier delete | `pruneSecurityLog` (daily) |
+| `agent_models_seen` | The models each agent was seen running per kind of task: company id, agent, task, model id, since when | Technical | Accountability (f) | Until the purge | `purgeExpired` |
+| `monthly_digests` | The monthly digest kept for the owners: company id, month, the digest (what was paid and who signed, what was held, limit and supplier changes, exports), its SHA-256, whether it was mailed | Business | Accountability (f) | Until the purge | `purgeExpired` |
+| `digest_settings` | Whether the monthly digest's e-mail is on, who changed it and when | Technical | Accountability (f) | Until the purge | `purgeExpired` |
 | `security_findings` | Standing integrity findings: company id, kind, a SHA-256 of the details that name it, when first and last seen, how often | Technical | Security (f) | Until the purge, or a year after it was last found | `purgeExpired`, `pruneSecurityLog` (daily) |
 | `filed_payouts` | The files made for the company's own bank, kept so a restored engine never pays a bill twice: company id, request id, the bill's id, the terms' SHA-256, when written and when made. No account number, no amount | Technical | Contract (b) | Until the purge | `purgeExpired`; in the company's export |
 | `rate_hits` | Request counters per key, person or network | Online identifiers | Security (f) | A day | `purgeExpired`'s housekeeping |
@@ -128,6 +131,22 @@ key since 22 December, and its archive in the cloud's store under `t/<company>/v
 company made since then is recorded in D1 (`engine_placements`, jurisdiction `eu`) and its object created in the EU
 jurisdiction; a company made before has no row and keeps the object it has, outside any jurisdiction, until it is moved
 (an export into a new EU object; not done yet).
+
+Two of its tables hold a person's data beside the books (22 December 2026):
+
+| Table | What | Kept | Erased or deleted by |
+|---|---|---|---|
+| `supplier_contacts` | A supplier's contact person: a phone number or an e-mail address (separate rows), where an owner took it from (`source`, `source_ref`), when | While the company uses Purser; the contact's own rows until they ask | The owner: export `GET /v1/engine/supplier-contacts/{id}/export`, erasure `POST /v1/engine/supplier-contacts/{id}/erase` (refused while a signed call-back names them, and under a legal hold). Two numbers are one person's only when their last nine digits match and neither names another country (`+31 (0)113` is `+31 113`); a number without its country, on file with two countries, is refused with the question which one. What stays after an erasure: the invoices that carry the number (bookkeeping: the document encrypted, the text read from it not), in the audit log a plain SHA-256 of the number's last nine digits (`callback.contact_added`, part of the chain, and short enough to be guessed back), and a verified payee change's own sentence (`payee.change_verified`, also in the signed terms) |
+| `bank_files` | The SEPA file (pain.001) made for the company's own bank: the payee's name and IBAN, the amount, the terms' SHA-256 | With the books | The engine's wipe at the purge. Not encrypted by Purser (Cloudflare encrypts it at rest); a second request gives back the same bytes |
+
+What "Your data" in the portal says (Records, Your data; `cloud/src/yourData.ts`) is made from the same lists the purge
+and the sealing use: who processes it, how long each kind stays (backups included: D1 Time Travel and the engines'
+point-in-time recovery, 30 days), what outlives the purge (`KEPT_PAST_PURGE`, a row each), what an erasure never touches
+(a name stays in the record of who approved: the engine's approvals, `payment.rationale`, `signed_by` in the monthly
+reports, beside the terms' hash the passkey signs, in hash-chained audit rows; only the account becomes a pseudonym), and what is encrypted with the company's own key: `tenant_deks`, `sealed_files` and
+`engine_file_keys`, which the purge deletes before the files themselves, so a copy left anywhere no longer opens once the backups' 30 days
+are over. The text read from an invoice (`reading_json`, with the full IBAN) is not encrypted by Purser.
+Encrypted with the company's own key; Purser can open them to do its work; not end to end.
 
 ## Purser Cloud: logs
 

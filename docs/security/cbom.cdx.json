@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:3eca3cb7-9f7c-51bb-ad28-dfaf6a2c14f3",
+  "serialNumber": "urn:uuid:779f2910-bbec-5a73-95f8-7b774ffe435a",
   "version": 1,
   "metadata": {
     "component": {
@@ -715,6 +715,9 @@
           },
           {
             "location": "cloud/src/consolePassports.ts"
+          },
+          {
+            "location": "cloud/src/consoleRecords.ts"
           },
           {
             "location": "cloud/src/crypto.ts"

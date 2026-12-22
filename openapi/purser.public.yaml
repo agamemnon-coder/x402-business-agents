@@ -2570,6 +2570,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/agents/models":
+    get:
+      operationId: listAgentModels
+      tags:
+        - Agent passports (A2A)
+      summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run. Read only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/agents":
     get:
       operationId: listAgents
@@ -4036,6 +4059,176 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/access-review":
+    get:
+      operationId: getAccessReview
+      tags:
+        - Company
+      summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it)."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/access-review/challenge":
+    post:
+      operationId: startAccessReviewSignOff
+      tags:
+        - Company
+      summary: "Start an owner's sign-off of the access review (a signed-in owner): { fingerprint } as GET /v1/access-review showed it. Answers a one-time challenge for five minutes and the statement it stands for (the company, the owner, the fingerprint, the time, a nonce); the owner's passkey signs SHA-256(\"purser/access-review/v1\" ‖ SHA-256(statement)). 409 when the list changed since."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/access-review/sign-off":
+    post:
+      operationId: signOffAccessReview
+      tags:
+        - Company
+      summary: "An owner signs the access review off: { challenge_id, credential_id, assertion }, their own passkey's signature over the statement POST /v1/access-review/challenge gave them. Verified here, recorded with the statement and the signature as a row of the company's audit trail (access_review.signed). A challenge serves once, for its company and owner; 409 when the list changed since; its tag is its own, so it is never a payment approval or a step-up. Changes nobody's access."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/data":
+    get:
+      operationId: getYourData
+      tags:
+        - Company
+      summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/digests":
+    get:
+      operationId: listMonthlyDigests
+      tags:
+        - Company
+      summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/digests/{month}":
+    get:
+      operationId: getMonthlyDigest
+      tags:
+        - Company
+      summary: "One kept monthly digest (YYYY-MM): what was paid and who signed it, what was held and why, the limits and suppliers that changed, the exports of the company's data; with its SHA-256."
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/records/digest-mail":
+    post:
+      operationId: setDigestMail
+      tags:
+        - Company
+      summary: "Switch the monthly report's e-mail on or off (a signed-in owner, with a fresh passkey assertion): { on }. Written to every owner's security events and mailed where mail is set, whichever way; the report stays in the portal either way. 409 when this cloud sends no e-mail."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/deactivate":
     post:
       operationId: deactivateUser
@@ -5128,6 +5321,66 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/supplier-contacts/{id}/export":
+    get:
+      operationId: exportSupplierContactPerson
+      tags:
+        - Engine (payments)
+      summary: "A supplier's contact person's own data (GDPR Art. 15, a signed-in owner, CFO or AP clerk; never a key): every row on file with their number or address, at any supplier (a phone number and an address are separate rows; another country's number is another person), where each came from (source_ref), the call-backs naming them, the invoices whose read text carries them (found_in), and what an erasure leaves (stays). Reads only."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/supplier-contacts/{id}/erase":
+    post:
+      operationId: eraseSupplierContactPerson
+      tags:
+        - Engine (payments)
+      summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. 409 under a legal hold, 503 when the hold cannot be read (nothing is erased). 409 too when the number is on file with two countries (which one?). The answer names the invoices that carry the number (found_in, bookkeeping, not erased; found_stopped when the look stopped at 200), those whose encrypted text did not open (not_opened), and what stays. Every owner is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK

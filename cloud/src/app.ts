@@ -34,7 +34,7 @@ import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, isTombstoneName, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { filesAtRest } from "./sealedFilesView.js";
@@ -50,6 +50,10 @@ import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
+import { agentModels } from "./agentModels.js";
+import { yourData } from "./yourData.js";
+import { buildDigest, digestMailOn, DigestRefused, keptDigest, keptDigests, mailReady, monthOf, setDigestMail } from "./monthlyDigest.js";
+import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REVIEW_EVERY_DAYS, ReviewRefused, reviewChallenge, signOff } from "./accessReviewSign.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
@@ -1635,6 +1639,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/transactions/{id}", summary: "One movement, with its earlier versions.", need: "read", run: async (c) => { const r = await oneTransaction(db(c), c.params[0]!); return r ? json(200, r) : notFound("transaction"); } },
   { method: "GET", path: "/v1/ledger/entries", summary: "Ledger entries with their lines; filter by from, to; paginated.", need: "read", run: async (c) => json(200, await ledgerEntries(db(c), c.url.searchParams)) },
   { method: "GET", path: "/v1/reports/{name}", summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger.", need: "read", run: async (c) => json(200, await report(db(c), c.params[0]!, c.url.searchParams, c.now)) },
+  { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run. Read only.", need: "read", run: async (c) => json(200, await agentModels(c.env.sql, c.caller!.tenantId)) },
   { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c))) },
   { method: "GET", path: "/v1/authority-map", summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only.", need: "read", run: async (c) => json(200, await readAuthorityMap(db(c))) },
   { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => {
@@ -1955,6 +1960,54 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
     return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
+  { method: "GET", path: "/v1/access-review", summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it).", need: "admin", run: async (c) => {
+    // Who has access is itself sensitive (as the CSV is): a signed-in owner, with a fresh passkey assertion.
+    ownerPersonOnly(c, "reads the access review");
+    const tenantId = c.caller!.tenantId;
+    const list = await accessList(c.env.sql, tenantId, c.now);
+    const last = await lastSignOff(c.env.sql, tenantId);
+    return json(200, { ...list, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
+  } },
+  { method: "POST", path: "/v1/access-review/challenge", summary: "Start an owner's sign-off of the access review (a signed-in owner): { fingerprint } as GET /v1/access-review showed it. Answers a one-time challenge for five minutes and the statement it stands for (the company, the owner, the fingerprint, the time, a nonce); the owner's passkey signs SHA-256(\"purser/access-review/v1\" ‖ SHA-256(statement)). 409 when the list changed since.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "signs the access review off");
+    const sent = await body(c, z.object({ fingerprint: z.string().max(80) }).strict(), 1_000);
+    try { return json(200, await reviewChallenge(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, fingerprint: sent.fingerprint, now: c.now })); }
+    catch (e) { if (e instanceof ReviewRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
+  } },
+  { method: "POST", path: "/v1/access-review/sign-off", summary: "An owner signs the access review off: { challenge_id, credential_id, assertion }, their own passkey's signature over the statement POST /v1/access-review/challenge gave them. Verified here, recorded with the statement and the signature as a row of the company's audit trail (access_review.signed). A challenge serves once, for its company and owner; 409 when the list changed since; its tag is its own, so it is never a payment approval or a step-up. Changes nobody's access.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "signs the access review off");
+    const sent = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict(), 16_000);
+    const me = await c.env.sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [c.caller!.tenantId, c.caller!.principal]);
+    try {
+      const s = await signOff({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs }, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, name: me?.display_name ?? "", challengeId: sent.challenge_id, credentialId: sent.credential_id, assertion: sent.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+      c.audit.detail = { ...(c.audit.detail ?? {}), fingerprint: s.fingerprint };
+      return json(200, { signed: s, due_at: new Date(Date.parse(s.at) + REVIEW_EVERY_DAYS * 86_400_000).toISOString() });
+    } catch (e) {
+      if (e instanceof ReviewRefused) return json(e.status, { error: e.message, code: e.code });
+      throw e;
+    }
+  } },
+  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl")) },
+  { method: "GET", path: "/v1/records/digests", summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
+    const tenantId = c.caller!.tenantId;
+    return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_ready: mailReady(c.env), mail_on: mailReady(c.env) && await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });
+  } },
+  { method: "GET", path: "/v1/records/digests/{month}", summary: "One kept monthly digest (YYYY-MM): what was paid and who signed it, what was held and why, the limits and suppliers that changed, the exports of the company's data; with its SHA-256.", need: "admin", run: async (c) => {
+    const month = c.params[0]!;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequest("month is YYYY-MM");
+    const d = await keptDigest(c.env.sql, c.caller!.tenantId, month);
+    return d ? json(200, d) : err(404, "no digest kept for that month");
+  } },
+  { method: "POST", path: "/v1/records/digest-mail", summary: "Switch the monthly report's e-mail on or off (a signed-in owner, with a fresh passkey assertion): { on }. Written to every owner's security events and mailed where mail is set, whichever way; the report stays in the portal either way. 409 when this cloud sends no e-mail.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "switches the digest's e-mail");
+    const b = await body(c, z.object({ on: z.boolean() }).strict(), 200);
+    try {
+      const r = await setDigestMail({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs }, { tenantId: c.caller!.tenantId, userId: c.caller!.principal, on: b.on, now: c.now });
+      c.audit.detail = { ...(c.audit.detail ?? {}), mail_on: b.on };
+      return json(200, r);
+    } catch (e) { if (e instanceof DigestRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
+  } },
   { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");
     const id = c.params[0]!;
@@ -2112,6 +2165,7 @@ export const ROUTES: Route[] = [
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
   ...engineRoutes<Ctx>({ json, err, body, optionalBody, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
+    legalHold: (c) => legalHold(c.env.sql, c.caller!.tenantId),
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: async (c, route, proposal) => {
       // The platform freeze (./platformFreeze.ts): an approval passes only of a policy change that only tightens.

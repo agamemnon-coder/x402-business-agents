@@ -63,6 +63,11 @@ export interface EngineKit<C extends EngineCtx> {
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
    */
   tellOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<void>;
+  /**
+   * The company's legal hold (cloud/src/privacy.ts legalHold), or null. Asked before anything of a person is erased;
+   * it throws when the hold cannot be read, and the erasure is then refused too (fail closed; review a6246, M1).
+   */
+  legalHold(c: C): Promise<{ reason: string } | null>;
   /** The same, answering whether the owners' security event was written: a route that must not go on untold fails closed without it. */
   toldOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<boolean>;
   /**
@@ -553,6 +558,26 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "payee.bank_asked_again", { person, payee: c.params[0]!.slice(0, 80), result: out.result });
       return json(200, { check_id: out.check_id, result: out.result, matched_name: out.matched_name });
+    }) },
+    { method: "GET", path: "/v1/engine/supplier-contacts/{id}/export", summary: "A supplier's contact person's own data (GDPR Art. 15, a signed-in owner, CFO or AP clerk; never a key): every row on file with their number or address, at any supplier (a phone number and an address are separate rows; another country's number is another person), where each came from (source_ref), the call-backs naming them, the invoices whose read text carries them (found_in), and what an erasure leaves (stays). Reads only.", need: "read", run: on(async (c, e) => {
+      callbackPerson(c, false);
+      const out = await e.callbackContactExport(c.params[0]!);
+      return out ? json(200, { contact_person: out }) : err(404, "no such contact");
+    }) },
+    { method: "POST", path: "/v1/engine/supplier-contacts/{id}/erase", summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. 409 under a legal hold, 503 when the hold cannot be read (nothing is erased). 409 too when the number is on file with two countries (which one?). The answer names the invoices that carry the number (found_in, bookkeeping, not erased; found_stopped when the look stopped at 200), those whose encrypted text did not open (not_opened), and what stays. Every owner is told.", need: "admin", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user || who.role !== "owner") throw new AuthError(403, "only a signed-in owner erases a supplier's contact person; a key, an agent or a model cannot");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to erase a contact person");
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+      // Under a legal hold nothing of anyone is erased, a supplier's contact person included (as eraseUser); a hold that
+      // cannot be read refuses as well. Asked before the engine is called, so nothing there changes.
+      let hold: { reason: string } | null;
+      try { hold = await kit.legalHold(c); } catch { return err(503, "the company's legal hold could not be read: nothing is erased until it can be"); }
+      if (hold) return err(409, `the company's records are under a legal hold: no one's data is erased until the platform releases it. ${hold.reason.slice(0, 300)}`);
+      const out = await e.callbackContactErase({ by: who.user, contact_id: c.params[0]! });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
+      await kit.tellOwners?.(c, "supplier_contact.erased", { person: who.user, contacts: out.erased.join(" ") });
+      return json(200, { erased: out.erased, found_in: out.found_in, found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays });
     }) },
     { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
