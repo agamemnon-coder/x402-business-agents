@@ -122,12 +122,12 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
  * A fetch that signs each request with the key from the secret, when there is one; without it, the plain fetch. The
- * key is loaded once. A request that already carries a Signature header is left as it is.
+ * key is loaded once and kept, never the promise of it (cloud/src/oncePerDb.ts). A request that already carries a Signature header is left as it is.
  */
 export function signedFetch(fetchFn: FetchLike, secret: string | undefined, now: () => number = Date.now): FetchLike {
-  let signer: Promise<Signer | null> | null = null;
+  let signer: Signer | null | undefined;
   return async (url, init) => {
-    const s = await (signer ??= loadSigner(secret));
+    const s = signer === undefined ? (signer = await loadSigner(secret)) : signer;
     if (!s) return fetchFn(url, init);
     const headers = new Headers(init.headers);
     if (headers.has("signature")) return fetchFn(url, init);

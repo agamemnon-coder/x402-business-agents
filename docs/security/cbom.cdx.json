@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:d43a00e2-72e7-59f5-96c0-89f337276d70",
+  "serialNumber": "urn:uuid:f983d0e6-aed2-5edd-b563-12c45f89456c",
   "version": 1,
   "metadata": {
     "component": {
@@ -765,6 +765,9 @@
             "location": "worker/src/edgeLimit.ts"
           },
           {
+            "location": "worker/src/growthDesk.ts"
+          },
+          {
             "location": "worker/src/inboxSession.ts"
           },
           {
@@ -772,6 +775,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"
@@ -1458,6 +1464,9 @@
             "location": "cloud/src/try/agentsDemo.ts"
           },
           {
+            "location": "worker/src/pilotSeal.ts"
+          },
+          {
             "location": "worker/src/webPush.ts"
           },
           {
@@ -1570,6 +1579,9 @@
           },
           {
             "location": "cloud/src/tenantDek.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -4135,6 +4147,9 @@
             "location": "src/witness/ots.ts"
           },
           {
+            "location": "cloud/src/a2aCounterparty.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -4252,7 +4267,13 @@
             "location": "worker/src/core.ts"
           },
           {
+            "location": "worker/src/growthDesk.ts"
+          },
+          {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"
