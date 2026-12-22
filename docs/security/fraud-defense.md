@@ -62,8 +62,12 @@ to type.
 - **A supplier with no number on file is held, with a way on** (22 December 2026). The page says how to find one: an old
   contract, an earlier paid invoice, the company register, or a website whose address the person types in; never this
   invoice or its e-mail. A signed-in owner puts that number on file with where it was found (`addFoundPhone`), which
-  confirms nothing: it is then the one contact from after the request that the call may be made on. Refused while a
-  number from before the change is there to call, for a number the bill prints, and after a denial; audited
+  confirms nothing: it is then the one contact from after the request that the call may be made on; the latest one found
+  counts, so a wrong number is put right. Refused while a number from before the change is there to call, unless a signed
+  call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
+  refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
+  itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. Audited
   (`callback.restarted`) and told to every owner. An owner alone can do this, so a firm of one person can pay a new
   supplier.
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
@@ -112,7 +116,7 @@ tenant-scoped (the caller's own company's engine; no route takes a company from 
   qualifies), the open tasks with the contact to call and the account's masked IBAN, the latest recorded; a signed-in
   owner, CFO or AP clerk only, never a viewer or a key.
 - `POST /v1/engine/callbacks/accounts/{id}/phone`: a phone number an owner found themselves, for a supplier with none from
-  before the change (`addFoundPhone`), with a fresh passkey assertion, in the same two lists.
+  before the change that can be reached (`addFoundPhone`), with a fresh passkey assertion, in the same two lists.
 - `POST /v1/engine/callbacks/open`: a task on a contact from before the change (`openCallbackTask`).
 - `GET /v1/engine/callbacks/{id}/statement?outcome=`: the statement to sign and its challenge,
   SHA-256("purser/callback/v1" || outcome_sha256), with the person's own approval keys.
@@ -533,12 +537,22 @@ the confirmation and again when it is used; the page works the hash out from the
   - another supplier's invoice with the same number and total: section 6;
   - an earlier invoice with the same number, written differently (the rule of `clearPossibleDuplicate`), a duplicate, or
     a document that cannot be paid as it is: only "Do not pay this";
+  - a bill the supplier says it collects by direct debit (`debit`): the release below;
   - an amount over the company's cap for one payment (`over_cap`), or anything while payments are stopped (`stopped`);
   - an invoice whose payment went out before.
 - A sandbox company's invoice with a real bank account stays blocked whatever is cleared. Until 22 December a second check
   of such an invoice dropped that block; it is now carried over every check.
 
-Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts), the refusals first.
+**A bill the supplier collects itself** (`POST /v1/engine/invoices/{id}/release-debit`, `release_debit`, the engine's
+`releaseDebit`): not paying it is the way out. An owner may still say, with a reason, that the company pays it itself:
+their passkey over the company, the invoice, the reason and the latest notice shown. It ends that hold only, also on an
+invoice that waits for its signature; a signature from before is closed and asked again. Another mail that says the
+supplier collects makes an open confirmation void and holds a released bill again. Never by a key or an agent, nor while
+payments are stopped; audited (`ap.words_released`) and every owner is told. How such a bill is recognised:
+[payment-controls.md](payment-controls.md#a-bill-the-supplier-collects-itself).
+
+Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts) and
+[cloud-debit-release.test.ts](../../test/cloud-debit-release.test.ts), the refusals first.
 
 ## What is not done
 

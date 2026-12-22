@@ -5068,7 +5068,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line or carries on with a held invoice (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check or clear_hold), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line, carries on with a held invoice or lets a bill be paid that its supplier collects (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check, clear_hold or release_debit), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid; release_debit: the notice shown, N-…), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -5085,6 +5085,7 @@ paths:
                     - own_account
                     - clear_check
                     - clear_hold
+                    - release_debit
                 target:
                   type: string
                   pattern: "^[A-Za-z0-9_.:-]{1,80}$"
@@ -5283,6 +5284,82 @@ paths:
                     - signature
                   additionalProperties: false
               required:
+                - note
+                - challenge_id
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/release-debit":
+    post:
+      operationId: releaseDirectDebitHold
+      tags:
+        - Engine (payments)
+      summary: "Pay a bill yourself that its supplier says it collects by direct debit (a signed-in owner, with their passkey over this one release: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action release_debit; never a key, an agent or a model): { other (the notice shown, debit_hold.notice of the invoice, N-…), note (why, 10 to 300 characters) }. For an invoice held for that, and for one that waits for its signature when the mail came later. It ends that hold and no other: a signature given before is asked again, and the payment is signed as always, never paid alone. A mail that says it again after this holds it again. Answers 200 { invoice }; every owner is told. 409 with a code: not_held, changed (another notice came), stopped (payments are stopped), refused."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                other:
+                  type: string
+                  pattern: "^N-\\d{1,12}$"
+                note:
+                  type: string
+                  minLength: 10
+                  maxLength: 300
+                challenge_id:
+                  type: string
+                  pattern: "^h[A-Za-z0-9_-]{16,64}$"
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 512
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - other
                 - note
                 - challenge_id
                 - credential_id
@@ -5604,7 +5681,7 @@ paths:
       operationId: addFoundSupplierPhone
       tags:
         - Engine (payments)
-      summary: "Put a phone number on file that a person found themselves, for a new or changed account whose supplier has none from before the change (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { value (the number), where (where it was found: an old contract, an earlier paid invoice, the company register) }. The account's check starts again from there, so the call may be made on this number; it confirms nothing by itself. Answers 201 { contact }; every owner is told. 404 for an unknown account; 409 with the reason when a number from before the change is there to call, when the bill or its mail prints this one, or when the supplier denied the account."
+      summary: "Put a phone number on file that a person found themselves, for a new or changed account whose supplier has none from before the change, or whose number a signed call for this account could not reach (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { value (the number), where (where it was found: an old contract, an earlier paid invoice, the company register; never this invoice or an e-mail), printed? (true: see below) }. The account's check starts again from there, so the call may be made on this number; it confirms nothing by itself. Of several numbers found, the last one is called; one a signed call could not reach is passed over. Answers 201 { contact (printed_on: the bill that prints the number too) }; every owner is told, with that bill and the numbers that could not be reached. 404 for an unknown account; 409 with the reason when a number from before the change is there to call, when the place named is the invoice or an e-mail, when the bill or its mail prints this one (a supplier already on file), or when the supplier denied the account. A new supplier's own number often stands on its first bill: then 409 with code printed_on_bill and printed_on, and it is taken only when the owner sends it again with printed: true, saying that they found it somewhere else."
       parameters:
         - name: id
           in: path
@@ -5626,6 +5703,9 @@ paths:
                   type: string
                   minLength: 3
                   maxLength: 120
+                printed:
+                  type: boolean
+                  const: true
               required:
                 - value
                 - where

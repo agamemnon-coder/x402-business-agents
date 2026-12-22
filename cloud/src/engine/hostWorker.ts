@@ -363,6 +363,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
     doNotPay: async (a) => host.doNotPay(a),
     clearInvoiceHold: async (a) => host.clearInvoiceHold(a),
+    releaseDebit: async (a) => host.releaseDebit(a),
     practiceCopy: async (id, by) => host.practiceCopy(id, by),
     sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).

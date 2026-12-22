@@ -27,7 +27,7 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { clearPossibleDuplicate, clearReasons, holdClearRefusal, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, clearReasons, debitAsked, holdClearRefusal, ingestDocument, releaseCloneMatch, releaseDirectDebit, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { directDebitRefusal, directDebitWarnings } from "../policy/debitHold.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
@@ -121,7 +121,7 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
@@ -426,6 +426,11 @@ export interface InvoiceView {
    * instead (next). Every held invoice can be "not paid" (doNotPay). An act is checked again when it is made.
    */
   hold?: HoldAsked & { refusal: string | null };
+  /**
+   * 22 Dec 2026: the supplier says it collects this bill itself, and no person released that: its words, and the latest
+   * notice (a release is of exactly that one). Also on an invoice that waits for its signature, where the mail came later.
+   */
+  debit_hold?: { notice: string; says: string };
   /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
   practice_copy?: { of: string } | { id: string };
   /**
@@ -944,6 +949,7 @@ export class EngineHost {
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
+      ...((d) => (d ? { debit_hold: d } : {}))(debitAsked(this.deps.db, inv)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
@@ -1437,15 +1443,19 @@ export class EngineHost {
   }
 
   /** A phone number a signed-in person found themselves for an account whose supplier has none from before the change (addFoundPhone). */
-  callbackPhoneFound(a: { by: string; account: string; value: string; where: string }): Promise<{ ok: true; contact: ContactView } | { ok: false; code: "not_found" | "conflict"; reason: string }> {
+  callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string }> {
     return this.act(async () => {
       const { db } = this.deps;
       const row = accountById(db, a.account);
       if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
       try {
-        const c = addFoundPhone(db, changeOfAccount(db, row), { value: a.value, where: a.where }, "human", this.now(), a.by);
-        return { ok: true as const, contact: contactView(c) };
-      } catch (e) { return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) }; }
+        const change = changeOfAccount(db, row);
+        const c = addFoundPhone(db, change, { value: a.value, where: a.where, ...(a.printed ? { printed: true } : {}) }, "human", this.now(), a.by);
+        return { ok: true as const, contact: contactView(c, change), unreachable: [...unreachableFor(db, row.vendor, row.account_sha256)].sort() };
+      } catch (e) {
+        if (e instanceof PrintedOnBill) return { ok: false as const, code: e.code, reason: e.message, printed_on: e.printed_on };
+        return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) };
+      }
     });
   }
 
@@ -2722,6 +2732,28 @@ export class EngineHost {
       try {
         const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearReasons(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
         return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * A bill its supplier says it collects is paid by the company after all (22 Dec 2026; src/ap/inbox.ts
+   * releaseDirectDebit). Same route rules as rejectInvoice: a signed-in owner, their passkey over this one release's
+   * bound, one-time confirmation. It ends that hold for the notices up to `notice`; every other reason still holds the
+   * invoice, a signature given before is asked again, and nothing is approved or paid here. Never while payments are stopped.
+   */
+  releaseDebit(a: { person: string; invoice_id: string; note: string; notice: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, stopped = haltWords(db, this.now());
+      if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person releases a bill its supplier collects" };
+      if (stopped) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${stopped}` };
+      const notice = /^N-(\d{1,12})$/.exec(a.notice)?.[1];
+      if (!notice) return { ok: false as const, code: "refused" as const, reason: "say which notice was shown, N-…" };
+      try {
+        const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader) => releaseDirectDebit(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
+        // A payment closed because it was signed before: its invoice can be filed again at once.
+        if (next.status === "waiting_cfo") await this.settle(null);
+        return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
   }

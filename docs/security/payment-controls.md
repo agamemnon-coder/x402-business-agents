@@ -228,8 +228,11 @@ as well pays it twice. Since 22 December 2026 it is **held for a person, never r
   payment went out it is recorded (`ap.direct_debit_after_payment`) and nothing else changes.
 - **What the text can do.** Only make the check stricter. A fraudster who writes "will be collected" gets a bill held.
 - **The way through.** A person releases it with a note, as for other words on a bill (`releaseFlaggedWords`); an agent
-  cannot. After that the CFO signs, also within a limit. A signature from before the notice is closed first. A release
-  given before the notice came does not cover it.
+  cannot. In Purser Cloud it is an owner's, with their passkey, on the invoice's page
+  ([fraud-defense.md](fraud-defense.md#8-the-two-ways-out-of-a-hold)). After that the CFO signs, also within a limit. A
+  signature from before the release is closed first, the first of two as well. A release covers the notices that came
+  before it: each mail or e-invoice that says so is an audit row (`ap.direct_debit_notice`), and one that comes later
+  holds the bill again. The same mail read again is not a new notice.
 
 **False holds, measured** over the 2,133 invoice and mail texts committed in this repository's test sets: 1 text held,
 and it is a direct debit bill; none held wrongly ([`direct-debit.test.ts`](../../test/direct-debit.test.ts)). Those sets

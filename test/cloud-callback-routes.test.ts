@@ -21,6 +21,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { addSupplierContact, openCallbackTask } from "../src/policy/callbackVerify.js";
+import { notePrinted } from "../src/policy/printedContacts.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { listedSession, addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -546,6 +547,16 @@ describe("a phone number a person found themselves, for a supplier with none fro
     const duinzand = ledgers.get(A.id)!.prepare("SELECT cooling_id FROM payee_cooling WHERE vendor = 'Duinzand Handel B.V.'").get() as { cooling_id: string };
     const known = await found(s1, duinzand.cooling_id);
     expect([known.status, known.json.error]).toEqual([409, expect.stringMatching(/from before the change: call that one$/)]);
+    // The bill, or its mail, is never the place; and a number the bill prints too is taken only when the owner says so again.
+    expect((await found(s1, kade.account_id, { ...body, where: "the invoice" })).json.error).toMatch(/may be the fraudster's/);
+    const bill = ledgers.get(A.id)!.prepare("SELECT id, doc_sha256 FROM ap_invoices WHERE vendor = 'Kade Koffie B.V.' ORDER BY id LIMIT 1").get() as { id: string; doc_sha256: string };
+    notePrinted(ledgers.get(A.id)!, bill.doc_sha256, ["Call us: +31 20 555 0134"]);
+    const theirs = { ...body, value: "+31 20 555 0134" };
+    expect(await found(s1, kade.account_id, theirs)).toMatchObject({ status: 409, json: { code: "printed_on_bill", printed_on: bill.id } });
+    expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: null });
+    expect(await found(s1, kade.account_id, { ...theirs, printed: true })).toMatchObject({ status: 201, json: { contact: { printed_on: bill.id } } });
+    expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: { value: theirs.value, printed_on: bill.id } });
+    // Another one found later is the one to call.
     const ok = await found(s1, kade.account_id);
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
     expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: { value: body.value }, no_contact: null });

@@ -197,6 +197,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/invoices/{id}/release-copy": "releaseCopyMatch",
   "POST /v1/engine/invoices/{id}/do-not-pay": "doNotPayInvoice",
   "POST /v1/engine/invoices/{id}/hold-cleared": "carryOnHeldInvoice",
+  "POST /v1/engine/invoices/{id}/release-debit": "releaseDirectDebitHold",
   "GET /v1/engine/payees": "listPayees",
   "POST /v1/engine/payees/{id}/ask-bank": "askPayeeBankAgain",
   "GET /v1/security/settings": "getSecuritySettings",

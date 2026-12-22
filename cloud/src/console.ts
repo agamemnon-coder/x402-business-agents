@@ -1571,7 +1571,7 @@ async function archiveView(){
 const CB_WORK=['ap','approve','admin'];
 const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
-const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]):null;
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null]):null;
 async function callbacksView(_q,flash){
   title(t('cs.cb.title'));
   if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
@@ -1588,18 +1588,25 @@ async function callbacksView(_q,flash){
   const owner=scopes.includes('admin')&&m.kind==='session';
   const found=(w)=>{if(!owner)return el('p','sub',t('cs.cb.find_owner'));
     const value=el('input','field');value.type='tel';value.maxLength=40;value.autocomplete='off';const where=el('input','field');where.maxLength=120;where.autocomplete='off';
-    const put=btn(t('cs.cb.found_add'),'primary','check');
-    put.onclick=async()=>{put.disabled=true;
-      try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:{value:value.value.trim(),where:where.value.trim()}});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
-      catch(e){put.disabled=false;fail(e)}};
-    return el('div','',[el('div','form2',[fld(t('cs.cb.found_value'),value),fld(t('cs.cb.found_where'),where)]),el('div','row2',[put])])};
+    const put=btn(t('cs.cb.found_add'),'primary','check');const ask=el('div','');ask.setAttribute('role','status');ask.setAttribute('aria-live','polite');
+    const send=async(printed)=>{put.disabled=true;ask.replaceChildren();
+      try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:Object.assign({value:value.value.trim(),where:where.value.trim()},printed?{printed:true}:{})});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
+      catch(e){put.disabled=false;
+        // A new supplier's number that its own bill prints: said first, and taken only when the owner says it again.
+        if(e&&e.code==='printed_on_bill'){const yes=btn(t('cs.cb.found_elsewhere'),'','check');yes.onclick=()=>send(true);ask.replaceChildren(note(t('cs.cb.printed_ask',{id:(e.body&&e.body.printed_on)||''}),'warn'),el('div','row2',[yes]));return}
+        fail(e)}};
+    put.onclick=()=>send(false);
+    return el('div','',[el('div','form2',[fld(t('cs.cb.found_value'),value),fld(t('cs.cb.found_where'),where)]),el('div','row2',[put]),ask])};
+  // The numbers a call could not reach: each may be tried again, by name.
+  const again=(w)=>(w.unreachable||[]).map((c)=>{const b=btn(t('cs.cb.again'),'','arrow-right');b.onclick=async()=>{b.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id,contact_id:c.contact_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){b.disabled=false;fail(e)}};
+    return el('div','',[el('p','',[t('cs.cb.not_reached')+' ',cbTel(c)]),el('div','row2',[b])])});
   if(!q.waiting.length)waiting.append(el('p','sub',t('cs.cb.waiting_none')));
   for(const w of q.waiting){
     const start=btn(t('cs.cb.start'),'primary','arrow-right');start.disabled=!w.contact;
     start.onclick=async()=>{start.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){start.disabled=false;fail(e)}};
     waiting.append(el('div','cbrow',[el('h3','',w.vendor),dl([[t('cs.cb.account'),w.account,'mono'],[t('cs.cb.change'),(w.reason==='new_payee'?t('cs.cb.reason_new_payee'):t('cs.cb.reason_account_change'))+' · '+w.change_ref],[t('cs.cb.requested'),cbWhen(w.requested_at)]]),
       w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.by_email?note(t('cs.cb.by_email'),'warn'):null,
-      el('p','',[el('b','',t('cs.cb.call_them'))]),...(w.contact?[cbContact(w.contact),el('div','row2',[start])]:w.denied?[]:[note(t('cs.cb.find'),'warn'),found(w)])]))}
+      el('p','',[el('b','',t('cs.cb.call_them'))]),...(w.contact?[cbContact(w.contact),el('div','row2',[start])]:w.denied?[]:[note(t(w.unreachable&&w.unreachable.length?'cs.cb.find_other':'cs.cb.find'),'warn'),...again(w),found(w)])]))}
   // Open: the call to make, then the outcome, recorded with Face ID over the statement the engine hands out.
   const tasks=el('section','card panel',[el('h2','',t('cs.cb.tasks_h'))]);
   if(!q.tasks.length)tasks.append(el('p','sub',t('cs.cb.tasks_none')));
