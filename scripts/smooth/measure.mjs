@@ -5,6 +5,7 @@
 // 8.33 ms went by, and the page moves 4 px a frame (480 px a second on a 120 Hz screen).
 // half, p90, p99, most, over8 and mean time only what the page asked for with requestAnimationFrame. scriptMs is the browser's
 // own count of all script while scrolling, idle work and observers too; allScriptPerFrame shares it out over the frames.
+/* global HTMLCanvasElement, PerformanceObserver, console, document, innerHeight, performance, process, scrollBy, scrollY, window */
 import { chromium } from "playwright";
 const [address = "http://127.0.0.1:4482/home", width = "1440", height = "900", ratio = "2"] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
