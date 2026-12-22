@@ -158,7 +158,9 @@ must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` 
 | match, current | nothing: the rules that were there before decide |
 | close match | held for the CFO, the bank's name shown: *the payee's bank holds …0101 as "Bergtex Textil Handels GmbH & Co. KG", not "Bergtex Textil GmbH"* |
 | no match | held for the CFO |
-| not possible | held for the CFO while `payee.vop_not_possible` is `hold` (the default); `allow` (a loosening) lets the other rules decide |
+| not possible: the bank's own "cannot verify" (`CANNOT_VERIFY`) | held for the CFO while `payee.vop_not_possible` is `hold` (the default); `allow` (a loosening) lets the other rules decide |
+| not possible, any other reason (an answer for another kind of holder, no name result, a partial match with no name, an unknown or unreadable answer) | held for the CFO, whatever `payee.vop_not_possible` says (seventh review) |
+| the bank not asked: a stand-in (`BANK_NOT_ASKED`), or `EXTERNAL_SERVICE_UNAVAILABLE` | no answer: held for the CFO, and the bank is asked again the next time |
 | none, older than `approval.payee_check_max_age_hours`, or from before the change | held for the CFO |
 
 **Off by default**, because no provider is connected: turned on today, every first payment would wait for the CFO.
@@ -169,8 +171,11 @@ must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` 
   read 4 December 2026) lists "Europe (SEPA countries) · LOCAL · SEPA Instant / SEPA · Verification of Payee (VoP) ·
   name matching: Yes", and answers `VERIFIED` / `INVALID` / `CANNOT_VERIFY` / `EXTERNAL_SERVICE_UNAVAILABLE` with
   `FULL_MATCH` / `PARTIAL_MATCH` / `NOT_MATCHED` and the resolved name. Purser already calls it before a payee is
-  proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)). `vopFromAirwallex` maps its answer to the EPC outcomes
-  (a partial match with a name is a close match; one without is "not possible").
+  proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)). `vopFromAirwallex` maps its answer to the EPC outcomes:
+  `FULL_MATCH` a match, `PARTIAL_MATCH` with a name a close match, `NOT_MATCHED` or `INVALID` a no match; everything
+  else "not possible" with its reason named: `CANNOT_VERIFY` (the only one `allow` passes), `EXTERNAL_SERVICE_UNAVAILABLE`
+  (no answer: asked again), `FULL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_NO_NAME`,
+  `NO_NAME_RESULT`, or the unknown code (`UNKNOWN_ANSWER` when it is not one).
 - **Other routes**, named from public material and not evaluated: the company's own bank's VoP service (every euro-area
   PSP that offers SEPA credit transfers must offer VoP under the Instant Payments Regulation, (EU) 2024/886), and VoP
   and Confirmation of Payee hubs such as SurePay, iPiD and Banfico.
@@ -201,7 +206,9 @@ or the ledger); its answer codes mapped to the four outcomes, with a test per co
 `payee.vop_not_possible` once its rate of "not possible" is known.
 
 **Tests, refusals first:** no answer on record (held, code `vop`, audited); a close match held with the bank's name; a
-no match; not possible held by default; an unreadable answer (and a close match with no name) as not possible; a check
+no match; not possible held by default, and under `allow` too unless it is the bank's own `CANNOT_VERIFY` (each of
+Airwallex's other answers, an unknown and an unreadable one held; `EXTERNAL_SERVICE_UNAVAILABLE` held and asked again,
+[vop-wired.test.ts](../../test/vop-wired.test.ts)); an unreadable answer (and a close match with no name) as not possible; a check
 of another account refused before the provider is asked; an answer older than the policy, or from before a change, held.
 Then a match, and an account already paid, add nothing; off holds nothing; the Airwallex mapping.
 
@@ -386,10 +393,10 @@ is checked with, never the Worker's environment (which holds no Airwallex keys).
 in the deployment, or its call gives an error, the engine's verifier falls back to a stand-in, and the payee's bank was
 not asked: `vopProviderFromNames` records the row as not possible with reason `BANK_NOT_ASKED`, provider `stand-in`.
 Such a row is **no answer** wherever the rows are read (`lastAnswer`, `lastConclusive` in [vop.ts](../../src/policy/vop.ts)):
-it never counts as the bank's "not possible", which `payee.vop_not_possible` "allow" lets through, so a first payment
+it never counts as the bank's "cannot verify", which `payee.vop_not_possible` "allow" lets through, so a first payment
 holds for the CFO under "allow" too, with the words "the payee's bank was not asked (Airwallex was switched off,
 missing, or gave an error)"; the bank is asked again the next time; it never lifts a no match. The route answers 409
-saying so. A real bank's "not possible" under "allow" still passes, as the CFO allowed. The payables flow in the engine
+saying so. A real bank's "cannot verify" (`CANNOT_VERIFY`) under "allow" still passes, as the CFO allowed. The payables flow in the engine
 uses the same provider when `payee.vop` is on. Live answers through the gateway have not been seen.
 
 **On /try** (fifth review item 4): a visitor's Reject of an invoice that another supplier's invoice names answers 409

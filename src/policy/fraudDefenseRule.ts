@@ -7,7 +7,9 @@
 //                              recorded the outcome with their passkey (src/policy/callbackVerify.ts)
 //   payee.vop                  "on": Verification of Payee before a first payment to an account or after a change;
 //                              a close match or no match goes to the CFO (src/policy/vop.ts)
-//   payee.vop_not_possible     "hold": a "verification check not possible" answer also goes to the CFO; "allow": not
+//   payee.vop_not_possible     "hold": a "verification check not possible" answer also goes to the CFO; "allow": the
+//                              bank's own "cannot verify" (CANNOT_VERIFY) only does not; every other not possible,
+//                              and a bank not asked, holds whatever this says (src/policy/vop.ts)
 //   fraud.anomaly_model        "on": a payment the company's own anomaly model scores above its threshold goes to the
 //                              CFO, never paid alone (src/fraudmodel/)
 //

@@ -297,13 +297,64 @@ describe("a stand-in's not possible is no answer (sixth review, item 1)", () => 
     expect(vopHold(db, p, at(5))).toBeNull();
   });
 
-  it("a real bank's not possible under \"allow\" still passes, as the CFO allowed", async () => {
+  it("a real bank's \"cannot verify\" under \"allow\" still passes, as the CFO allowed", async () => {
     const db = ledger();
     set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
     const { id, row: p } = filedFirst(db);
-    await vopBeforePaying(db, new FakeVop({ [IBAN]: { holder: VENDOR, reachable: false } }), { proposalId: id, iban: IBAN }, "treasury", at(2));
+    await vopBeforePaying(db, new FakeVop({}, { result: "not_possible", reason: "CANNOT_VERIFY", providerRef: "r-cv" }), { proposalId: id, iban: IBAN }, "treasury", at(2));
     expect(vopHold(db, p, at(3))).toBeNull();
     set(db, VOP_NOT_POSSIBLE_KEY, "hold", T0);
+    expect(vopHold(db, p, at(3))).toMatch(/verification check not possible/);
+  });
+});
+
+describe("\"allow\" passes only the bank's real \"cannot verify\" (seventh review, item 1)", () => {
+  const filedFirst = (db: DB) => {
+    const id = nextProposalId(db);
+    const terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "900.00", currency: "EUR", vendor: VENDOR, beneficiary_name: VENDOR, beneficiary_id: "ben_btx" } as Terms;
+    createProposal(db, { terms, createdBy: "treasury" }, at(1));
+    return { id, row: db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string } };
+  };
+  /** Airwallex answering exactly this, through the gateway (source airwallex). */
+  const answering = (c: { code: string; match: string | null; resolvedName: string | null }): VopProvider => vopProviderFromNames({ source: "airwallex", verifyAccount: async () => ({ ...c, resolvedBank: null }) });
+  const underAllow = async (provider: VopProvider) => {
+    const db = ledger();
+    set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+    const { id, row: p } = filedFirst(db);
+    const rec = await vopBeforePaying(db, provider, { proposalId: id, iban: IBAN }, "treasury", at(2));
+    return { db, id, rec, hold: vopHold(db, p, at(3)) };
+  };
+
+  for (const c of [
+    { code: "VERIFIED", match: "FULL_MATCH_INCORRECT_TYPE", resolvedName: "Bergtex Textil GmbH" },
+    { code: "VERIFIED", match: "PARTIAL_MATCH_INCORRECT_TYPE", resolvedName: "Bergtex Textil" },
+    { code: "VERIFIED", match: null, resolvedName: null },
+    { code: "VERIFIED", match: "PARTIAL_MATCH", resolvedName: null },
+    { code: "SOMETHING_NEW", match: null, resolvedName: null },
+  ]) {
+    it(`${c.code}${c.match ? ` ${c.match}` : ""}${c.resolvedName === null ? " (no name)" : ""}: held for the CFO under "allow" too`, async () => {
+      const { hold } = await underAllow(answering(c));
+      expect(hold).toMatch(/Verification of Payee/);
+    });
+  }
+
+  it("an unreadable answer: held under \"allow\" too", async () => {
+    const { hold } = await underAllow(new FakeVop({}, { result: "match", providerRef: "not; readable" }));
+    expect(hold).toMatch(/Verification of Payee/);
+  });
+
+  it("EXTERNAL_SERVICE_UNAVAILABLE is no answer: held under \"allow\", and the bank is asked again", async () => {
+    const provider = answering({ code: "EXTERNAL_SERVICE_UNAVAILABLE", match: null, resolvedName: null });
+    const { db, id, hold } = await underAllow(provider);
+    expect(hold).toMatch(/Verification of Payee/);
+    expect(await vopBeforePaying(db, provider, { proposalId: id, iban: IBAN }, "treasury", at(4))).not.toBeNull();
+  });
+
+  it("CANNOT_VERIFY, the bank's own \"cannot verify\": passes under \"allow\", held under \"hold\"", async () => {
+    const { db, hold, id } = await underAllow(answering({ code: "CANNOT_VERIFY", match: null, resolvedName: null }));
+    expect(hold).toBeNull();
+    set(db, VOP_NOT_POSSIBLE_KEY, "hold", T0);
+    const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string };
     expect(vopHold(db, p, at(3))).toMatch(/verification check not possible/);
   });
 });
