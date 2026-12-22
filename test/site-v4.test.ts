@@ -145,7 +145,8 @@ describe("the site after v4", () => {
     // at a time (681 as built).
     // 22 Dec 2026 (the owner: "Book a pilot feels a bit simple"): /business 890, the pilot pass in its dialog (its title, the
     // three terms, the reference and date, the seal's one line, the name choice and the save button; 882 as built).
-    Object.assign(budget, { home: 690, business: 890, onePager: 600 });
+    // 22 Dec 2026 (the owner: the headline names AI and Face ID; "You hold the pen." once, at the end): Home's budget is set with the agents and the connections below.
+    Object.assign(budget, { home: 700, business: 890, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

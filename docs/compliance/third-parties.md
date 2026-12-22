@@ -6,7 +6,7 @@
 
 **Every outside service Purser's code calls: what it does for Purser, what it receives, how critical it is, and how it would be replaced.**
 
-[![Providers: 35](https://img.shields.io/badge/providers-35-2563eb?style=flat-square&labelColor=1f2937)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-ca8a04?style=flat-square&labelColor=1f2937)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../../README.md)
+[![Providers: 35](https://img.shields.io/badge/providers-35-007f78?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md)
 
 </div>
 

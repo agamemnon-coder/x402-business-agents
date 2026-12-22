@@ -6,7 +6,7 @@
 
 **Nine fuzz targets on the parsers an attacker reaches, the encoders whose bytes are signed, the approval state machine and the Cloud API routes; the first runs (30 November 2026) found one real problem, a slow regular expression in the invoice reader, and two of our own oracles to correct.**
 
-[![fuzz](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml)&nbsp;[![Jazzer.js 4.0.0, libFuzzer](https://img.shields.io/badge/Jazzer.js-4.0.0_%C2%B7_libFuzzer-2563eb?style=flat-square&labelColor=0b1730)](#how-it-runs)&nbsp;[![Findings: 1 open (a slow regular expression)](https://img.shields.io/badge/findings-1_open_%C2%B7_slow_regex-b45309?style=flat-square&labelColor=0b1730)](#findings)
+[![fuzz](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/fuzz.yml)&nbsp;[![Jazzer.js 4.0.0, libFuzzer](https://img.shields.io/badge/Jazzer.js-4.0.0_%C2%B7_libFuzzer-007f78?style=flat-square&labelColor=0b1c2c)](#how-it-runs)&nbsp;[![Findings: 1 open (a slow regular expression)](https://img.shields.io/badge/findings-1_open_%C2%B7_slow_regex-46596a?style=flat-square&labelColor=0b1c2c)](#findings)
 
 [Targets](#the-targets) · [How it runs](#how-it-runs) · [The runs](#the-runs-30-november-2026) · [Findings](#findings) · [fast-check properties](fuzzing.md)
 

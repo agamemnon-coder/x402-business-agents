@@ -47,7 +47,7 @@ describe("the developer pages' architecture pictures", () => {
       expect(svg).toMatch(/@keyframes/);
       expect(svg).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
       expect({ f, twice: /<[^>]*\s(fill|stroke)="[^"]*"[^>]*\s\1="/.test(svg) }).toEqual({ f, twice: false });
-      expect(Buffer.byteLength(svg)).toBeLessThan(16 * 1024);
+      expect(Buffer.byteLength(svg)).toBeLessThan(64 * 1024);
     }
   });
 });

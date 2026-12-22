@@ -72,10 +72,13 @@ export const HOME_BADGE = "Kit 11 · Metal Award and Visa Award · built on Airw
 /** D3, in one sentence: who decides what. */
 export const SPLIT_LINE = "Claude decides the exceptions; routine buying and selling per query is code.";
 /**
- * Home's heading, in this one constant (the owner, 21 Dec 2026; before it "AI agents spend. You sign off.", which the
- * film and the submission's records keep). No absolute claim: the lead under it says what waits for the signature.
+ * Home's heading, in this one constant (the owner, 22 Dec 2026: AI agents can make mistakes, and with Purser you use your
+ * Face ID; before it "AI pays your invoices. You hold the pen.", and "AI agents spend. You sign off.", which the film and
+ * the submission's records keep). Only "the big ones": within the limit no signature is asked, and the lead under it says so.
  */
-export const HERO = "AI pays your invoices. You hold the pen.";
+export const HERO = "AI pays your invoices. Your Face ID signs the big ones.";
+/** The line the owner liked in the first version of the heading; since 22 Dec 2026 it closes Home. */
+export const CLOSING = "You hold the pen.";
 /** The title Purser was handed in under (November 2026): the submission's texts, its deck and the film keep it. */
 export const SUBMITTED_TITLE = "AI agents spend. You sign off.";
 /**

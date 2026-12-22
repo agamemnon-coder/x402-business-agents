@@ -195,9 +195,9 @@ export function changelogSvg(theme: Theme): string {
   }).join("");
   const end = y(RELEASES.length - 1) + h, nb = end + 18;
   const body = `
-${eyebrow(c, "RELEASES · NOVEMBER TO DECEMBER 2026", "Release by release: the pull requests in each")}
+${eyebrow(c, "RELEASES · NOVEMBER TO DECEMBER 2026", "The pull requests in each release")}
 ${halo((top + end) / 2, 300)}
-<text x="596" y="${top - 10}" text-anchor="end" font-family="${MONO}" font-size="11" font-weight="700" letter-spacing="1.5" fill="${c.faint}">PULL REQUESTS</text>
+<text x="596" y="${top - 7}" text-anchor="end" font-family="${MONO}" font-size="11" font-weight="700" letter-spacing="1.5" fill="${c.faint}">PULL REQUESTS</text>
 <path d="M${X} ${r0} V${r1}" stroke="url(#rl)" stroke-width="2.4" opacity=".35"/>
 <path class="rail" d="M${X} ${r0} V${r1}" stroke="url(#rl)" stroke-width="2.4"/>
 <circle class="pkt" r="5" fill="${c.ok}" style="offset-path:path('M${X} ${r0} V${r1}')"/>
@@ -289,6 +289,11 @@ export function compactHeader(page: string, badges: readonly string[], jumps: re
   return pageHeader(page, "", "", badges, jumps as [string, string][]).replace("\n# \n\n****\n", "");
 }
 
+/** CLAUDE.md's badges keep the look they had (22 Dec 2026): its text, badges included, changes only by a person's hand. */
+const claudeBadge = (label: string, message: string, color: string, alt: string, href: string) =>
+  badge(label, message, color, alt, href).replace(/-[0-9a-f]{6}\?style=flat-square&labelColor=[0-9a-f]{6}/, `-${color}?style=flat-square&labelColor=1f2937`);
+const CLAUDE_CI = CI_BADGE.replace(/https:\/\/img\.shields\.io\/[^)]*/, "https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main");
+
 interface Page { page: string; slug: string; draw: (t: Theme) => string; alt: string; top?: () => string }
 
 /** The pages, each with its header (built when called: the record badges read their record then), picture and alt. */
@@ -296,11 +301,11 @@ export const PAGES: readonly Page[] = [
   {
     page: "CLAUDE.md", slug: "claude", draw: (t) => aiWorkSvg(t, "CLAUDE.md"), alt: aiWorkAlt("CLAUDE.md"),
     top: () => compactHeader("CLAUDE.md", [
-      CI_BADGE,
-      badge("money path", `${INVARIANTS["CLAUDE.md"].length} invariants`, "be123c", `The money path: ${INVARIANTS["CLAUDE.md"].length} invariants Claude never weakens`, "#never-weaken-these-the-money-path"),
-      badge("@claude", FACTS.mention.join(" · "), "5996f9", `@claude: ${FACTS.mention.join(", ")} only`, "docs/ai-engineering.md#claude-in-issues-and-pull-requests"),
-      badge("merges", "a person, never an AI", "15803d", "Merges: a person, never an AI", "GOVERNANCE.md#the-model-a-single-maintainer"),
-      money("#what-purser-is"),
+      CLAUDE_CI,
+      claudeBadge("money path", `${INVARIANTS["CLAUDE.md"].length} invariants`, "be123c", `The money path: ${INVARIANTS["CLAUDE.md"].length} invariants Claude never weakens`, "#never-weaken-these-the-money-path"),
+      claudeBadge("@claude", FACTS.mention.join(" · "), "5996f9", `@claude: ${FACTS.mention.join(", ")} only`, "docs/ai-engineering.md#claude-in-issues-and-pull-requests"),
+      claudeBadge("merges", "a person, never an AI", "15803d", "Merges: a person, never an AI", "GOVERNANCE.md#the-model-a-single-maintainer"),
+      claudeBadge("money", "test only", "d97706", "Money: test only, sandbox and testnet", "#what-purser-is"),
     ], [["What Purser is", "#what-purser-is"], ["The money path", "#never-weaken-these-the-money-path"], ["Checks", "#checks-to-run-before-you-push"], ["How changes land", "#how-changes-land"]]),
   },
   {

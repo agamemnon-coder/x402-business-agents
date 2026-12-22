@@ -6,7 +6,7 @@
 
 **De Nederlandse tekst van de verwerkersovereenkomst (art. 28 AVG) tussen een onderneming die Purser Cloud gebruikt (de verwerkingsverantwoordelijke) en Purser (de verwerker): instructies, beveiliging, subverwerkers, datalekken binnen 48 uur, rechten van betrokkenen, audits, doorgifte en verwijdering.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![AVG art. 28](https://img.shields.io/badge/AVG-art._28-0ea5e9?style=flat-square&labelColor=1f2937)](dpa.md)&nbsp;[![English](https://img.shields.io/badge/English-data_processing_agreement-5996f9?style=flat-square&labelColor=1f2937)](dpa.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![AVG art. 28](https://img.shields.io/badge/AVG-art._28-007f78?style=flat-square&labelColor=0b1c2c)](dpa.md)&nbsp;[![English](https://img.shields.io/badge/English-data_processing_agreement-007f78?style=flat-square&labelColor=0b1c2c)](dpa.md)
 
 </div>
 

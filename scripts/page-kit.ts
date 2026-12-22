@@ -1,44 +1,59 @@
-// Shared drawing kit for the documentation's pictures (11 Dec 2026: the dark palette navy with light blue, as the site;
-// 2 December 2026, owner: every page in the README's contents
-// "strakker, betere visuals, architectuur, animerend", with badges). One palette (the site's colours, dark and light),
-// one frame, one set of line icons, one animation stylesheet that prefers-reduced-motion stops, and the centred page
-// header (mark, title, one sentence, badges, jump links) that docs/mcp.md opened with. GitHub shows the pictures in an
-// <img>, so: no script, nothing loaded from outside, CSS animation only. scripts/docs-hero-svg.ts and the page pictures
-// under scripts/page-heroes/ draw with it; test/page-kit.test.ts holds the rules every picture keeps (svgRules).
+// Shared drawing kit for the documentation's pictures. Since 22 Dec 2026 in the site's look (the owner: "also do the
+// readme since this is in the old style"): paper and ink, teal for what is signed or checked, red for a refusal only, flat
+// cards with 12 px corners, Mona Sans, and in the corner the empty rings of Home's unsigned payment. Before that, navy.
+// One palette (the site's colours, dark and light: src/ui/siteLook.ts), one frame, one set of line icons, one animation
+// stylesheet that prefers-reduced-motion stops, and the centred page header (mark, title, one sentence, badges, jump
+// links) that docs/mcp.md opened with. GitHub shows the pictures in an <img>, so: no script, nothing loaded from
+// outside, CSS animation only, and the words are outlines (scripts/mona.ts): dress() turns a drawn picture's <text> into
+// them. scripts/docs-hero-svg.ts and the page pictures under scripts/page-heroes/ draw with it; test/page-kit.test.ts
+// holds the rules every picture keeps (svgRules). `npm run pages` draws them all again.
 import { posix } from "node:path";
+import { BADGE_INK, badgeColour, CI_SHIELD } from "../src/ui/badgeLook.js";
+import { outline } from "./mona.js";
 
 export type Theme = "dark" | "light";
 export const C = {
-  dark: { bg: "#020814", bg2: "#061128", card: "#081530", card2: "#0c1c3c", line: "rgba(124,196,255,.16)", title: "#edf3ff", sub: "#a8b7d4", faint: "#8494b8", accent: "#7cc4ff", ok: "#3ccf82", okSoft: "rgba(60,207,130,.12)", bad: "#ff6b70", badSoft: "rgba(255,107,112,.10)", glow: "#5fb1ff", glowOp: ".30", chip: "rgba(124,196,255,.10)", chipLine: "rgba(124,196,255,.28)", grid: "rgba(124,196,255,.07)", shadow: ".45" },
-  light: { bg: "#f8f9fc", bg2: "#eef3ff", card: "#ffffff", card2: "#f6f9ff", line: "rgba(14,11,26,.10)", title: "#0b1020", sub: "#4d5670", faint: "#7a8299", accent: "#2469db", ok: "#0b7d43", okSoft: "rgba(11,125,67,.08)", bad: "#c5363c", badSoft: "rgba(197,54,60,.07)", glow: "#2469db", glowOp: ".14", chip: "rgba(36,105,219,.07)", chipLine: "rgba(36,105,219,.25)", grid: "rgba(36,105,219,.05)", shadow: ".10" },
+  dark: { bg: "#07121d", bg2: "#07121d", card: "#0e1f2f", card2: "#07121d", line: "#24394d", title: "#eef4f6", sub: "#a5b8c5", faint: "#8fa5b4", accent: "#b9cbd6", ok: "#3fd0bf", okSoft: "rgba(63,208,191,.12)", bad: "#ff7a52", badSoft: "rgba(255,122,82,.10)", chip: "#0e1f2f", chipLine: "#24394d", ink: "#24394d", teal: "#0b7a72", red: "#c9431c" },
+  light: { bg: "#eef3f4", bg2: "#eef3f4", card: "#ffffff", card2: "#eef3f4", line: "#c5d1d6", title: "#0b1c2c", sub: "#46596a", faint: "#566a7a", accent: "#33485a", ok: "#00706a", okSoft: "rgba(0,127,120,.08)", bad: "#c42f08", badSoft: "rgba(196,47,8,.07)", chip: "#ffffff", chipLine: "#c5d1d6", ink: "#0b1c2c", teal: "#007f78", red: "#c42f08" },
 } as const;
 export type Pal = (typeof C)[Theme];
-export const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif";
-export const MONO = "ui-monospace,SFMono-Regular,Menlo,monospace";
+/** The faces a picture is written in; dress() draws both in Mona Sans. */
+export const FONT = "'Mona Sans',sans-serif";
+export const MONO = "monospace";
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 
 export const CSS = `<style>
-.rail{stroke-dasharray:3 9;animation:dash 1.4s linear infinite}.pkt{animation:pkt 6s cubic-bezier(.45,0,.25,1) infinite}
-.halo{animation:breathe 5s ease-in-out infinite}.lock{animation:breathe 2.6s ease-in-out infinite}
-.ping{animation:ping 2.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
-.in{stroke-dasharray:2 8;animation:dash 1.2s linear infinite}
+.rail{stroke-dasharray:2 10;animation:dash 2.4s linear infinite}.pkt{animation:pkt 8s cubic-bezier(.45,0,.25,1) infinite}
+.lock{animation:breathe 4s ease-in-out infinite}.in{stroke-dasharray:2 8;animation:dash 2.4s linear infinite}
 @keyframes dash{to{stroke-dashoffset:-24}}@keyframes breathe{0%,100%{opacity:.65}50%{opacity:1}}
-@keyframes ping{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.9);opacity:0}}
 @keyframes pkt{0%{offset-distance:0%;opacity:0}5%{opacity:1}92%{opacity:1}100%{offset-distance:100%;opacity:0}}
-@media (prefers-reduced-motion: reduce){.rail,.pkt,.halo,.lock,.ping,.in{animation:none}.pkt,.ping{opacity:0}}
+@media (prefers-reduced-motion: reduce){.rail,.pkt,.lock,.in{animation:none}.pkt{opacity:0}}
 </style>`;
 
 export const defs = (c: Pal) => `<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.bg}"/><stop offset="1" stop-color="${c.bg2}"/></linearGradient>
-<radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${c.glow}" stop-opacity="${c.glowOp}"/><stop offset="1" stop-color="${c.glow}" stop-opacity="0"/></radialGradient>
-<linearGradient id="ic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb0ff"/><stop offset="1" stop-color="#3a6fe0"/></linearGradient>
-<linearGradient id="icg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee0a0"/><stop offset="1" stop-color="#14935a"/></linearGradient>
-<linearGradient id="icr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a8f"/><stop offset="1" stop-color="#c9353b"/></linearGradient>
-<linearGradient id="rl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.accent}"/><stop offset=".62" stop-color="${c.accent}"/><stop offset="1" stop-color="${c.ok}"/></linearGradient>
-<pattern id="gr" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="${c.grid}" stroke-width="1"/></pattern>
-<filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity="${c.shadow}"/></filter>
+<linearGradient id="rl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.accent}"/><stop offset="1" stop-color="${c.ok}"/></linearGradient>
 </defs>`;
+
+/** Home's empty rings, from the top right corner: a payment nobody has signed yet has no pattern. */
+export const corner = (c: Pal, w: number) => `<g fill="none" stroke="${c.line}" stroke-width=".8" opacity=".7">${Array.from({ length: 11 }, (_, i) => `<circle cx="${w - 8}" cy="0" r="${44 + i * 8}"/>`).join("")}</g>`;
+
+/**
+ * A drawn picture in the site's look: corners of 12 px (a pill stays a pill), no shadow, no glow, no pulse, and its words
+ * as outlines of Mona Sans. Every picture passes here, so a page's own script has no look of its own to keep up.
+ */
+export function dress(svg: string): string {
+  return outline(svg
+    .replace(/ filter="url\(#sh\)"/g, "")
+    .replace(/<(?:ellipse|circle)\b[^>]*class="(?:halo|ping)"[^>]*\/>/g, "")
+    .replace(/<rect\b[^>]*>/g, (r) => {
+      const rx = Number(/\brx="([\d.]+)"/.exec(r)?.[1] ?? 0), h = Number(/\bheight="([\d.]+)"/.exec(r)?.[1] ?? 0);
+      return rx > 12 && rx < h / 2 - 1 ? r.replace(/\brx="[\d.]+"/, 'rx="12"') : r;
+    }));
+}
+
+/** The feather of Purser's mark, in a 24 box (docs/assets/brand/purser-mark.svg's own path). */
+export const FEATHER = "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z M16 8 2 22 M17.5 15H9M20.2 10.5h-6.7";
 
 /** Line icons in a 24 box, white on a gradient tile. */
 export const ICON: Record<string, string> = {
@@ -57,22 +72,24 @@ export const ICON: Record<string, string> = {
   log: "M5 4h14v16H5z M8 8h8M8 12h8M8 16h5",
 };
 export type Tone = "blue" | "green" | "red";
+/** An icon on a flat tile: ink for a step, teal ("green") for what is signed or checked, red for a refusal. */
 export const icon = (name: string, x: number, y: number, size = 40, tone: Tone = "blue") =>
-  `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${(size * 0.28).toFixed(1)}" fill="url(#${tone === "green" ? "icg" : tone === "red" ? "icr" : "ic"})"/>` +
-  `<g transform="translate(${(x + size * 0.2).toFixed(1)} ${(y + size * 0.2).toFixed(1)}) scale(${((size * 0.6) / 24).toFixed(3)})"><path d="${ICON[name]}" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${Math.min(12, size * 0.26).toFixed(1)}" fill="var(--${tone === "green" ? "teal" : tone === "red" ? "red" : "ink"})"/>` +
+  `<g transform="translate(${(x + size * 0.22).toFixed(1)} ${(y + size * 0.22).toFixed(1)}) scale(${((size * 0.56) / 24).toFixed(3)})"><path d="${ICON[name]}" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 export const frame = (c: Pal, w: number, h: number, label: string, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
+  dress(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
 ${CSS}
 ${defs(c)}
-<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="24" fill="url(#bg)"/>
-<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="24" fill="url(#gr)"/>
+<clipPath id="fr"><rect width="${w}" height="${h}" rx="12"/></clipPath>
+<rect width="${w}" height="${h}" rx="12" fill="${c.bg}"/>
+<g clip-path="url(#fr)">${corner(c, w)}</g>
 ${body}
-<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="24" fill="none" stroke="${c.line}" stroke-width="1.4"/>
+<rect x=".6" y=".6" width="${w - 1.2}" height="${h - 1.2}" rx="11.4" fill="none" stroke="${c.line}" stroke-width="1.2"/>
 </svg>
-`;
+`.replaceAll("var(--ink)", c.ink).replaceAll("var(--teal)", c.teal).replaceAll("var(--red)", c.red));
 export const eyebrow = (c: Pal, text: string, title: string) =>
-  `<circle cx="34" cy="38" r="4" fill="${c.ok}"/><text x="46" y="43" font-family="${MONO}" font-size="13" font-weight="700" letter-spacing="2.5" fill="${c.accent}">${esc(text)}</text>` +
-  `<text x="30" y="74" font-family="${FONT}" font-size="23" font-weight="800" letter-spacing="-.3" fill="${c.title}">${esc(title)}</text>`;
+  `<text x="30" y="42" font-family="${FONT}" font-size="14" letter-spacing="1" fill="${c.sub}">${esc(text)}</text>` +
+  `<text x="30" y="75" font-family="${FONT}" font-size="26" font-weight="800" fill="${c.title}">${esc(title)}</text>`;
 
 
 export const mono = (c: Pal, x: number, y: number, t: string, col: string, size = 13, weight = 500) => `<text x="${x}" y="${y}" font-family="${MONO}" font-size="${size}" font-weight="${weight}" fill="${col}">${esc(t)}</text>`;
@@ -89,9 +106,9 @@ export function pagePicture(slug: string, fromDir: string, alt: string): string 
 /** A shields.io badge, flat-square on the site's dark label colour; every badge must state a fact the repo holds. */
 export function badge(label: string, message: string, color: string, alt: string, href: string): string {
   const q = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_"));
-  return `[![${alt}](https://img.shields.io/badge/${q(label)}-${q(message)}-${color}?style=flat-square&labelColor=1f2937)](${href})`;
+  return `[![${alt}](https://img.shields.io/badge/${q(label)}-${q(message)}-${badgeColour(color)}?style=flat-square&labelColor=${BADGE_INK})](${href})`;
 }
-export const CI_BADGE = "[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)";
+export const CI_BADGE = `[![CI](${CI_SHIELD})](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)`;
 
 /** The centred header docs/mcp.md opens with: the mark (linking the README), the title, one bold sentence, badges, jump links. */
 export function pageHeader(page: string, title: string, sentence: string, badges: readonly string[], jumps: readonly [string, string][]): string {
@@ -106,12 +123,12 @@ export function pageHeader(page: string, title: string, sentence: string, badges
 }
 
 /** The rules every picture keeps; returns what it breaks (empty when it keeps them all). */
-export function svgRules(svg: string, maxBytes = 16_384): string[] {
+export function svgRules(svg: string, maxBytes = 65_536): string[] {
   const bad: string[] = [];
   if (!svg.startsWith("<svg ")) bad.push("does not start with <svg");
   if (/<script|on[a-z]+=|javascript:/i.test(svg)) bad.push("script or event handler");
   if (/(href|src)="(?!#)/.test(svg) || /url\((?!#)/.test(svg) || /@import/.test(svg)) bad.push("loads something from outside");
-  if (!/@media \(prefers-reduced-motion: reduce\)/.test(svg)) bad.push("no prefers-reduced-motion");
+  if (/@keyframes|<animate/.test(svg) && !/@media \(prefers-reduced-motion: reduce\)/.test(svg)) bad.push("no prefers-reduced-motion");
   if (!/role="img" aria-label="[^"]{20,}"/.test(svg)) bad.push("no aria-label");
   if (Buffer.byteLength(svg) > maxBytes) bad.push(`over ${maxBytes} bytes`);
   for (const tag of svg.match(/<[a-zA-Z][^>]*>/g) ?? []) {

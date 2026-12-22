@@ -6,7 +6,7 @@
 
 **What a customer of Purser Cloud can expect today: best effort during the pilot, no service level agreement and no service credits, the objectives the owner watches, where the status is, and how support and maintenance work.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![SLA: none, best effort](https://img.shields.io/badge/SLA-none%2C_best_effort-f59e0b?style=flat-square&labelColor=1f2937)](#1-best-effort)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-serviceniveau-5996f9?style=flat-square&labelColor=1f2937)](serviceniveau.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![SLA: none, best effort](https://img.shields.io/badge/SLA-none%2C_best_effort-46596a?style=flat-square&labelColor=0b1c2c)](#1-best-effort)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-serviceniveau-007f78?style=flat-square&labelColor=0b1c2c)](serviceniveau.md)
 
 </div>
 

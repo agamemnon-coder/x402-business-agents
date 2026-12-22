@@ -13,14 +13,15 @@ import { DEMO_RECORD, demoFigures } from "./readme-demo-svg.js";
 const ROOT = resolve(import.meta.dirname, "..");
 export const ANIM_DIR = join(ROOT, "docs/assets/anim");
 
-/** The Purser colours: blue is Purser and approval, emerald paid, amber waits and test money, rose refused, sky the rails. */
-export const PALETTE = { violet: "#5996f9", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", sky: "#0ea5e9", indigo: "#6099f4", teal: "#14b8a6", blue: "#3b82f6" };
-/** The README's architecture picture (architecture-live) in Purser's blues where the palette has green or teal. */
-const PURSER_BLUE = { paid: "#6ea0ff", record: "#a8c6ff" };
+/** The site's colours (22 Dec 2026), under the names the pictures use: teal is Purser, the approval and what is paid; slate
+ * the agents and the rails; a lighter slate what waits; red what is refused. */
+export const PALETTE = { violet: "#12a196", emerald: "#12a196", amber: "#8197a6", rose: "#e2522b", sky: "#6d8fa6", indigo: "#6d8fa6", teal: "#12a196", blue: "#6d8fa6" };
+/** The README's architecture picture (architecture-live) one step lighter than the palette. */
+const PURSER_BLUE = { paid: "#12a196", record: "#6d8fa6" };
 type Theme = "light" | "dark";
 const INK: Record<Theme, { bg: string; card: string; ink: string; muted: string; line: string }> = {
-  light: { bg: "#ffffff", card: "#f6f8fa", ink: "#1f2328", muted: "#59636e", line: "#d1d9e0" },
-  dark: { bg: "#0d1117", card: "#161b22", ink: "#e6edf3", muted: "#9198a1", line: "#3d444d" },
+  light: { bg: "#eef3f4", card: "#ffffff", ink: "#0b1c2c", muted: "#46596a", line: "#c5d1d6" },
+  dark: { bg: "#07121d", card: "#0e1f2f", ink: "#eef4f6", muted: "#a5b8c5", line: "#24394d" },
 };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -32,7 +33,7 @@ function frame(theme: Theme, w: number, h: number, label: string, css: string, b
 <title>${esc(label)}</title>${desc ? `\n<desc>${esc(desc)}</desc>` : ""}
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-.bg{fill:${c.bg}}.card{fill:${c.card};stroke:${c.line}}.ink{fill:${c.ink}}.muted{fill:${c.muted}}.line{stroke:${c.line};fill:none}.rose{fill:${theme === "light" ? "#be123c" : "#fb7185"}}
+.bg{fill:${c.bg}}.card{fill:${c.card};stroke:${c.line}}.ink{fill:${c.ink}}.muted{fill:${c.muted}}.line{stroke:${c.line};fill:none}.rose{fill:${theme === "light" ? "#c42f08" : "#ff7a52"}}
 .t{font-size:15px;font-weight:600}.l{font-size:13px;font-weight:600}.s{font-size:11.5px}.m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
 ${css}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
@@ -426,7 +427,7 @@ export function defenceFigures() {
 export function defenceLayers(theme: Theme): string {
   const f = defenceFigures(), c = INK[theme], cycle = 14, hold = 12.4;
   const w = 960, h = 486, cx = 228, cy = 266;
-  const col: Record<string, string> = { L1: c.muted, L2: PALETTE.teal, L3: PALETTE.blue, L4: "#8b5cf6", L5: PALETTE.sky, L6: PALETTE.amber };
+  const col: Record<string, string> = { L1: c.muted, L2: PALETTE.teal, L3: PALETTE.blue, L4: "#6d8fa6", L5: PALETTE.sky, L6: PALETTE.amber };
   const radius = (i: number) => 180 - i * 26; // L1 … L6
   const css: string[] = [`.ring{fill:none;stroke-width:13}.rl{font-size:10px;font-weight:700}.big{font-size:22px;font-weight:700}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px}.cd{fill:${theme === "light" ? "#ffffff" : c.card}}
 .bar{transform-box:fill-box;transform-origin:left}`];

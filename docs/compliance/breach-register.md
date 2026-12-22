@@ -6,7 +6,7 @@
 
 **Every personal data breach, notified or not: the facts, the effects, what was done, and who was told (GDPR Art. 33(5)).**
 
-[![Entries: none](https://img.shields.io/badge/entries-none-475569?style=flat-square&labelColor=1f2937)](#the-register)&nbsp;[![GDPR Arts. 33 and 34](https://img.shields.io/badge/GDPR-Arts._33%2C_34-0ea5e9?style=flat-square&labelColor=1f2937)](incident-response.md#personal-data-breaches)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-475569?style=flat-square&labelColor=1f2937)](#document-control)
+[![Entries: none](https://img.shields.io/badge/entries-none-46596a?style=flat-square&labelColor=0b1c2c)](#the-register)&nbsp;[![GDPR Arts. 33 and 34](https://img.shields.io/badge/GDPR-Arts._33%2C_34-007f78?style=flat-square&labelColor=0b1c2c)](incident-response.md#personal-data-breaches)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [How to fill it in](#how-to-fill-it-in) · [The register](#the-register)
 

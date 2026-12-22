@@ -6,7 +6,7 @@
 
 **Purser's contract set for business customers, in English and in Dutch: general terms, the data processing agreement, the pilot agreement, the acceptable use policy, the service level statement, the responsible disclosure policy, the cookie statement and the subprocessor change log. Templates for a lawyer to review, not legal advice.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#settings)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#what-counsel-is-asked)&nbsp;[![Languages: EN and NL](https://img.shields.io/badge/languages-EN_%C2%B7_NL-5996f9?style=flat-square&labelColor=1f2937)](#the-set)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#settings)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#what-counsel-is-asked)&nbsp;[![Languages: EN and NL](https://img.shields.io/badge/languages-EN_%C2%B7_NL-007f78?style=flat-square&labelColor=0b1c2c)](#the-set)
 
 </div>
 

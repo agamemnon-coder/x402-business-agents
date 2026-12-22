@@ -6,7 +6,7 @@
 
 **No tracking cookies, no advertising, no cookie banner: the few cookies Purser sets are strictly necessary for a sign-in you start yourself, visitor counting is cookieless, and your browser keeps your settings on your own device.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Tracking cookies: none](https://img.shields.io/badge/tracking_cookies-none-16a34a?style=flat-square&labelColor=1f2937)](#1-in-short)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-cookieverklaring-5996f9?style=flat-square&labelColor=1f2937)](cookieverklaring.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Tracking cookies: none](https://img.shields.io/badge/tracking_cookies-none-007f78?style=flat-square&labelColor=0b1c2c)](#1-in-short)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-cookieverklaring-007f78?style=flat-square&labelColor=0b1c2c)](cookieverklaring.md)
 
 </div>
 

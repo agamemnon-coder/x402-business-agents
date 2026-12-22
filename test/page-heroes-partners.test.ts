@@ -149,6 +149,7 @@ describe("FACTS are the records' and the code's", () => {
     const by = (s: string) => rows.filter((r) => r[1] === s);
     expect({ items: rows.length, done: by("Done").length, doneNotExercised: by("Done (not exercised)").length, partly: by("Partly").length, open: by("Open").length })
       .toEqual({ items: FACTS.goLive.items, done: FACTS.goLive.done, doneNotExercised: FACTS.goLive.doneNotExercised, partly: FACTS.goLive.partly, open: FACTS.goLive.open });
-    expect(by("Open").map((r) => [r[0], r[3]])).toEqual(FACTS.goLive.openItems);
+    // The page names who does each; the picture says "the owner", never a person's name (22 Dec 2026).
+    expect(by("Open").map((r) => [r[0], r[3]!.replace(/\bMax\b/g, "the owner").replace(/^Code\b/, "code")])).toEqual(FACTS.goLive.openItems);
   });
 });

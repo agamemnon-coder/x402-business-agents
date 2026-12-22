@@ -10,6 +10,7 @@
 // "Mapped to" and "evidence for", never more: see HONEST_LINE.
 
 import { deriveRules } from "../audit/pack.js";
+import { BADGE_INK, badgeColour } from "../ui/badgeLook.js";
 import { ANOMALY_HELD } from "../policy/anomaly.js";
 import { REFUSED_UNSIGNED } from "../policy/approvals.js";
 import { WEBHOOK_REFUSED } from "../policy/cardHooks.js";
@@ -614,7 +615,7 @@ export function statusCounts(): StatusCount[] {
 export const PALETTE = { violet: "#5996f9", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", sky: "#0ea5e9" } as const;
 
 const badge = (label: string, n: number, colour: string) =>
-  `![${label}: ${n}](https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${n}-${colour.slice(1)}?style=flat-square&labelColor=1f2937)`;
+  `![${label}: ${n}](https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${n}-${badgeColour(colour.slice(1))}?style=flat-square&labelColor=${BADGE_INK})`;
 
 /**
  * The governance dashboard of docs/compliance/README.md, between its dashboard markers (npm run compliance:controls
