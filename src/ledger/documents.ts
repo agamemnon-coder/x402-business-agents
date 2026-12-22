@@ -53,7 +53,7 @@ export function purchaseInvoice(db: DB, inv: DocumentBase & { supplier: string }
   for (const l of inv.lines) {
     const c = codeOf(l, "purchase");
     const vat = vatOn(l.net_cents, l.vat_code);
-    lines.push({ account: l.account, ...side(l.net_cents, "debit"), currency: inv.currency, cost_centre: l.cost_centre, vat_code: l.vat_code, vat_cents: vat, memo: l.memo, doc_ref: inv.doc_ref });
+    lines.push({ account: l.account, ...side(l.net_cents + (c.notClaimed ? vat : 0), "debit"), currency: inv.currency, cost_centre: l.cost_centre, vat_code: l.vat_code, vat_cents: vat, memo: l.memo, doc_ref: inv.doc_ref });
     payable += l.net_cents;
     if (c.reverse) reverseVat += vat;
     else {

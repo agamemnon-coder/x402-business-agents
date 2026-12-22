@@ -24,7 +24,8 @@ import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/s
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { actionsFor } from "../ap/detail.js";
-import { SEEDED_PAID_REASON } from "../ap/books.js";
+import { bookable, SEEDED_PAID_REASON } from "../ap/books.js";
+import { bookedLines, bookingChanges, changeBooking, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
 import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
@@ -49,7 +50,7 @@ import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
 import type { DB } from "../db/open.js";
 import { execute, type Rails } from "../executors/index.js";
-import { verifyLedger } from "../ledger/core.js";
+import { closedThrough, postingDay, verifyLedger } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
 import { fromCents } from "../lib/money.js";
 import { confirmPasskey, activePasskey, openEnrolment, openWindow, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
@@ -3186,6 +3187,24 @@ export class EngineHost {
         return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
+  }
+
+  /** A person who does the books changes a bill's account, cost centre and VAT code (src/ap/changeBooking.ts); then the books follow. */
+  changeBooking(a: { person: string; invoice_id: string; reason: string; lines: BookingLineInput[] }): Promise<{ ok: true; posts_in: string; lines: BookedLine[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try {
+        const out = changeBooking(this.deps.db, a.invoice_id, { by: a.person, actor: "human", reason: a.reason, lines: a.lines }, this.now());
+        await this.settle(null);
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /** How a bill is booked now, and every booking before it; null for an id this company does not have. */
+  booking(a: { invoice_id: string }): BookingView | null {
+    const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
+    if (!inv) return null;
+    return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: inv.doc_kind !== "credit_note" && bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), changes: bookingChanges(db, inv.id) };
   }
 
   /** The invoices a rejection of this one would set free (holds and clone findings that name it), sorted. */
