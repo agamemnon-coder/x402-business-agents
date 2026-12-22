@@ -114,7 +114,9 @@ for (const [w, scheme, lang] of [[390, "light", "en"], [390, "dark", "nl"], [144
   await p.click("#ways [data-act=clear_hold]"); await p.fill("#ho-text", nl ? "vergeleken met de papieren factuur" : "compared it with the paper invoice");
   const F = "#ways .ho-form:not([hidden])";
   await p.click(`${F} .btn.primary`); await p.waitForSelector(`${F}[data-step="2"]`);
-  const signedText = await p.locator(`${F} .ways-rec`).innerText();
+  const exact = p.locator(`${F} .ways-rec`), signedText = (await exact.locator("p").textContent()) ?? "";
+  ok(!(await exact.locator("p").isVisible()) && (nl ? /De precieze woorden/ : /The exact words/).test(await exact.innerText()), `${at}: the exact words are folded where every field is read out of them`);
+  await exact.locator("summary").click(); ok(await exact.locator("p").isVisible(), `${at}: one tap shows them, before the passkey`); await exact.locator("summary").click();
   ok(/due date: read .2026-11-16., now .2026-12-31./.test(signedText) && (await p.locator(`${F} .fx-was li`).count()) === (signedText.match(/: read /g) ?? []).length, `${at}: the fields and the very words that are signed (${signedText})`);
   if (small) { const low = await p.$$eval("#ways .btn", (l) => l.filter((x) => (x as HTMLElement).offsetParent && x.getBoundingClientRect().height < 43.5).map((x) => x.textContent)); ok(!low.length, `${at}: every button can be tapped (${low.join()})`); }
   await see("clear-confirm", F);
