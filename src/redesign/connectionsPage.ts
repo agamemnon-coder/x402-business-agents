@@ -60,7 +60,8 @@ export function demoAnswer(): { paid: { count: number; amount: string }; waiting
   const paid = all.filter((i) => i.status === "paid");
   return { paid: { count: paid.length, amount: eur(paid.reduce((n, i) => n + centsOf(i.total), 0)) }, waiting: all.filter((i) => i.status === "waiting_cfo").map((i) => ({ vendor: i.vendor, amount: eur(centsOf(i.total)) })) };
 }
-const exampleHtml = (a = demoAnswer()) => `<figure class="cx-ask"><p class="q">${esc(AI_EXAMPLE)}</p><p>You paid ${a.paid.count} invoices, ${esc(a.paid.amount)} together. ${a.waiting.length ? `${a.waiting.length === 1 ? "One waits" : `${a.waiting.length} wait`} for your Face ID: ${a.waiting.map((w) => `${esc(w.vendor)}, ${esc(w.amount)}`).join("; ")}.` : "Nothing waits for you."}</p><figcaption>Demo company, made-up data.</figcaption></figure>`;
+const amt = (s: string) => `<span class="amt">${esc(s)}</span>`;
+const exampleHtml = (a = demoAnswer()) => `<figure class="cx-ask"><p class="q">${esc(AI_EXAMPLE)}</p><p>You paid ${a.paid.count} invoices, ${amt(a.paid.amount)} together. ${a.waiting.length ? `${a.waiting.length === 1 ? "One waits" : `${a.waiting.length} wait`} for your Face ID: ${a.waiting.map((w) => `${esc(w.vendor)}, ${amt(w.amount)}`).join("; ")}.` : "Nothing waits for you."}</p><figcaption>Demo company, made-up data.</figcaption></figure>`;
 
 export function connectGroups(cat: ConnectionsCatalogue = connectionsCatalogue("")): { id: string; title: string; line: string; items: SiteConnection[] }[] {
   const all = new Map<string, SiteConnection>([...cat.money, ...cat.connections, ...cat.planned.map((p) => ({ ...p, kind: "planned" as const, record: undefined }))]
@@ -71,26 +72,39 @@ export function connectGroups(cat: ConnectionsCatalogue = connectionsCatalogue("
   return CONNECT_GROUPS.map((g) => ({ id: g.id, title: g.title, line: g.line, items: g.ids.flatMap((id) => all.get(id) ?? []).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)) }));
 }
 
-/** The name without its note in brackets: the state beside it says how far it is. A direct link is
- * not the CSV file of the same name; QuickBooks' link sends nothing yet. */
-const short = (c: SiteConnection) => c.id === "mcp" ? "MCP" : c.id === "a2a" ? "A2A" : c.id === "rest" ? "API" : c.id === "iso20022" ? "ISO 20022 message" : c.id === "awx-codemode" ? "Airwallex sandbox (read only)" : c.name.replace(/ \([^)]*\)$| bills \(.*$/, "") + (["exact", "xero", "xero-runner", "quickbooks"].includes(c.id) ? " link" : "") + (/^.*Sending bills is planned/.test(c.needs) ? " (sign-in only)" : "");
 export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement implied.";
 
-/** Home's compact list: what the reader gets, then each state once with the names that are that far. The rails stand above it, with their scenes. */
-export function connectsHtml(groups = connectGroups()): string {
-  const names = (items: SiteConnection[]) => { const by = new Map<string, string[]>(); for (const c of items) by.set(short(c), [...(by.get(short(c)) ?? []), c.id]); return [...by].map(([n, ids]) => `<span data-conn="${esc(ids.join(" "))}">${t0Name(esc(n))}</span>`).join(", "); };
-  const group = (id: string, more = "") => { const g = groups.find((x) => x.id === id)!; return `<div class="cx-b"><h3>${esc(g.title)}</h3><p>${esc(g.line)}</p>${more}<ul>${ORDER.filter((s) => g.items.some((c) => c.kind === s)).map((s) => `<li><b>${esc(first(STATE_WORDS[s]))}</b> <span>${names(g.items.filter((c) => c.kind === s))}</span></li>`).join("")}</ul>${id === "bank" ? `<p class="cx-more"><a href="${esc(`${REPO_BLOB}${BANK_FILE_DOC}`)}" target="_blank" rel="noopener">How the bank file works</a></p>` : ""}</div>`; };
-  return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap"><h2 id="h-connects">It connects to what you already have.</h2>
-<div class="cx-home"><div>${group("books")}${group("bank")}</div><div>${group("ai", exampleHtml())}</div></div><div class="cx-home cx-also">${group("chat")}${group("developers")}</div>
-<p class="cx-more"><a href="/connections">Every connection, and how far each one is</a></p></div></section>`;
+/** Home's three groups: what the reader gets, and the few names a CFO knows. Their states come from the list above. */
+export const HOME_GROUPS: readonly { id: string; line: string; ids: readonly string[] }[] = [
+  // QuickBooks as its file: its direct link signs in and sends no bill yet.
+  { id: "books", line: "Purser sends each booked bill to the books you already keep.", ids: ["moneybird", "exact", "xero", "quickbooks-csv"] },
+  { id: "bank", line: "You sign a payment, Purser writes the file, and you upload it yourself at your bank.", ids: ["bank-file"] },
+  { id: "ai", line: "Ask the assistant you already use for a report. It can never approve or pay: that takes your Face ID.", ids: ["claude", "chatgpt", "mcp", "a2a", "rest"] },
+];
+const short = (c: SiteConnection) => ({ mcp: "MCP", a2a: "A2A", rest: "API" })[c.id] ?? c.name.replace(/ \([^)]*\)$/, "").replace(/ bills(?: \(.*)?$/, "");
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+/** How far a group is, in one line: each state with its names; the state most of them have comes last, as the rest. */
+export function statusLine(items: readonly SiteConnection[]): string {
+  const by = ORDER.map((s) => items.filter((c) => c.kind === s)).filter((l) => l.length).sort((x, y) => Number(x[0]!.kind === "built, not tested live") - Number(y[0]!.kind === "built, not tested live"));
+  const says = (l: SiteConnection[]) => { const k = l[0]!.kind, many = l.length > 1; return k === "format export" ? (many ? "take a file you import" : "takes a file you import") : `${/^ran/.test(STATE_WORDS[k]) ? "" : many ? "are " : "is "}${STATE_WORDS[k]}`; };
+  if (by.length === 1) return `${first(STATE_WORDS[by[0]![0]!.kind])}.`;
+  return by.map((l, i) => (i === by.length - 1 ? `The rest ${says([l[0]!])}.` : `${listed(l.map(short))} ${says(l)}.`)).join(" ");
 }
-const ASK_CSS = `.cx-ask { margin: 26px 0 30px; padding: 22px 0 20px; border: solid var(--line); border-width: 1px 0; } .cx-ask .q { font-weight: 640; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; color: var(--text); margin: 0 0 10px; } .cx-ask p { margin: 0 0 10px; color: var(--text); } .cx-ask figcaption { font-size: 16px; color: var(--muted); }`;
+
+/** Home's compact part: what the reader gets, the names, and one line on how far they are. The rails stand above it, with their scenes; all the rest is on /connections. */
+export function connectsHtml(groups = connectGroups()): string {
+  const all = new Map(groups.flatMap((g) => g.items.map((c) => [c.id, c] as const)));
+  const block = (h: (typeof HOME_GROUPS)[number]) => { const items = h.ids.flatMap((id) => all.get(id) ?? []); return items.length ? `<div class="cx-b"><h3>${esc(groups.find((g) => g.id === h.id)!.title)}</h3><p>${esc(h.line)}</p><p class="cx-names">${items.map((c) => `<span data-conn="${esc(c.id)}">${esc(short(c))}</span>`).join(", ")}</p><p class="cx-how">${esc(statusLine(items))}</p>${h.id === "ai" ? exampleHtml() : ""}</div>` : ""; };
+  return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap"><h2 id="h-connects">It connects to what you already have.</h2>
+<div class="cx-home">${HOME_GROUPS.map(block).join("")}</div>
+<p class="cx-more"><a href="/connections">Every connection and its state</a></p></div></section>`;
+}
+const ASK_CSS = `.cx-ask .amt { white-space: nowrap; } .cx-ask { margin: 26px 0 30px; padding: 22px 0 20px; border: solid var(--line); border-width: 1px 0; } .cx-ask .q { font-weight: 640; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; text-wrap: balance; color: var(--text); margin: 0 0 10px; } .cx-ask p { margin: 0 0 10px; color: var(--text); } .cx-ask figcaption { font-size: 16px; color: var(--muted); }`;
 export const CONNECTS_CSS = `${ASK_CSS}
-.cx-home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 64px; margin-top: 48px; border-top: 2px solid var(--text); } .cx-also { margin-top: 0; border-top: 1px solid var(--line); }
-.cx-b { padding: 28px 0 34px; } .cx-b + .cx-b { border-top: 1px solid var(--line); } .cx-also .cx-b + .cx-b { border-top: 0; } .cx-b h3 { font-size: 30px; letter-spacing: -.03em; } .cx-also h3 { font-size: 23px; } .cx-b > p { margin: 10px 0 18px; color: var(--muted); max-width: 32em; }
-.cx-b ul { list-style: none; margin: 0; padding: 0; } .cx-b li { display: grid; grid-template-columns: 12.5em minmax(0, 1fr); gap: 2px 20px; padding: 6px 0; font-size: 17px; line-height: 1.45; } .cx-b li b { font-weight: 640; } .cx-b li > span { color: var(--muted); }
-.cx-more { margin: 0; } .cx-more a, .cx-b .cx-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
-@media (max-width: 820px) { .cx-home { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .cx-home > div + div { border-top: 1px solid var(--line); } .cx-also .cx-b + .cx-b { border-top: 1px solid var(--line); } .cx-b h3 { font-size: 26px; } .cx-b li { grid-template-columns: minmax(0, 1fr); padding: 7px 0; } }
+.cx-home { display: grid; grid-template-columns: 4fr 4fr 5fr; gap: 0 56px; margin-top: 48px; border-top: 2px solid var(--text); }
+.cx-b { padding: 28px 0 30px; } .cx-b h3 { font-size: 30px; letter-spacing: -.03em; } .cx-b p { margin: 10px 0 0; max-width: 32em; } .cx-b > p:first-of-type { color: var(--muted); } .cx-b .cx-names { margin-top: 20px; font-weight: 640; } .cx-b .cx-how { margin-top: 2px; font-size: 17px; line-height: 1.45; color: var(--muted); } .cx-b .cx-ask { margin: 24px 0 0; padding-bottom: 0; border-width: 1px 0 0; }
+.cx-more { margin: 0; } .cx-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
+@media (max-width: 1080px) { .cx-home { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .cx-b { padding: 22px 0 24px; } .cx-b + .cx-b { border-top: 1px solid var(--line); } .cx-b h3 { font-size: 26px; } .cx-b .cx-names { margin-top: 12px; } }
 `;
 
 /** What a run showed, in one line, from its record. */

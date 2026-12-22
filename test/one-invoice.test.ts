@@ -34,6 +34,9 @@ describe("one invoice, four agents", () => {
     expect(t).toContain(WHO_DOES_WHAT); expect(WHO_DOES_WHAT).toBe("AI does the work. Code checks the rules. You sign.");
     expect(t).not.toMatch(/only a fallback|just a fallback|encrypt/i);
     if (f.coder.vatOpen) expect(t).toMatch(/VAT code: left for a person/);
+    // The words themselves stand folded; the results, and what the Coder left open, in sight.
+    const open = oneInvoiceHtml().replace(/<details[\s\S]*?<\/details>/g, ""); for (const w of [f.checker.words, f.coder.words, f.payer.words]) expect(open).not.toContain(esc(w));
+    expect(open).toContain("VAT code: left for a person"); expect(open).toContain("From another run"); expect(oneInvoiceHtml()).toContain("<summary>In their own words</summary>");
     expect(t).toMatch(/takes over when no AI answers/); expect(t).toMatch(/test money/i);
     // T:0's part is another run, and says so.
     const l = t0Rail()!; expect(t).toContain(`${l.entries} entries`); expect(t).toMatch(/another run/i);

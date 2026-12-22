@@ -83,7 +83,7 @@ h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.02em; }
 
 /** The last word on every public page: the type, the focus ring, the figures. */
 export const SITE_LAST_CSS = String.raw`
-:where(.card,.pc,details.fold,a,button,input,textarea,select,summary):focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+:where(.card,.pc,details.fold,a,button,input,textarea,select,summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 :root :is(h1, h2, .h-hero, .h-sec) { font-weight: 720 !important; font-stretch: 112%; letter-spacing: -.045em; }
 :root :is(h3, h4) { font-weight: 700 !important; }
 :root :is(b, strong, th, summary, .btn) { font-weight: 640 !important; }
