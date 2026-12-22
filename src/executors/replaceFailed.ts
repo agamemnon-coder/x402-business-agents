@@ -38,6 +38,7 @@ import { notaryRefusal } from "../notary/guard.js";
 import { hubGateRefusal } from "../hub/gate.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
+import { invoiceRefusal } from "../policy/letGo.js";
 import { exclusive } from "../policy/payoutLock.js";
 import { originJson, withOrigin } from "../provenance/origin.js";
 import { floorReasonNow, holdReason as invoiceHold, payeeReason, REFUSED_AT_CREATE } from "./invoicePayment.js";
@@ -186,8 +187,8 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const guard = guardRefusal(db, rail, proposalId, t, now());
   if (guard) return stop("guard", guard);
 
-  // Every hold the executor checks, then the floor on fresh balances, before anything is written.
-  const holdNow = () => (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms));
+  // The invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
+  const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms));
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;

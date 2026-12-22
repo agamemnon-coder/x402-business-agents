@@ -7,8 +7,10 @@
 //   - the execution guard (src/policy/approvals.ts beginExecution) refuses any payment of it, a batch line included,
 //     signed or not, while the hold stands; so does code's approval within the limit (approveWithinLimit);
 //   - the CFO's approval screen shows the match (src/relay/state.ts warnings);
-//   - a payment already under way (EXECUTING, EXECUTED, or FAILED with a payout that may be live) is left alone: never
-//     cancelled blind, never paid twice. The match is audited (ap.clone_not_held) and a person follows it up.
+//   - a payment under way or failed (EXECUTING, FAILED) is held too (joined review of 22 Dec, finding 19): nothing new is
+//     sent, while a payout that may be at the bank is still looked up and adopted, never cancelled blind, never paid
+//     twice (src/policy/letGo.ts, and the executors right before each create). One sent (EXECUTED) is left alone: the
+//     match is audited (ap.clone_not_held) and a person follows it up.
 //
 // A hold ends only by a person: the other invoice rejected (src/ap/pay.ts rejectApInvoice, or the CFO's rejection), or
 // the pair released by a person's recorded word (src/ap/inbox.ts releaseCloneMatch). It only refuses; it never pays.
@@ -47,22 +49,22 @@ export function openCloneHolds(db: DB, invoiceId: string): CloneHold[] {
 }
 
 /**
- * The payment states in which nothing has been sent: a hold stops them. A payment that expired, was closed or replaced
- * but is not yet synced back to its invoice is held too (third review F6), so the invoice does not come back ready.
+ * The payment states a hold can still stop something in: every one but EXECUTED and REJECTED. A payment that expired,
+ * was closed or replaced but is not yet synced back to its invoice is held too (third review F6), so the invoice does
+ * not come back ready; so is one that runs or failed (22 Dec, finding 19), whose next send is a new one.
  */
-const NOT_SENT: ReadonlySet<string> = new Set(["PENDING_APPROVAL", "APPROVED", "EXPIRED", "NEEDS_REAPPROVAL", "SUPERSEDED"]);
+const HOLDABLE: ReadonlySet<string> = new Set(["PENDING_APPROVAL", "APPROVED", "EXECUTING", "FAILED", "EXPIRED", "NEEDS_REAPPROVAL", "SUPERSEDED"]);
 
 /**
  * Records that `invoiceId` (filed for payment as `proposalId`) has the same number and total as another supplier's
- * invoice `otherInvoiceId`. Held when its payment is waiting for the CFO or approved and not begun; left alone, and
- * audited, when it is under way or over. Returns what it did. Idempotent per pair.
+ * invoice `otherInvoiceId`. Held while its payment is not over (HOLDABLE); left alone, and audited, once it was sent. Returns what it did. Idempotent per pair.
  */
 export function placeCloneHold(db: DB, a: { invoiceId: string; otherInvoiceId: string; proposalId: string | null }, now = new Date()): "held" | "under_way" | "already" {
   ensureCloneHoldTables(db);
   if (openCloneHolds(db, a.invoiceId).some((h) => h.other_invoice_id === a.otherInvoiceId)) return "already";
   const p = a.proposalId ? (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposalId) as { status: string } | undefined) : undefined;
-  if (p && !NOT_SENT.has(p.status)) {
-    audit(db, "system", "ap.clone_not_held", a.invoiceId, { invoice_id: a.invoiceId, other_invoice_id: a.otherInvoiceId, proposal_id: a.proposalId, proposal_status: p.status, why: "its payment is under way or over: it is never cancelled blind; a person follows it up" }, now);
+  if (p && !HOLDABLE.has(p.status)) {
+    audit(db, "system", "ap.clone_not_held", a.invoiceId, { invoice_id: a.invoiceId, other_invoice_id: a.otherInvoiceId, proposal_id: a.proposalId, proposal_status: p.status, why: "its payment was sent or is over: it is never cancelled blind; a person follows it up" }, now);
     return "under_way";
   }
   const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_clone_holds").get() as { n: number }).n;

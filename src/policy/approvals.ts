@@ -47,6 +47,7 @@ import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
+import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -762,9 +763,16 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         const vop = vopRefusal(db, terms as unknown as Record<string, unknown>);
         if (vop) throw new Error(`${proposalId}: ${vop}`);
         // Round 7 (second review B3): an invoice this pays that another supplier's invoice copies (the same number and
-        // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts).
-        const clone = cloneHoldRefusal(db, proposalId);
-        if (clone) throw new Error(`${proposalId}: ${clone}`);
+        // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts); nor is one that was
+        // rejected or given back since it was signed (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
+        // the bank is let through to look up and adopt only, as for sanctions above: the executors ask the same again
+        // right before every create and send nothing. A batch has no such ask of its own here, so it stays refused.
+        const held = invoiceRefusal(db, proposalId);
+        if (held) {
+          const lookup = p.status === "FAILED" && CANARY_CHECKED_AT_CREATE.has(String(terms.kind)) && typeof (terms as { transfer_request_id?: unknown }).transfer_request_id === "string" && outsideRecord(db, proposalId);
+          if (!lookup) throw new Error(`${proposalId}: ${held}`);
+          audit(db, "system", CLONE_LOOKUP_ONLY, proposalId, { where: "before execution", reason: `a re-run after an ambiguous answer: lookup and adoption only, no new send (${held})`.slice(0, 300) }, now);
+        }
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).

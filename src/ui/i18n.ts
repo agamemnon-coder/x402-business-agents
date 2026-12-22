@@ -5377,6 +5377,7 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
     ["^the CFO rejected (.+)$", "de CFO wees $1 af"],
     ["^(\\S+) expired; it can be filed again$", "$1 verlopen; hij kan opnieuw worden klaargezet"],
     ["^(\\S+) failed; it can be filed again$", "$1 mislukt; hij kan opnieuw worden klaargezet"],
+    ["^(\\S+) \\S+; it is held as a possible copy of (\\S+) \\((\\S+)\\) until a person decides$", "$1 loopt niet meer; de factuur wordt vastgehouden als mogelijke kopie van $2 ($3) tot een mens beslist"],
     ["^(\\S+) rejected; it can be filed again$", "$1 afgewezen; hij kan opnieuw worden klaargezet"],
   ],
 };

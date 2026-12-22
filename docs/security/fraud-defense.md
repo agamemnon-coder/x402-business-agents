@@ -323,14 +323,15 @@ before or after this one, not rejected and not itself refused as a copy, dated w
 45 by default), with the same number as `invoiceKey` writes it and the same total in the same currency, sends this one
 to a person (`possible_duplicate`, level review, `other_supplier`, naming the other). The fraudster's copy may arrive
 first, so when a new invoice matches, the inbox ([inbox.ts](../../src/ap/inbox.ts) `ingestDocument`) checks the other
-one again (audited `ap.clone_matched`): a ready or held one is held too. It is a number match, so
+one again (audited `ap.clone_matched`): a ready or held one is held too, also when its own PDF cannot be read at that
+moment (`recheckClones`, on what was read before). It is a number match, so
 `clearPossibleDuplicate` never clears it as a twin. Two suppliers' own numbering (the same number, another total) is
 not held.
 
 **An invoice already filed for payment** (second review, B3; [cloneHold.ts](../../src/policy/cloneHold.ts)). The
 inbox's checks are past for it, so the match records a hold (`ap_clone_holds`, audited `ap.clone_held`) when its
-payment waits for the CFO, is approved and not begun, or expired, closed or was replaced and is not yet synced back
-(third review F6). Every match is held, not only the first:
+payment waits for the CFO, is approved and not begun, runs or failed (22 December), or expired, closed or was replaced
+and is not yet synced back (third review F6). Every match is held, not only the first:
 
 - the execution guard (`beginExecution`, `cloneHoldRefusal`) refuses its payment, a batch line too, whoever signed it,
   recorded as a block (`clone_hold`); code never approves it within the limit (`approveWithinLimit`, code `clone`);
@@ -345,8 +346,19 @@ payment waits for the CFO, is approved and not begun, or expired, closed or was 
   or is held (third review F4);
 - a payment that expires or fails goes back to a person (needs review), not to ready, and is not filed again while the
   hold stands (`preparePayment`);
-- a payment under way or over (EXECUTING, EXECUTED, FAILED) is left alone and audited (`ap.clone_not_held`): it is
-  never cancelled blind and never paid twice; a person follows it up.
+- a payment that runs or failed sends nothing new: the executors ask for the hold right before every create at the bank
+  (`invoiceRefusal` in [letGo.ts](../../src/policy/letGo.ts)). One that failed after its send got no answer may be at
+  the bank, so "try again" still looks it up by its request id and adopts exactly that payout (audited
+  `clone.lookup_only`); it is never sent again while the hold stands, never cancelled blind and never paid twice;
+- a payment that was sent (EXECUTED) is left alone and audited (`ap.clone_not_held`); a person follows it up. Should it
+  fail at the bank, it is not replaced while another supplier's invoice names it as a possible copy.
+
+**An invoice that was let go is not paid by "try again"** (22 December; [letGo.ts](../../src/policy/letGo.ts)). A
+payment that failed kept its CFO signature until it expired. When its invoice is given back, that payment is now closed
+with it (NEEDS_REAPPROVAL): paying the invoice is a new proposal and a new signature. The execution guard and the
+executors also ask the invoice itself, and refuse when it was rejected or no longer waits for this payment. A payout
+that may be at the bank keeps its invoice waiting, as before. So does a conversion whose answer was lost, until the
+payment expires. Tests: [ap-let-go-never-paid.test.ts](../../test/ap-let-go-never-paid.test.ts).
 
 **How a hold ends** (second review, B2; third review F2, F3, F5), only by a person:
 
@@ -360,7 +372,10 @@ payment waits for the CFO, is approved and not begun, or expired, closed or was 
   engine's `releaseCopyMatch`; recorded both ways in `ap_duplicate_clearances`, audited `ap.clone_released`; an agent
   is refused and audited `ap.clone_release_refused`);
 - when a hold on a payment the CFO already signed ends, that signature no longer runs (NEEDS_REAPPROVAL): the CFO signs
-  again with the match known, once the invoice is filed again;
+  again with the match known, once the invoice is filed again. One that failed and may be at the bank stays open instead:
+  trying it again looks it up first, and pays once;
+- an invoice of the same supplier that was blocked as a copy of the rejected one is checked again too, and goes to a
+  person (`rejected_before`), never back to ready by itself;
 - the invoices whose holds ended, and those whose finding named the rejected one, are checked again, so an invoice sent
   back to a person after its payment expired is ready again, not stuck; one whose payment went out (EXECUTING,
   EXECUTED, FAILED) is never put back to ready this way.

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
 import { closeAsStale } from "../policy/approvals.js";
+import { outsideRecord } from "../policy/outsideRecord.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
@@ -485,7 +486,7 @@ async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { read
     const inv = apInvoice(db, h.invoice_id);
     for (const pid of new Set([inv?.proposal_id, h.proposal_id].filter((x): x is string => !!x))) {
       const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(pid) as { status: string } | undefined;
-      if (p?.status === "APPROVED") closeAsStale(db, pid, { error: `the hold ${h.hold_id} (a possible copy of ${h.other_invoice_id}) ended after this was signed: the CFO signs it again with the match known` }, {}, now);
+      if (p?.status === "APPROVED" || (p?.status === "FAILED" && !outsideRecord(db, pid))) closeAsStale(db, pid, { error: `the hold ${h.hold_id} (a possible copy of ${h.other_invoice_id}) ended after this was signed: the CFO signs it again with the match known` }, {}, now);
     }
   }
   await recheckUnsent(db, deps, ended.map((h) => h.invoice_id));
