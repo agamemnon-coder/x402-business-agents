@@ -1950,7 +1950,8 @@ async function chatCard(){
       const val=el('input','field');val.id='chat-'+p;val.type='url';val.maxLength=500;val.autocomplete='off';val.placeholder=t('cs.chat.ph.'+p);
       const save=btn(h?t('cs.chat.replace'):t('cs.chat.save'),'primary','scan-face');
       save.onclick=async()=>{if(!val.value.trim())return;save.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'POST',body:{url:val.value.trim()}});out.replaceChildren(note(t('cs.chat.saved'),'ok'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
-      const line=[el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),' ',el('b','',t('cs.chat.name.'+p)),h?el('span','mono',' · '+h.host):null];
+      // 22 Dec 2026: the name first, then its state ("Slack: not set").
+      const line=[el('b','',t('cs.chat.name.'+p)+':'),' ',el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),h?el('span','mono',' · '+h.host):null];
       const acts=[];
       if(h){const test=btn(t('cs.chat.test'),'','zap');test.onclick=async()=>{test.disabled=true;try{const o=await api('/v1/chat-hooks/'+p+'/test',{method:'POST'});out.replaceChildren(note(o.delivered?t('cs.chat.test_ok'):t('cs.chat.test_failed',{status:o.status}),o.delivered?'ok':'bad'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{test.disabled=false}};
         const rm=btn(t('cs.remove'),'danger','x');rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};acts.push(test,rm)}
@@ -2235,8 +2236,11 @@ async function connectionsView(q,one){
     return;
   }
   const cat=await api('/v1/connections');await connState().catch((e)=>{if(e instanceof Expired)throw e});
+  // Which bank this company's payments really run on (the footer says the same): the engine's own test bank, the
+  // Airwallex sandbox beside it while its Airwallex actions are on, or, without the engine, the Airwallex sandbox.
+  let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}
   const grid=el('div','card panel connections');grid.id='connections';
-  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
+  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
   view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);
   scrollToAt(q);
   // Accounts the company already has, connected by OAuth (docs/real-customers.md): only when the cloud offers it. The

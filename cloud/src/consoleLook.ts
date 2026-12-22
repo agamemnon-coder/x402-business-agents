@@ -376,6 +376,9 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections details.cx-fold .cx-g.sub:first-of-type > .cx-gh { margin-top: 2px; }
 #view .connections p.cx-hub { margin: 22px 0 0; font-size: 14px; }
 #view .connections details.cx-other { margin-top: 10px; }
+/* A set-up card's closing note keeps the normal space from the fields above it. */
+#view .card.panel > :is(p[class^="note-"]):last-child { margin-top: 16px; }
+#view .connections .cx-st.s-unused i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
 /* A product's ways in, in its view: each with its own status and button. */
 #view .connections ul.cx-ways { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
 #view .connections li.cx-way { border-top: 1px solid var(--border); padding-top: 10px; }

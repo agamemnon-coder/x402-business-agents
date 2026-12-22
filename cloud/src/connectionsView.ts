@@ -59,6 +59,8 @@ const CX_MINE={api_keys:{icon:'key-round',to:'#/settings?at=keys'},mcp:{logos:['
 const CX_PRODUCTS=${JSON.stringify(CONNECTION_PRODUCTS.map((p) => [p.id, p.name, p.ids]))};
 // Your AI: these first; the others, never tried live, in one closed fold that says so.
 const CX_AI_FIRST=['mcp','claude','chatgpt'];
+// A row's title without the catalogue's "(API)": the row's status and details say how it connects.
+const cxName=(n)=>String(n||'').replace(/ \(API\)$/,'');
 function cxGroup(id){for(const [k,ids] of [...CX_GROUPS,...CX_MORE])if(ids.includes(id))return k;return 'dev'}
 function connectionsViewOf(cat,t,tk,el,o){
   o=o||{};const mine=o.mine||null;
@@ -80,8 +82,8 @@ function connectionsViewOf(cat,t,tk,el,o){
   const facts=(x)=>[el('p','',x.what),x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null,refs(x)];
   const row=(it)=>{
     const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
-    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',x.name),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
-      el('span','cx-sts',[said(st)]),el('div','cx-act',[o.action?o.action(x):null])]);
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',cxName(x.name)),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
+      el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
     return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
   // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
   const product=([pid,name,ids])=>{
@@ -108,7 +110,8 @@ function connectionsViewOf(cat,t,tk,el,o){
       return keep(el('li','cx-row',[tile(r.id,c.logos,c.icon,c.letters),el('div','cx-tx',[el('b','',name),r.detail?el('span','cx-short',r.detail):null]),
         el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
   kids.push(connSec);
-  const groupNote={ai:t('cs.cx.ai_line'),bank:t('cs.cx.bank_line')};
+  // Your bank says the bank this company's payments really run on (o.bank, the footer's own choice).
+  const groupNote={ai:t('cs.cx.ai_line'),bank:t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line')};
   const sections=[],folds=[];
   const group=(k,sub)=>{
     const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));

@@ -185,10 +185,12 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   };
   const rows = (card: Node) => find(card, (n) => n.tag === "li" && n.cls.startsWith("cx-row"));
   const nameOf = (li: Node) => find(li, (n) => n.tag === "b").map(text)[0];
-  const rowOf = (card: Node, name: string) => rows(card).find((li) => nameOf(li) === name)!;
+  // A row shows the catalogue's name without its "(API)" (22 Dec 2026).
+  const rowOf = (card: Node, name: string) => rows(card).find((li) => nameOf(li) === name.replace(/ \(API\)$/, ""))!;
   /** A way in of a product row (Xero, Exact Online, QuickBooks Online), by its catalogue name. */
   const wayOf = (card: Node, name: string) => find(card, (n) => n.tag === "li" && n.cls === "cx-way").find((li) => nameOf(li) === name);
-  const statusOf = (li: Node) => find(li, (n) => n.cls.startsWith("cx-st ")).map(text);
+  /** The status said on a row (or on a product's way in), not those folded in its details. */
+  const statusOf = (li: Node) => find(li.kids.find((k): k is Node => typeof k !== "string" && (k.cls === "cx-sts" || k.cls === "cx-wh"))!, (n) => n.cls.startsWith("cx-st ")).map(text);
   // 22 Dec 2026 (the owner: "clean, like Cloudflare's dashboard"): the catalogue's labels, said plainly.
   const SAID: Record<string, string> = { live: "Works", sandbox: "Works with test data", testnet: "Works with test data", "built, run once in a sandbox": "Works with test data", "format export": "File only", "built, not tested live": "Built, not tried live yet", planned: "Planned" };
   const everything = [...all, ...cat.planned.map((p) => ({ ...p, kind: "planned", record: undefined as string | undefined, company: [] as string[] }))];
@@ -284,6 +286,24 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(find(card, (n) => n.tag === "button").map((b) => text(b))).toEqual(["Make a key"]);
   });
 
+  it("says the bank this company's payments really run on, and never lets Airwallex read as used where they do not", () => {
+    const bankNote = (card: Node) => text(find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your bank")!.kids.find((k) => typeof k !== "string" && k.cls === "sub cx-gn") as Node);
+    const awx = (card: Node) => statusOf(rowOf(card, "Airwallex"));
+    expect(bankNote(render("en"))).toBe("Today Purser pays from the Airwallex sandbox, with test money only.");
+    expect(awx(render("en"))).toEqual(["Works with test data"]);
+    const test = render("en", { bank: "test" });
+    expect(bankNote(test)).toBe("This company's payments run on Purser's own test bank, with test money. Nothing is sent to Airwallex.");
+    expect(awx(test)).toEqual(["Works with test data", "Not used by this company yet"]);
+    const both = render("en", { bank: "both" });
+    expect(bankNote(both)).toBe("This company's payments run in the Airwallex sandbox or on Purser's own test bank, with test money only.");
+    expect(awx(both)).toEqual(["Works with test data"]);
+    // The console asks which: the engine's test bank, with the Airwallex sandbox beside it while its actions are on.
+    expect(consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" })).toContain("let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}");
+    // A row's title drops the catalogue's "(API)"; the hub link claims no more than it has.
+    expect(rows(render("en")).map(nameOf).filter((n) => /\(API\)$/.test(n ?? ""))).toEqual([]);
+    expect(MESSAGES.en["cs.cx.hub"]).toBe("All connections, with guides");
+  });
+
   it("says each row's work in at most eight words, in English and in Dutch", () => {
     for (const lang of ["en", "nl"] as const) for (const id of [...everything.map((c) => c.id), ...CONNECTION_PRODUCTS.map((p) => `p.${p.id}`)]) {
       const w = (MESSAGES[lang] as Record<string, string>)[`cs.cx.short.${id}`];
@@ -336,13 +356,13 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     const html = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "in.cloud.test" });
     expect(html).toContain(CONNECTIONS_VIEW_JS.trim());
     expect(html).toContain('<a href="#/connections" data-tab="connections" data-t="cs.nav.connections">Connections</a>');
-    const page = html.slice(html.indexOf("async function connectionsView(q){"), html.indexOf("// --- The router"));
+    const page = html.slice(html.indexOf("async function connectionsView(q,one){"), html.indexOf("// --- The router"));
     expect(page).toContain("api('/v1/connections')");
     expect(page).toContain("api('/v1/connections/mine')");
     expect(page).toContain("connectionsViewOf(cat,t,tk,el,{mine:");
     for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard()", "chatCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
     // 22 Dec 2026 (the owner): each form in its own view, opened from its row; none on the overview; an old ?at= link lands on its form.
-    expect(page).toContain("const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx'];");
+    expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx'];");
     expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");
     expect(page).toContain("if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}");
     expect(page).toContain("view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);");
