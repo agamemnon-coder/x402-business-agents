@@ -693,7 +693,7 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?
 // with it. A sync push can no longer bring a credential at all.
 
 /** Starts one person's enrolment: its secret is returned once; single use, 30 minutes. */
-export async function startEnrolment(db: TenantDb, caller: Caller, userId: string, now: Date): Promise<{ enrolment_id: string; token: string; expires_at: string }> {
+export async function startEnrolment(db: TenantDb, caller: Caller, userId: string, now: Date): Promise<{ enrolment_id: string; token: string; expires_at: string; accounts_unlinked?: string[] }> {
   const person = await db.one<{ role: Role; erased_at: string | null }>("users", { id: userId });
   if (!person || person.erased_at) throw new AuthError(403, `no person ${userId} in this company`);
   if ((await db.one<{ deactivated_at: string | null }>("people_access", { user_id: userId }))?.deactivated_at) throw new AuthError(403, `${userId} is deactivated: an owner reactivates them first`);
@@ -716,18 +716,29 @@ export async function startEnrolment(db: TenantDb, caller: Caller, userId: strin
   // enrolment): the caller is still live, and for an owner's passkey asked by anyone but a signed-in owner, still no
   // owner has one.
   const byOwner = caller.kind === "session" && caller.role === "owner";
+  // No passkey yet: whoever accepted the earlier invite with an account may be somebody else who saw its link (review of
+  // 22 Dec 2026). A new invite starts over: the accounts linked by the earlier one stop signing in, and their sessions
+  // end. Someone with a passkey keeps their accounts: an owner removes one with DELETE /v1/users/{id}/identities/{provider}.
+  const linked = (await db.count("credentials", { user_id: userId })) ? [] : (await db.select<{ provider: string }>("identity_links", { user_id: userId }, { order: ["provider"] })).map((l) => l.provider);
   const ownerByOther = person.role === "owner" && !byOwner && !recovery;
   try {
     // A new enrolment for a person cancels their unused ones (red team round 5: a re-invite left the first link working).
     await db.apply([db.callerGuard(caller, iso), ...(ownerByOther ? [db.noOwnerPasskeyGuard(iso)] : []),
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      ...(linked.length ? [
+        db.delete("identity_links", { user_id: userId }),
+        { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [db.tenantId, userId] },
+        db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "identity.unlinked", actor: caller.principal, detail_json: JSON.stringify({ person: userId, providers: linked, why: "a new invite" }) }),
+      ] : []),
+      // An acceptance of an earlier invite that is open at a provider cannot finish afterwards (its invite is cancelled too).
+      { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ? AND purpose = 'invite'", params: [db.tenantId, userId] },
       db.insert("enrolments", { id, user_id: userId, token_sha256: await sha256Hex(token), created_by: caller.principal, created_by_kind: caller.kind,
         created_by_user: caller.user, by_owner: byOwner ? 1 : 0, recovery: recovery ? 1 : 0, created_at: iso, expires_at })]);
   } catch (e) {
     if (e instanceof WriteConflict) throw new AuthError(403, "the caller was revoked meanwhile, or an owner now has a passkey: only a signed-in owner may enrol an owner's passkey");
     throw e;
   }
-  return { enrolment_id: id, token, expires_at };
+  return { enrolment_id: id, token, expires_at, ...(linked.length ? { accounts_unlinked: linked } : {}) };
 }
 
 /** Finishes an enrolment: the secret matches, it is unused and unexpired, and the new passkey signed the secret. */

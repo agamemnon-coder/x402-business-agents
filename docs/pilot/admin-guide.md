@@ -21,7 +21,11 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Each of these (and the access review) asks for your passkey again, is told to every owner and recorded as a
   security event (Settings → Security events; `person.deactivated`, `person.reactivated`, `person.role_changed`).
 - Review access regularly: the People table shows each person's last sign-in and status (active, invited,
-  deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys and status.
+  deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys, status
+  and linked accounts.
+- An invite that somebody else used first: press **Invite** again. A person without a passkey starts over: the account
+  linked with the first invite stops signing in and its sessions end. For a person who has a passkey, press
+  **Passkeys** on their row and remove the Google, Microsoft, GitHub or Apple account that is not theirs.
 
 **Menu.** A pilot company's menu has a Pilot group: Pilot programme, Sandbox and Onboarding progress (which checklist
 steps your records show done, and what each open one still lacks). Receivables, Agents and Tokenisation are not part of

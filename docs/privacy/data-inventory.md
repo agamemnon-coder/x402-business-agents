@@ -57,7 +57,7 @@ tables are also made by their module on first use.
 | `enrolments` | Invites: who, when, a hash of the secret | Personal: account management | Contract (b) | Until used or cancelled; row until the purge | Cancelled at erasure and offboarding; deleted at the purge |
 | `api_keys` | Key name, scopes, hash of the secret, who made it | Personal (who made it) | Contract (b) | Revoked keys stay as a record until the purge | Revoked at erasure and offboarding; deleted at the purge |
 | `recovery_requests` | Owner recovery by two platform admins: the owner's id, the admins' key ids, the check made | Personal (ids), security | Security (f) | Unapproved: a day after expiry. Approved: a year | Daily job `pruneRecoveryRequests`; deleted at offboarding and the purge |
-| `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; for a sign-in with an account also a keyed hash of the network it started from) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
+| `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
 | `oauth_connections`, `books_connections` | The company's connected accounts (tokens sealed, encrypted) | Credentials | Contract (b) | While connected | Deleted at disconnection, closing and offboarding |
 
 ### Bookkeeping (statutory)
@@ -183,7 +183,7 @@ The secrets the database holds, and how (30 November):
 | The webhook's signing secret | `webhooks.secret` | Sealed, the same scheme ([cloud/src/sealedFields.ts](../../cloud/src/sealedFields.ts)) |
 | Alert targets: phone numbers, e-mail addresses, Slack and Teams URLs, ntfy topic URLs | `alert_targets.target` | Sealed |
 | Slack and Teams incoming-webhook URLs | `chat_hooks.url` | Sealed |
-| A sign-in with Google, Microsoft, GitHub or Apple under way: its nonce and PKCE verifier | `oidc_states.nonce`, `oidc_states.verifier` | Plain text, good for ten minutes: deleted when used, or once expired at the next sign-in start |
+| A link or an accepted invite with Google, Microsoft, GitHub or Apple under way: its nonce and PKCE verifier | `oidc_states.nonce`, `oidc_states.verifier` | Plain text, good for ten minutes: deleted when used, or once expired at the next sign-in start |
 | The company's webhook URL | `webhooks.url` | Plain text: shown to the owners (`GET /v1/webhook`). A receiver that puts a token in its own URL has it held in plain text; the signature, under the sealed secret, is what proves an event came from Purser |
 
 A sealed value is AES-256-GCM with a fresh IV under the Worker secret `OAUTH_TOKEN_KEY` (never in the database), bound

@@ -35,6 +35,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
   "security_key.added": "A security key was added",
+  "security_key.removed": "A security key was removed by its own person",
   "security_settings.tightened": "A security setting was tightened",
   "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
   "recovery.requested": "An owner recovery was requested",
@@ -78,6 +79,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "pilot.ended": "Your Purser pilot has ended",
   "pilot.closed": "Your Purser pilot is closed and its data will be deleted",
   "identity.linked": "An account was linked to a person's sign-in",
+  "identity.unlinked": "An account linked to a person's sign-in was removed",
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
@@ -110,7 +112,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
-      const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey or key there. A new or recovered approval key approves nothing before its cooling-off ends.\nThis notice approves nothing and carries no link.`;
+      const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey, the key or the linked account there. A new or recovered approval key approves nothing before its cooling-off ends.\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email) continue;
         const key = `${out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;

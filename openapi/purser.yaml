@@ -2380,7 +2380,7 @@ paths:
       operationId: unlinkIdentity
       tags:
         - Access
-      summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more."
+      summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more, and your other sessions end (the one asking goes on)."
       parameters:
         - name: provider
           in: path
@@ -4587,7 +4587,7 @@ paths:
       operationId: listUsers
       tags:
         - Access
-      summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count) and deactivated_at (null: active); paginated (limit, cursor)."
+      summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count), their linked accounts (linked_accounts: the providers) and deactivated_at (null: active); paginated (limit, cursor)."
       security:
         - bearer:
             - admin
@@ -4633,7 +4633,7 @@ paths:
       operationId: getAccessReviewCsv
       tags:
         - Company
-      summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys and their status (active, invited, deactivated, erased)."
+      summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys, their linked accounts and their status (active, invited, deactivated, erased)."
       security:
         - session:
             - admin
@@ -4769,7 +4769,7 @@ paths:
       operationId: startPasskeyEnrolment
       tags:
         - Access
-      summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG."
+      summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG. A person without a passkey starts over: accounts linked with an earlier invite stop signing in and their sessions end (accounts_unlinked names them)."
       parameters:
         - name: id
           in: path
@@ -4836,6 +4836,41 @@ paths:
           schema:
             type: string
         - name: credential
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/identities/{provider}":
+    delete:
+      operationId: removeUserIdentity
+      tags:
+        - Access
+      summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, and all of the person's sessions end. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: provider
           in: path
           required: true
           schema:
@@ -6530,7 +6565,7 @@ paths:
       operationId: revokeApprovalKey
       tags:
         - Engine (payments)
-      summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so."
+      summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off; one's own security key (the second key of high-risk payments) at any time. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so."
       parameters:
         - name: credential
           in: path
@@ -6666,7 +6701,7 @@ paths:
       operationId: approveProposal
       tags:
         - Engine (payments)
-      summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held."
+      summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. The key must be the signed-in person's own: another person's, or one with nobody on record, is refused (403 not_your_key) and nothing is stored. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held."
       parameters:
         - name: id
           in: path
