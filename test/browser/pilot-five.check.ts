@@ -201,6 +201,7 @@ async function walk(width: number, prf: boolean, lost: boolean): Promise<void> {
     await step.getByText(COPY.late).waitFor({ timeout: 30_000 });
     const late = await step.innerText();
     ok(asks === 1 && ![COPY.notRefused, COPY.refused, COPY.paid].some((w) => late.includes(w)), `${tag}: past their time: not paid, and no word that the change got through (${asks} payment call)`);
+    ok(await step.locator(".seal-slot canvas, .seal-slot svg").count() > 0, `${tag}: past their time: the seal of what was signed is drawn, not an empty box`);
     await shot(page, `pilot-4-late-${tag}`);
     await page.unroute("**/v1/engine/proposals/*/pay");
     await step.locator(".card .x").last().getByRole("button", { name: COPY.pick }).click();

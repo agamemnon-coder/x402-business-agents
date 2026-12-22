@@ -471,7 +471,7 @@ function step4(){
         const one=await api('POST',at+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
         const cent=oneCentResult(one.status,one.json.outcome),refused=cent==='refused';
         // Past their time (signed, then left open for a quarter of an hour): nothing was paid, and the copy is made again.
-        if(cent==='late'){said(card,C.notPaid,C.late,true);card.lastChild.append(btn('',C.pick,()=>copy(i)));return}
+        if(cent==='late'){said(card,C.notPaid,C.late,true);card.lastChild.append(btn('',C.pick,()=>copy(i)));try{PurserSeal.slots(card)}catch(e){}return}
         const oneWord=refused?C.refused:cent==='unknown'?C.oneUnknown:C.notRefused;
         card.append(el('div','x w1',[refused&&one.json.sent_sha256?sealSlot(prop.terms_sha256,'refused','passkey',one.json.sent_sha256):null,el('div','',[el('b','',oneWord),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),refused?el('span','st w1',[icon('hold'),'Refused']):null]));
         const paid=await api('POST',at+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
