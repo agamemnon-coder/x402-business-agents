@@ -34,7 +34,7 @@ import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, isTombstoneName, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, isTombstoneName, legalHold, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { filesAtRest } from "./sealedFilesView.js";
@@ -1965,7 +1965,7 @@ export const ROUTES: Route[] = [
       throw e;
     }
   } },
-  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for an owner whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, hasScope(c.caller!.scopes, "admin"), c.url.searchParams.get("lang") === "nl")) },
+  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who processes it (the register the compliance documents use), how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl")) },
   { method: "GET", path: "/v1/records/digests", summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
     const tenantId = c.caller!.tenantId;
     return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_ready: mailReady(c.env), mail_on: mailReady(c.env) && await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });
@@ -2140,6 +2140,7 @@ export const ROUTES: Route[] = [
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
   ...engineRoutes<Ctx>({ json, err, body, optionalBody, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
+    legalHold: (c) => legalHold(c.env.sql, c.caller!.tenantId),
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: async (c, route, proposal) => {
       // The platform freeze (./platformFreeze.ts): an approval passes only of a policy change that only tightens.

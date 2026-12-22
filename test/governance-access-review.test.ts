@@ -135,6 +135,15 @@ describe("the review and its sign-off", () => {
     await remindDueReviews(env, new Date(c.clock.now.getTime() + 92 * DAY));
     expect(await dueOf(A.id)).toBe(1);
   });
+
+  it("a company whose rows cannot be read is passed by; the next one is told all the same (review a6246)", async () => {
+    const real = c.env.sql;
+    const broken = { ...real, first: (q: string, p?: unknown[]) => ((p ?? []).includes(A.id) ? Promise.reject(new Error("bad row")) : real.first(q, p as never)), all: (q: string, p?: unknown[]) => ((p ?? []).includes(A.id) ? Promise.reject(new Error("bad row")) : real.all(q, p as never)) } as typeof real;
+    const told = await remindDueReviews({ sql: broken }, new Date(c.clock.now.getTime() + 400 * DAY));
+    expect(told).toBe(1);
+    const dueOf = async (t: string) => (await real.all("SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'access_review.due'", [t])).length;
+    expect([await dueOf(A.id), await dueOf(B.id)]).toEqual([0, 1]);
+  });
 });
 
 describe("someone removed is out at once", () => {

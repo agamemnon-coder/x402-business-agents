@@ -34,13 +34,14 @@ function dossierLines(d,t,ma,dy){
   // Who signed: the person and the passkey, and whether the signature stands now as the execution guard checks it.
   const signed=persons.map((a)=>{const pk=(a.passkeys||[])[0];return t(a.decision==='REJECTED'?'cs.dos.rejected_by':'cs.dos.signed_by',{who:String(a.approver||''),key:pk&&pk.label?String(pk.label):t('cs.dos.passkey'),at:human(String(a.at||''))})});
   out.push([t('cs.dos.who'),signed.length?signed.join(' · ')+(persons.some((a)=>a.decision!=='REJECTED')?' '+t(d.signature&&d.signature.verifies?'cs.dos.sig_ok':'cs.dos.sig_not'):''):code?t('cs.dos.by_code'):t('cs.dos.nobody')]);
-  // What happened: one true sentence per status. Paid only on the bank's PAID; the reason a payment was stopped from
+  // What happened: one true sentence per status. Paid only on the bank's PAID; a bank file (FILED) is made, not sent:
+  // the company uploads it at its own bank, and only its statement says it was paid (review a6246, M3); the reason a payment was stopped from
   // the engine's own rationale (payment.rationale refused), else the last step of the guard.
   const tr=((d.rail||{}).transfers||[])[0]||null,steps=((d.checks||{}).guard||[]),last=steps.length?steps[steps.length-1]:null;
   const rat=((d.audit||{}).rows||[]).filter((r)=>r&&r.event==='payment.rationale').pop();
   const why=human(String((rat&&rat.payload&&rat.payload.refused)||(last&&(last.detail||last.event))||'').slice(0,160));
   const bank=String(tr&&tr.status||'');const st=String(p.status||'');
-  const what=st==='EXECUTED'?(bank==='PAID'?t('cs.dos.paid',{amount:money(p.currency,p.amount)}):bank==='FAILED'||bank==='CANCELLED'?t('cs.dos.bank_failed',{status:bank,why:tr&&tr.failure_reason?said(tr.failure_reason):''}).trim():t('cs.dos.sent',{status:bank||t('cs.dos.no_word')}))
+  const what=st==='EXECUTED'?(bank==='PAID'?t('cs.dos.paid',{amount:money(p.currency,p.amount)}):bank==='FILED'?t('cs.dos.filed'):bank==='FAILED'||bank==='CANCELLED'?t('cs.dos.bank_failed',{status:bank,why:tr&&tr.failure_reason?said(tr.failure_reason):''}).trim():t('cs.dos.sent',{status:bank||t('cs.dos.no_word')}))
     :st==='APPROVED'?t('cs.dos.approved'):st==='EXECUTING'?t('cs.dos.executing'):st==='PENDING_APPROVAL'?t('cs.dos.waiting'):st==='REJECTED'?t('cs.dos.not_paid')
     :st==='EXPIRED'?t('cs.dos.expired'):st==='SUPERSEDED'?t('cs.dos.superseded'):st==='NEEDS_REAPPROVAL'?t('cs.dos.reapprove'):t('cs.dos.held',{why:why||st});
   out.push([t('cs.dos.outcome'),what]);

@@ -115,7 +115,7 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
-import { contactPerson, eraseContactPerson, type ContactPerson } from "../policy/callbackVerify.js";
+import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
@@ -1221,7 +1221,7 @@ export class EngineHost {
   }
 
   /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
-  callbackContactErase(a: { by: string; contact_id: string }): Promise<{ ok: true; erased: string[] } | { ok: false; code: "not_found" | "kept"; reason: string }> {
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure> {
     return this.act(async () => eraseContactPerson(this.deps.db, a.contact_id, a.by, this.now()));
   }
 

@@ -132,6 +132,21 @@ company made since then is recorded in D1 (`engine_placements`, jurisdiction `eu
 jurisdiction; a company made before has no row and keeps the object it has, outside any jurisdiction, until it is moved
 (an export into a new EU object; not done yet).
 
+Two of its tables hold a person's data beside the books (22 December 2026):
+
+| Table | What | Kept | Erased or deleted by |
+|---|---|---|---|
+| `supplier_contacts` | A supplier's contact person: a phone number or an e-mail address (separate rows), where an owner took it from (`source`, `source_ref`), when | While the company uses Purser; the contact's own rows until they ask | The owner: export `GET /v1/engine/supplier-contacts/{id}/export`, erasure `POST /v1/engine/supplier-contacts/{id}/erase` (refused while a signed call-back names them, and under a legal hold). Two numbers are one person's only when their last nine digits match and neither names another country. What stays after an erasure: the invoices that carry the number (bookkeeping, encrypted), in the audit log a plain SHA-256 of the number's last nine digits (`callback.contact_added`, part of the chain, and short enough to be guessed back), and a verified payee change's own sentence (`payee.change_verified`, also in the signed terms) |
+| `bank_files` | The SEPA file (pain.001) made for the company's own bank: the payee's name and IBAN, the amount, the terms' SHA-256 | With the books | The engine's wipe at the purge. Not encrypted by Purser (Cloudflare encrypts it at rest); a second request gives back the same bytes |
+
+What "Your data" in the portal says (Records, Your data; `cloud/src/yourData.ts`) is made from the same lists the purge
+and the sealing use: who processes it, how long each kind stays (backups included: D1 Time Travel and the engines'
+point-in-time recovery, 30 days), what outlives the purge (`KEPT_PAST_PURGE`, a row each), what an erasure never touches
+(a name stays where it signed: the engine's approvals, `payment.rationale`, `signed_by` in the monthly reports; only the
+account becomes a pseudonym), and what is encrypted with the company's own key: `tenant_deks`, `sealed_files` and
+`engine_file_keys`, which the purge deletes before the files themselves, so a copy left anywhere no longer opens.
+Encrypted with the company's own key; Purser can open them to do its work; not end to end.
+
 ## Purser Cloud: logs
 
 The Worker writes one log line per request and per security event: the route's pattern (never the URL or its query),

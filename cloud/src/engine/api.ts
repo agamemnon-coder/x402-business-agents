@@ -15,7 +15,7 @@ import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/
 import type { SecurityArea, SecurityChange } from "../../../src/policy/securitySettings.js";
 import type { MoneySli } from "../../../src/ops/moneySli.js";
 import type { CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
-import type { ContactPerson } from "../../../src/policy/callbackVerify.js";
+import type { ContactErasure, ContactPerson } from "../../../src/policy/callbackVerify.js";
 export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
@@ -318,7 +318,7 @@ export interface EngineApi {
   /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
   callbackContactExport(contactId: string): Promise<ContactPerson | null>;
   /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */
-  callbackContactErase(a: { by: string; contact_id: string }): Promise<{ ok: true; erased: string[] } | { ok: false; code: "not_found" | "kept"; reason: string }>;
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure>;
   /** A call-back task opened for a new or changed account (its id in the queue), on a contact from before the change. */
   callbackOpen(a: { by: string; account: string; contact_id?: string }): Promise<{ ok: true; task: CallbackTaskView } | { ok: false; code: "not_found" | "conflict"; reason: string }>;
   /** The statement the person's passkey signs for this outcome now, its challenge, and the person's own keys to sign with. */

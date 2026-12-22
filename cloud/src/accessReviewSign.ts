@@ -14,6 +14,7 @@
 import { randomToken, sha256Hex } from "./crypto.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { ACCESS_REVIEW_TAG, accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
+import { logEvent } from "./log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { accessReview, type AccessRow } from "./people.js";
 import type { Sql } from "./store.js";
@@ -156,16 +157,21 @@ export async function signOff(env: OwnerNoticeEnv, a: { tenantId: string; userId
 export async function remindDueReviews(env: OwnerNoticeEnv, now: Date): Promise<number> {
   const tenants = await env.sql.all<{ id: string }>("SELECT id FROM tenants WHERE closed_at IS NULL ORDER BY id").catch(() => env.sql.all<{ id: string }>("SELECT id FROM tenants ORDER BY id"));
   let told = 0;
+  // Each company on its own (review a6246): one whose rows cannot be read is logged and passed by, the others are told.
   for (const { id } of tenants) {
-    const last = await lastSignOff(env.sql, id);
-    const due = await dueAt(env.sql, id, last);
-    if (Date.parse(due) > now.getTime()) continue;
-    // The due notice itself is the lasting marker (a security event, kept with the company): once per due date, however
-    // often the job runs and whatever the housekeeping clears.
-    const before = await new TenantDb(env.sql, id).select<{ detail_json: string }>("security_events", { kind: DUE_KIND }, { order: ["at"], desc: true, limit: 20 });
-    if (before.some((r) => { try { return (JSON.parse(r.detail_json) as { due?: unknown }).due === due; } catch { return false; } })) continue;
-    await tellEveryOwner(env, id, { kind: DUE_KIND, actor: "purser", hook: "security.access_review_due", detail: { due, last_signed: last?.at ?? null, where: "Records, Access" }, say: "The access review is due: look at who can reach the company and sign it off (Records, Access)." }, now);
-    told++;
+    try {
+      const last = await lastSignOff(env.sql, id);
+      const due = await dueAt(env.sql, id, last);
+      if (Date.parse(due) > now.getTime()) continue;
+      // The due notice itself is the lasting marker (a security event, kept with the company): once per due date, however
+      // often the job runs and whatever the housekeeping clears.
+      const before = await new TenantDb(env.sql, id).select<{ detail_json: string }>("security_events", { kind: DUE_KIND }, { order: ["at"], desc: true, limit: 20 });
+      if (before.some((r) => { try { return (JSON.parse(r.detail_json) as { due?: unknown }).due === due; } catch { return false; } })) continue;
+      await tellEveryOwner(env, id, { kind: DUE_KIND, actor: "purser", hook: "security.access_review_due", detail: { due, last_signed: last?.at ?? null, where: "Records, Access" }, say: "The access review is due: look at who can reach the company and sign it off (Records, Access)." }, now);
+      told++;
+    } catch (e) {
+      logEvent("error", "access_review_reminder_failed", { tenant: id, error: e instanceof Error ? e.message : String(e) }, now);
+    }
   }
   return told;
 }

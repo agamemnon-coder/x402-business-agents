@@ -86,7 +86,11 @@ describe("the digest", () => {
     expect(d.paid.map((p) => [p.invoice, p.signed_by, p.how])).toEqual([["AP-0001", "Clara Jansen", "passkey"], ["AP-0002", "Purser's code", "code"]]);
     expect(d.paid_total).toEqual({ EUR: "1970.50" });
     expect(d.held).toEqual([expect.objectContaining({ invoice: "AP-0003", why: "the bank account changed since the last payment" })]);
-    expect(d.limits).toEqual([expect.objectContaining({ subject: "Pay alone up to (EUR)", value: "0 → 250.00" })]);
+    // No signature of P-9 on record: said so (null), never a blank that reads as nobody.
+    expect(d.limits).toEqual([expect.objectContaining({ subject: "Pay alone up to (EUR)", value: "0 → 250.00", by: null })]);
+    // Its passkey approval on record: the signer is named.
+    await auditRow(A, "2026-11-03T07:59:00Z", "human", "proposal.approved", "P-9", { approver: "Clara Jansen", method: "passkey", terms_sha256: "b".repeat(64) });
+    expect((await buildDigest(c.env.sql, A.id, "2026-11")).limits).toEqual([expect.objectContaining({ subject: "Pay alone up to (EUR)", by: "Clara Jansen" })]);
     expect(d.suppliers.map((s) => s.what)).toEqual(["payee.added"]);
     expect(d.reads).toEqual([expect.objectContaining({ what: "export", route: "GET /v1/export" })]);
     expect(JSON.stringify(d)).not.toContain("Not yours");
@@ -171,8 +175,16 @@ describe("review fixes (a6246, 22 Dec 2026)", () => {
     await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z'");
     await runMonthlyDigests({ sql: c.env.sql }, new Date("2026-11-02T03:00:00Z"));
     expect((await c.env.sql.all("SELECT 1 FROM monthly_digests WHERE tenant_id = ?", [B.id])).length).toBe(1);
+    // Every table of the governance work, and the bank files' record, named: each has a row of B's before the sweep.
+    await c.env.sql.run("CREATE TABLE IF NOT EXISTS agent_models_seen (tenant_id TEXT NOT NULL, agent TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL, since TEXT NOT NULL, PRIMARY KEY (tenant_id, agent, task, model))");
+    await c.env.sql.run("CREATE TABLE IF NOT EXISTS filed_payouts (tenant_id TEXT NOT NULL, request_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, bill_id TEXT NOT NULL, filed_at TEXT NOT NULL, made_at TEXT, PRIMARY KEY (tenant_id, request_id))");
+    await c.env.sql.run("INSERT INTO digest_settings (tenant_id, mail_on, changed_at, changed_by) VALUES (?, 1, '2026-11-01T00:00:00Z', 'u1')", [B.id]);
+    await c.env.sql.run("INSERT INTO agent_models_seen (tenant_id, agent, task, model, since) VALUES (?, 'reader', 'read', 'claude-test', '2026-11-01T00:00:00Z')", [B.id]);
+    await c.env.sql.run("INSERT INTO filed_payouts (tenant_id, request_id, terms_sha256, bill_id, filed_at) VALUES (?, 'r1', ?, 'AP-0001', '2026-11-01T00:00:00Z')", [B.id, "a".repeat(64)]);
+    const tables = ["monthly_digests", "digest_settings", "agent_models_seen", "filed_payouts"];
+    for (const t of tables) expect((await c.env.sql.all(`SELECT 1 FROM ${t} WHERE tenant_id = ?`, [B.id])).length, t).toBe(1);
     await wipeTryCompany({ sql: c.env.sql, blobs: c.env.blobs, id: B.id, now: new Date("2026-11-03T03:00:00Z") });
-    expect(await c.env.sql.all("SELECT 1 FROM monthly_digests WHERE tenant_id = ?", [B.id])).toEqual([]);
+    for (const t of tables) expect(await c.env.sql.all(`SELECT 1 FROM ${t} WHERE tenant_id = ?`, [B.id]), t).toEqual([]);
     await c.env.sql.run("UPDATE tenants SET closed_at = '2026-11-20T00:00:00Z' WHERE id = ?", [A.id]);
     await runMonthlyDigests({ sql: c.env.sql }, new Date("2026-12-02T03:00:00Z"));
     expect(await c.env.sql.all("SELECT month FROM monthly_digests WHERE month = '2026-11' AND tenant_id IN (?, ?)", [A.id, B.id])).toEqual([]);

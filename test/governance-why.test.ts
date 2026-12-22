@@ -155,3 +155,32 @@ describe("one true sentence per status, on a payment the engine made (review a62
   }, 120_000);
 });
 
+
+describe("a bank file the engine made (review a6246, M3)", () => {
+  it("FILED is its own sentence: a file was made and is uploaded at the company's bank; never 'sent' or paid", async () => {
+    const { FakeAuthenticator } = await import("../src/redteam/authenticator.js");
+    const { ORIGIN: O, RP, setOwnAccount } = await import("./support/cloud.js");
+    const k = testCloud({ engine: true, tryIt: {} });
+    try {
+      const T = await k.tenant("own-bank-why");
+      const phone = new FakeAuthenticator("platform");
+      const st = await k.req("POST", "/v1/engine/passkey/start", { key: T.session });
+      expect((await k.req("POST", "/v1/engine/passkey/finish", { key: T.session, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: O, rpId: RP }) } })).status).toBe(200);
+      // A published example IBAN, test money.
+      expect((await setOwnAccount(k, T, { name: "Northwind Outdoor B.V.", iban: "BE68 5390 0754 7034", bic: "GKCCBEBB" })).status).toBeLessThan(300);
+      const inv = (await k.req("POST", "/v1/engine/samples/clean", { key: T.session })).json.invoice as { id: string };
+      const planned = await k.req("POST", `/v1/engine/invoices/${inv.id}/pay`, { key: T.session, body: { from: "own_bank" } });
+      expect(planned.status, JSON.stringify(planned.json)).toBe(200);
+      const p = planned.json.proposal as { id: string; kind: string; terms_sha256: string; challenge: string };
+      expect(p.kind).toBe("bank_file_payment");
+      const signed = await k.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: T.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: O, rpId: RP, counter: 1 }) } });
+      expect(signed.status, JSON.stringify(signed.json)).toBe(200);
+      const d = (await k.req("GET", `/v1/engine/proposals/${p.id}/dossier`, { key: T.session })).json.dossier as PaymentDossier;
+      expect([d.payment.status, d.rail.transfers[0]?.status]).toEqual(["EXECUTED", "FILED"]);
+      const en = load("en", async () => null).dossierLines(d, tr("en"), ma, day)[4]![1];
+      expect(en).toBe("A bank file was made; you upload it at your bank. Not paid until your bank statement shows it booked.");
+      expect(en).not.toMatch(/Sent to the bank|^Paid/);
+      expect(load("nl", async () => null).dossierLines(d, tr("nl"), ma, day)[4]![1]).toMatch(/^Er is een bankbestand gemaakt/);
+    } finally { k.close(); }
+  }, 120_000);
+});

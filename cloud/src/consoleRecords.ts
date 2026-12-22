@@ -65,7 +65,7 @@ function recDigest(d){
   const mon=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
   const paid=d.paid.map((p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):''].filter(Boolean).join(' · '),mon(p.currency,p.amount)));
   const held=d.held.map((h)=>recRow(h.payee,[h.invoice,h.why].filter(Boolean).join(' · '),mon(h.currency,h.amount)));
-  const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
+  const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
   const reads=d.reads===null?null:d.reads.map((r)=>recRow(r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
@@ -116,6 +116,7 @@ REC_PAGES.data=async function(body){
       const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
   body.replaceChildren(top,people,
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.sealed')),el('p','sub',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
     recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),
     recList(t('cs.rec.da.keeps'),r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)),''));
 };

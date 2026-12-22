@@ -22,7 +22,8 @@ const tables = async (sql: Sql) => { for (const s of DIGEST_SCHEMA) await sql.ru
 
 export interface DigestPaid { invoice: string; payee: string; amount: string; currency: string; signed_by: string; how: string; at: string }
 export interface DigestHeld { invoice: string; payee: string; amount: string; currency: string; why: string; at: string }
-export interface DigestChange { what: string; subject: string | null; value: string | null; by: string; at: string }
+/** `by`: who did or signed it; for a limit, null when no signature of it is on record (said so, never left blank). */
+export interface DigestChange { what: string; subject: string | null; value: string | null; by: string | null; at: string }
 export interface DigestRead { what: string; route: string | null; by: string | null; at: string }
 export interface MonthlyDigest {
   format: "purser.monthly-digest/v1"; month: string; from: string; to: string;
@@ -104,7 +105,15 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string): Pr
     const v = p.from !== undefined || p.to !== undefined ? `${short(p.from ?? "", 40) || "—"} → ${short(p.to ?? "", 40) || "—"}` : p.value != null ? short(p.value, 80) : null;
     return { what: a.event, subject: short(p.label ?? p.key ?? a.subject ?? "", 80) || null, value: v, by: short(p.approver ?? p.by ?? "", 80), at: a.ts };
   };
-  const limits = inMonth.filter((a) => a.event === "policy.changed").map(change);
+  // Who signed a limit's change: the passkey's approver of its proposal (proposal.approved), or the person who tightened
+  // it at once (by); null when neither is on record, and the report says so (review a6246).
+  const approver = new Map<string, string>();
+  for (const a of audit) if (a.event === "proposal.approved" && a.subject) { const p = parse<{ approver?: unknown }>(a.payload_json); if (typeof p?.approver === "string" && p.approver) approver.set(a.subject, p.approver); }
+  const limits = inMonth.filter((a) => a.event === "policy.changed").map((a) => {
+    const c = change(a), p = parse<{ proposal_id?: unknown }>(a.payload_json);
+    const signer = c.by || (typeof p?.proposal_id === "string" ? approver.get(p.proposal_id) ?? "" : "");
+    return { ...c, by: signer ? short(signer, 80) : null };
+  });
   const suppliers = inMonth.filter((a) => (SUPPLIER_EVENTS as readonly string[]).includes(a.event)).map(change);
   let reads: DigestRead[] | null;
   try {

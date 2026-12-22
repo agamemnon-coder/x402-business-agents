@@ -51,12 +51,31 @@ as the success: another company's people are never read or changed, another pers
 (`test/cloud-subject-rights.test.ts`, `test/pilot-subject-rights.test.ts`), and erasure under a legal hold is refused
 (`test/cloud-legal-hold.test.ts`).
 
+### A supplier's contact person (22 December 2026)
+
+A number or address an owner keeps for a supplier's call-back (`supplier_contacts` in the company's engine) belongs to
+the company's data; the company answers. In the portal, Records, Your data: **Their data** downloads every row with that
+number or address at any supplier, where each came from (`source_ref`), the call-backs naming them, and the invoices whose
+text as Purser read it carries them (`found_in`, encrypted texts opened to look); **Erase** (an owner, fresh passkey)
+blanks those rows in place. A phone number and an e-mail address are separate rows, each erased on its own; two numbers
+with the same last nine digits but another country are two people. Refused, with the reason, while a signed call-back
+names them (its outcome covers the number's hash and is checked again before every payment to that account) and while a
+legal hold is set, or cannot be read. What stays, said in the confirmation and in the answer: the invoices that carry the
+number (bookkeeping, encrypted with the company's key, kept as long as the books), a plain SHA-256 of the number's last
+nine digits in the audit chain (`callback.contact_added`; that short a number can be guessed back from its hash), and a
+verified payee change's own sentence (`payee.change_verified`, also in the terms an owner signed). Tests:
+`test/governance-contact-person.test.ts`.
+
 ## What is not erased, and why
 
 - **The books** of a company (suppliers' names and bank details, invoices, payments, approvals that name a person):
   kept seven years under Article 2:10 BW and Article 52 AWR, then deleted whole (Art. 17(3)(b)).
 - **The audit chain**: never edited; a person's words sealed beside it are crypto-shredded instead
   ([crypto-shredding.md](crypto-shredding.md)).
+- **A name where it signed**: the engine's approvals, a payment's reasons (`payment.rationale`) and `signed_by` in the
+  monthly reports keep the signer's name; the signature covers it. Only the person's account becomes a pseudonym.
+- **Backups**: D1 Time Travel and the engines' point-in-time recovery keep copies up to 30 days, used only to restore
+  after an outage; what was erased is gone from them after that.
 - **The security log**: kept a year, the network address cut short, for the security of the service (Art. 17(1)(c)
   and (3)(e)). **Counsel: open**: whether the year holds against an erasure request in every case.
 - **Logs already at Cloudflare**: Workers Logs keep a line at most 7 days and hold no visitor's address or location;
