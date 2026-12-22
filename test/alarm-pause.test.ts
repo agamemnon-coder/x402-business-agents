@@ -539,7 +539,7 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
     const readers = files.filter((f) => OTHER.test(code(f)) && !Object.hasOwn(SHOWS, f));
     // The card desk's stop (POST /v1/cards/actions and its /sign): it asks the engine's alarm_pause, or the runner's synced one.
     expect(readers).toEqual(["cloud/src/app.ts"]);
-    expect(code("cloud/src/app.ts")).toMatch(/st\.emergency_stop\?\.on \? STOP_ON : st\.alarm_pause \? PAUSE_ON/);
+    expect(code("cloud/src/app.ts")).toMatch(/st\.emergency_stop\?\.on \? STOP_ON : st\.person_stop \? PERSON_ON : st\.alarm_pause \? PAUSE_ON/);
     expect(code("cloud/src/app.ts")).toMatch(/return runnerPauseRefusal\(c(?:, tenantId)?\);/);
   });
 

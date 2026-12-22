@@ -34,7 +34,9 @@ describe("the bug report form", () => {
   });
 
   it("names the build where the health endpoints really give it", () => {
-    expect(read("cloud/src/app.ts")).toMatch(/path: "\/v1\/health"[\s\S]{0,2000}build: \{ sha: c\.env\.build\?\.sha/);
+    // The whole /v1/health route and nothing after it: its summary grows, so no number of characters is counted here.
+    const health = read("cloud/src/app.ts").split('path: "/v1/health",')[1]!.split(/\n {2}\{ method: "/)[0]!;
+    expect(health).toMatch(/build: \{ sha: c\.env\.build\?\.sha/);
     expect(read("worker/src/core.ts")).toMatch(/route\("GET", "\/health"\)[\s\S]{0,1500}const build = \{ sha: this\.opts\.build\?\.sha/);
   });
 });

@@ -42,9 +42,12 @@ import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } fro
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
 import { readOnlyLedger, quoteFreeRail } from "../payouts/probe.js";
+import { unmatchedLines } from "../payouts/unmatchedLines.js";
+import { readTranscription } from "../db/ledgerSeal.js";
+import { planFromOwnBank, type OwnBankOutcome } from "../payouts/ownBank.js";
 import { MAX_REFERENCE, payableCurrency, referenceProblem } from "../payouts/routes.js";
 
-export type PayOutcome = InvoiceOutcome | SupplierPaymentOutcome;
+export type PayOutcome = InvoiceOutcome | SupplierPaymentOutcome | OwnBankOutcome;
 
 /**
  * The payout's reason code, from the invoice's expense account (screenshot pass S6: goods were sent as professional
@@ -83,6 +86,11 @@ export interface PayAgents {
    * (a provider that fails, an IBAN that is not the beneficiary's) holds the payment for the CFO.
    */
   vop?: VopProvider | null;
+  /**
+   * "own_bank" (22 Dec): the payment is planned as a file for the company's own bank (src/payouts/ownBank.ts), because a
+   * person chose that. It is always filed for a person's Face ID: no agent proposes it and code never pays it alone.
+   */
+  from?: "own_bank";
 }
 
 /** Whether one line of the document has this value, however it is spaced or punctuated. */
@@ -97,7 +105,7 @@ function printedIn(text: string, value: string): boolean {
  * invoice payment, on the given ledger and rails, with the gate shown the plan before it is filed. Throws what keeps it
  * from being paid at all (not ready, a credit note, a currency Purser does not pay, a reference the rails refuse).
  */
-async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApInvoiceRow; text: string; plan(on: DB, rail: AirwallexRail & PayoutRail, gate?: PlanGate): Promise<PayOutcome> }> {
+async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"): Promise<{ inv: ApInvoiceRow; text: string; plan(on: DB, rail: AirwallexRail & PayoutRail, gate?: PlanGate): Promise<PayOutcome> }> {
   const inv = apInvoice(db, id);
   if (!inv) throw new Error(`no payables invoice ${id}`);
   // A credit note is money the supplier owes back: it is set against its invoices, never paid out (whatever its status).
@@ -118,7 +126,8 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   // 22 Dec 2026 (second money-path review): a reference a model read goes to the bank only when a line of the document
   // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
   // One a person typed goes as they typed it.
-  const printed = text || (db.prepare("SELECT transcription AS t FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { t: string | null } | undefined)?.t || "";
+  // Kept encrypted, the transcription is opened first; one that does not open files nothing (src/db/ledgerSeal.ts).
+  const printed = text || readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { doc_sha256: string; transcription: string | null } | undefined) || "";
   const fixed = correctionOf(db, id);
   const reference = r.reference && (!inv.read_by.startsWith("claude") || fixed?.typedReference || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
@@ -142,6 +151,7 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   // An invoice agreed by negotiation carries what was agreed into the signed terms (red team round 2, finding D: on /try
   // the bill as issued was paid again, as no guard could link its number to the agreed invoice's).
   const negotiated = negotiatedFacts(db, id);
+  if (from === "own_bank") return { inv, text, plan: (on, rail) => planFromOwnBank(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, iban: r.iban, bic: r.bic, reference }, text, negotiated, now, document) };
   // A supplier added through the inbox carries its route; a Kit 11 payee on file is paid in EUR as before.
   const plan = (on: DB, rail: AirwallexRail & PayoutRail, gate?: PlanGate): Promise<PayOutcome> => payoutBeneficiary(on, r.vendor) || r.currency !== "EUR"
     ? proposeSupplierPayment(on, rail, { invoice_no: invoiceNo, vendor: r.vendor, amount: r.total, currency: r.currency, due_date: due, reference, reason: document.reason }, text, now, document, gate, undefined, negotiated)
@@ -202,6 +212,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
+  // The bank may show this bill paid already, outside Purser (src/payouts/unmatchedLines.ts): a person decides that, never code.
+  if (unmatchedLines(db, { ...inv, iban: inv.reading.iban }, { settled: false }).length) return { by: "code", why: "your bank statement shows a payment of this amount to this supplier without Purser's reference, so a person checks it first" };
   // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.
   const c = invoiceCase(db, inv.reading, text, { docSha: inv.doc_sha256, now, selfId: inv.id, ...(text.trim() ? {} : { scan: true as const }) });
   const need = codeRequires(c, inv.findings);
@@ -258,15 +270,16 @@ function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date
 }
 
 export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id: string, now = new Date(), reader?: Asker, agents: PayAgents = {}): Promise<PayOutcome & { alone?: PaidAlone; declined?: AloneDeclined }> {
+  const own = agents.from === "own_bank";
   // An invoice filed before 22 Dec 2026 (its parser's date was not kept) passed the checks as they were: it is checked
   // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
   const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
   if (older) await recheck(db, { now: () => now }, [id]);
-  const { inv, text, plan } = await preparePayment(db, id, now);
+  const { inv, text, plan } = await preparePayment(db, id, now, agents.from);
   // KIT11_AP_AGENTS=on: the engine plans as always, then the Payer agent proposes the rail, the day and the currency on
   // that plan, and code enforces it (src/ap/payerAgent.ts). The plan is filed only when the enforced proposal pays today
   // on the plan's own terms; the CFO signs those exact terms as before. Off: no gate, and nothing here changes.
-  const payer = (agents.on ?? apAgentsOn()) ? payerGate(db, {
+  const payer = !own && (agents.on ?? apAgentsOn()) ? payerGate(db, {
     invoiceId: id, invoiceNo: inv.reading.invoice_no, now, ...(agents.claude !== undefined ? { claude: agents.claude } : {}), ...(agents.planStands ? { planStands: true } : {}), ...(agents.early ? { early: agents.early } : {}),
   }) : null;
   const out = await plan(db, rail, payer?.gate);
@@ -276,7 +289,8 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
     if (agents.fraudIntel) {
       try { await agents.fraudIntel(db, out.proposal.proposal_id, inv.reading, now); } catch { /* nothing recorded as checked: with the check on, it holds */ }
     }
-    if (vopOn(db) && agents.vop !== null) {
+    // From the own bank the payee check is in the signed terms already (planFromOwnBank): an answer asked for now could not be.
+    if (!own && vopOn(db) && agents.vop !== null) {
       try {
         const provider = agents.vop ?? (await vopProviderFromEnv());
         if (provider && inv.reading.iban) await vopBeforePaying(db, provider, { proposalId: out.proposal.proposal_id, iban: inv.reading.iban, bic: inv.reading.bic || null }, "treasury", now);
@@ -299,7 +313,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
+    const decided = own ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);
@@ -316,6 +330,9 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
   // Not planned (the reserve is short, a quote refused, a duplicate found late): the invoice stays as it is, with the reason.
   // Only over the status this call read (red team round 4: of two "pay" calls at once, the loser wrote its stale "ready"
   // over the winner's "waiting_cfo", and the paid invoice stayed open for good).
+  // From the own bank, a "no" is that route's alone: the bill stays payable on the usual one, so nothing is noted on it
+  // (the audit log holds the reason), except a fraud signal, which blocks the invoice as on any route.
+  if (own && !("fraud" in out && out.fraud?.suspicious)) return out;
   const now_ = apInvoice(db, id);
   if (!now_ || now_.status !== inv.status || now_.proposal_id !== inv.proposal_id) return out;
   // The Payer agent named a later day within the due date: nothing is wrong, it is simply not filed today.

@@ -511,12 +511,17 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
         ["Pays", recipient],
         ["Paid from", `${str(dr.name)}, IBAN ${str(dr.iban)}${str(dr.bic) ? `, BIC ${str(dr.bic)}` : ""}`],
         ["Invoice", `${str(t.invoice_no)} from ${str(t.vendor)}, reference ${str(t.reference)}`],
+        // A bill of the payables inbox: the supplier's own words beside the amount, and what a person changed in them.
+        ...(t.document_total_line !== undefined ? [["On the invoice", `"${str(t.document_total_line).slice(0, 120)}" (currency read from that line: ${str(t.document_currency) || "none code knows"})`] as [string, string]] : []),
+        ...correctedRows(t),
         ["Rail", `bank file (${str(t.format) || "pain.001.001.09"}), requested execution ${str(t.requested_execution_date)}: Purser writes the file once, the company's bank sends it`],
         ...payeeCheckRows(t),
       ],
       short: `file ${cur} ${money(t.amount)} to ${str(cr.name)}`,
       warnings: [
         ...(str(t.vendor) && str(t.vendor) !== str(cr.name) ? [`The account holder (${str(cr.name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []),
+        ...(t.document_total_line !== undefined && str(t.document_currency) !== cur ? [`The invoice's own total line reads ${str(t.document_currency) || "no currency code knows"}, not ${cur}`] : []),
+        ...amountNotInLine(t, cur),
         ...payeeCheckWarnings(t),
       ],
       label: `Invoice ${str(t.invoice_no)}`,
@@ -960,7 +965,7 @@ export function isTestMoney(t: Obj): boolean {
 export function firstScreenFacts(t: Obj): [string, string][] {
   // A call held by the MCP approval firewall: every argument it would forward, before Face ID (finding of 2 Dec).
   if (str(t.kind) === "mcp_firewall_call") return firewallArguments(t) ?? [];
-  if (!isPayablesPayment(t)) return [];
+  if (!isPayablesPayment(t) && !(str(t.kind) === "bank_file_payment" && t.document_total_line !== undefined)) return [];
   return [
     ...(t.document_total_line !== undefined ? [["On the invoice", `\u201c${str(t.document_total_line).slice(0, 120)}\u201d`] as [string, string]] : []),
     ...correctedRows(t),
@@ -1020,6 +1025,14 @@ export interface PayablesFacts {
   warnings: string[];
 }
 
+/** What the signed terms say of the document itself, in the company's language: its own total line, what a person changed, and what does not fit the amount. */
+export function documentFacts(t: Obj, lang: PhoneLang): { facts: [string, string][]; warnings: string[] } {
+  const cur = str(t.currency) || "EUR", warnings: string[] = [];
+  if (t.document_total_line !== undefined && str(t.document_currency) !== cur) warnings.push(ph(lang, "ph.w_line_currency", { found: str(t.document_currency) || ph(lang, "ph.w_no_currency"), cur }));
+  if (amountNotInLine(t, cur).length) warnings.push(ph(lang, "ph.w_amount_not_in_line", { amount: lang === "nl" ? nlMoney(`${cur} ${money(t.amount)}`) : `${cur} ${money(t.amount)}` }));
+  return { facts: [...(t.document_total_line !== undefined ? [[ph(lang, "ph.on_invoice"), `\u201c${str(t.document_total_line).slice(0, 120)}\u201d`] as [string, string]] : []), ...correctedRows(t, lang)], warnings };
+}
+
 /**
  * A payables payment in the company's language, from its signed terms only (screenshot pass, 9 November: a single
  * payment was all English on a Dutch phone, and the paying account and Purser's fee were only under Details).
@@ -1030,9 +1043,8 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
   const pct = (bps: unknown) => { const p = (Number(str(bps)) / 100).toFixed(2); return lang === "nl" ? p.replace(".", ",") : p; };
   const supplier = str(t.kind) === "supplier_payment";
   const payee = supplier ? `${str(t.beneficiary_name)}, ${str(t.account)}` : `${str(t.beneficiary_name)}, IBAN …${str(t.iban_last4)}`;
-  const first: [string, string][] = [[ph(lang, "ph.payee"), payee]];
-  if (t.document_total_line !== undefined) first.push([ph(lang, "ph.on_invoice"), `\u201c${str(t.document_total_line).slice(0, 120)}\u201d`]);
-  first.push(...correctedRows(t, lang));
+  const doc = documentFacts(t, lang);
+  const first: [string, string][] = [[ph(lang, "ph.payee"), payee], ...doc.facts];
   if (isObj(t.paying_account)) first.push([ph(lang, "ph.paid_from"), ph(lang, "ph.paid_from_value", { name: payingName(t.paying_account), id: str(t.paying_account.id) })]);
   if (isObj(t.platform_fee)) {
     const f = t.platform_fee;
@@ -1057,8 +1069,7 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
   }
   if (str(t.attempt) && str(t.attempt) !== "1") warnings.push(ph(lang, "ph.w_attempt", { n: str(t.attempt) }));
   if (str(t.vendor) && str(t.vendor) !== str(t.beneficiary_name)) warnings.push(ph(lang, "ph.w_holder", { holder: str(t.beneficiary_name), vendor: str(t.vendor) }));
-  if (t.document_total_line !== undefined && str(t.document_currency) !== cur) warnings.push(ph(lang, "ph.w_line_currency", { found: str(t.document_currency) || ph(lang, "ph.w_no_currency"), cur }));
-  if (amountNotInLine(t, cur).length) warnings.push(ph(lang, "ph.w_amount_not_in_line", { amount: mon(cur, t.amount) }));
+  warnings.push(...doc.warnings);
   if (platformWarnings(t).length) warnings.push(ph(lang, "ph.w_fee_cap", { bps: str(isObj(t.platform_fee) ? t.platform_fee.bps : "") }));
   // v1.7.0: the payee check signed into v2 terms (Verification of Payee); anything but a match is a warning.
   if (isObj(t.payee_check)) {

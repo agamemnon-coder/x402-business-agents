@@ -1,0 +1,76 @@
+// What a person can do with an invoice the checks hold (22 Dec 2026): not pay it, or, where a person's own look answers
+// the reason, "I checked it, carry on" with their passkey (src/ap/holdClearance.ts keeps it, cloud/src/holdActions.ts binds
+// it). This file says which holds that can be, and what exactly is signed. Pure: no imports, so the route and the page's
+// words use the same list.
+//
+// Deny by default: only the reasons named here, and only at level "review". Everything else keeps its own way out:
+//   - a changed account, or a change of bank or a doubtful bank code for a supplier not on file: the call-back (docs/security/fraud-defense.md);
+//   - another supplier's invoice with the same number and total: both are compared, and an owner rejects one or releases both;
+//   - an earlier invoice with the same number, written differently: never cleared (src/ap/inbox.ts clearPossibleDuplicate);
+//   - what the checks block, and what cannot be paid as it is (no account, no total, a credit note, a reminder).
+// A sanctions hit, a stale list, a cap and stopped payments are no findings: the payment's own gates refuse those after a
+// clearance as before it.
+
+/** A finding as this file reads it (src/ap/checkerCore.ts Finding). */
+export interface HeldFinding { code: string; level: string; detail: string; twin_of?: string; of?: string; other_supplier?: true; cleared?: string }
+/** One reason as it is shown and signed: the code, the engine's own words, and the other invoice it names. */
+export interface HoldReason { code: string; detail: string; of: string | null }
+export type HoldNext = "callback" | "compare" | "supplier" | "reject";
+export interface HoldWays {
+  /** What holds it, in the checks' order. Empty for an invoice that only waits for its supplier, or is not held. */
+  reasons: HoldReason[];
+  /** Whether a person's passkey may end this hold: every reason is one a person can answer. */
+  clear: boolean;
+  /** The reason that keeps it from being cleared, and what does end it; null when `clear`, or when nothing holds it. */
+  because: string | null;
+  next: HoldNext | null;
+}
+
+/** The Checker agent's own hold (src/ap/checkerAgent.ts): code's checks never find it again by themselves. */
+export const CHECKER_HOLD = "checker_hold";
+/** The reasons a person can answer by looking. Anything not named here is not. */
+export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
+  "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
+  "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", CHECKER_HOLD, "ai_unavailable", "ai_reading_refused",
+  // 22 Dec 2026: a payment reference that fails its own check, and what may be a BIC beside the IBAN on file. The BIC of
+  // plainly another bank is possible_fraud, a block. "corrected" is not here: a person's own correction waits for its release.
+  "bic_unclear", "reference_wrong",
+  "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
+]);
+/** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */
+export const CLEARED_FINDING = "cleared_by_person";
+/** Blocks a sandbox company's invoice for its real account (src/engine/host.ts): no hold of the checks, and never cleared here. */
+export const REAL_IBAN_FINDING = "sandbox_real_iban";
+
+/** What stops the invoice: everything but a note, a supplier to add, and the sandbox's own block. A level not known stops it. */
+export const stopsPayment = (f: HeldFinding): boolean => f.level !== "warn" && f.level !== "wait" && f.code !== REAL_IBAN_FINDING;
+export const reasonOf = (f: HeldFinding): HoldReason => ({ code: f.code, detail: f.detail, of: f.twin_of ?? f.of ?? null });
+
+/** Why one reason is not a person's to answer: what ends it instead; null when it is. */
+function otherWay(f: HeldFinding, all: readonly HeldFinding[]): HoldNext | null {
+  if (f.code === "bank_details_changed" || f.code === "possible_fraud") return "callback";
+  if (f.other_supplier) return "compare";
+  if (f.level !== "review" || !CLEARABLE_HOLDS.has(f.code)) return "reject";
+  // The same number written differently: a person rejects it, or pays it by hand.
+  if (f.code === "possible_duplicate" && !f.twin_of) return "reject";
+  // "Our bank details have changed", or a doubtful bank code, for a supplier not on file: there is no account on file it could match.
+  if ((f.code === "bank_change_language" || f.code === "bic_unclear") && all.some((x) => x.level === "wait")) return "callback";
+  return null;
+}
+
+export function holdWays(findings: readonly HeldFinding[]): HoldWays {
+  const stops = findings.filter(stopsPayment);
+  const ways = stops.map((f) => ({ f, next: otherWay(f, findings) })).filter((x) => x.next !== null);
+  // The gravest first: a call-back before a comparison before a plain "no".
+  const first = (["callback", "compare", "reject"] as const).map((n) => ways.find((x) => x.next === n)).find(Boolean);
+  const waits = findings.find((f) => f.level === "wait");
+  return {
+    reasons: stops.map(reasonOf), clear: stops.length > 0 && !first,
+    because: first ? first.f.code : !stops.length && waits ? waits.code : null,
+    next: first ? first.next : !stops.length && waits ? "supplier" : null,
+  };
+}
+
+/** What the clearance is bound to, as one text: the invoice's content and its reasons as shown. The page writes the same. */
+export const holdClearText = (contentSha256: string, reasons: readonly HoldReason[]): string =>
+  `purser/hold-clear/v1\n${contentSha256}\n${JSON.stringify(reasons.map((r) => [r.code, r.detail, r.of]))}`;

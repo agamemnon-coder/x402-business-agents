@@ -73,6 +73,18 @@ export async function approvalChallengeOf(hashHex: string): Promise<string> {
   return toB64u(await sha256(taggedBytes(APPROVE_TAG, hexBytes(hashHex))));
 }
 
+/** The tag of an owner's sign-off of the access review (22 Dec 2026, cloud/src/accessReviewSign.ts). */
+export const ACCESS_REVIEW_TAG = "purser/access-review/v1";
+
+/**
+ * What a passkey signs to sign the access review off: SHA-256(tag ‖ SHA-256 of the statement), the statement naming the
+ * company, the owner, the list's fingerprint, the time and a one-time nonce. Its own tag: it never verifies as an
+ * approval (APPROVE_TAG) or a sign-in or step-up (SIGNIN_TAG), and neither of those as this. The page derives it itself.
+ */
+export async function accessReviewChallengeOf(statement: string): Promise<string> {
+  return toB64u(await sha256(taggedBytes(ACCESS_REVIEW_TAG, await sha256(new TextEncoder().encode(statement)))));
+}
+
 /** What a passkey signs to sign in, for the server's one-time nonce (base64url): the page derives it itself. */
 export async function signInChallengeOf(nonceB64u: string): Promise<string> {
   return toB64u(await sha256(taggedBytes(SIGNIN_TAG, b64uBytes(nonceB64u))));

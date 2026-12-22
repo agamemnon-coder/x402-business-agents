@@ -62,7 +62,8 @@ export function feedLine(r: Audit): FeedItem | null {
     case "receivable.matched": return { ...base, text: `Matched a payment in: ${s("detail")}`, tone: "ok" };
     case "proposal.created": return { ...base, text: `Proposed ${s("kind").replace(/_/g, " ")} ${r.subject ?? ""} for the CFO`.trim(), tone: "wait" };
     case "proposal.approved": return { ...base, text: `Approved ${r.subject ?? ""} by signing its exact terms with a passkey`, tone: "ok" };
-    case "proposal.executed": return { ...base, text: `${r.subject ?? "A proposal"} carried out${s("status") ? `: ${s("status")}` : ""}`, tone: "ok" };
+    case "proposal.executed": if (s("status") === "FILED") return { ...base, text: `${r.subject ?? "A proposal"} became a file for the company's own bank; not paid yet`, tone: "wait" };
+      return { ...base, text: `${r.subject ?? "A proposal"} carried out${s("status") ? `: ${s("status")}` : ""}`, tone: "ok" };
     case "proposal.expired": return { ...base, text: `${r.subject ?? "A proposal"} expired without a decision; nothing moved`, tone: "info" };
     case "ap.corrected": return { ...base, text: `A person ${p.typed === true ? "typed what could not be read from" : "corrected what was read from"} ${r.subject ?? "an invoice"}`, tone: "info" };
     case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} ${p.read_again === true ? "read again" : "received and read"} by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };

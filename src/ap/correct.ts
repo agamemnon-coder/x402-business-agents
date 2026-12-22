@@ -19,6 +19,7 @@ import type { DB } from "../db/open.js";
 import { pastExpiry } from "../policy/approvals.js";
 import { sameName } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
+import { asHeld, endClearance } from "./holdClearance.js";
 import { payableAccount, type ApStatus, type Finding } from "./checkerCore.js";
 import { cleanText, ibanValid, realDate, type ApReading } from "./reading.js";
 import { apInvoice, setStatus, type ApInvoiceRow } from "./store.js";
@@ -136,16 +137,18 @@ export function correctionRefused(db: DB, inv: ApInvoiceRow, now: Date): string 
 
 /**
  * Stores what a person made of the reading and puts the invoice before a person at once, in one step; throws on a
- * refusal, with nothing changed. The caller runs every check again (src/ap/inbox.ts correctReading).
+ * refusal, with nothing changed. Whatever a person said of the invoice as it was (no copy of another, or a passkey on what
+ * held it) ends in the same step, on both sides of a pair. Answers the other invoices of those pairs: the caller runs every
+ * check again on this one and on them (src/ap/inbox.ts correctReading).
  */
-export function storeCorrection(db: DB, id: string, a: { by: string; actor: string; user?: string; note?: string; fields: CorrectionFields }, now: Date): void {
+export function storeCorrection(db: DB, id: string, a: { by: string; actor: string; user?: string; note?: string; fields: CorrectionFields }, now: Date): string[] {
   const no: (why: string) => never = (why) => { audit(db, "system", "ap.correction_refused", id.slice(0, 40), { by: a.by.slice(0, 100), actor: a.actor.slice(0, 40), reason: why.slice(0, 300) }, now); throw new Error(why); };
   if (a.actor !== "human") return no("only a person corrects what was read; an agent cannot");
   const by = a.by.trim();
   if (!by || by.length > 100) return no("say which person corrects it (at most 100 characters)");
   const fits = CorrectionSchema.safeParse(a.fields);
   if (!fits.success) return no("a correction names only the invoice's own fields, each as text");
-  db.transaction(() => {
+  return db.transaction((): string[] => {
     const inv = apInvoice(db, id);
     if (!inv) throw new Error(`no invoice ${id}`);
     const closed = correctionRefused(db, inv, now);
@@ -166,6 +169,15 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
     // A person said it is no copy of another as both stood then: that word ends, on both sides, and the pair is asked about again.
     const pairs = (db.prepare("SELECT twin_id AS id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(id, id) as { id: string }[]).map((x) => x.id);
     db.prepare("DELETE FROM ap_duplicate_clearances WHERE invoice_id = ? OR twin_id = ?").run(id, id);
+    // And a passkey on what held it, or on what held the other one: ended here, on both sides, not at some next check.
+    endClearance(db, inv, "a person corrected what was read", now);
+    for (const other of pairs) {
+      const o = apInvoice(db, other);
+      if (!o) continue;
+      const ended = endClearance(db, o, `${id}, the invoice it was compared with, was corrected`, now);
+      // Ready on that word, it is held from this moment: nothing of it is paid before the checks have looked again.
+      if (o.status === "ready" || (ended && (o.status === "needs_vendor" || o.status === "needs_review"))) setStatus(db, other, "needs_review", "system", { findings: ended ?? o.findings, reason: `${id}, the invoice it was compared with, was corrected: checked again` }, now);
+    }
     // A new supplier asked for with what was read and not filed yet is asked for again: it is never filed with the old name or account.
     for (const add of db.prepare("SELECT add_id, vendor, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED')").all(id) as { add_id: string; vendor: string; status: string }[]) {
       db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ?").run(add.add_id);
@@ -175,7 +187,8 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
     // Before a person from this moment, whatever the checks take: nothing of it is payable meanwhile.
     const c = correctionOf(db, id)!;
     const status: ApStatus = inv.status === "blocked" ? "blocked" : "needs_review";
-    setStatus(db, id, status, "system", { findings: [...inv.findings.filter((f) => f.code !== "corrected" && f.code !== "no_text"), correctedFinding(c)], reason: "a person corrected what was read" }, now);
+    setStatus(db, id, status, "system", { findings: [...asHeld(inv.findings).filter((f) => f.code !== "corrected" && f.code !== "no_text"), correctedFinding(c)], reason: "a person corrected what was read" }, now);
+    return pairs;
   })();
 }
 /** As the ledger keeps it: the fields themselves, with the kind and the credited invoice beside them. */

@@ -76,7 +76,7 @@ function colMark(g,i){g.querySelectorAll('.col').forEach((s,k)=>{s.classList.tog
 const plusDays=(day,n)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const txWeek=(w)=>'#/transactions?from='+w+'&to='+plusDays(w,6);
 const txDay=(d)=>'#/transactions?from='+String(d).slice(0,10)+'&to='+String(d).slice(0,10);
-const TX_RAILS=['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing'];
+const TX_RAILS=['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing','bank_file'];
 // A chart's name and its numbers in words, for a screen reader: <title> and <desc>, the svg labelled by both.
 function chartA11y(g,title,desc){const k='ch'+(++chartSeq);g.removeAttribute('aria-label');g.setAttribute('role','img');g.setAttribute('aria-labelledby',k+'t '+k+'d');
   g.prepend(sv('title',{id:k+'t'},[document.createTextNode(title)]),sv('desc',{id:k+'d'},[document.createTextNode(desc)]));return g}

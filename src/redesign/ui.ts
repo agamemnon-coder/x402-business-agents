@@ -15,7 +15,7 @@ import { COMMIT_SLOT, YEAR_SLOT } from "../ui/buildStamp.js";
 import { canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
-import { LOGIN_LABEL, LOGIN_URL, MENU_CSS, PILOT_LABEL, PILOT_PATH, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
+import { LOGIN_LABEL, LOGIN_URL, MENU_CSS, PILOT_LABEL, PILOT_PATH, headerWord, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
@@ -233,14 +233,15 @@ export const HEADLINE = TAGLINE_LINE;
 export interface HeaderLinks { base: string; here: Readonly<Record<string, string>> }
 
 /** The header. `current` is the page's own key; menuItemOf (src/ui/more.ts) says which item it marks. */
-export function header(current: PageKey | null, links?: HeaderLinks): string {
+export function header(current: PageKey | null, links?: HeaderLinks, /** The page's own language: a Dutch page has its header in Dutch. */ lang: "en" | "nl" = "en"): string {
+  const w = (s: string) => headerWord(s, lang);
   const item = menuItemOf(current);
   // Without `links` every href is the site's own (test/site-header-shared.test.ts holds the output byte for byte).
   const to = (key: string, href: string) => (links ? links.here[key] ?? new URL(href, `${links.base}/`).href : href);
   // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
   // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
-  return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a>
-<nav class="tabs" aria-label="Main">${tabLinks().map((l) => `<a href="${to(l.key, l.href)}"${l.key === item ? ' class="on" aria-current="page"' : ""}>${l.label}</a>`).join("")}<a class="login" href="${to("login", LOGIN_URL)}">${LOGIN_LABEL}</a></nav><a class="hdr-pilot" href="${to("pilot", PILOT_PATH)}">${PILOT_LABEL}</a>${menuHtml(current, to)}</div></header>`;
+  return `<header class="top"><a class="skip" href="#main">${w("Skip to content")}</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a>
+<nav class="tabs" aria-label="${w("Main")}">${tabLinks().map((l) => `<a href="${to(l.key, l.href)}"${l.key === item ? ' class="on" aria-current="page"' : ""}>${w(l.label)}</a>`).join("")}<a class="login" href="${to("login", LOGIN_URL)}">${w(LOGIN_LABEL)}</a></nav><a class="hdr-pilot" href="${to("pilot", PILOT_PATH)}">${w(PILOT_LABEL)}</a>${menuHtml(current, to, lang)}</div></header>`;
 }
 
 /** What is real in the main run, the run the public pages play: test money, sandbox, what is simulated, the world set-up, the second approver. */

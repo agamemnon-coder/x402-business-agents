@@ -177,9 +177,9 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       if (r.outcome === "armed" || r.outcome === "limited") {
         const text = r.outcome === "armed"
           ? [`A critical alarm (${f.kind}) paused every payment of your company automatically, until ${r.until ?? "an hour from now"} at the latest.`, f.summary,
-            "It ends by itself. To lift it earlier: Purser Cloud, Security, undo the alarm pause with your passkey. Sentinel Guard also proposes the emergency stop: only your passkey pulls it."].join("\n")
+            "It ends by itself. To lift it earlier: Purser Cloud, Security, undo the alarm pause with your passkey. Sentinel Guard also proposes to stop all payments: only you decide that."].join("\n")
           : [`A critical alarm (${f.kind}): ${f.summary}`, "Payments were already paused automatically three times in the last 24 hours, the most allowed, so nothing was paused this time.",
-            "The emergency stop is proposed for your decision: Purser Cloud, Security; it takes your passkey."].join("\n");
+            "Stopping all payments is proposed for your decision: Purser Cloud, Security. It works at once; starting them again takes a passkey."].join("\n");
         // Once per pause, and once per limit window (the engine's window end): the alert's key is idempotent.
         const key = r.outcome === "armed" ? `alarm_pause|armed|${r.pause_id ?? alarmAt}` : `alarm_pause|limited|${r.until ?? alarmAt}`;
         try {

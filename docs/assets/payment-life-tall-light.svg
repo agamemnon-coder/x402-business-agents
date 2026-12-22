@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="pv pv-life-tall" viewBox="0 0 400 580" width="400" height="580" role="img" aria-labelledby="pv-life-tall-t pv-life-tall-d">
 <title id="pv-life-tall-t">One payment's life</title><desc id="pv-life-tall-d">Eight steps: an invoice arrives; Claude reads it; Purser's code checks it; the exact terms are hashed; above a limit, the CFO signs that hash with Face ID; the rail checks with its own controls; the payment is made; it is written to the ledger. Each layer can stop it on its own.</desc>
-<style>.pv{--bg:#eef3f4;--surface:#ffffff;--sunken:#e2eaec;--border:#c5d1d6;--text:#0b1c2c;--muted:#46596a;--faint:#46596a;--accent:#1f3fd6;--accent-soft:#e2eaec;--ok:#00706a;--ok-soft:#e2eaec;--bad:#c42f08;--bad-soft:#e2eaec;--metal:#0b1c2c;--metal-soft:#e2eaec;--awx:#0b1c2c;--awx-soft:#e2eaec;--claude:#0b1c2c;--claude-soft:#e2eaec}
+<style>.pv{--bg:#eef3f4;--surface:#ffffff;--sunken:#e2eaec;--border:#c5d1d6;--text:#0b1c2c;--muted:#46596a;--faint:#46596a;--accent:#00706a;--accent-soft:#e2eaec;--ok:#00706a;--ok-soft:#e2eaec;--bad:#c42f08;--bad-soft:#e2eaec;--metal:#0b1c2c;--metal-soft:#e2eaec;--awx:#0b1c2c;--awx-soft:#e2eaec;--claude:#0b1c2c;--claude-soft:#e2eaec}
 .pv { display: block; width: 100%; height: auto; font-family: Inter, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
 .pv .pv-bg { fill: var(--bg); }
 .pv .pv-box { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }

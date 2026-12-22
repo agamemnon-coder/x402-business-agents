@@ -9,6 +9,7 @@
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { policyValue } from "./rules.js";
+import { paymentOf } from "./paymentOf.js";
 import { samePayee, type PaymentTerms } from "./secondKey.js";
 import { SCOPE_WORDS, structuringFinding, type PayeeProfile, type StructuringScope, type WindowPayment } from "./structuringCore.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
@@ -56,15 +57,17 @@ export function payeeProfile(db: DB, t: PaymentTerms, cache = new Map<string, Pa
  * Only the limit's currency is summed.
  */
 export function approvedInWindow(db: DB, self: string, mine: PaymentTerms, currency: string, windowMs: number, now: Date): WindowPayment[] {
-  const rows = db.prepare(`SELECT p.terms_json, MIN(a.created_at) AS at FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
+  // A file for the company's own bank counts too (22 Dec 2026), its creditor read as the payee (paymentOf.ts).
+  const rows = db.prepare(`SELECT p.kind, p.terms_json, MIN(a.created_at) AS at FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
     WHERE a.created_at > ? AND a.created_at <= ? AND p.proposal_id != ?
-      AND p.kind IN ('invoice_payment', 'supplier_payment') AND p.status IN ('APPROVED', 'EXECUTING', 'EXECUTED', 'FAILED')
-    GROUP BY p.proposal_id`).all(new Date(now.getTime() - windowMs).toISOString(), now.toISOString(), self) as { terms_json: string; at: string }[];
+      AND p.kind IN ('invoice_payment', 'supplier_payment', 'bank_file_payment') AND p.status IN ('APPROVED', 'EXECUTING', 'EXECUTED', 'FAILED')
+    GROUP BY p.proposal_id`).all(new Date(now.getTime() - windowMs).toISOString(), now.toISOString(), self) as { kind: string; terms_json: string; at: string }[];
   const cache = new Map<string, PayeeProfile>();
   const out: WindowPayment[] = [];
   for (const r of rows) {
-    let t: PaymentTerms;
-    try { t = JSON.parse(r.terms_json) as PaymentTerms; } catch { continue; }
+    let t: PaymentTerms | null;
+    try { t = paymentOf(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>); } catch { continue; }
+    if (!t) continue;
     const c = typeof t.amount === "string" ? plainCents(t.amount) : null;
     if (t.currency !== currency || c === null) continue;
     out.push({ ...payeeProfile(db, t, cache), samePayee: samePayee(t, mine), cents: c, at: Date.parse(r.at) });

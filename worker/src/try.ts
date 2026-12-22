@@ -44,6 +44,9 @@ export class TryDesk {
     this.sql.exec("CREATE TABLE IF NOT EXISTS try_model (at INTEGER NOT NULL, n INTEGER NOT NULL)");
   }
 
+  /** What the days since `day` cost, for the owner's own desk (./companyDesk.ts). */
+  spentSince(day: string): { days: { day: string; usd: number }[]; cap: number } { return { days: this.sql.exec("SELECT day, usd FROM try_spend WHERE day >= ?", day).toArray() as { day: string; usd: number }[], cap: this.opts.budgetUsd ?? TRY_DAILY_BUDGET_USD }; }
+
   async fetch(req: Request): Promise<Response> {
     if (req.method !== "POST") return answer(405, { error: "use POST" });
     // Only the page on this site may ask: a browser on another site sends its own origin, or cross-site.

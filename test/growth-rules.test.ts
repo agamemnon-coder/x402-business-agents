@@ -108,7 +108,7 @@ describe("whom Purser may write to", () => {
     expect(contactRefusals(null, SITE)).toHaveLength(1);
   });
   it("never a person's address without an invitation", () => {
-    for (const address of [`jan@${SITE}`, `j.molenaar@${SITE}`, "molenaartechniek@gmail.com", "info@gmail.com"]) expect(no({ address }), address).toContain("a person's own address");
+    for (const address of [`jan@${SITE}`, `j.molenaar@${SITE}`, "not-a-person@gmail.com", "info@gmail.com"]) expect(no({ address }), address).toContain("a person's own address");
     expect(isGeneralMailbox(`sales@${SITE}`)).toBe(true);
   });
   it("never an eenmanszaak, vof or maatschap without an invitation, by e-mail or LinkedIn", () => {

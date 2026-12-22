@@ -35,6 +35,18 @@ describe("the pilot request by e-mail", () => {
     expect(sent[0]!.text).toContain("Reply to this e-mail to answer them: it goes to ada@northwind.example.");
   });
 
+  it("tells ntfy, Telegram, WhatsApp and Discord the reference and the link only; the e-mail has it in full", async () => {
+    const { b, sent } = binding(), calls: string[] = [];
+    const env = { PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER, PILOT_NTFY_URL: "https://ntfy.example/t", PILOT_TELEGRAM_BOT_TOKEN: `12345:${"a".repeat(35)}`, PILOT_TELEGRAM_CHAT_ID: "12345", PILOT_WHATSAPP_PHONE: "+31600000000", PILOT_WHATSAPP_APIKEY: "abcd1234", PILOT_DISCORD_WEBHOOK_URL: `https://discord.com/api/webhooks/98765432/${"b".repeat(30)}` };
+    const notify = pilotNotifier(env, async (url, init) => { calls.push(decodeURIComponent(`${url} ${JSON.stringify(init)}`)); return new Response("{}", { status: 200 }); })!;
+    const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", log: () => {}, notify });
+    const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.9" }, body: JSON.stringify({ name: "Ada Jansen", email: "ada@northwind.example", phone: "+31 6 1234 5678", residence: "Utrecht", comments: "Please call me", invoice: { name: "march.pdf", data: Buffer.from("%PDF-1.7\nx\n%%EOF").toString("base64") } }) }));
+    const { reference } = (await res.json()) as { reference: string };
+    expect(calls).toHaveLength(4);
+    for (const c of calls) { expect(c).toContain(reference); expect(c).toContain("https://purseragent.com/inbox"); expect(c).not.toMatch(/Ada|northwind|1234 ?5678|Utrecht|call me|march/i); }
+    expect(sent[0]!.text).toMatch(/Ada Jansen[\s\S]*Utrecht[\s\S]*march\.pdf[\s\S]*Please call me/); expect(sent[0]!.attachments).toHaveLength(1);
+  });
+
   it("puts nothing from the visitor in a header: a bad Reply-To is left out, and line breaks never reach the subject", async () => {
     const { b, sent } = binding();
     const send = pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, 1000).send!;

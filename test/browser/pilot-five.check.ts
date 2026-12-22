@@ -18,6 +18,7 @@ import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { TEST_CLOUD_DEFAULTS } from "../support/cloud.js";
 import { pilotSigninResponse, PROVIDERS, type SigninDeps } from "../../worker/src/pilotSignin.js";
 import { pdfOf } from "../../src/e2e/documents.js";
+import { COPY_NL, nlText } from "../../cloud/src/try/pilotFiveNl.js";
 import { COPY } from "../../cloud/src/try/pilotFivePage.js";
 
 const shots = process.argv[2] ?? "";
@@ -105,8 +106,12 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(shots, `${name}${SUFFIX}.png`), fullPage: true });
 };
 
-async function walk(width: number, prf: boolean): Promise<void> {
-  const tag = width >= 1000 ? "1440" : "390";
+async function walk(width: number, prf: boolean, nl = false): Promise<void> {
+  const tag = `${width >= 1000 ? "1440" : "390"}${nl ? "-nl" : ""}`;
+  // The page's words in the language walked; an amount in its figures (€2,904.00, € 2.904,00).
+  const W = nl ? COPY_NL : COPY, x = (s: string) => (nl ? nlText(s) : s), eur = (n: string) => (nl ? `€\u00a0${n.replace(/[.,]/g, (c) => (c === "," ? "." : ","))}` : `€${n}`);
+  // In Dutch no English sentence is left on the page: these are words of ours only, never a supplier's or a name.
+  const dutch = async (step: string) => { if (!nl) return; const t = await page.locator("#main").innerText(); const en = t.match(/\b(?:the|your|you|was|with|under|above|paid|held|signed|invoices?)\b/gi); ok(!en, `${tag}: ${step} has no English left${en ? `: ${[...new Set(en)].join(", ")}` : ""}`); };
   const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: SCHEME, ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
   const page = await ctx.newPage();
@@ -121,77 +126,83 @@ async function walk(width: number, prf: boolean): Promise<void> {
 
   // 1. Sign in.
   await page.goto(`${ORIGIN}/pilot`);
-  await page.getByRole("link", { name: "Continue with Google" }).waitFor();
-  ok(await page.getByText(COPY.whatIsLine).isVisible(), `${tag}: step 1 says what the trial is`);
+  if (nl) await page.getByRole("link", { name: "Nederlands" }).click();
+  await page.getByRole("link", { name: x("Continue with {n}").replace("{n}", "Google") }).waitFor();
+  ok(await page.getByText(W.whatIsLine).isVisible(), `${tag}: step 1 says what the trial is`);
+  await dutch("sign-in");
   await shot(page, `pilot-1-signin-${tag}`);
-  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await page.getByRole("link", { name: x("Continue with {n}").replace("{n}", "Google") }).click();
 
   // 2. Your limit, the company, who reads.
-  await page.getByRole("heading", { name: COPY.limitHead }).waitFor();
-  ok(page.url().endsWith("/pilot#signed-in"), `${tag}: back on /pilot after the sign-in`);
-  ok(await page.getByText("Anthropic in the United States").isVisible(), `${tag}: who reads the invoices is said before any upload`);
+  await page.getByRole("heading", { name: W.limitHead }).waitFor();
+  ok(page.url().endsWith(nl ? "/pilot?lang=nl#signed-in" : "/pilot#signed-in"), `${tag}: back on /pilot after the sign-in`);
+  ok(await page.getByText(nl ? "Anthropic in de Verenigde Staten" : "Anthropic in the United States").isVisible(), `${tag}: who reads the invoices is said before any upload`);
   await page.locator("#company").fill("Veldhoven Bikes");
   await page.locator('input[type=range]').fill("500");
+  await dutch("the limit");
   await shot(page, `pilot-2-limit-${tag}`);
-  await page.getByRole("button", { name: COPY.create }).click();
+  await page.getByRole("button", { name: W.create }).click();
 
   // 3. Your invoices.
-  await page.getByRole("heading", { name: COPY.invoicesHead }).waitFor({ timeout: 30_000 });
+  await page.getByRole("heading", { name: W.invoicesHead }).waitFor({ timeout: 30_000 });
   await page.locator('input[type=file]').setInputFiles(paths);
-  await page.getByText("€318.40").waitFor({ timeout: 60_000 });
-  await page.getByText("€760.00").waitFor({ timeout: 60_000 });
-  await page.getByText("€2,904.00").waitFor({ timeout: 60_000 });
+  await page.getByText(eur("318.40")).waitFor({ timeout: 60_000 });
+  await page.getByText(eur("760.00")).waitFor({ timeout: 60_000 });
+  await page.getByText(eur("2,904.00")).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(300);
   const rows = await page.locator(".card .row").allInnerTexts();
-  ok(rows.some((r) => /318\.40/.test(r) && /Would pay/.test(r)), `${tag}: the supplier on file under the limit: would pay`);
-  ok(rows.some((r) => /2,904\.00/.test(r) && /Needs you/.test(r)), `${tag}: the real account above the limit: needs you`);
-  ok(rows.some((r) => /760\.00/.test(r) && /Held/.test(r)), `${tag}: the changed bank account: held`);
+  ok(rows.some((r) => r.includes(eur("318.40")) && r.includes(x("Would pay"))), `${tag}: the supplier on file under the limit: would pay`);
+  ok(rows.some((r) => r.includes(eur("2,904.00")) && r.includes(x("Needs you"))), `${tag}: the real account above the limit: needs you`);
+  ok(rows.some((r) => r.includes(eur("760.00")) && r.includes(x("Held"))), `${tag}: the changed bank account: held`);
   ok(!(await page.content()).includes("NL02ABNA0123456789"), `${tag}: no IBAN on the page, only its last four`);
+  await dutch("the invoices");
   await shot(page, `pilot-3-invoices-${tag}`);
-  await page.getByRole("button", { name: COPY.next }).click();
+  await page.getByRole("button", { name: W.next }).click();
 
   // 4. Sign one: the test copy, Face ID (and the post-quantum key where the passkey has a PRF), one cent changed.
-  await page.getByRole("heading", { name: COPY.signHead }).waitFor();
-  const frame = page.locator(".card .row").filter({ hasText: "2,904.00" }).first();
-  await frame.getByRole("button", { name: COPY.pick }).click();
-  await page.getByRole("button", { name: COPY.setUp }).click();
-  await page.getByRole("button", { name: COPY.sign }).waitFor({ timeout: 30_000 });
-  ok(await page.locator("#step").getByText(prf ? COPY.pqMade : COPY.pqNone).isVisible(), `${tag}: the device's key is said: ${prf ? "Face ID and a post-quantum key" : "Face ID alone"}`);
-  await page.getByRole("button", { name: COPY.sign }).click();
-  await page.locator("#step").getByText(COPY.refused).waitFor({ timeout: 30_000 });
+  await page.getByRole("heading", { name: W.signHead }).waitFor();
+  const frame = page.locator(".card .row").filter({ hasText: eur("2,904.00") }).first();
+  await frame.getByRole("button", { name: W.pick }).click();
+  await page.getByRole("button", { name: W.setUp }).click();
+  await page.getByRole("button", { name: W.sign }).waitFor({ timeout: 30_000 });
+  ok(await page.locator("#step").getByText(prf ? W.pqMade : W.pqNone).isVisible(), `${tag}: the device's key is said: ${prf ? "Face ID and a post-quantum key" : "Face ID alone"}`);
+  await page.getByRole("button", { name: W.sign }).click();
+  await page.locator("#step").getByText(W.refused).waitFor({ timeout: 30_000 });
   // The words follow what the engine recorded for this payment (both signatures, or the passkey's alone), once it is paid.
-  await page.locator("#step").getByText(prf ? COPY.signedBoth : COPY.signedPasskey).waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await page.locator("#step").getByText(prf ? W.signedBoth : W.signedPasskey).waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok(await page.locator("#step").locator(".purser-note canvas").count() > 0, `${tag}: the payment note is drawn`);
-  ok(await page.locator("#step").getByText(prf ? COPY.signedBoth : COPY.signedPasskey).isVisible(), `${tag}: signed ${prf ? "with both" : "with Face ID alone"}`);
-  await page.locator("#step").getByText("Paid in sandbox").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-  ok(await page.locator("#step").getByText("Paid in sandbox").first().isVisible(), `${tag}: the exact terms paid on the simulated bank`);
+  ok(await page.locator("#step").getByText(prf ? W.signedBoth : W.signedPasskey).isVisible(), `${tag}: signed ${prf ? "with both" : "with Face ID alone"}`);
+  await page.locator("#step").getByText(x("Paid in sandbox")).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  ok(await page.locator("#step").getByText(x("Paid in sandbox")).first().isVisible(), `${tag}: the exact terms paid on the simulated bank`);
   await page.waitForTimeout(1800); // the seal prints itself in about 1.5 s
+  await dutch("signing");
   await shot(page, `pilot-4-sign-${tag}`);
-  await page.getByRole("button", { name: COPY.toReport }).click();
+  await page.getByRole("button", { name: W.toReport }).click();
 
   // 5. Report, its link, print, book, delete.
-  await page.getByRole("heading", { name: COPY.reportHead }).waitFor();
-  await page.getByRole("button", { name: COPY.share }).click();
-  await page.getByRole("button", { name: COPY.copied }).waitFor();
+  await page.getByRole("heading", { name: W.reportHead }).waitFor();
+  await page.getByRole("button", { name: W.share }).click();
+  await page.getByRole("button", { name: W.copied }).waitFor();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/\/pilot\/r\/[0-9a-f]{32}\.\d{10}\./.test(link), `${tag}: a signed report link was copied`);
   await page.waitForTimeout(1800); // the seal prints itself in about 1.5 s
+  await dutch("the report");
   await shot(page, `pilot-5-report-${tag}`);
   const shared = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: SCHEME });
   const sp = await shared.newPage();
   await sp.goto(link);
-  ok(await sp.getByRole("heading", { name: "What Purser would have done" }).isVisible(), `${tag}: the link opens the report in another browser`);
+  ok(await sp.getByRole("heading", { name: W.reportHead }).isVisible(), `${tag}: the link opens the report in another browser`);
   const html = await sp.content();
   ok(!/Frame Supply|Bergtex|FS-2026|BTX-2026|NL02ABNA|ada@/.test(html), `${tag}: the shared report shows no supplier, number, IBAN or e-mail`);
-  ok(html.includes(prf ? "Signed with a passkey and a post-quantum key" : "Signed with a passkey alone"), `${tag}: the shared report says which signatures the approval carried`);
+  ok(html.includes(nl ? (prf ? "Getekend met een passkey en een post-quantumsleutel" : "Getekend met alleen een passkey") : prf ? "Signed with a passkey and a post-quantum key" : "Signed with a passkey alone"), `${tag}: the shared report says which signatures the approval carried`);
   await sp.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(sp, `pilot-report-shared-${tag}`);
   await shared.close();
-  ok(await page.getByRole("link", { name: COPY.askPilot }).count() === 1, `${tag}: one way to a pilot on the report`);
-  ok(await page.getByRole("link", { name: COPY.askPilot }).getAttribute("href") === "https://purseragent.com/business#pilot", `${tag}: Ask for a pilot goes to /business#pilot`);
+  ok(await page.getByRole("link", { name: W.askPilot }).count() === 1, `${tag}: one way to a pilot on the report`);
+  ok(await page.getByRole("link", { name: W.askPilot }).getAttribute("href") === "https://purseragent.com/business#pilot", `${tag}: Ask for a pilot goes to /business#pilot`);
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: COPY.deleteNow }).click();
-  await page.getByRole("heading", { name: COPY.deleted }).waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: W.deleteNow }).click();
+  await page.getByRole("heading", { name: W.deleted }).waitFor({ timeout: 30_000 });
   const gone = await (await fetch(link)).status;
   ok(gone === 404, `${tag}: after delete the report link is gone (${gone})`);
   ok(errors.length === 0, `${tag}: no page errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
@@ -202,6 +213,8 @@ try {
   await walk(1440, true);
   who = "bram@veldhoven.example";
   await walk(390, false);
+  who = "karin@veldhoven.example";
+  await walk(390, true, true);
 } catch (e) {
   failed++;
   console.log(`FAIL  ${e instanceof Error ? e.stack ?? e.message : String(e)}`);

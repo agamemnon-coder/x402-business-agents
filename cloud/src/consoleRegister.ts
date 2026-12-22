@@ -28,7 +28,7 @@ export const REGISTER_WORDS = {
     none_f: "Nothing matches this filter.", note: "Reading the register approves nothing: above the limit only the CFO's passkey over the exact terms does.",
   },
   nl: {
-    h: "Goedkeuringen", lede: "Elk besluit over een goedkeuring of handtekening, uit uw auditlog: wie besloot, wanneer, de hash van de exacte voorwaarden, het bedrag en de uitkomst.",
+    h: "Goedkeuringen", lede: "Elk besluit over een goedkeuring of handtekening, uit je auditlog: wie besloot, wanneer, de hash van de exacte voorwaarden, het bedrag en de uitkomst.",
     csv: "Exporteer CSV", csv_busy: "Exporteren …", csv_done: "{n} besluiten geëxporteerd.", csv_cut: "De nieuwste {n} besluiten geëxporteerd; oudere zijn weggelaten.",
     listed: "Besluiten getoond", approved: "Goedgekeurd", rejected: "Afgewezen", alone: "Binnen de limiet", other: "Overig",
     all: "Alle", filter: "Toon", when: "Wanneer", outcome: "Uitkomst", who: "Wie", amount: "Bedrag", inv_total: "factuurtotaal, niet het getekende bedrag", invoice: "Factuur", terms: "Hash voorwaarden", row: "Auditregel",
@@ -46,7 +46,7 @@ const RG_PAGES=` + String(REGISTER_CSV_PAGES) + String.raw`;
 // One CSV cell: quoted, quotes doubled, and a leading = + - @ tab or CR made inert with an apostrophe.
 const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
 const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>rgCell(r[k])).join(','))].join('\r\n')+'\r\n';
-const rgTone={approved:'ok',within_limit:'ok',rejected:'warn',too_late:'warn'};
+const rgTone={approved:'ok',within_limit:'ok',rejected:'bad',too_late:'warn'};
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';
 async function registerView(){
   title(rgw('h'));

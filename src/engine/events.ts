@@ -11,6 +11,7 @@
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
 
+
 export interface EngineEvent {
   seq: number;
   ts: string;
@@ -88,7 +89,7 @@ const EVENTS: Record<string, Pick> = {
   // 18 Dec 2026: where it came from (upload, email, api…), one word, so the console can say "new invoice by mail".
   // 22 Dec 2026: an unread PDF read again has a second row. The console opens a card for each row that names its source, so
   // that one says read_again instead: one invoice, one card (the audit row itself keeps the source).
-  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined,
+  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
     source: p.read_again !== true && typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.duplicate_document": copy("invoice_id"),
@@ -206,6 +207,15 @@ const EVENTS: Record<string, Pick> = {
   // A CFO policy change applied (src/executors/policyChange.ts): which setting, from what to what. The emergency stop
   // (key freeze, src/policy/emergencyStop.ts) pulled and lifted shows here.
   "policy.changed": copy("key", "from", "to"),
+  // A practice copy (src/lib/practiceCopy.ts), and the two ways out of a hold (src/ap/holdClearance.ts): who, never their words.
+  "ap.practice_copy": copy("of"),
+  "ap.do_not_pay": copy("by"),
+  "ap.hold_cleared": copy("by", "clearance_id"),
+  "ap.hold_clearance_ended": copy("clearance_id", "why"),
+  // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
+  "person_stop.set": copy("by"),
+  "person_stop.kept": NONE,
+  "person_stop.lifted": copy("proposal_id"),
   "hub.gate_refused": NONE,
   // The payment on the rails (src/executors, src/payouts, the treasury's seed).
   "treasury.seeded": copy("amount", "currency"),
@@ -241,6 +251,26 @@ const EVENTS: Record<string, Pick> = {
   "transfer.row_conflict": NONE,
   "transfer.follow_failed": NONE,
   "transfer.found_after_close": NONE,
+  // A file for the company's own bank (src/payouts/bankFile.ts) and what its statement said of it (statementRecon.ts):
+  // which payment, and the bank's booking day. Never an account, a remittance text or an amount.
+  "bank_file.account_set": NONE,
+  "bank_file.submitting": copy("proposal_id"),
+  "bank_file.filed": copy("proposal_id"),
+  "bank_file.downloaded": copy("proposal_id"),
+  "bank_statement.booked": copy("proposal_id", "booking_date"),
+  "bank_statement.pending": copy("proposal_id", "booking_date"),
+  "bank_statement.returned": copy("proposal_id", "booking_date"),
+  "bank_statement.amount_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.currency_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.unknown_end_to_end_id": copy("proposal_id", "booking_date"),
+  "bank_statement.duplicate_booking": copy("proposal_id", "booking_date"),
+  "bank_statement.iban_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.return_reversed": copy("proposal_id", "booking_date"),
+  "bank_statement.booked_before_file": copy("proposal_id", "booking_date"),
+  "bank_statement.conflicting_restatement": copy("proposal_id", "booking_date"),
+  "bank_statement.imported": copy("lines"),
+  "bank_statement.check_cleared": copy("proposal_id", "answer"),
+  "bank_statement.refused": NONE,
   "platform_fee.taken": (p) => money(p.amount),
   "platform_fee.not_taken": NONE,
   "platform_fee.open": NONE,

@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
+import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { personName } from "../lib/personName.js";
@@ -106,6 +107,25 @@ export function normaliseContact(kind: "phone" | "email", value: string): string
   return digits.slice(-9);
 }
 
+/**
+ * A phone number's whole digits where its country is written (+31 … or 0031 …), or null where it is not (0113 …).
+ * Two numbers that share their last nine digits are one person's only when neither names a country or both name the
+ * same one (review a6246, 22 Dec): +31 113 555 0142 and +32 113 555 0142 are two people; +31 (0)113 555 0142 is the
+ * first of them.
+ */
+export function wholeNumber(value: string): string | null {
+  // "+31 (0)113 …" is "+31 113 …": the trunk zero written in brackets after the country code is not dialled.
+  const v = value.trim().replace(/^(\+|00)\s*(\d{1,3})\s*\(\s*0\s*\)/, "$1$2");
+  if (v.startsWith("+")) return v.replace(/\D/g, "");
+  if (v.startsWith("00")) return v.replace(/\D/g, "").slice(2);
+  return null;
+}
+const samePerson = (a: Pick<ContactRow, "kind" | "value">, b: Pick<ContactRow, "kind" | "value">): boolean => {
+  if (a.kind !== "phone") return true;
+  const x = wholeNumber(a.value), y = wholeNumber(b.value);
+  return x === null || y === null || x === y;
+};
+
 /** Whether a document's text carries this contact: the phone's digits in any spacing, or the address. */
 export function textCarries(text: string, c: Pick<ContactRow, "kind" | "value_norm">): boolean {
   if (!text || !c.value_norm) return false;
@@ -174,7 +194,8 @@ export function textOfSource(db: DB, source: string | null): string {
   const q = (sql: string, ...a: unknown[]) => { try { return db.prepare(sql).all(...a) as Record<string, string | null>[]; } catch { return []; } };
   for (const r of q("SELECT reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "");
   // Round 7: a scan's transcription too (the text of its pages, as Purser read them), where one is kept.
-  for (const r of q("SELECT s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(r.transcription ?? "");
+  // Kept encrypted and it does not open: it throws, and the change is not verified (a contact named in it could not be seen).
+  for (const r of q("SELECT s.doc_sha256, s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(readTranscription(db, { doc_sha256: r.doc_sha256 ?? "", transcription: r.transcription ?? null }) ?? "");
   for (const r of q("SELECT extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source)) parts.push(r.extracted_json ?? "");
   for (const r of q("SELECT meta_json FROM ap_documents WHERE sha256 = ?", source)) parts.push(r.meta_json ?? "");
   return parts.join("\n");
@@ -239,6 +260,85 @@ export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now 
     audit(db, by, "callback.opened", id, { vendor: change.vendor, change_ref: change.changeRef, account_last4: change.accountLast4, contact_id: chosen!.contact_id, ...(person ? { by: person.slice(0, 120) } : {}) }, now);
   }).immediate();
   return { ...task(db, id), contact: { kind: chosen.kind, value: chosen.value, source: chosen.source } };
+}
+
+// --- a supplier's contact person: their own data, and its erasure (22 Dec 2026, governance) ------------------------
+
+/**
+ * A contact person: every row on file with the same number or address (any supplier; a phone number and an e-mail
+ * address are separate rows, each exported and erased on its own), the call-backs naming them, and the invoices whose
+ * text as Purser read it carries them (`found_in`: the reading, the extraction, a scan's transcription, opened where it
+ * is encrypted). Those invoices are bookkeeping: an erasure leaves them (`stays`).
+ */
+export interface ContactPerson {
+  contacts: { contact_id: string; vendor: string; kind: string; value: string; source: string; source_ref: string | null; added_at: string; status: string }[];
+  callbacks: { task_id: string; vendor: string; status: string; outcome: string | null; opened_at: string; recorded_at: string | null }[];
+  found_in: string[];
+  /** True when the look stopped at FOUND_MAX invoices: more may carry the contact. */
+  found_stopped: boolean;
+  /** Invoices whose encrypted text did not open here: whether they carry the contact is not known. */
+  not_opened: string[];
+  stays: string[];
+}
+
+/** What an erasure leaves of a contact person, said with each export and erasure. */
+export const CONTACT_STAYS = [
+  "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
+  "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",
+  "A verified payee change (payee.change_verified) keeps the sentence the person said on the call, also in the terms an owner signed.",
+] as const;
+
+const FOUND_MAX = 200;
+/** The invoices whose text carries this contact, and those whose encrypted text did not open. */
+function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">[]): { found_in: string[]; found_stopped: boolean; not_opened: string[] } {
+  const live = rows.filter((r) => !r.value_norm.startsWith("erased:"));
+  const found_in: string[] = [], not_opened: string[] = [];
+  if (!live.length) return { found_in, found_stopped: false, not_opened };
+  let ids: string[] = [];
+  try { ids = (db.prepare("SELECT id FROM ap_invoices ORDER BY id").all() as { id: string }[]).map((r) => r.id); } catch { /* no invoices yet */ }
+  for (const id of ids) {
+    if (found_in.length >= FOUND_MAX) return { found_in, found_stopped: true, not_opened };
+    let text: string;
+    try { text = textOfSource(db, id); } catch { not_opened.push(id); continue; }
+    if (live.some((r) => textCarries(text, r))) found_in.push(id);
+  }
+  return { found_in, found_stopped: false, not_opened };
+}
+
+export function contactPerson(db: DB, contactId: string): ContactPerson | null {
+  ensureCallbackTables(db);
+  const c = contactOf(db, contactId);
+  if (!c) return null;
+  const rows = (db.prepare("SELECT * FROM supplier_contacts WHERE kind = ? AND value_norm = ? ORDER BY added_at, contact_id").all(c.kind, c.value_norm) as ContactRow[])
+    .filter((r) => r.contact_id === c.contact_id || samePerson(c, r));
+  const ids = rows.map((r) => r.contact_id);
+  const tasks = db.prepare(`SELECT task_id, vendor, status, outcome, opened_at, recorded_at FROM callback_tasks WHERE contact_id IN (${ids.map(() => "?").join(", ")}) ORDER BY opened_at, task_id`).all(...ids) as ContactPerson["callbacks"];
+  return { contacts: rows.map((r) => ({ contact_id: r.contact_id, vendor: r.vendor, kind: r.kind, value: r.value, source: r.source, source_ref: r.source_ref, added_at: r.added_at, status: r.status })), callbacks: tasks, ...documentsCarrying(db, rows), stays: [...CONTACT_STAYS] };
+}
+
+export type ContactErasure = { ok: true; erased: string[]; found_in: string[]; found_stopped: boolean; not_opened: string[]; stays: string[] } | { ok: false; code: "not_found" | "kept" | "which"; reason: string };
+
+/**
+ * Erases a contact person: every row with their number or address, in place (the value gone, the row kept retired, so
+ * no contact id is ever given again). Refused while a call-back names them: its outcome, signed with a passkey, covers
+ * the hash of that number, and the execution guard checks it again before every payment to that account; such a row is
+ * kept with the books. Their hash in the audit log (callback.contact_added) is part of the chain and stays, and so do
+ * the invoices that carry the number (bookkeeping): the answer names them (found_in) and says what stays.
+ */
+export function eraseContactPerson(db: DB, contactId: string, by: string, now = new Date()): ContactErasure {
+  const p = contactPerson(db, contactId);
+  if (!p) return { ok: false, code: "not_found", reason: `no contact ${contactId}` };
+  // A number written without its country, on file beside the same digits with two countries: whose it is cannot be
+  // told, so nothing is erased until the owner names one (review a6246).
+  const countries = [...new Set(p.contacts.map((x) => (x.kind === "phone" && x.value !== "[erased]" ? wholeNumber(x.value) : null)).filter((x): x is string => !!x))];
+  if (countries.length > 1) return { ok: false, code: "which", reason: `which one? this number is on file with ${countries.length} countries (${p.contacts.filter((x) => x.value !== "[erased]" && wholeNumber(x.value)).map((x) => x.contact_id).join(", ")}): erase the contact whose country is written, so nothing of another person is erased` };
+  if (p.callbacks.length) return { ok: false, code: "kept", reason: `kept: ${p.callbacks.length === 1 ? "a call-back names" : `${p.callbacks.length} call-backs name`} this contact (${p.callbacks.map((t) => t.task_id).join(", ")}); its outcome, signed with a passkey, covers the hash of this number or address and is checked again before every payment to that account, so it is kept with the books` };
+  const ids = p.contacts.map((c) => c.contact_id);
+  db.transaction(() => {
+    for (const id of ids) db.prepare("UPDATE supplier_contacts SET value = '[erased]', value_norm = ?, source_ref = NULL, status = 'RETIRED' WHERE contact_id = ?").run(`erased:${id}`, id);
+    audit(db, "human", "callback.contact_erased", ids[0]!, { contacts: ids.join(" "), by: by.slice(0, 120) }, now);
+  }).immediate();
+  return { ok: true, erased: ids, found_in: p.found_in, found_stopped: p.found_stopped, not_opened: p.not_opened, stays: p.stays };
 }
 
 // --- the outcome, signed -------------------------------------------------------------------------------------------

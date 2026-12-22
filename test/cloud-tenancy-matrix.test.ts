@@ -80,6 +80,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/notary/devices/reenrolments/", "rbravoBRAVObravoBRAVObr"], ["/v1/engine/proposals/", b.proposal!], ["/v1/engine/invoices/", b.engineInvoice!],
       // Round 7: asking the payee's bank again names B's payee (its engine's beneficiary on file).
       ["/v1/engine/payees/", b.payee!],
+      // A supplier's contact person (governance, 22 Dec 2026): an id of B's form (another company's real one: test/governance-contact-person.test.ts).
+      ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
@@ -102,6 +104,8 @@ function bValue(path: string, param: string): string | null {
     // An ended pilot's deletion receipt: one of its form; B is no pilot and has none.
     receipt: "rbravoBRAVObravoBRAVObravoBRAVO00",
     format: "xero", kind: "bills", name: "trial", view: "accounts", key: "bravo", seed: "bravo", part: "manifest", link: "bravo",
+    // A month's kept report (governance, 22 Dec 2026): a month B has one of, naming B's supplier (beforeAll).
+    month: "2026-11",
     // A public Know Your Agent lookup names the company by its address: B's.
     company: "bravo",
     // An auditor's link names a company, its link and an HMAC: one of B's form, which must answer like a missing one.
@@ -111,7 +115,7 @@ function bValue(path: string, param: string): string | null {
 }
 
 /** The routes the walk calls last: each ends or narrows the caller's own session or company. */
-const LAST = new Set(["POST /v1/auth/logout", "POST /v1/close", "POST /v1/offboarding", "POST /v1/engine/emergency-stop"]);
+const LAST = new Set(["POST /v1/auth/logout", "POST /v1/close", "POST /v1/offboarding", "POST /v1/engine/emergency-stop", "POST /v1/engine/payment-stop"]);
 const walked = () => ROUTES.filter((r) => r.need !== "platform");
 
 beforeAll(async () => {
@@ -125,6 +129,10 @@ beforeAll(async () => {
   await c.env.sql.run("UPDATE invoices SET id = 'AP-BRAVO-1' WHERE tenant_id = ?", [B.id]);
   const bKey = (await c.req("POST", "/v1/keys", { key: B.session, body: { name: "bravo reader", scopes: ["read"] } })).json.id as string;
   await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_bravo', 't/x/mail/y.eml', 'aa', 1, ?, 'queued')", [B.id, NOW.toISOString()]);
+  // A month's kept report of B's: were A shown it, B's id and supplier in it are a leak.
+  // The list makes the table (monthlyDigest.ts), so the owner's own read comes first.
+  await c.req("GET", "/v1/records/digests", { key: B.session });
+  await c.env.sql.run("INSERT INTO monthly_digests (tenant_id, month, made_at, digest_json, sha256) VALUES (?, '2026-11', ?, ?, 'aa')", [B.id, NOW.toISOString(), JSON.stringify({ company: B.id, paid: [{ payee: "Zeeland" }] })]);
   // B's engine: an invoice of its own (Bergtex's: A's engine holds none) and its payment filed for approval.
   const up = await c.req("POST", "/v1/engine/documents", { key: B.key, body: { filename: "b-engine.pdf", base64: (await pdfOf(EN)).toString("base64") } });
   const engineInvoice = (up.json.invoice as { id: string }).id;

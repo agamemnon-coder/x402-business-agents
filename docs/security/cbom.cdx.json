@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:3a6b2750-786f-5609-a62a-67ca3fdeb15c",
+  "serialNumber": "urn:uuid:ad47dff2-b4eb-5bac-8545-c9fab12317dc",
   "version": 1,
   "metadata": {
     "component": {
@@ -103,6 +103,9 @@
           },
           {
             "location": "src/ap/fileQuarantine.ts"
+          },
+          {
+            "location": "src/ap/holdClearance.ts"
           },
           {
             "location": "src/ap/inbox.ts"
@@ -723,10 +726,16 @@
             "location": "cloud/src/consolePassports.ts"
           },
           {
+            "location": "cloud/src/consoleRecords.ts"
+          },
+          {
             "location": "cloud/src/crypto.ts"
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/engine/vaultR2.ts"
@@ -759,6 +768,9 @@
             "location": "cloud/src/monitor.ts"
           },
           {
+            "location": "cloud/src/node.ts"
+          },
+          {
             "location": "cloud/src/oidc.ts"
           },
           {
@@ -772,6 +784,9 @@
           },
           {
             "location": "cloud/src/securityCheckpoints.ts"
+          },
+          {
+            "location": "cloud/src/securityLog.ts"
           },
           {
             "location": "cloud/src/tenantDek.ts"
@@ -1393,6 +1408,9 @@
             "location": "worker/src/pilotPow.ts"
           },
           {
+            "location": "worker/src/pilotSeal.ts"
+          },
+          {
             "location": "worker/src/pilotSignin.ts"
           },
           {
@@ -1489,6 +1507,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/headless/push.ts"
@@ -1614,10 +1635,16 @@
             "location": "src/passkey/pqClient.ts"
           },
           {
+            "location": "cloud/src/engine/fileKey.ts"
+          },
+          {
             "location": "cloud/src/envelope.ts"
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/sealedFiles.ts"
           },
           {
             "location": "cloud/src/tenantDek.ts"
@@ -1643,7 +1670,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002), and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)"
+          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys; each company's files and its engine's documents, under the company's data key), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002), and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)"
         },
         {
           "name": "purser:implementation",
@@ -3901,6 +3928,9 @@
             "location": "src/ap/fileQuarantine.ts"
           },
           {
+            "location": "src/ap/inbox.ts"
+          },
+          {
             "location": "src/ap/pdfTextPurserOs.ts"
           },
           {
@@ -4231,6 +4261,9 @@
             "location": "cloud/src/awxPlatform.ts"
           },
           {
+            "location": "cloud/src/blobsSql.ts"
+          },
+          {
             "location": "cloud/src/console.ts"
           },
           {
@@ -4241,6 +4274,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/engine/object.ts"
@@ -4283,6 +4319,9 @@
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/sealedFiles.ts"
           },
           {
             "location": "cloud/src/tenant.ts"

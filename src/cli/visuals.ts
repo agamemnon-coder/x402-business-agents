@@ -51,7 +51,7 @@ if (check) {
     return `<div class="t"><img alt="${l.alt}" style="height:${l.height}px" src="data:${type};base64,${body.toString("base64")}"></div>`;
   };
   const strip = await browser.newPage({ viewport: { width: 900, height: 200 }, deviceScaleFactor: 2 });
-  await strip.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}.row{display:inline-flex;gap:16px;padding:2px}.t{background:#fff;border:1px solid #e3e6ec;border-radius:14px;padding:20px 30px;display:flex;align-items:center}img{display:block;width:auto}</style><div class="row">${BUILT_WITH.map(tile).join("")}</div>`, { waitUntil: "load" });
+  await strip.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}.row{display:inline-flex;gap:16px;padding:2px}.t{background:#fff;border:1px solid #c5d1d6;border-radius:12px;padding:20px 30px;display:flex;align-items:center}img{display:block;width:auto}</style><div class="row">${BUILT_WITH.map(tile).join("")}</div>`, { waitUntil: "load" });
   writeFileSync(new URL(BUILT_WITH_PNG, root), await strip.locator(".row").screenshot({ type: "png", omitBackground: true }));
   await browser.close();
   console.log(`wrote ${SOCIAL_PNG} and src/ui/brand/og.png (${SOCIAL_SIZE.width}×${SOCIAL_SIZE.height}) and ${BUILT_WITH_PNG}`);

@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { consolePage } from "../cloud/src/console.js";
+import { MESSAGES } from "../src/ui/i18n.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 interface Proposal { id: string; status: string; terms_sha256: string; challenge: string; facts?: unknown }
@@ -81,6 +82,8 @@ describe("pay selected (POST /v1/engine/batch from the Invoices list)", () => {
     expect(html).toContain("engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})");
     expect(html).toContain("if(i.status==='ready'){const cb=el('input','');cb.type='checkbox'");
     expect(html).toContain("function batchTable(ids,r,st)");
+    // Every status a line can come back with has its words, in both languages: never the engine's own code.
+    for (const m of [MESSAGES.en, MESSAGES.nl] as Record<string, string>[]) for (const s of ["PENDING_APPROVAL", "APPROVED", "EXECUTING", "EXECUTED", "FAILED", "NEEDS_REAPPROVAL", "REJECTED", "EXPIRED", "SUPERSEDED"]) expect(m[`cs.sel.st.${s}`], s).toMatch(/^[a-z][^_]+$/);
     // Signed with the approver's own key through the same ceremony as Pay all ready (awxSign), never by the page itself.
     expect(html).toContain("const a=await awxSign(p)");
     expect(html).toContain("BATCH_MAX=20");

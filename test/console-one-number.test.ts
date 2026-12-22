@@ -23,7 +23,7 @@ describe("one number for what waits", () => {
   });
 
   it("the overview counts waiting with one filter: waiting_cfo, the KPI's number and the table's sub", () => {
-    expect(OVERVIEW_PLUS_JS).toContain("const wait=items.filter((i)=>i.status==='waiting_cfo')");
+    expect(OVERVIEW_PLUS_JS).toContain("wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id))");
     expect(OVERVIEW_PLUS_JS).toContain("t('cs.ov2.wait_sub',{n:wait.length})");
     expect(OVERVIEW_PLUS_JS).toContain("href:'#/invoices?f=waiting_cfo'");
   });

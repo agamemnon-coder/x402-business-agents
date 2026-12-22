@@ -28,7 +28,8 @@
  * It follows the page: light, or dark by the system setting or data-theme. What is shared or printed is on white paper.
  *
  * A payment nobody signed has no pattern yet: the waiting state is plain rings, one for every four lines of the seal that
- * would come (fewer on a small one). An engraved seal always means a signature that was verified.
+ * would come (fewer on a small one). An engraved seal always means a signature that was verified. While it waits for the
+ * second of two people, part: true draws the left half from the first one's recorded signature; the right half stays plain.
  *
  * What moves, and what it costs: every line is stroked once, into a few stacked canvases. The colour-shifting ink is two
  * printings of the same lines whose opacity trades places, and the two families drift a few pixels apart: opacity and
@@ -267,7 +268,7 @@ const PurserSeal = (() => {
       };
       const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}; if (!rest) for (const k of kinds) sheets[k] = printing(k, .4);
       const paperwork = (faint) => {
-        g.clearRect(0, 0, w, h); if (rest) { strokeBlanks(g, rings(sha, which).reduce((n, r) => n + r.lines, 0), cx, cy, R, I); return; } if (faint) { g.globalAlpha = I === DARK ? .4 : .26; for (const k of kinds) g.drawImage(sheets[k], 0, 0, w, h); g.globalAlpha = 1; }
+        g.clearRect(0, 0, w, h); if (rest) { const plain = () => strokeBlanks(g, rings(sha, which).reduce((n, r) => n + r.lines, 0), cx, cy, R, I); if (!o.part) { plain(); return; } half(g, true, plain); half(g, false, () => { g.globalAlpha = .92; for (const k of kinds) g.drawImage(printing(k, .4), 0, 0, w, h); }); return; } if (faint) { g.globalAlpha = I === DARK ? .4 : .26; for (const k of kinds) g.drawImage(sheets[k], 0, 0, w, h); g.globalAlpha = 1; }
         if (big && o.text) { g.globalAlpha = .8; const px = R > 300 ? 8.5 : 7.5; if (no) { half(g, false, () => strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink)); half(g, true, () => strokeMicro(g, o.askedText || o.text, cx, cy, R * 1.04, px, I.bad)); } else strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink); g.globalAlpha = 1; }
         if (no) { g.strokeStyle = I.ink; g.lineWidth = 1.5; for (const y of [-1, 1]) { g.beginPath(); g.moveTo(cx, cy + y * R * .42); g.lineTo(cx, cy + y * R * (y < 0 ? 1.02 : 1.1)); g.stroke(); } }
       };

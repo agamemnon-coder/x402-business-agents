@@ -9,8 +9,9 @@
 // no button. Words are short and plain; English, and Dutch where the person chose it.
 
 export const AWX_CSS = `
+.awx[hidden] { display: none; }
 .awx dl.read dd.mono { word-break: break-all; }
-.awx .badge-awx { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #1d3f8f; }
+.awx .badge-awx { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #132536; }
 .awx .badge-sim { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f2f4f7; color: #344054; }
 .awx .idrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .awx .idrow code { font-size: 12px; word-break: break-all; }
@@ -28,7 +29,7 @@ const AWX_W={
   en:{h:'Airwallex',awx:'Airwallex sandbox · test money',sim:'Simulated bank · test money',not_yet:'Not planned yet.',
     payee:'Payee (beneficiary id)',payee_bank:'Payee at',twin:'Twin at the simulated bank',check:'Payee bank check',quote:'Quote (shortfall only)',rate:'Rate',valid:'Valid until',
     conv:'Conversion',tr:'Transfer id',req:'Request id',hash:'Signed terms (SHA-256)',status:'Status',batch:'Batch',follow:'Follow the status',
-    copy:'Copy',copied:'Copied',guest:'Read only. Airwallex actions run in a signed-in test company.',off:'Airwallex is off now: ',caps:'Used today at Airwallex: ',of:' of ',
+    copy:'Copy',copied:'Copied',guest:'Read only. Airwallex actions run in a signed-in test company.',caps:'Used today at Airwallex: ',of:' of ',
     sup_h:'New supplier',sup_lede:'Confirm the account on a contact you already had. Then Purser asks the payee\'s bank whether the account carries the supplier\'s name, and the CFO signs the new supplier with a passkey.',
     how:'How you confirmed it (who, which number from your own records)',street:'Street',city:'City',postcode:'Postcode',sup_go:'Check and file for the CFO',
     pay_all:'Pay all ready',pay_all_none:'No invoice is ready to pay.',money_in:'Money in',amount:'Amount (USD)',in_go:'Simulate a deposit',
@@ -41,7 +42,7 @@ const AWX_W={
   nl:{h:'Airwallex',awx:'Airwallex-sandbox · testgeld',sim:'Nagebootste bank · testgeld',not_yet:'Nog niet gepland.',
     payee:'Begunstigde (beneficiary id)',payee_bank:'Begunstigde bij',twin:'Tweeling bij de nagebootste bank',check:'Controle bij de bank van de begunstigde',quote:'Koers (alleen het tekort)',rate:'Koers',valid:'Geldig tot',
     conv:'Omwisseling',tr:'Transfer-id',req:'Request-id',hash:'Getekende voorwaarden (SHA-256)',status:'Status',batch:'Batch',follow:'Volg de status',
-    copy:'Kopieer',copied:'Gekopieerd',guest:'Alleen lezen. Airwallex-acties lopen in een ingelogd testbedrijf.',off:'Airwallex staat nu uit: ',caps:'Vandaag gebruikt bij Airwallex: ',of:' van ',
+    copy:'Kopieer',copied:'Gekopieerd',guest:'Alleen lezen. Airwallex-acties lopen in een ingelogd testbedrijf.',caps:'Vandaag gebruikt bij Airwallex: ',of:' van ',
     sup_h:'Nieuwe leverancier',sup_lede:'Bevestig de rekening via een contact dat u al had. Dan vraagt Purser de bank van de begunstigde of de rekening op naam van de leverancier staat, en tekent de CFO de nieuwe leverancier met een passkey.',
     how:'Hoe u het bevestigde (wie, welk nummer uit uw eigen administratie)',street:'Straat',city:'Plaats',postcode:'Postcode',sup_go:'Controleer en leg voor aan de CFO',
     pay_all:'Betaal alles wat klaarstaat',pay_all_none:'Geen factuur staat klaar om te betalen.',money_in:'Geld in',amount:'Bedrag (USD)',in_go:'Simuleer een storting',
@@ -77,8 +78,9 @@ function awxCard(id){
     if(!v){box.replaceChildren(el('h2','',aw('h')),note(aw('guest')));return}
     const r=(v.invoices||[]).find((x)=>x.invoice_id===id);
     const kids=[el('h2','',[aw('h'),' ',r&&r.bank?awxBadge(r.bank):null])];
-    if(!v.airwallex.on)kids.push(note(aw('off')+(v.airwallex.why||''),'warn'));
-    if(!r||(!r.payee&&!r.transfer)){kids.push(el('p','sub',aw('not_yet')));box.replaceChildren(...kids);return}
+    // Off, and nothing of this invoice ran there: there is nothing to show (22 Dec 2026, the pilot walk). A record it left stays readable.
+    if(!v.airwallex.on&&(!r||(!r.payee&&!r.transfer))){box.hidden=true;return}
+    box.hidden=false;if(!r||(!r.payee&&!r.transfer)){kids.push(el('p','sub',aw('not_yet')));box.replaceChildren(...kids);return}
     const pairs=[];
     if(r.payee){pairs.push([aw('payee'),awxId(r.payee.beneficiary_id)]);pairs.push([aw('payee_bank'),awxBadge(r.payee.bank)]);if(r.payee.twin)pairs.push([aw('twin'),awxId(r.payee.twin)])}
     if(r.name_check)pairs.push([aw('check'),r.name_check.code+(r.name_check.match?' · '+r.name_check.match:'')+' — '+r.name_check.label]);
@@ -129,14 +131,15 @@ async function awxSign(p){
   return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
 // On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
-  const bar=el('div','card panel awx');const said=el('div','');said.setAttribute('role','status');
+  // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.
+  const bar=el('div','card panel awx');bar.hidden=true;const said=el('div','');said.setAttribute('role','status');
   const all=btn(aw('pay_all'),'primary','wallet');
   all.onclick=async()=>{if(all.disabled)return;all.disabled=true;said.replaceChildren();
     try{const ev=await api('/v1/engine/invoices');const ids=(ev.items||[]).filter((x)=>x.payable&&x.status==='ready').map((x)=>x.id).slice(0,20);
       if(!ids.length){said.replaceChildren(note(aw('pay_all_none')));return}
       const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});AWX.p=null;
       const p=r.proposal;const sign=btn(aw('sign'),'primary','scan-face');
-      sign.onclick=async()=>{sign.disabled=true;try{const a=await awxSign(p);said.replaceChildren(note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
+      sign.onclick=async()=>{sign.disabled=true;try{const a=await awxSign(p),held=a.status==='approved'?await decidedBox(p.id,o.reload):null;said.replaceChildren(held||note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
         catch(e){if(!(e instanceof Expired))said.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{sign.disabled=false}};
       said.replaceChildren(el('p','sub',aw('batch_lede')),dl([...(p.facts||[]).slice(0,6),[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn')),el('div','acts',[sign]))}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{all.disabled=false}};
@@ -147,7 +150,7 @@ function awxBar(o){
       said.replaceChildren(note(aw('in_ok')+r.currency+' '+r.amount+' · ','ok'));said.firstChild.append(el('code','mono',r.deposit_id),' · ',d?awxBadge(d.bank):'');await o.reload()}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{inn.disabled=false}};
   bar.append(el('h2','',aw('h')),el('div','awx-bar',[all,el('span','sub',aw('money_in')),amt,inn]),said);
-  awxView(true).then((v)=>{if(!v)return;if(!v.airwallex.on)bar.insertBefore(note(aw('off')+(v.airwallex.why||''),'warn'),bar.children[1]);
+  awxView(true).then((v)=>{if(!v||!v.airwallex.on)return;bar.hidden=false;
     if(v.caps)bar.insertBefore(el('p','sub',aw('caps')+(v.caps.company_used_cents/100).toFixed(2)+aw('of')+(v.caps.company_cents_day/100).toFixed(2)),bar.children[1])},()=>undefined);
   return bar}
 `;

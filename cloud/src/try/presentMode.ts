@@ -606,14 +606,14 @@ body.pv-shell #main p.band { display: none !important; }
 .pv-hood.open ol { display: grid; gap: 5px; }
 .pv-hood li { display: grid; grid-template-columns: 18px 1fr; column-gap: 8px; align-items: baseline; font: 400 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; counter-increment: ln; }
 .pv-hood li::before { content: counter(ln); width: 14px; color: #5b6078; text-align: right; }
-.pv-hood code { color: #c9d1ff; font: inherit; white-space: pre-wrap; word-break: break-word; }
+.pv-hood code { color: #e2eaec; font: inherit; white-space: pre-wrap; word-break: break-word; }
 .pv-hood .nt { grid-column: 2; color: #7f8aa6; font-size: 11.5px; }
 .pv-hood li.ok code { color: #6ee7a8; } .pv-hood li.bad code { color: #ff8a8a; } .pv-hood li.warn code { color: #f5c06a; }
 .pv-hood.fresh li {   }
 
 @media (prefers-reduced-motion: reduce) { .pv-hood.fresh li { animation: none; } }
 @media (max-width: 700px) { .pv-hood-h span { display: none; } .pv-hood-h::before { flex: none; } .pv-hood li { font-size: 14px; } }
-.pv-hood li.cur code { color: #c9d1ff; }
+.pv-hood li.cur code { color: #e2eaec; }
 
 /* Motion (16 Nov, CSS only): the seal stamps on when paid, the refused line pulses, the code window settles in. */
 
@@ -835,7 +835,7 @@ section.an-next h2 { margin: 6px 0 2px; font-size: clamp(22px, 2.2vw, 30px); fon
 .fc-t b { display: block; color: var(--text); font-weight: 600; font-size: 14px; line-height: 1.3; }
 .fc-t span { display: block; margin-top: 2px; color: #ffffffb3; font-size: 14px; line-height: 1.42; }
 .fc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-body.pv-shell #main .fin-cloud .fin-go, .fin-cloud .fin-go { margin: 0; background: #fff; color: #13243e; border-color: #fff; }
+body.pv-shell #main .fin-cloud .fin-go, .fin-cloud .fin-go { margin: 0; background: #fff; color: #132536; border-color: #fff; }
 .fin-own { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 14px; font-weight: 600; text-underline-offset: 3px; }
 .fc-note { margin: 14px 0 0; color: #ffffffa6; font-size: 14px; line-height: 1.45; }
 .fin-cloud a:focus-visible { outline-color: #fff; }

@@ -368,7 +368,7 @@ export function socialSvg(_site?: string, logo?: string): string {
   // The badge: a white pill, "Built on" in words, then the logo file as an <image> (a data: URI of the file's own bytes).
   const builtOn = (href: string) => {
     const b = SOCIAL_BUILT_ON, lw = Math.round((b.height * b.w) / b.h), ph = 58, tx = b.x + 26, lx = tx + 96, pw = lx + lw + 26 - b.x;
-    return `<rect class="s-pill" x="${b.x}" y="${b.y}" width="${pw}" height="${ph}" rx="${ph / 2}"/><text class="s-bw" x="${tx}" y="${b.y + ph / 2 + 7}">${esc(b.label)}</text><image href="${href}" x="${lx}" y="${b.y + (ph - b.height) / 2}" width="${lw}" height="${b.height}" preserveAspectRatio="xMidYMid meet"><title>Airwallex</title></image>`;
+    return `<rect class="s-pill" x="${b.x}" y="${b.y}" width="${pw}" height="${ph}" rx="12"/><text class="s-bw" x="${tx}" y="${b.y + ph / 2 + 7}">${esc(b.label)}</text><image href="${href}" x="${lx}" y="${b.y + (ph - b.height) / 2}" width="${lw}" height="${b.height}" preserveAspectRatio="xMidYMid meet"><title>Airwallex</title></image>`;
   };
   const tagW = 196, tagX = 440; // beside the badge
   const out = [
@@ -380,7 +380,7 @@ export function socialSvg(_site?: string, logo?: string): string {
     `<rect class="s-mark" x="72" y="64" width="64" height="64" rx="17"/>`,
     `<g class="s-feather" transform="translate(83 75) scale(1.75)">${MARK_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g>`,
     text(156, 111, ["Purser"], "s-name", 0),
-    `<rect class="s-tag" x="${tagX}" y="526" width="${tagW}" height="58" rx="29"/>`,
+    `<rect class="s-tag" x="${tagX}" y="526" width="${tagW}" height="58" rx="12"/>`,
     text(tagX + 27, 561, [SOCIAL_TEST], "s-tagt", 0),
     text(72, 228, [SOCIAL_LINE[0]], "s-line", 0),
     text(72, 304, SOCIAL_LINE[1].split(/ (?=the big)/), "s-line s-line2", 76),
@@ -393,7 +393,7 @@ export function socialSvg(_site?: string, logo?: string): string {
 .pv .s-mark { fill: #0b1c2c; }
 .pv .s-feather path { fill: none; stroke: #ffffff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .pv .s-name { font-size: 40px; font-weight: 720; letter-spacing: -.035em; fill: #0b1c2c; }
-.pv .s-line { font-size: 70px; font-weight: 760; letter-spacing: -.05em; fill: #0b1c2c; } .pv .s-line2 { fill: #1f3fd6; }
+.pv .s-line { font-size: 70px; font-weight: 760; letter-spacing: -.05em; fill: #0b1c2c; } .pv .s-line2 { fill: #007f78; }
 .pv .s-sub { font-size: 27px; font-weight: 500; letter-spacing: -.012em; fill: #46596a; }
 .pv .s-pill { fill: #ffffff; }
 .pv .s-bw { font-size: 21px; font-weight: 600; letter-spacing: -.01em; fill: #0b1c2c; }

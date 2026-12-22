@@ -182,7 +182,7 @@ describe("Home says only what a record shows", () => {
   });
   it("built on, each name with its record, and no name without one", () => {
     const rows = builtOnRows(); expect(rows.map((x) => x.name)).toEqual(["Airwallex", "Alta", "Visa", "T:0", "Claude"]);
-    for (const x of rows) { expect(text).toContain(x.what); expect(`${x.what} ${x.proof} ${x.award}`).not.toMatch(/partner|endors|certif/i); }
+    for (const x of rows) { expect(text.replace(/T:\s*0\s*(?=[' ])/g, "T:0")).toContain(x.proof); expect(`${x.proof} ${x.award}`).not.toMatch(/partner|endors|certif/i); }
     expect(builtOnRows(undefined, null).map((x) => x.name)).not.toContain("Visa"); expect(vic3Run()).not.toBeNull();
   });
   it("makes no claim it would have to take back", () => { expect(text).not.toMatch(/quantum[- ]proof|EU[- ]only|\bcertified\b|unhackable|bank[- ]grade/i); expect(text).toMatch(/test money only/i); });

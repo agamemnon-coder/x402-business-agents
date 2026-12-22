@@ -4,6 +4,7 @@
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
 
 import type { MergedWork } from "../../src/growth/content.js";
+import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
@@ -147,6 +148,8 @@ export interface Pages {
   inbox?: string;
   /** The latest merged pull requests by title (CHANGELOG.md), for the Growth desk's outlines; absent in older bundles. */
   growthWork?: MergedWork[];
+  /** The company's dated list (docs/evidence/company-deadlines.json), for Today; absent in older bundles. */
+  deadlines?: Deadline[];
   /** /verify/samples/<file>: the committed sample proof bundles, byte for byte (docs/proof/), as downloads. */
   proofSamples?: Record<string, string>;
   /** /trace: any payment of the main run, step by step (no script); absent in a bundle built before it. */

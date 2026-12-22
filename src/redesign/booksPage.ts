@@ -81,7 +81,7 @@ export const BOOKS_CSS = `.bkp .wrap { gap: 16px; }
 .bk-doc { display: flex; gap: 16px; align-items: center; padding: 16px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); }
 .bk-page { position: relative; width: 70px; height: 92px; flex: none; border-radius: 6px; background: #fff; border: 1px solid #d7dce5; display: grid; align-content: start; gap: 7px; padding: 14px 10px; transform: rotate(-4deg); }
 .bk-page i { display: block; height: 4px; border-radius: 2px; background: #cfd6e2; } .bk-page i.s { width: 60%; }
-.bk-page em { position: absolute; left: -6px; bottom: 10px; font: 600 14px/1 system-ui, sans-serif; font-style: normal; color: var(--text); background: #d92d20; border-radius: 4px; padding: 4px 6px; }
+.bk-page em { position: absolute; left: -6px; bottom: 10px; font: 600 14px/1 system-ui, sans-serif; font-style: normal; color: #fff; background: #d92d20; border-radius: 4px; padding: 4px 6px; }
 .bk-doc-t { display: grid; gap: 4px; justify-items: start; }
 .bk-doc-t b { font-size: 16px; } .bk-doc-t small { color: var(--muted); font-size: 14px; } .bk-doc-t .btn { margin-top: 6px; }
 
@@ -169,7 +169,7 @@ ${KIT_CSS}
 main.bkp.sk .bk-card, main.bkp.sk .bk-kpi a, main.bkp.sk .bk-doc { background: var(--card); border-color: var(--line); border-radius: 20px; }
 main.bkp.sk .bk-kpi b { font-size: 28px; letter-spacing: -.03em; }
 main.bkp.sk .bk-card h2 { font-size: 18px; letter-spacing: -.02em; }
-main.bkp.sk .lgd-bars rect.l { fill: #2c5aa8; } main.bkp.sk .lgd-bars rect.e { fill: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
+main.bkp.sk .lgd-bars rect.l { fill: #007f78; } main.bkp.sk .lgd-bars rect.e { fill: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
 main.bkp.sk .bk-chart .area { fill: var(--raise); } main.bkp.sk .bk-chart .ln { stroke: var(--muted); } main.bkp.sk .bk-chart .pt { fill: var(--muted); }
 main.bkp.sk .bk-bar .bar { fill: var(--muted); } main.bkp.sk .bk-inv .chip.ai { background: var(--raise); color: var(--muted); }
 main.bkp.sk .sk-hero { padding-bottom: 8px; }

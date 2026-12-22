@@ -28,6 +28,7 @@ import { withOrigin, type Origin } from "../provenance/origin.js";
 import type { PlanGate } from "./planGate.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
+import { filedRefusal, outsideOf } from "./outside.js";
 import { planRequestId } from "./requestId.js";
 import { sepaFeeReserveCents } from "./sepa.js";
 
@@ -221,6 +222,9 @@ export async function proposeSupplierPayment(
   // (src/payouts/requestId.ts). Before any call to Airwallex.
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null });
   if (!rid.ok) return escalate(rid.reason);
+  // A file made for the company's own bank under this id that a restored ledger forgot (./outside.ts).
+  const filed = await filedRefusal(outsideOf(rail), rid.requestId);
+  if (filed) return escalate(filed);
   const paying = pp.paying;
   const feeBps = pp.feeBps;
   const feeTo = pp.feeTo;

@@ -103,7 +103,7 @@ export const policyAllowsCard = (db: DB, agent: string, now = new Date()): boole
 /** The card's words for a halt (src/policy/rules.ts halt): `stop` for the CFO's emergency stop, the alarm pause's own, or null. */
 const haltCardWords = (db: DB, now: Date, stop: string): string | null => {
   const h = halt(db, now);
-  return !h ? null : h.by === "freeze" ? stop : "alarm pause (a critical alarm paused every payment, at most an hour)";
+  return !h ? null : h.by === "freeze" ? stop : h.by === "person" ? "stopped by a person (every payment, until it is started again with an approval passkey)" : "alarm pause (a critical alarm paused every payment, at most an hour)";
 };
 
 /**

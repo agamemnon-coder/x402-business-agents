@@ -831,7 +831,7 @@ function secureTimeExempt(db: DB, p: ProposalRow): boolean {
   return a?.method === "passkey";
 }
 
-function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
+export function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
   let inTerms: unknown;
   try { inTerms = (JSON.parse(p.terms_json) as { expires_at?: unknown }).expires_at; } catch { return p.expires_at; }
   return typeof inTerms === "string" && Date.parse(inTerms) < Date.parse(p.expires_at) ? inTerms : p.expires_at;
@@ -888,7 +888,8 @@ export function closeBlocked(db: DB, proposalId: string, typedPrefix: string, pe
 /**
  * The CFO cancels an approved payment before it runs (30 Nov, layer 4: in its cancel window, src/policy/cooldown.ts,
  * after the confirmation on another channel showed terms they did not mean). Only a payment still APPROVED (not begun);
- * a batch with its approved lines, and a line of a signed batch only with its batch. Closed for good (NEEDS_REAPPROVAL:
+ * a batch with its approved lines, and a line of a signed batch only with its batch, or alone once that batch ran and
+ * left it unpaid (FAILED: nothing runs the line by itself any more). Closed for good (NEEDS_REAPPROVAL:
  * a new proposal and a new signature are needed), and audited as proposal.cancelled with who and how. The caller has
  * authenticated the CFO (a passkey session in Purser Cloud, or the person at the runner); `how` says which. Once only:
  * the same cancel again refuses, as the proposal is no longer approved.
@@ -902,7 +903,7 @@ export function cancelApproved(db: DB, proposalId: string, who: { by: string; ho
     try { kind = String((JSON.parse(p.terms_json) as { kind?: unknown }).kind ?? p.kind); } catch { /* the column's kind */ }
     if (!COOLDOWN_KINDS.has(kind)) return { ok: false, reason: `${proposalId} is a ${kind}: only a payment is cancelled this way; nothing changed` };
     const batch = signedBatchOf(db, proposalId);
-    if (batch) return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
+    if (batch && get(db, batch).status !== "FAILED") return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
     const w = cancelWindowOf(db, proposalId);
     const lines = kind === BATCH_KIND
       ? (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals p ON p.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND p.status = 'APPROVED' ORDER BY bl.position").all(proposalId) as { proposal_id: string }[]).map((r) => r.proposal_id)

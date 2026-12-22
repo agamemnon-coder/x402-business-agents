@@ -72,8 +72,10 @@ export async function endAllSessions(sql: Sql, tenantId: string, userId: string,
   await sql.run("UPDATE sessions SET ended_at = ? WHERE tenant_id = ? AND user_id = ? AND ended_at IS NULL", [now.toISOString(), tenantId, userId]);
 }
 
+/** How long a session's row stays after it expired (./yourData.ts says the same, from here). */
+export const SESSION_ROW_KEEP_MS = 86_400_000;
 /** Rows a day past their expiry go (the daily job). */
 export async function pruneSessions(sql: Sql, now: Date): Promise<number> {
   await table(sql);
-  return (await sql.run("DELETE FROM sessions WHERE expires_at < ?", [new Date(now.getTime() - 86_400_000).toISOString()])).changes;
+  return (await sql.run("DELETE FROM sessions WHERE expires_at < ?", [new Date(now.getTime() - SESSION_ROW_KEEP_MS).toISOString()])).changes;
 }

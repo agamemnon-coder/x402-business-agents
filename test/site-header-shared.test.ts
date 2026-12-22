@@ -32,7 +32,7 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(MENU_CSS)).toBe(snap.menuCssSha256);
     // 21 Dec 2026 (the owner's second design): every hash taken afresh, on the new header, menu, tokens and footer. A change
     // of any of them renews the fixture with its reason here; the reasons of November and December are in git.
-    // 22 Dec 2026, the rail scenes: the stylesheet and the page anew, the accent alone: teal in place of the old blue.
+    // 22 Dec 2026, the rail scenes: the stylesheet and the page anew, the accent and the focus ring alone: green in place of the old blue.
     // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign; the footer of /business is the site's one footer, and the testnet note has its rule. Later that day the page again: the link preview's alt text says the new headline.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
   });
@@ -51,6 +51,15 @@ describe("the header's skip link (30 Nov, site audit)", () => {
     expect(page({ title: "T", description: "D", tab: "home", css: "", body: '<main id="own"></main>', source: "s" })).toContain('<main id="own">');
     for (const k of ["try", "cloud", null] as const) expect(siteHeader(k).startsWith('<header class="top"><a class="skip" href="#main">Skip to content</a>')).toBe(true);
     expect(CSS).toContain("a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }");
+  });
+});
+
+describe("the header on a Dutch page", () => {
+  it("says the same links in Dutch, and an English page is what it was", () => {
+    const en = header(null, SITE_HEADER_LINKS), nl = header(null, SITE_HEADER_LINKS, "nl"), hrefs = (h: string) => [...h.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(header(null, SITE_HEADER_LINKS, "en")).toBe(en); expect(hrefs(nl)).toEqual(hrefs(en));
+    for (const w of ["Voor bedrijven", "Beveiliging", "Documentatie", "Inloggen", "Probeer je facturen", "Naar de inhoud"]) expect(nl).toContain(`>${w}</a>`);
+    for (const w of ["For companies", "Security", "Docs", "Proof", "Log in", "Try your invoices", "Skip to content", "Books"]) expect(nl).not.toContain(`>${w}</a>`);
   });
 });
 

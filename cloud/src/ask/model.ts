@@ -63,6 +63,8 @@ export interface AskStream { text: AsyncIterable<string>; done(): Promise<AskTur
 export type AskModel = ((req: AskRequest) => AskStream) & {
   /** The prompt's input tokens (the free count_tokens endpoint), to price a question with a file before it is asked. */
   countTokens?: (req: AskRequest) => Promise<number>;
+  /** Claude alone, when this model also has another maker's model behind it (./fallback.ts): what a company's records may go to. */
+  claudeOnly?: AskModel;
 };
 
 const HEADERS = (apiKey: string) => ({ "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" });

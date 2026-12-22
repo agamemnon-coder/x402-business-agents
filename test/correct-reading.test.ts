@@ -2,7 +2,6 @@
 // next step. A person corrects what was read (src/ap/correct.ts). Refusals first: who may, when it is too late, what is
 // no value; then what a correction never does: clear a hold, hide a copy, make another account payable, change the file.
 // Then that what was read stays beside what the person made of it, and a scan nobody could read is typed or read again.
-import { existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
@@ -16,6 +15,7 @@ import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
+import { CLEARABLE_HOLDS, holdWays } from "../src/lib/holdClear.js";
 import { clientI18n } from "../src/ui/i18n.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
@@ -635,10 +635,7 @@ describe("no way to clear a corrected invoice yet", () => {
     await expect(payApInvoice(e.db, e.bank, inv.id)).rejects.toThrow(/not ready to pay/);
   });
 
-  // The passkey clearing (src/lib/holdClear.ts) comes with the join of the payment controls: from then on this runs.
-  const CLEARING = new URL("../src/lib/holdClear.ts", import.meta.url);
-  it.runIf(existsSync(CLEARING))("the clearing with a passkey does not offer it", async () => {
-    const { holdWays, CLEARABLE_HOLDS } = await import(/* @vite-ignore */ CLEARING.pathname) as { holdWays(f: readonly F[]): { clear: boolean; because: string | null }; CLEARABLE_HOLDS: ReadonlySet<string> };
+  it("the clearing with a passkey does not offer it", async () => {
     const e = await engine();
     const inv = await e.upload(EN);
     await e.fix(inv.id, { due_date: "2026-11-30" });

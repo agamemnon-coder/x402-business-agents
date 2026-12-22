@@ -18,6 +18,7 @@
 // Off unless bound: without INBOX_QUEUE, or without the engine, mail waits for the company's runner as before.
 // Test money only, like the engine. A hands-on visitor's company (t_try_) takes no mail.
 import { logEvent, redact } from "../log.js";
+import { SealError } from "../sealed.js";
 import type { Blobs, Sql } from "../store.js";
 import type { EngineApi } from "../engine/api.js";
 import { slugOf } from "../mail.js";
@@ -119,6 +120,13 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     return { outcome: "filed", note };
   } catch (e) {
     const said = redact(e instanceof Error ? e.message : String(e)).slice(0, 400);
+    // Kept encrypted and it does not open now, or its engine has no key to keep it with (../sealedFiles.ts): the e-mail is
+    // not lost to that. It stays waiting, says why, and the daily job puts it on the queue again.
+    if (e instanceof SealError && attempts >= MAIL_ATTEMPTS) {
+      await db.change(db.update("inbound_mail", { id: job.mail_id, status: "queued" }, { note: `waiting: ${said}`.slice(0, 500) }));
+      logEvent("error", "inbox_mail_waits_for_key", { tenant: job.tenant_id, mail: job.mail_id });
+      return { outcome: "skipped", note: said };
+    }
     // The inbox's own refusal ("...; nothing was filed") does not change on a retry.
     if (/nothing was filed$/.test(said) || attempts >= MAIL_ATTEMPTS) {
       const note = /nothing was filed$/.test(said) ? said : `not filed after ${attempts} attempts: ${said}`;

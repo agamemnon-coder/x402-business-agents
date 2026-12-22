@@ -4,19 +4,24 @@
 //   - a production database (purser-cloud, purser-try) is restored only with --confirm repeating its name;
 //   - a time in the future or outside the window, or a malformed bookmark, is refused before wrangler runs;
 //   - before any restore it reads the database's current bookmark and prints it: the one command that undoes it;
-//   - `drill` refuses every production database: it rehearses on a scratch one only.
+//   - the keys to the companies' files (KEY_TABLES, each wrapped: no use without the Worker's secrets) do not go back with a
+//     production database: they are copied to --keys-file before, no restore without that copy, and put back after. A key made
+//     after the restore is never deleted by it: it is kept, and named where a person must look;
+//   - `drill` refuses every production database: it rehearses on a scratch one only, the copy and the put-back too.
 // It runs wrangler (no shell; the Cloudflare token is wrangler's own, CLOUDFLARE_API_TOKEN, never passed here).
 //
 //   npm run cloud:time-travel -- info --database <name> [--timestamp <ISO>]
-//   npm run cloud:time-travel -- restore --database <name> (--timestamp <ISO> | --bookmark <b>) [--confirm <name>] [--window-days 30]
+//   npm run cloud:time-travel -- restore --database <name> (--timestamp <ISO> | --bookmark <b>) [--confirm <name> --keys-file <new file outside any repository>] [--window-days 30]
 //   npm run cloud:time-travel -- drill --database <scratch name> [--record <file.json>]
 // Exit codes: 0 done, 1 refused or wrangler failed, 2 usage.
 
 import { execFile } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { gitTreeOf } from "../../src/cli/sealedFiles.js";
 
 export const PRODUCTION = new Set(["purser-cloud", "purser-try"]);
 export const DEFAULT_WINDOW_DAYS = 30;
@@ -75,7 +80,90 @@ export async function info(exec: Exec, db: string, timestamp?: string): Promise<
   return bookmarkOf(await must(exec, ["d1", "time-travel", "info", db, ...(timestamp ? ["--timestamp", timestamp] : []), "--json", ...configOf(db)]));
 }
 
-export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[] }
+export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[]; keys?: { file: string; put_back: boolean; missing: string[]; left: string[] } }
+
+/** The only keys to the companies' files (docs/security/key-management.md): a database put back in time has none for a file stored since. */
+export const KEY_TABLES = ["tenant_deks", "sealed_files", "engine_file_keys"] as const;
+
+type KeyTable = (typeof KEY_TABLES)[number];
+const PRIMARY: Record<KeyTable, readonly string[]> = { tenant_deks: ["tenant_id", "id"], sealed_files: ["tenant_id", "blob_key", "fid"], engine_file_keys: ["tenant_id", "id"] };
+
+/** Where the copy goes: a new file, never in a repository (this one, its main checkout seen from a worktree, or another). */
+function checkKeysFile(file: string | undefined): string {
+  if (!file) throw new TimeTravelRefused("--keys-file <new file>: where the keys to the companies' files are copied before a production database goes back");
+  const f = resolve(file), tree = gitTreeOf(dirname(f));
+  if (tree) throw new TimeTravelRefused(`--keys-file must be outside any repository (${tree} is one)`);
+  if (existsSync(f)) throw new TimeTravelRefused("--keys-file exists: give a new one");
+  return f;
+}
+
+const query = (exec: Exec, db: string, sql: string) => must(exec, ["d1", "execute", db, "--remote", "--json", "--command", sql, ...configOf(db)]);
+function rowsOf<T extends z.ZodType>(row: T, out: string, what: string): z.infer<T>[] {
+  try { return z.array(z.object({ results: z.array(row) })).parse(JSON.parse(out)).flatMap((p) => p.results) as z.infer<T>[]; } catch { throw new TimeTravelRefused(`${what} could not be read: refused (fail closed)`); }
+}
+
+interface KeysCopy { file: string; at: string; missing: KeyTable[]; lines: Record<KeyTable, string[]> }
+
+/**
+ * The three tables' rows as they are now, as SQL that puts them back. A row of now takes the place of its own older one; no
+ * other row is touched, but that an older active data key is retired first (it still opens what it sealed). One engine has
+ * one key: a key made after the restore stays, and restore() names it. A table the database says it does not have is
+ * empty (a database from before migration 0045, or one a migration broke); any other failure stops. Nothing but rows is
+ * taken from wrangler's export.
+ */
+async function copyKeys(exec: Exec, db: string, file: string, now: Date): Promise<KeysCopy> {
+  const at = now.toISOString(), copy: KeysCopy = { file, at, missing: [], lines: { tenant_deks: [], sealed_files: [], engine_file_keys: [] } };
+  // tenant_deks_0045: the data keys, where migration 0045 stopped between its two last steps.
+  const answer = rowsOf(z.object({ name: z.string() }), await query(exec, db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${[...KEY_TABLES, "tenant_deks_0045"].map((t) => `'${t}'`).join(", ")})`), "the tables with the companies' keys");
+  const there = new Set(answer.map((r) => r.name));
+  const dir = mkdtempSync(join(tmpdir(), "purser-keys-"));
+  try {
+    for (const t of KEY_TABLES) {
+      const from = there.has(t) ? t : t === "tenant_deks" && there.has("tenant_deks_0045") ? "tenant_deks_0045" : null;
+      if (!from) { copy.missing.push(t); continue; }
+      const f = join(dir, `${t}.sql`);
+      await must(exec, ["d1", "export", db, "--remote", "--no-schema", "--table", from, "--output", f, ...configOf(db)]);
+      const row = new RegExp(`^INSERT INTO "?${from}"? ?\\(([a-z_", ]+)\\) ?(VALUES ?\\((?:'[^']*'|[^';])*\\));$`);
+      for (const line of readFileSync(f, "utf8").split("\n").map((l) => l.trim())) {
+        if (!line || /^PRAGMA defer_foreign_keys ?= ?TRUE;$/i.test(line)) continue;
+        const m = row.exec(line);
+        if (!m) throw new TimeTravelRefused(`the export of ${from} was not read (a line that is not one of its rows): nothing was restored`);
+        const cols = m[1]!.replaceAll('"', "").split(",").map((c) => c.trim()), key = PRIMARY[t];
+        copy.lines[t].push(`INSERT INTO ${t} (${cols.join(", ")}) ${m[2]!} ON CONFLICT(${key.join(", ")}) DO UPDATE SET ${cols.filter((c) => !key.includes(c)).map((c) => `${c} = excluded.${c}`).join(", ")}${t === "engine_file_keys" ? ` WHERE engine_file_keys.created_at <= '${at}'` : ""};`);
+      }
+    }
+    if (copy.lines.tenant_deks.length) copy.lines.tenant_deks.unshift(`UPDATE tenant_deks SET state = 'retired', retired_at = COALESCE(retired_at, '${at}') WHERE state = 'active';`);
+    writeFileSync(file, KEY_TABLES.flatMap((t) => copy.lines[t]).map((l) => `${l}\n`).join(""), { mode: 0o600, flag: "wx" });
+    return copy;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Puts the copy back. left: rows made after the restore that a person looks at. problem: what the operator must read, or null. */
+async function putKeysBack(exec: Exec, db: string, copy: KeysCopy): Promise<{ put_back: boolean; left: string[]; problem: string | null }> {
+  if (!KEY_TABLES.some((t) => copy.lines[t].length)) return { put_back: true, left: [], problem: null };
+  const args = ["d1", "execute", db, "--remote", "--file", copy.file, ...configOf(db)];
+  const r = await exec(args).catch((e: unknown) => ({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : "wrangler did not run" }));
+  // Rows made since that are not in the copy: after a failure, the data keys that may be in its way; after a success, an
+  // engine's key where the copy has another one for it.
+  const t: KeyTable = r.code === 0 ? "engine_file_keys" : "tenant_deks";
+  let left: string[] = [], unread = "";
+  if (copy.lines[t].length) {
+    try {
+      const made = rowsOf(z.object({ tenant_id: z.string(), id: z.string(), wrapped: z.string() }), await query(exec, db, `SELECT tenant_id, id, wrapped, created_at AS made FROM ${t} WHERE created_at > '${copy.at}'`), "what was made after the restore");
+      const has = (tenant: string, v: string) => copy.lines[t].some((l) => l.includes(`'${tenant}'`) && l.includes(`'${v}'`));
+      left = t === "tenant_deks"
+        ? made.filter((x) => !has(x.tenant_id, x.id)).map((x) => `${t} ${x.tenant_id} ${x.id}`)
+        : made.filter((x) => has(x.tenant_id, "main") && !has(x.tenant_id, x.wrapped)).map((x) => `${t} ${x.tenant_id}`);
+    } catch (e) { unread = ` Rows made after the restore could not be listed (${e instanceof Error ? e.message : "unknown"}): look for them (created_at after ${copy.at}).`; }
+  }
+  if (r.code !== 0) {
+    return { put_back: false, left, problem: `THE KEYS TO THE COMPANIES' FILES ARE NOT PUT BACK (${r.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300)}): files stored after the restore point do not open until they are. Keep ${copy.file}. If the restore point is from before the tables existed, apply the migrations first (wrangler d1 migrations apply); then: wrangler ${args.join(" ")}.${left.length ? ` Made after the restore, and maybe in the way: ${left.join(", ")}. Never delete them: something may be sealed under them.` : ""}${unread}` };
+  }
+  if (left.length || unread) return { put_back: true, left, problem: `Keys made after the restore were left as they are where the copy has another one: ${left.join(", ") || "unknown"}.${unread} Such an engine's documents may not open: compare its row with the one in ${copy.file} before anything else, and keep both.` };
+  return { put_back: true, left, problem: null };
+}
+
+const undoCommand = (db: string, bookmark: string, keys: boolean) => `UNDO: npm run cloud:time-travel -- restore --database ${db} --bookmark ${bookmark}${PRODUCTION.has(db) ? ` --confirm ${db}` : ""}${keys ? " --keys-file <another new file>" : ""}`;
 
 /** Payouts must be paused before a production database moves back in time: both Airwallex action switches off. */
 export const PAYOUT_SWITCHES = ["awx_act", "awx_act_try"] as const;
@@ -110,51 +198,68 @@ export async function forcePayoutsOff(exec: Exec, db: string, now: Date): Promis
 export const AFTER_RESTORE = [
   "Payouts: awx_act and awx_act_try were written off right after the restore and read back off (the restore had brought back the switches of the restore point); leave them off. Each company's runner syncs again (its ledger is ahead); reconcile with Airwallex (npm run reconcile, on each runner) so every payout made after the restore point is adopted by its request id (src/payouts/requestId.ts), never sent again.",
   "Revocations: re-apply every revocation made after the restore point (API keys, sessions, passkeys, lost devices): the security log at the sink (LOG_SINK_URL) lists them (key.revoked, passkey.removed, access.change); revoke each again.",
+  "Closings, purges and erasures: repeat every closing, purge and personal erasure made after the restore point (company.offboarded and the erasures in the security log at the sink, and the requests themselves): the restore brought those people and companies back.",
+  "Own KMS keys: a company that set its own KMS key after the restore point sets the same key again (Settings, Security); until then its files stored since do not open.",
   "Spent nonces and one-time links: the sync channel's nonces (sync_channel_nonces) and used export links (export_links_used) went back in time; rotate each runner's sync key and let open export links expire (15 minutes) before switching payouts on.",
   "Then check GET /v1/health, each company's chains (npm run backup:offsite -- d1 on a fresh export), and only then switch awx_act on again.",
 ];
 
 /** Reads the undo bookmark, then restores. A production database needs --confirm with its name. */
-export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
+export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; keysFile?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
   const db = checkName(o.database);
   const now = o.now ?? new Date();
   const point = checkPoint(o, now, o.windowDays);
   if (PRODUCTION.has(db) && o.confirm !== db) throw new TimeTravelRefused(`${db} is a production database: restoring it overwrites it in place. Repeat its name with --confirm ${db} to go on`);
+  const keysFile = PRODUCTION.has(db) || o.keysFile ? checkKeysFile(o.keysFile) : null;
   if (PRODUCTION.has(db)) {
     // Money-path review, 5 Dec: never move a production database back while payouts can run on it.
     const p = await payoutsPaused(exec, db);
     if (!p.paused) throw new TimeTravelRefused(`payouts are on (${p.on.join(", ")}): switch them off in the platform's switches first, then restore`);
   }
   const undo = await info(exec, db);
+  const copy = keysFile ? await copyKeys(exec, db, keysFile, now) : null;
   await must(exec, ["d1", "time-travel", "restore", db, point.flag, point.value, "--json", ...configOf(db)]);
   // Re-review, 5 Dec: try_switches lives in the same database, so the restore brought back the switches as they stood
   // at the restore point; one that was on then is on again. Switch both off at once, then read them back.
-  if (PRODUCTION.has(db)) await forcePayoutsOff(exec, db, now);
-  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: AFTER_RESTORE };
+  let payouts: unknown = null;
+  if (PRODUCTION.has(db)) try { await forcePayoutsOff(exec, db, now); } catch (e) { payouts = e; }
+  // The keys next, whatever became of the switches; a failure of both is told as both.
+  const back = copy ? await putKeysBack(exec, db, copy) : null;
+  if (payouts) {
+    throw new PayoutsStillOn([payouts instanceof PayoutsStillOn ? payouts.message : `THE RESTORE IS DONE, BUT THE PAYOUT SWITCHES ARE NOT CONFIRMED OFF (${payouts instanceof Error ? payouts.message : "unknown"}). Switch awx_act and awx_act_try off in the platform's switches NOW`,
+      back?.problem ?? "The keys to the companies' files were put back.", undoCommand(db, undo, true)].join("\n"));
+  }
+  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: back?.problem ? [back.problem, ...AFTER_RESTORE] : AFTER_RESTORE,
+    ...(copy && back ? { keys: { file: copy.file, put_back: back.put_back, missing: copy.missing, left: back.left } } : {}) };
 }
 
-export interface DrillRecord { database: string; at: string; bookmark_before: string; marker: string; marker_seen_after_write: boolean; marker_gone_after_restore: boolean; undo_bookmark: string; ms: number; pass: boolean }
+export interface DrillRecord { database: string; at: string; bookmark_before: string; marker: string; marker_seen_after_write: boolean; marker_gone_after_restore: boolean; key_row_put_back: boolean; undo_bookmark: string; ms: number; pass: boolean }
 
-const countMarker = async (exec: Exec, db: string, marker: string) => {
-  const out = await must(exec, ["d1", "execute", db, "--remote", "--json", "--command", `SELECT COUNT(*) AS n FROM purser_drill_marker WHERE marker = '${marker}'`, ...configOf(db)]);
+const countMarker = async (exec: Exec, db: string, marker: string, where: "purser_drill_marker WHERE marker" | "engine_file_keys WHERE wrapped" = "purser_drill_marker WHERE marker") => {
+  const out = await query(exec, db, `SELECT COUNT(*) AS n FROM ${where} = '${marker}'`);
   const m = /"n"\s*:\s*(\d+)/.exec(out);
   return m ? Number(m[1]) : 0;
 };
 
-/** The rehearsal, on a scratch database only: bookmark, write a marker, restore to the bookmark, the marker is gone. */
+/** The rehearsal, on a scratch database only: bookmark, write a marker and a made-up engine key, restore to the bookmark: the marker is gone, the key put back. */
 export async function drill(exec: Exec, database: string, now: () => Date = () => new Date()): Promise<DrillRecord> {
   const db = checkName(database);
   if (PRODUCTION.has(db)) throw new TimeTravelRefused(`${db} is a production database: the drill runs on a scratch database only (wrangler d1 create purser-drill --location weur)`);
   const start = now();
+  const run = (sql: string) => must(exec, ["d1", "execute", db, "--remote", "--command", sql, ...configOf(db)]);
+  await run("CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), wrapped TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id)); DELETE FROM engine_file_keys WHERE tenant_id = 't_drill'");
   const before = await info(exec, db);
   const marker = `drill-${start.toISOString().replace(/[^0-9]/g, "")}`;
-  await must(exec, ["d1", "execute", db, "--remote", "--command", `CREATE TABLE IF NOT EXISTS purser_drill_marker (marker TEXT NOT NULL); INSERT INTO purser_drill_marker (marker) VALUES ('${marker}')`, ...configOf(db)]);
+  await run(`CREATE TABLE IF NOT EXISTS purser_drill_marker (marker TEXT NOT NULL); INSERT INTO purser_drill_marker (marker) VALUES ('${marker}'); INSERT INTO engine_file_keys (tenant_id, id, wrapped, created_at) VALUES ('t_drill', 'main', '${marker}', '${start.toISOString()}')`);
   const seen = (await countMarker(exec, db, marker)) === 1;
-  const r = await restore(exec, { database: db, bookmark: before, now: now() });
+  const dir = mkdtempSync(join(tmpdir(), "purser-drill-"));
+  let r: RestoreRecord;
+  try { r = await restore(exec, { database: db, bookmark: before, keysFile: join(dir, "keys.sql"), now: now() }); } finally { rmSync(dir, { recursive: true, force: true }); }
+  const back = (await countMarker(exec, db, marker, "engine_file_keys WHERE wrapped")) === 1;
   // The table itself was created after the bookmark, so after the restore it is gone too: a failed count reads 0.
   let gone: boolean;
   try { gone = (await countMarker(exec, db, marker)) === 0; } catch { gone = true; }
-  return { database: db, at: start.toISOString(), bookmark_before: before, marker, marker_seen_after_write: seen, marker_gone_after_restore: gone, undo_bookmark: r.undo_bookmark, ms: now().getTime() - start.getTime(), pass: seen && gone };
+  return { database: db, at: start.toISOString(), bookmark_before: before, marker, marker_seen_after_write: seen, marker_gone_after_restore: gone, key_row_put_back: back, undo_bookmark: r.undo_bookmark, ms: now().getTime() - start.getTime(), pass: seen && gone && back };
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -165,11 +270,12 @@ async function main(argv: string[]): Promise<number> {
     if (cmd === "restore") {
       const w = opt("--window-days");
       if (w !== undefined && !/^\d+$/.test(w)) throw new TimeTravelRefused("--window-days is a whole number of days from 1 to 30");
-      const r = await restore(wranglerExec, { database: opt("--database") ?? "", timestamp: opt("--timestamp"), bookmark: opt("--bookmark"), confirm: opt("--confirm"), windowDays: w ? Number(w) : undefined });
+      const r = await restore(wranglerExec, { database: opt("--database") ?? "", timestamp: opt("--timestamp"), bookmark: opt("--bookmark"), confirm: opt("--confirm"), keysFile: opt("--keys-file"), windowDays: w ? Number(w) : undefined });
       console.log(JSON.stringify(r, null, 2));
       console.log("NOW, before payouts run again:");
       for (const [n, step] of r.after.entries()) console.log(`  ${n + 1}. ${step}`);
-      console.log(`UNDO: npm run cloud:time-travel -- restore --database ${r.database} --bookmark ${r.undo_bookmark}${PRODUCTION.has(r.database) ? ` --confirm ${r.database}` : ""}`);
+      console.log(undoCommand(r.database, r.undo_bookmark, !!r.keys));
+      if (r.keys) console.log(r.keys.put_back && !r.keys.left.length ? `LAST: once a file stored after the restore point opens, delete ${r.keys.file} (it holds the companies' wrapped keys)` : `KEEP ${r.keys.file} until its keys are back; then delete it`);
       return 0;
     }
     if (cmd === "drill") {

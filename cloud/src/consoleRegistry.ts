@@ -58,8 +58,8 @@ function rgPassport(PS,id,now){const ps=((PS&&PS.passports)||[]).filter((p)=>p.a
   const st=(p)=>p.revoked_at?'revoked':p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now?'expired':'active';
   const live=ps.find((p)=>st(p)==='active');const p=live||ps[0];return Object.assign({},p,{state:st(p)})}
 function rgPassChip(p){if(!p)return el('span','rg-chip none',agrw('p_none'));
-  return el('span','rg-chip '+(p.state==='active'?'ok':p.state==='revoked'?'bad':'off'),[el('i',''),agrw('p_'+p.state),p.state==='active'&&p.mandate&&p.mandate.valid_until?el('small','',' '+agrw('p_until',{d:dday(p.mandate.valid_until)})):null])}
-function rgStatusChip(x){const s=x.face.status;return el('span','rg-chip '+(s==='active'?'ok':s==='paused'||s==='revoked'?'bad':'off'),[el('i',''),x.face.statusText])}
+  return el('span','rg-chip '+(p.state==='active'?'ok':p.state==='revoked'?'warn':'off'),[el('i',''),agrw('p_'+p.state),p.state==='active'&&p.mandate&&p.mandate.valid_until?el('small','',' '+agrw('p_until',{d:dday(p.mandate.valid_until)})):null])}
+function rgStatusChip(x){const s=x.face.status;return el('span','rg-chip '+(s==='active'?'ok':s==='paused'||s==='revoked'?'warn':'off'),[el('i',''),x.face.statusText])}
 function rgSpend(x){if(!(x.face.spent!==null&&x.face.cap>0))return el('span','sub',x.face.last4||x.rec&&x.rec.card?'—':agrw('no_card'));
   const pct=Math.min(100,x.face.spent/x.face.cap*100),bar=el('span','rg-bar'+(x.face.spent>=x.face.cap?' full':''));const f=el('span','');f.style.width=pct.toFixed(1)+'%';bar.append(f);
   bar.setAttribute('role','img');bar.setAttribute('aria-label',Math.round(pct)+'%');
@@ -122,7 +122,7 @@ async function agentsView(q){
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
     items.length?el('section','card rg-list rise',[el('div','rg-tools',[seg,find]),box]):el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    note(t('cs.agents.controls')),sbx);
+    modelsCard(),note(t('cs.agents.controls')),sbx);
   DECK_REDRAW=draw;
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
   // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.
@@ -152,14 +152,14 @@ export const REGISTRY_CSS = `
 .rg-table tr.rg-dim .rg-name b { color: var(--muted); }
 .rg-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; color: var(--text); }
 .rg-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint, #94a3b8); flex: none; }
-.rg-chip.ok i { background: #6ea0ff; box-shadow: 0 0 0 3px color-mix(in srgb, #6ea0ff 18%, transparent); }
+.rg-chip.ok i { background: var(--ok, #007f78); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok, #007f78) 18%, transparent); }
 .rg-chip.bad i { background: var(--bad, #e11d48); } .rg-chip.bad { color: var(--bad, #e11d48); }
 .rg-chip.none, .rg-chip.off { color: var(--faint, var(--muted)); }
 .rg-chip small { color: var(--faint, var(--muted)); font-size: 11.5px; }
 .rg-spend { display: inline-grid; gap: 5px; justify-items: end; min-width: 120px; }
 .rg-sv { white-space: nowrap; } .rg-sv b { font-weight: 500; } .table.gt .rg-sv .sub { display: inline; }
 .rg-bar { display: block; width: 120px; height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
-.rg-bar > span { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #5996f9, #a8c6ff); }
+.rg-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ok, #007f78); }
 .rg-bar.full > span { background: var(--bad, #e11d48); }
 .rg-last { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .rg-open { appearance: none; border: 0; background: none; color: var(--muted); width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }

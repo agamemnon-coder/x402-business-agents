@@ -57,9 +57,9 @@ ol.awc-l { list-style: none; padding: 0; margin: 8px 0 0; }
 .awc-t { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
 .awc-p code { font-size: 14px; }
 .awc-m { display: inline-block; min-width: 3.4em; font-size: 14px; }
-.awc-get { color: #2563eb; } .awc-post { color: #c2410c; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .awc-get { color: #7aa7ff; } :root:not([data-theme="light"]) .awc-post { color: #fb923c; } }
-:root[data-theme="dark"] .awc-get { color: #7aa7ff; } :root[data-theme="dark"] .awc-post { color: #fb923c; }
+.awc-get { color: #007f78; } .awc-post { color: #c2410c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .awc-get { color: #3fd0bf; } :root:not([data-theme="light"]) .awc-post { color: #fb923c; } }
+:root[data-theme="dark"] .awc-get { color: #3fd0bf; } :root[data-theme="dark"] .awc-post { color: #fb923c; }
 .awc-x { font-weight: 600; }
 .awc-n { color: var(--faint); font-size: 14px; }
 .awc-id { font-size: 14px; background: var(--sunken); padding: 1px 5px; border-radius: 5px; }

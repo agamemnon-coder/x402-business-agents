@@ -68,7 +68,7 @@ import { logEvent } from "../log.js";
 import { queueEvidence } from "../evidenceSink.js";
 import { notify } from "../monitor.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
-import { recordSecurityEvent } from "../securityLog.js";
+import { recordFinding, recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
 
 /** A /try visitor's test company (cloud/src/try/start.ts TRY_PREFIX; not imported, to keep the engine free of /try). */
@@ -371,7 +371,10 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
     } catch { fine = false; }
     if (!fine) {
       logEvent("error", "engine_checkpoint_anchor_unsigned", { tenant: tenantId, n: kept.n });
-      await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_anchor_unsigned", n: kept.n } }, now(), alarmRules(undefined)).catch(() => undefined);
+      // A standing finding (22 Dec 2026): raised when it first appears and once a day after; any change in the anchor or
+      // its signature is a new finding. The ledger stays closed (OFF, below) on every start, raised or not.
+      await recordFinding(sql, { tenant: tenantId, what: "audit_anchor_unsigned", key: { n: kept.n, checkpoint_id: kept.checkpoint_id, sig_checkpoint: row?.checkpoint_id ?? null, sig_n: row?.n ?? null, sig_key: row?.public_key ?? null, sig: row?.sig ?? null },
+        event: { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_anchor_unsigned", n: kept.n } } }, now(), alarmRules(undefined));
       useHostedCheckpoints(db, { signer: null, error: `the audit anchor kept for this company (checkpoint ${kept.n}) carries no signature this deployment's keys verify: it was written outside Purser, or signed by a key no longer configured (during a rotation, set PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS); payments, loosening policy changes and key enrolments are refused until a person has checked it (npm run verify-audit)` });
       return OFF;
     }

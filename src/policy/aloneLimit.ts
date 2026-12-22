@@ -11,25 +11,8 @@
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { plainCents } from "./withinLimit.js";
-
-export const ALONE_KEY = "ap.alone_eur";
-/** The audit event of a test company's default limit: not signed by the CFO. */
-export const SYSTEM_DEFAULT = "policy.system_default";
-/** How the record and verify name such a limit. */
-export const SYSTEM_DEFAULT_LABEL = "system default of a /try test company (TRY_ALONE_LIMIT), not signed by the CFO";
-/**
- * A trial's limit (21 Dec 2026, cloud/src/try/pilotFive.ts): the amount its visitor chose once at its start, in a test
- * company on test money; written by its seed like the demo's default, under its own label, never signed by the CFO.
- */
-export const TRIAL_DEFAULT_LABEL = "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO";
-/** The only labels a default may carry; any other label is no limit. */
-const DEFAULT_LABELS: readonly string[] = [SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL];
-
-export type AloneSource = { kind: "signed"; proposal_id: string } | { kind: "system_default"; label: string };
-export interface AloneRecord { currency: "EUR"; amount: string; source: AloneSource; seq: number }
-
-const valid = (v: unknown): v is string => typeof v === "string" && (plainCents(v) ?? 0) > 0;
+import { ALONE_KEY, aloneFrom, DEFAULT_LABELS, SYSTEM_DEFAULT, SYSTEM_DEFAULT_LABEL, validLimit, type AloneRecord, type AloneRow, type AloneSource } from "../lib/aloneRule.js";
+export { ALONE_EVENTS, ALONE_KEY, aloneFrom, SYSTEM_DEFAULT, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL, type AloneRecord, type AloneRow, type AloneSource } from "../lib/aloneRule.js";
 
 /**
  * The limit to pay alone the record puts in force just before audit row `beforeSeq` (now, when omitted), with where it
@@ -37,16 +20,8 @@ const valid = (v: unknown): v is string => typeof v === "string" && (plainCents(
  */
 export function aloneLimitRecord(db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): AloneRecord | null {
   const last = db.prepare(`SELECT seq, event, payload_json FROM audit_log WHERE event IN ('policy.changed', ?, 'setting.changed') AND subject = ? AND seq < ? ORDER BY seq DESC LIMIT 1`)
-    .get(SYSTEM_DEFAULT, ALONE_KEY, beforeSeq) as { seq: number; event: string; payload_json: string } | undefined;
-  if (!last) return null;
-  let payload: { proposal_id?: unknown; to?: unknown; value?: unknown; label?: unknown };
-  try { payload = JSON.parse(last.payload_json) as typeof payload; } catch { return null; }
-  if (last.event === SYSTEM_DEFAULT) {
-    return valid(payload.value) && typeof payload.label === "string" && DEFAULT_LABELS.includes(payload.label) ? { currency: "EUR", amount: payload.value, source: { kind: "system_default", label: payload.label }, seq: last.seq } : null;
-  }
-  if (last.event !== "policy.changed" || !valid(payload.to)) return null;
-  const signed = passkeySignedChange(db, ALONE_KEY, payload);
-  return signed ? { currency: "EUR", amount: payload.to, source: { kind: "signed", proposal_id: signed }, seq: last.seq } : null;
+    .get(SYSTEM_DEFAULT, ALONE_KEY, beforeSeq) as AloneRow | undefined;
+  return aloneFrom(last, (payload) => passkeySignedChange(db, ALONE_KEY, payload));
 }
 
 /**
@@ -91,7 +66,7 @@ export function sourceWords(s: AloneSource): string {
  * never again while the same default is in force. True when it was written.
  */
 export function setSystemDefaultAloneLimit(db: DB, amount: string, now = new Date(), label: string = SYSTEM_DEFAULT_LABEL): boolean {
-  if (!valid(amount)) throw new Error(`a limit to pay alone is a plain amount above zero, not ${JSON.stringify(amount)}`);
+  if (!validLimit(amount)) throw new Error(`a limit to pay alone is a plain amount above zero, not ${JSON.stringify(amount)}`);
   if (!DEFAULT_LABELS.includes(label)) throw new Error("a default limit to pay alone carries one of its own labels only");
   return db.transaction((): boolean => {
     const r = aloneLimitInForce(db);

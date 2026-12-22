@@ -75,7 +75,7 @@ describe("a sandbox company", () => {
     }
     expect(await companyMode(c.env.sql, O.id)).toBeNull();
     // A sandbox company's quota and caps still change, with or without saying sandbox.
-    const q = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 120 } });
+    const q = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 120, reason: "a busier month" } });
     expect(q.status).toBe(200);
     expect(q.json.mode).toMatchObject({ sandbox: true, invoice_quota: 120 });
     await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { invoice_quota: 100 } });
@@ -84,7 +84,7 @@ describe("a sandbox company", () => {
   it("can never be taken out of the sandbox, and only the platform changes its settings", async () => {
     const out = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: false } });
     expect(out.status).toBe(400);
-    const up = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_quota: 150, day_eur: 30_000 } });
+    const up = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_quota: 150, day_eur: 30_000, reason: "a busier month" } });
     expect(up.status).toBe(200);
     expect(up.json.mode).toMatchObject({ sandbox: true, pilot: true, invoice_quota: 150, caps: { day_cents: 3_000_000, invoice_max_cents: 500_000 } });
     expect((await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: S.key, body: { sandbox: true, invoice_quota: 100_000 } })).status).toBe(401);

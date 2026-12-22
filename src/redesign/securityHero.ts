@@ -14,7 +14,7 @@ export { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, securityMarkSvg };
 
 /** The lockup, "Purser | SECURITY": the mark, the word, a rule, the department in spaced capitals. */
 export function lockupSvg(theme: "light" | "dark"): string {
-  const ink = theme === "dark" ? "#f5f7ff" : "#0b1020", dept = theme === "dark" ? "#a8c6ff" : "#2469db", rule = theme === "dark" ? "rgba(168,198,255,.35)" : "rgba(11,16,32,.22)";
+  const ink = theme === "dark" ? "#f5f7ff" : "#0b1020", dept = theme === "dark" ? "#3fd0bf" : "#007f78", rule = theme === "dark" ? "rgba(63, 208, 191,.35)" : "rgba(11,16,32,.22)";
   const mark = securityMarkSvg(theme, 56).replace(/^<svg [^>]*>/, "").replace(/<\/svg>\n$/, "");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 56" width="330" height="56" role="img" aria-label="Purser Security: the mark, Purser, a rule, SECURITY">` +
     `<g transform="scale(${(56 / 30).toFixed(7)})">${mark}</g>` +

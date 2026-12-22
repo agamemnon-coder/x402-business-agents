@@ -92,8 +92,8 @@ export function mcpHelpPage(origin: string, path: string): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Purser MCP server</title><meta name="description" content="Purser's MCP server address: what it is and how to connect your AI.">${ICON_LINKS}
 <style nonce="${nonce}">
-:root{color-scheme:light dark;--ink:#0b1220;--muted:#4b5567;--line:#e3e6ec;--bg:#f7f8fa;--card:#fff;--accent:#2f6fd6;--on:#fff}
-@media (prefers-color-scheme:dark){:root{--ink:#eef1f6;--muted:#b4bccb;--line:#2a3140;--bg:#0b0f17;--card:#121826;--accent:#8ab4ff;--on:#0b0f17}}
+:root{color-scheme:light dark;--ink:#0b1220;--muted:#4b5567;--line:#e3e6ec;--bg:#f7f8fa;--card:#fff;--accent:#007f78;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eef1f6;--muted:#b4bccb;--line:#2a3140;--bg:#0b0f17;--card:#121826;--accent:#3fd0bf;--on:#0b0f17}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:640px;margin:0 auto;padding:32px 16px 48px}.brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:18px;margin:0 0 16px}.brand img{width:32px;height:32px;border-radius:9px}
 h1{font-size:26px;line-height:1.2;margin:0 0 10px}p{margin:0 0 14px}.muted{color:var(--muted)}a{color:var(--accent)}
@@ -133,7 +133,7 @@ ${[["Get them", q.shell], ["TypeScript: which invoices wait for the CFO", q.ts],
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Connect your AI to Purser</title><meta name="description" content="Connect Claude, ChatGPT, Cursor, VS Code, Gemini CLI or Windsurf to Purser over MCP. Your AI reads; with a token made to propose it files proposals. No AI approves or pays: the CFO's limits and Face ID decide.">${ICON_LINKS}${PREVIEW_TAGS}
 <style nonce="${nonce}">
-:root{color-scheme:light;--ink:#0b1220;--muted:#586174;--line:#e3e6ec;--bg:#f7f8fa;--accent:#4382e8}
+:root{color-scheme:light;--ink:#0b1220;--muted:#586174;--line:#e3e6ec;--bg:#f7f8fa;--accent:#007f78}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:860px;margin:0 auto;padding:28px 16px 48px}.brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:18px;margin:0 0 14px}.brand img{width:32px;height:32px;border-radius:9px}
 h1{font-size:26px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}.lede{color:var(--muted);margin:0 0 14px}

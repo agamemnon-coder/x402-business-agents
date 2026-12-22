@@ -22,6 +22,8 @@ import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layo
 import { esc, icon } from "./ui.js";
 import { legalRegion } from "../lib/legalEntity.js";
 
+/** What Anthropic itself says about how long it keeps what the API receives (read 22 Dec 2026). */
+export const ANTHROPIC_KEPT_URL = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
 export const INVENTORY_DOC = "docs/privacy/data-inventory.md";
 export const RETENTION_DOC = "docs/privacy/retention.md";
 /** The accessibility statement (30 Nov, compliance review item 12), linked beside the contact. */
@@ -232,6 +234,13 @@ export const PILOT_SIGNIN_LINES: readonly string[] = [
   "No AI model reads your request: a person does. An automatic guess at a request's kind ran for one day (15 December 2026) and was removed with everything it had stored.",
   `A copy of your request, or its erasure before the ${PILOT_RETENTION_WORDS}: write to the privacy address under Contact; we answer ${ANSWER_WITHIN}, to the e-mail address on the request.`,
 ];
+/** When Purser wrote to you (22 Dec 2026; worker/src/growthDesk.ts and crmDesk.ts, docs/compliance/marketing-outreach.md "How long"). */
+export const WRITTEN_TO_LINES: readonly string[] = [
+  "We may write to your company once about a pilot, and follow up twice at most. The message says where we found the address and how to stop.",
+  "Before we write, Claude may read a public page of your company's website, without the e-mail addresses and phone numbers on it, to see whether Purser fits.",
+  "What you answer is searched once, by code and not by AI, for a request to stop and for questions, and not kept; if we do keep a message, it is sealed and deleted with the rest.",
+  "Kept 90 days if we never wrote, else 12 months after the last contact. Say stop, and we erase what we hold. What stays is a sealed fingerprint of the address and of your company's website, so that we never write again. A pilot request you sent yourself stays for its own term, unless you ask us to erase it.",
+];
 /** What Purser's servers log (21 Dec 2026, worker/src/requestLine.ts; every Worker's invocation logs off). */
 export const LOGS_LINE = "Our servers log one line per request: the method, the page's path without its query, the status and the time taken; no network address, no browser, no location. Kept at most 7 days at Cloudflare. Attacks are logged with the network address cut short, a year (security).";
 /**
@@ -241,6 +250,7 @@ export const LOGS_LINE = "Our servers log one line per request: the method, the 
 export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
+  "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen locatie; hooguit 7 dagen.",
@@ -355,10 +365,17 @@ export function privacyPage(): string {
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
   const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full.replace(" (formerly Metal)", ""))}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;
   const services = sec("processors", "building-2", "Who processes it", `${group(false, "Critical or important to Purser:")}${group(true, "Optional, switched on per company:")}
+    ${foldHtml("What Claude's maker keeps", [
+      esc("Purser reads invoices with Claude, through Anthropic's API in the United States. Anthropic deletes what goes in and what comes out within 30 days, and does not train its models on it without permission."),
+      esc("Exceptions: content its safety systems flag is kept for up to two years, its safety scores for up to seven, and the law can require longer. Purser has no zero data retention agreement with Anthropic today."),
+      esc("Switch Claude off, and Purser's own code reads your invoices: no invoice text goes to Anthropic."),
+      outLink(ANTHROPIC_KEPT_URL, "Anthropic: how long it keeps data"),
+    ])}
     ${table}
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
+    ${foldHtml("When we wrote to you", WRITTEN_TO_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
   // (src/compliance/gdpr.ts CONTROLLER_ACTIVITIES): per activity its purpose, basis, the interests on (f), how long and

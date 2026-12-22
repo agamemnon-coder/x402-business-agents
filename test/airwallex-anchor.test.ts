@@ -3,6 +3,7 @@
 // the page's one script (OPEN_TARGET_JS) opens the fold around whatever the #hash points at, under a hashed CSP.
 // test/browser/pages.check.ts opens /airwallex#controls at 390 and 1440 px and sees the cards open.
 
+import { openingScripts } from "../src/redesign/partnerOpening.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
@@ -43,7 +44,10 @@ describe("/proof → /airwallex#controls: the link and the ids match", () => {
     const scripts = scriptBlocks(awx);
     // Since 15 Nov it reads the agents' cards live from its own origin (src/redesign/cardCent.ts LIVE_CARDS_JS), in that one script.
     // 13 Dec 2026: the site's silk light (src/ui/siteFlow.ts) follows in that one script; it asks no server.
-    expect(scripts).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + LIVE_CARDS_JS}</script>`]);
+    // 22 Dec 2026: and the opening's scene, two files of this site, each held to its hash (src/redesign/partnerOpening.ts); no other.
+    expect(scripts.filter((s) => !openingScripts().includes(s))).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + LIVE_CARDS_JS}</script>`]);
+    expect(scripts.filter((s) => openingScripts().includes(s)).join("\n")).toBe(openingScripts());
+    expect(openingScripts()).toMatch(/^<script src="\/assets\/purser-motion\.js\?v=[0-9a-f]{12}" integrity="sha256-[^"]+" crossorigin="anonymous" defer><\/script>\n<script src="\/assets\/purser-rails\.js\?v=[0-9a-f]{12}" integrity="sha256-[^"]+" crossorigin="anonymous" defer><\/script>$/);
     expect(OPEN_TARGET_JS).toContain('t.closest("details")');
     expect(OPEN_TARGET_JS).toContain('window.addEventListener("hashchange", openTarget)');
     expect(OPEN_TARGET_JS).toContain('t.scrollIntoView({ block: "start" })');

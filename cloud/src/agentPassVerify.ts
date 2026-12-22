@@ -7,7 +7,7 @@
 
 const nonceOf = (): string => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
 
-const CSS = `:root{color-scheme:light dark;--bg:#fafafa;--fg:#0a0a0a;--mute:#737373;--line:#e5e5e5;--card:#fff;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--acc:#2563eb}
+const CSS = `:root{color-scheme:light dark;--bg:#fafafa;--fg:#0a0a0a;--mute:#737373;--line:#e5e5e5;--card:#fff;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--acc:#007f78}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--fg:#fafafa;--mute:#a3a3a3;--line:#262626;--card:#141414}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:720px;margin:0 auto;padding:56px 16px 64px}

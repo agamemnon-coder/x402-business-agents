@@ -287,9 +287,14 @@ export function stampArgs(sha: string, now: Date): string[] {
   return ["--var", `GIT_SHA:${short(sha)}`, "--var", `BUILT_AT:${now.toISOString()}`];
 }
 
-/** What is wrong with a live health answer for this commit; empty when it is right. */
-export function liveProblems(r: { status: number; headers: Headers; body: unknown }, sha: string): string[] {
+/**
+ * What is wrong with a live health answer for this commit; empty when it is right. An answer other than 200 is wrong even
+ * with the right commit in it (22 Dec 2026), except for kit11: its /health answers 503 on purpose while an alarm stands,
+ * and a deploy must be able to go on then.
+ */
+export function liveProblems(r: { status: number; headers: Headers; body: unknown }, sha: string, name: Target["name"]): string[] {
   const out: string[] = [];
+  if (r.status !== 200 && !(name === "kit11" && r.status === 503)) out.push(`the live health answers ${r.status}, not 200`);
   const got = (r.body as { build?: { sha?: unknown } } | null)?.build?.sha;
   if (typeof got !== "string" || !got) out.push("the live health reports no commit (build.sha)");
   else if (got !== short(sha)) out.push(`the live health reports ${got}, not ${short(sha)}`);
@@ -315,7 +320,7 @@ async function checkLive(t: Target, sha: string, headers: Record<string, string>
   for (let i = 0; i < 24; i++) {
     try {
       const res = await fetch(url, { headers: { "cache-control": "no-cache", ...headers } });
-      problems = liveProblems({ status: res.status, headers: res.headers, body: await res.json().catch(() => null) }, sha);
+      problems = liveProblems({ status: res.status, headers: res.headers, body: await res.json().catch(() => null) }, sha, t.name);
     } catch (e) { problems = [`${url}: ${e instanceof Error ? e.message : String(e)}`]; }
     if (!problems.length) return [];
     await new Promise((r) => setTimeout(r, 5000));

@@ -9,6 +9,7 @@ import { VISA_TAP_STATUS } from "../src/config/brand.js";
 // for the cardholder or the CFO, and nothing at all without a live record with test money and the test card.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { AWARDS } from "../src/redesign/awards.js";
 import { buildPages } from "../src/relay/assets.js";
 import { VISA_ENTRY_LINE } from "../src/redesign/partners.js";
 import { AIRI_A_SENTENCE, AIRI_BADGES, AIRI_CHECKS_URL, AIRI_CREDENTIAL, AIRI_RUN_FILE, AIRI_RUN_LABEL, AIRI_RUN_LOG, AIRI_SUMMARY, airiHeading, airiSummaryLine, airiRun, airiRunBlock, airiRunHtml, airiRunSummary, type AiriRunRecord } from "../src/redesign/airiRun.js";
@@ -142,7 +143,8 @@ describe("the Airi run on the site", () => {
     // Since 10 Nov (Max: we compete for the Visa Award, keep it visible) /visa opens with one plain sentence naming the
     // entry, the Kit line's words, then the run; nowhere else on these pages.
     expect(text(pages.visa!)).toContain(VISA_ENTRY_LINE);
-    for (const name of PAGES) expect({ name, award: /Visa Award/.test(text(pages[name]!).split(VISA_ENTRY_LINE).join(" ")) }).toEqual({ name, award: false });
+    // 22 Dec 2026: and, on its first screen, the award it won, read from the record of the announcement (src/redesign/awards.ts).
+    for (const name of PAGES) expect({ name, award: /Visa Award/.test(text(pages[name]!).split(VISA_ENTRY_LINE).join(" ").replace(name === "visa" ? `Visa Award ${AWARDS.event}` : "\u0000", " ")) }).toEqual({ name, award: false });
     // The record and the run log too: ids, hashes and codes only.
     for (const [name, body] of [["record", RAW], ["run log", LOG]] as const) {
       for (const re of PRIVATE) expect({ name, re: String(re), found: re.exec(body)?.[0] ?? null }).toEqual({ name, re: String(re), found: null });
