@@ -158,6 +158,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | Name | Purpose | Where it lives | Owner | Crypto-period |
 |---|---|---|---|---|
 | `SESSION_SECRET` | HMAC-SHA256 key for session tokens, step-up proofs, connector access tokens and export links | Worker secret | maintainer | 1 year; at once on suspicion (ends every session) |
+| `PILOT_TICKET_KEY` | HMAC key (at least 32 characters) of the pilot in 5 minutes' ticket: the site's Worker signs it after the sign-in, Purser Cloud's Worker checks it (`src/business/pilotTicket.ts`), so both hold the same value. Unset: the pilot's start is refused (503) | Worker secret, on both Workers | maintainer | 1 year; at once on suspicion, on both Workers together |
+| `PILOT_SHARE_KEY` | HMAC key (at least 32 characters) of the read-only report link a pilot's visitor may share (`cloud/src/try/pilotFive.ts`); the link ends with the trial. Unset: sharing is refused (503) | Worker secret | maintainer | 1 year; at once on suspicion (ends every shared link) |
 | `SESSION_SECRET_PREVIOUS` | The `SESSION_SECRET` before the last one, set only while it is being changed, so that sessions made just before still end in their own time; it signs nothing new | Worker secret | maintainer | Removed 8 hours after the change (cloud/src/auth.ts); at once on suspicion |
 | `ADMIN_KEYS` | The platform admin keys' ids, scopes, expiries and SHA-256 hashes (never a key) | Worker secret | maintainer; each key its holder | each key 90 days at most |
 | `ADMIN_TOKEN_SHA256` | The legacy shared admin token's hash, to be deleted once `ADMIN_KEYS` is set | Worker secret | maintainer | retire now (owner action) |
