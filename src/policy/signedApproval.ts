@@ -34,7 +34,7 @@ import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { personName } from "../lib/personName.js";
-import { countPeople, signerOf, type Signer } from "./samePeople.js";
+import { countPeople, sameHolder, signerOf, type Signer } from "./samePeople.js";
 import { pqLegRefusal } from "../passkey/pqLegGuard.js";
 import { isSpcAssertion } from "../passkey/spc.js";
 import { browserConfirmRequired, BROWSER_CONFIRMED_KEY } from "./browserConfirmed.js";
@@ -63,9 +63,9 @@ function intact(p: Proposal, a: Approval): boolean {
 }
 
 /** The people an approval names ("max (passkey …) + anna (passkey …)": two) and whether it names a security key. */
-function named(approver: string): { people: string[]; securityKey: boolean } {
-  const people = approver.split(" + ").map((x) => personName(x));
-  return { people, securityKey: /\(passkey and security key\)/.test(approver) };
+function named(approver: string): { people: string[]; bothKeys: number } {
+  const parts = approver.split(" + ");
+  return { people: parts.map((x) => personName(x)), bothKeys: parts.filter((x) => /\(passkey and security key\)/.test(x)).length };
 }
 
 /**
@@ -128,7 +128,7 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   } catch (e) {
     return `${id}: ${(e as Error).message}`;
   }
-  const { people, securityKey } = named(a.approver);
+  const { people, bothKeys } = named(a.approver);
   // Four eyes is read from the signed terms (src/policy/fourEyes.ts), not only from the names on the row.
   let needs = people.length;
   try { if (fourEyes(db, p)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
@@ -153,11 +153,14 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   // Different people: the same account or the same name is one person; one person's keys count once (./samePeople.ts).
   const distinct = countPeople(own.signers);
   if (distinct < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${distinct} verif${distinct === 1 ? "ies" : "y"}${distinct < own.labels.size ? " (keys of one account count as one person)" : ""}${own.problem ? ` (${own.problem})` : ""}`;
-  if (securityKey) {
+  if (bothKeys) {
     const sk = verifiedSigners(db, "security_key_assertions", p, signed, (cid) => {
       try { return (db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(cid) as (PinnedKey & { label: string; enrolled_at: string; status: string }) | undefined) ?? null; } catch { return null; }
     }, live);
-    if (!people.some((person) => sk.labels.has(person) && own.labels.has(person))) return `${id}: approved with a passkey and a security key, but no stored security key signature of the same person verifies over its exact terms${sk.problem ? ` (${sk.problem})` : ""}`;
+    // One person's two keys (./samePeople.ts sameHolder): the same account; by name, as the approval names them, only where
+    // the keys have none. Everyone the approval says signed with both needs both.
+    const both = own.signers.filter((o) => (o.account !== null || people.includes(o.name)) && sk.signers.some((s) => sameHolder(o, s)));
+    if (countPeople(both) < bothKeys) return `${id}: approved with a passkey and a security key, but no stored security key signature of the same person verifies over its exact terms${sk.problem ? ` (${sk.problem})` : ""}`;
   }
   return null;
 }

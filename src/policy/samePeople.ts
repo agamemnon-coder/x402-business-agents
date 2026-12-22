@@ -15,14 +15,18 @@ import { personName, samePerson } from "../lib/personName.js";
 /** One signer: the name four eyes reads, and the account its key belongs to, where the ledger records one. */
 export interface Signer { name: string; account: string | null }
 
-/** The account a passkey belongs to (engine_passkey_people), or null: no such row, or no such table (a runner). */
+/**
+ * The account a key belongs to: a passkey's (engine_passkey_people) or a security key's (security_keys.person), or null:
+ * none on record, or no such table (a runner).
+ */
 export function accountOf(db: DB, credentialId: string): string | null {
-  try {
-    const r = db.prepare("SELECT person FROM engine_passkey_people WHERE credential_id = ?").get(credentialId) as { person: unknown } | undefined;
-    return typeof r?.person === "string" && r.person.length > 0 ? r.person : null;
-  } catch {
-    return null;
+  for (const table of ["engine_passkey_people", "security_keys"]) {
+    try {
+      const r = db.prepare(`SELECT person FROM ${table} WHERE credential_id = ?`).get(credentialId) as { person: unknown } | undefined;
+      if (typeof r?.person === "string" && r.person.length > 0) return r.person;
+    } catch { /* a runner: no accounts */ }
   }
+  return null;
 }
 
 /** The signer of a passkey: its label's name and its account. */
@@ -32,6 +36,14 @@ export const signerOf = (db: DB, credentialId: string, label: string): Signer =>
 export function sameSigner(a: Signer, b: Signer): boolean {
   if (a.account !== null && a.account === b.account) return true;
   return samePerson(a.name, b.name);
+}
+
+/**
+ * Whether two keys are the two keys of ONE person (22 Dec 2026; src/policy/secondKey.ts). Here a wrong "yes" is what must
+ * not happen, so it is the strict reading: the same account; only where neither key has one (a runner) the same name.
+ */
+export function sameHolder(a: Signer, b: Signer): boolean {
+  return a.account !== null || b.account !== null ? a.account === b.account : a.name === b.name;
 }
 
 /** How many different people these signers are: connected groups under sameSigner (merging, never splitting). */

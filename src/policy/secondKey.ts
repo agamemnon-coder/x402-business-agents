@@ -15,8 +15,10 @@
 
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
+import { samePerson } from "../lib/personName.js";
 import { fxConversionEur, fxPartsEurCents, supplierPaymentEur } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
+import { accountOf, sameHolder, type Signer } from "./samePeople.js";
 
 export { paymentOf, PAYMENT_KINDS };
 
@@ -41,7 +43,8 @@ CREATE TABLE IF NOT EXISTS security_keys (
   aaguid TEXT,
   registration_json TEXT NOT NULL,
   enrolled_at TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED'))
+  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED')),
+  person TEXT
 );
 CREATE TABLE IF NOT EXISTS security_key_windows (
   window_id TEXT PRIMARY KEY,
@@ -51,7 +54,8 @@ CREATE TABLE IF NOT EXISTS security_key_windows (
   rp_id TEXT NOT NULL,
   origin TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('OPEN', 'USED', 'CLOSED'))
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'USED', 'CLOSED')),
+  person TEXT
 );
 CREATE TABLE IF NOT EXISTS second_factors (
   proposal_id TEXT NOT NULL,
@@ -73,7 +77,25 @@ CREATE TABLE IF NOT EXISTS security_key_assertions (
   counter INTEGER NOT NULL,
   verified_at TEXT NOT NULL
 );`;
-export function ensureSecondKeyTables(db: DB): void { db.exec(SECOND_KEY_TABLES); }
+export function ensureSecondKeyTables(db: DB): void {
+  db.exec(SECOND_KEY_TABLES);
+  const has = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "person");
+  if (has("security_keys") && has("security_key_windows")) return;
+  // A ledger from before 22 Dec 2026 knows a security key's person by name only. Once, as the column is made: the key gets
+  // the account of the only person who ever held a passkey under that name. Where that could be two people it stays
+  // without one, completes nobody's two keys, and its person adds it again (src/passkey/securityKey.ts).
+  db.transaction(() => {
+    if (!has("security_key_windows")) db.exec("ALTER TABLE security_key_windows ADD COLUMN person TEXT");
+    if (has("security_keys")) return;
+    db.exec("ALTER TABLE security_keys ADD COLUMN person TEXT");
+    let holders: { person: string; label: string }[];
+    try { holders = db.prepare("SELECT p.person, k.label FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id").all() as typeof holders; } catch { return; /* a runner: no accounts */ }
+    for (const s of db.prepare("SELECT credential_id, label FROM security_keys").all() as { credential_id: string; label: string }[]) {
+      const people = new Set(holders.filter((h) => samePerson(h.label, s.label)).map((h) => h.person));
+      if (people.size === 1) db.prepare("UPDATE security_keys SET person = ? WHERE credential_id = ?").run([...people][0]!, s.credential_id);
+    }
+  })();
+}
 
 const setting = (db: DB, key: string): string => (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? "";
 
@@ -205,19 +227,34 @@ function keyActive(db: DB, credentialId: string, factor: "passkey" | "security_k
   return !!db.prepare(`SELECT 1 FROM ${factor === "passkey" ? "passkeys" : "security_keys"} WHERE credential_id = ? AND status = 'ACTIVE'`).get(credentialId);
 }
 
-/** What a person has signed so far for these exact terms, with keys that are still active. */
-export function factorsOf(db: DB, proposalId: string, termsSha256: string, person: string): { passkey: string | null; securityKey: string | null } {
+/**
+ * What each person has signed so far for these exact terms, with keys that are still active, in the order they came. Whose
+ * key it is: the key's account as it stands now; the name it signed under only where it has none (./samePeople.ts).
+ */
+export function factorsByPerson(db: DB, proposalId: string, termsSha256: string): { who: Signer; keys: { credential_id: string; factor: string; assertion_sha256: string }[] }[] {
   ensureSecondKeyTables(db);
-  const rows = db.prepare(`SELECT f.credential_id, f.factor FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND f.person = ? AND ${ACTIVE_FACTOR}`).all(proposalId, termsSha256, person) as { credential_id: string; factor: string }[];
+  const out: ReturnType<typeof factorsByPerson> = [];
+  for (const f of db.prepare(`SELECT f.credential_id, f.factor, f.assertion_sha256, f.person FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR} ORDER BY f.created_at, f.rowid`).all(proposalId, termsSha256) as { credential_id: string; factor: string; assertion_sha256: string; person: string }[]) {
+    const who = { name: f.person, account: accountOf(db, f.credential_id) };
+    let mine = out.find((x) => sameHolder(x.who, who));
+    if (!mine) out.push(mine = { who, keys: [] });
+    mine.keys.push({ credential_id: f.credential_id, factor: f.factor, assertion_sha256: f.assertion_sha256 });
+  }
+  return out;
+}
+
+/** What one person has signed so far for these exact terms: by their account, or by name for a key that has none (a runner). */
+export function factorsOf(db: DB, proposalId: string, termsSha256: string, person: string, account: string | null = null): { passkey: string | null; securityKey: string | null } {
+  const rows = factorsByPerson(db, proposalId, termsSha256).find((x) => sameHolder(x.who, { name: person, account }))?.keys ?? [];
   return { passkey: rows.find((r) => r.factor === "passkey")?.credential_id ?? null, securityKey: rows.find((r) => r.factor === "security_key")?.credential_id ?? null };
 }
 
 /**
  * One factor of a high-risk approval, inside decide()'s transaction: refused when this credential already counted for
- * these terms (one key never counts twice) or is not an active key; true once the person has both, each from a
- * different credential whose key is still active (factorsOf).
+ * these terms (one key never counts twice) or is not an active key; the person's passkey and its signature once they have
+ * both, each from a different credential whose key is still active (factorsOf), else null.
  */
-export function recordFactor(db: DB, a: { proposalId: string; termsSha256: string; person: string; credentialId: string; factor: "passkey" | "security_key"; assertionSha256: string }, now: Date): boolean {
+export function recordFactor(db: DB, a: { proposalId: string; termsSha256: string; person: string; credentialId: string; factor: "passkey" | "security_key"; assertionSha256: string }, now: Date): { credential_id: string; assertion_sha256: string } | null {
   ensureSecondKeyTables(db);
   if (!keyActive(db, a.credentialId, a.factor)) throw new Error(`this ${a.factor === "passkey" ? "passkey" : "security key"} is not an active key: it signs nothing for ${a.proposalId}`);
   if (db.prepare("SELECT 1 FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ? AND credential_id = ?").get(a.proposalId, a.termsSha256, a.credentialId)) {
@@ -225,6 +262,7 @@ export function recordFactor(db: DB, a: { proposalId: string; termsSha256: strin
   }
   db.prepare("INSERT INTO second_factors (proposal_id, credential_id, person, factor, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(a.proposalId, a.credentialId, a.person, a.factor, a.termsSha256, a.assertionSha256, now.toISOString());
-  const f = factorsOf(db, a.proposalId, a.termsSha256, a.person);
-  return !!f.passkey && !!f.securityKey && f.passkey !== f.securityKey;
+  const f = factorsOf(db, a.proposalId, a.termsSha256, a.person, accountOf(db, a.credentialId));
+  if (!f.passkey || !f.securityKey || f.passkey === f.securityKey) return null;
+  return db.prepare("SELECT credential_id, assertion_sha256 FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ? AND credential_id = ?").get(a.proposalId, a.termsSha256, f.passkey) as { credential_id: string; assertion_sha256: string };
 }

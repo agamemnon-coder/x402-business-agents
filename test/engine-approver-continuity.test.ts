@@ -264,10 +264,10 @@ describe("what a key signed that has not run, once the key stops", () => {
 // 2 Dec (money-path review, refused finding): the first key of a high-risk payment (src/policy/secondKey.ts) is kept in
 // second_factors while the proposal still waits. A key that stops after giving it must take it back: otherwise the
 // person's security key alone completes the pair with a revoked key's signature, and the guard paid it.
-async function securityKey(w: World, key: FakeAuthenticator, label: string) {
-  const s = await w.host.securityKeyStart({ label });
+async function securityKey(w: World, key: FakeAuthenticator, who: { label: string; person: string }) {
+  const s = await w.host.securityKeyStart(who);
   if (!s.ok) throw new Error(s.reason);
-  const out = await w.host.securityKeyFinish({ label, credential: key.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }) });
+  const out = await w.host.securityKeyFinish({ ...who, credential: key.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }) });
   if (!out.ok) throw new Error(out.reason);
 }
 const paid = (w: World) => audits(w.db, "proposal.executed").length;
@@ -285,7 +285,7 @@ describe("the first key of a high-risk payment, once that key stops", () => {
     const phone = new FakeAuthenticator(), safe = new FakeAuthenticator(), yubi = new FakeAuthenticator("cross-platform");
     await enrol(w, phone, CARLA);
     await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
-    await securityKey(w, yubi, CARLA.label);
+    await securityKey(w, yubi, CARLA);
     setting(w, "approval.second_key_new_payee", "on");
     const p = await waiting(w);
     expect((await approveWith(w, phone, p)).status).toBe("second_key");
@@ -317,7 +317,7 @@ describe("the first key of a high-risk payment, once that key stops", () => {
 
   it("its person erased: the payment goes back", async () => {
     const { w, p } = await carlaHighRisk();
-    expect(await w.host.forgetPasskey("u_carla")).toEqual({ revoked: 2, voided: [p.id] });
+    expect(await w.host.forgetPasskey("u_carla")).toEqual({ revoked: 2, security_keys: 1, voided: [p.id] });
     expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
   });
 
@@ -328,8 +328,8 @@ describe("the first key of a high-risk payment, once that key stops", () => {
     await enrol(w, phone, CARLA);
     await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
     await enrol(w, dirk, DIRK, { cosigned: "u_carla", coolingOffMs: 0 });
-    await securityKey(w, yubi, CARLA.label);
-    await securityKey(w, dirkYubi, DIRK.label);
+    await securityKey(w, yubi, CARLA);
+    await securityKey(w, dirkYubi, DIRK);
     setting(w, "approval.second_key_new_payee", "on");
     setting(w, "approval.four_eyes_eur", "1.00");
     const p = await waiting(w);
@@ -370,7 +370,7 @@ describe("the execution guard and a key that is no longer active (even if voidSi
       const w = world();
       const phone = new FakeAuthenticator(), yubi = new FakeAuthenticator("cross-platform");
       await enrol(w, phone, CARLA);
-      await securityKey(w, yubi, CARLA.label);
+      await securityKey(w, yubi, CARLA);
       setting(w, "approval.second_key_new_payee", "on");
       const p = await waiting(w);
       expect((await approveWith(w, phone, p)).status).toBe("second_key");
