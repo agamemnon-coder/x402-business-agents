@@ -6,6 +6,7 @@
 // invoices filed `ready` before this version, which are checked once more before they are paid.
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { bicIn, bicsPrinted } from "../src/ap/bic.js";
 import { recheck } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { parseApFallback, type ApReading } from "../src/ap/reading.js";
@@ -166,6 +167,37 @@ describe("the BIC the document prints", { timeout: 60_000 }, () => {
       expect(i, `${to}: ${i.why}`).toMatchObject({ status: "blocked", codes: expect.arrayContaining(["possible_fraud"]) as unknown });
       expect((await w.pay(i.id)).paid).toBe(false);
     }
+  });
+
+  /** The review of 3658591e: each of these had gone back to ready. The IBAN on file, another bank's BIC, the one on file not printed. */
+  for (const [printed, status, code] of [
+    ["Pay via bank transfer, BIC: INGBNL2A", "blocked", "possible_fraud"], ["For correspondence: ap@x.test\nBIC: INGBNL2A", "blocked", "possible_fraud"],
+    ["Swift payments BIC: INGBNL2A", "blocked", "possible_fraud"], ["BIC:\nINGBNLAM", "blocked", "possible_fraud"], ["BIC INGBNL2A Amsterdam", "blocked", "possible_fraud"],
+    ["bic: ingbnl2a", "blocked", "possible_fraud"], ["BIC: INGB NL 2A", "blocked", "possible_fraud"], ["Correspondent bank\nSWIFT: CHASUS33\n\nBIC: INGBNL2A", "blocked", "possible_fraud"],
+    ["Correspondent bank: ING, BIC: INGBNL2A", "needs_review", "bank_change_language"], ["BIC INGBNLAM", "needs_review", "bank_change_language"],
+    // The one on file among them, and a second account: the second account holds it, as before.
+    ["BIC: COBADEFFXXX\nOr IBAN: NL91 ABNA 0417 1643 00\nBIC: ABNANL2A", "needs_review", "bank_change_language"],
+  ] as const) {
+    it(`${JSON.stringify(printed)}: ${status}, whatever the model gives, and without one`, async () => {
+      const body = bill("BTX-2026-21", "2 December 2026").replace("BIC: COBADEFFXXX", printed);
+      for (const says of [{ bic: "" }, { bic: "COBADEFFXXX" }, undefined]) {
+        const w = await world(says ? { says } : {});
+        const i = await w.text(body);
+        expect(i, `${JSON.stringify(says)}: ${i.why}`).toMatchObject({ status, codes: expect.arrayContaining([code]) as unknown });
+        expect((await w.pay(i.id)).paid).toBe(false);
+      }
+    });
+  }
+
+  it("a BIC without a colon or a digit counts as one with the country of the account printed, and as doubtful with another; an ordinary word is none", () => {
+    const of = (t: string) => bicsPrinted(t).map((x) => [x.bic, x.doubtful]);
+    for (const iban of ["IBAN: NL91 ABNA 0417 1643 00", "IBAN (EUR): NL91 ABNA 0417 1643 00"]) {
+      expect(of(`${iban}\nBIC DEUTDEFF`)).toEqual([["DEUTDEFF", true]]);
+      expect(of(`${iban}\nBIC INGBNLAM`)).toEqual([["INGBNLAM", false]]);
+      expect(of(`${iban}\nBIC:\nDEUTDEFF`)).toEqual([["DEUTDEFF", false]]);
+    }
+    for (const words of ["SWIFT PAYMENTS ACCEPTED", "SWIFT DELIVERY", "SWIFT: ACCEPTED", "SWIFT COURIERS B.V.", "Swift reminder", "Our BIC will be in the mail"]) expect(of(words), words).toEqual([]);
+    expect(bicIn("BIC DEUTDEFF\nIBAN: NL91 ABNA 0417 1643 00")).toBe("");
   });
 
   it("the BIC on file printed, and left out by the model: nothing is held", async () => {
