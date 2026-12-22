@@ -29,6 +29,7 @@ import { wordsDifferFromTotal } from "./amountWords.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
+import { bicsPrinted } from "./bic.js";
 import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
@@ -332,20 +333,26 @@ const institution = (bic: string) => bic.replace(/\s+/g, "").toUpperCase().slice
  * same bank's other location or branch code is the same institution), a bank country that is not the IBAN's, or an IBAN
  * or BIC printed with letters of another alphabet, which a reader sees as the account and a bank does not.
  */
-function bankLinesDisagree(r: ApReading, text: string, onFile: SupplierOnFile | undefined): string | null {
+function bankLinesDisagree(r: ApReading, text: string, onFile: SupplierOnFile | undefined): { block: boolean; said: string } | null {
   for (const m of text.matchAll(BANK_LINE)) {
     const value = m[1]!.normalize("NFKC").replace(/\p{Cf}/gu, "");
     const other = [...value].find((ch) => /\p{L}/u.test(ch) && !/[A-Za-z]/.test(ch));
-    if (other) return `the invoice prints its bank line "${m[0].trim()}" with a letter of another alphabet (${other}), which a reader sees as the account and a bank does not`;
+    if (other) return { block: true, said: `the invoice prints its bank line "${m[0].trim()}" with a letter of another alphabet (${other}), which a reader sees as the account and a bank does not` };
   }
   const iban = r.iban.replace(/\s+/g, "").toUpperCase();
   const country = BANK_COUNTRY_LINE.exec(text)?.[1]?.toUpperCase() ?? (iban && r.bank_country ? r.bank_country.toUpperCase() : "");
-  if (iban && country && country !== iban.slice(0, 2)) return `the invoice names the bank's country as ${country}, but its IBAN is an account in ${iban.slice(0, 2)}`;
+  if (iban && country && country !== iban.slice(0, 2)) return { block: true, said: `the invoice names the bank's country as ${country}, but its IBAN is an account in ${iban.slice(0, 2)}` };
   const had = onFile?.bic || onFile?.bank?.swiftCode || "";
-  // The BIC the reader gave and the one the parser finds printed (22 Dec 2026): a model that leaves another bank's BIC out hides it no more.
-  const other = had ? [r.bic, parseApFallback(text).bic].find((bic) => bic && institution(bic) !== institution(had)) : undefined;
-  if (other) return `the invoice asks for the account on file through BIC ${other.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})`;
-  return null;
+  if (!had) return null;
+  // The BIC the reader gave, and every one the document prints behind a label (22 Dec 2026, bic.ts): a model that leaves
+  // another bank's BIC out hides it no more. With several printed, the one on file must be one of them.
+  const foreign = (bic: string) => institution(bic) !== institution(had);
+  const printed = bicsPrinted(text), all = printed.every((x) => foreign(x.bic)) ? printed : [];
+  const other = r.bic && foreign(r.bic) ? r.bic : all.find((x) => !x.onTheWay && !x.doubtful)?.bic;
+  if (other) return { block: true, said: `the invoice asks for the account on file through BIC ${other.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})` };
+  // Printed as a correspondent bank's, or perhaps no BIC at all: a person looks, it is never passed over.
+  const unsure = all[0];
+  return unsure ? { block: false, said: `the invoice prints ${unsure.onTheWay ? `BIC ${unsure.bic} for a correspondent bank` : `what may be a BIC, ${unsure.bic}`}, and not the BIC on file (${had.toUpperCase()})` } : null;
 }
 
 /** What assessAgainst is told a supplier's account is: this invoice's, or another. */
@@ -685,8 +692,10 @@ function examine(c: InvoiceCase): Examined {
       f.push({ code: "account_currency", level: "review", detail: `${known.name}'s account on file receives ${onFile.currency}, but the invoice is in ${r.currency}: a person checks which account to pay` });
     }
     const disagree = bankLinesDisagree(r, text, known && !fraud.signals.some((s) => s.code === "bank_details_changed") ? onFile : undefined);
-    if (disagree) {
-      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${disagree}. Nothing is paid until a person checks with the supplier on a number already on file`, signals: [{ code: "bank_details_changed", detail: disagree }] });
+    if (disagree?.block) {
+      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${disagree.said}. Nothing is paid until a person checks with the supplier on a number already on file`, signals: [{ code: "bank_details_changed", detail: disagree.said }] });
+    } else if (disagree && !f.some((x) => x.code === "bank_change_language")) {
+      f.push(wordsFinding(c, { code: "bank_change_language", detail: disagree.said }));
     }
   }
 

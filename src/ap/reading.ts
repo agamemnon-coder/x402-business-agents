@@ -11,6 +11,7 @@ import { asksToPay, isInformation } from "../policy/multilingual.js";
 import { plainDigits, plainNumerals } from "../policy/numerals.js";
 import { oneEncoding } from "../policy/scripts.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
+import { bicIn } from "./bic.js";
 
 export interface ApReading {
   vendor: string;
@@ -527,7 +528,7 @@ export function parseApFallback(text: string): ApReading {
   // 19 Nov (after eval v7): the bank's lines as a bank reads them, in any script's digits, without invisible characters.
   const bankText = plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, ""));
   const iban = ibanIn(bankText);
-  const bic = firstMatch(bankText, /\b(?:BIC|SWIFT(?:\/BIC)?(?:\s+code)?)\s*:?\s*([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/).toUpperCase();
+  const bic = bicIn(bankText);
   return {
     vendor: cleanText(vendorLine(ls)),
     vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:-nummer|\s*nr\.?|-id)?|USt-?IdNr\.?|UID)\s*:?\s*([A-Z]{2}[A-Z0-9]{8,12})\b/).toUpperCase(),
