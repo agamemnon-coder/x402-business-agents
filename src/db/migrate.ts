@@ -24,6 +24,7 @@ export function prepareDb(db: DB, schema: string, ledger: string): void {
   allowPasskeyApprovals(db);
   allowPolicyApprovals(db);
   allowPasskeyRejections(db);
+  allowBookedBeforeFile(db);
 }
 
 /** Columns added after a ledger was first created. Each runs once; CREATE TABLE covers new ledgers. */
@@ -253,3 +254,33 @@ function allowPasskeyRejections(db: DB): void {
   }
 }
 
+/**
+ * Ledgers from before a statement line dated before its file (22 Dec 2026, src/payouts/statementRecon.ts): the outcome
+ * CHECK gains 'booked_before_file' (rebuilt once). The recorded lines are copied as they are, and the table's index and
+ * its "recorded once" trigger, which go with the old table, are made again from their own text.
+ */
+function allowBookedBeforeFile(db: DB): void {
+  const table = "bank_statement_entries", last = "'conflicting_restatement'))";
+  const sqlOf = () => (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }).sql;
+  if (sqlOf().includes("'booked_before_file'")) return;
+  const ddl = sqlOf().replace(/^CREATE TABLE "?bank_statement_entries"?/, `CREATE TABLE ${table}_v2`).replace(last, "'conflicting_restatement', 'booked_before_file'))");
+  if (!ddl.startsWith(`CREATE TABLE ${table}_v2`) || !ddl.includes("'booked_before_file'")) throw new Error("the bank_statement_entries table has an unexpected shape; not migrating it");
+  db.pragma("foreign_keys = OFF");
+  try {
+    db.transaction(() => {
+      if (sqlOf().includes("'booked_before_file'")) return;
+      const beside = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL").all(table) as { sql: string }[];
+      db.exec(ddl);
+      db.exec(`INSERT INTO ${table}_v2 SELECT * FROM ${table} ORDER BY rowid`);
+      db.exec(`DROP TABLE ${table}`);
+      db.exec(`ALTER TABLE ${table}_v2 RENAME TO ${table}`);
+      for (const b of beside) db.exec(b.sql);
+      for (const t of [table, "bank_statement_clears"]) {
+        const dangling = db.pragma(`foreign_key_check(${t})`) as unknown[];
+        if (dangling.length > 0) throw new Error(`foreign key check failed after migrating ${t}: ${JSON.stringify(dangling)}`);
+      }
+    }).immediate();
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
+}

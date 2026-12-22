@@ -38,12 +38,14 @@ import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { haltWords } from "../policy/emergencyStop.js";
+import { recordBlocked } from "../policy/blocked.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { entityRefusal } from "../policy/entities.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
 import { bankCountries } from "../policy/corridorRule.js";
 import { stopped } from "../policy/velocity.js";
+import { ownBankRefusal, type OutsidePayouts } from "./outside.js";
 import { planRequestId } from "./requestId.js";
 
 export const BANK_FILE_KIND = "bank_file_payment";
@@ -87,11 +89,12 @@ export function bankFileDebtor(db: DB): { ok: true; debtor: BankFileTerms["debto
   const missing = Object.values(DEBTOR_KEYS).filter((k) => !setting(db, k));
   if (missing.length) return { ok: false, reason: `the company's own account for bank files is not set (${missing.join(", ")})` };
   if (!ibanValid(iban)) return { ok: false, reason: `${DEBTOR_KEYS.iban} is not a valid IBAN` };
-  if (!BIC.test(bic)) return { ok: false, reason: `${DEBTOR_KEYS.bic} is not a BIC` };
+  if (!BANK_FILE_BIC.test(bic)) return { ok: false, reason: `${DEBTOR_KEYS.bic} is not a BIC` };
   return { ok: true, debtor: { name: sepaText(name, 70), iban, bic } };
 }
 
-const BIC = /^[A-Z]{6}[A-Z2-9][A-NP-Z0-9]([A-Z0-9]{3})?$/;
+/** A BIC as a SEPA file takes it: 8 or 11 characters. */
+export const BANK_FILE_BIC = /^[A-Z]{6}[A-Z2-9][A-NP-Z0-9]([A-Z0-9]{3})?$/;
 
 /**
  * The SEPA character set (EPC guidance: a-z A-Z 0-9 / - ? : ( ) . , ' + space): letters with marks lose them, ß becomes
@@ -132,7 +135,7 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   const { iban } = invoiceIban(db, inv.invoice_no);
   if (!iban || !ibanValid(iban)) return no(`invoice ${inv.invoice_no} carries no valid IBAN as read`);
   if (ibanSha(iban) !== ben.iban_sha256 || ibanSha(iban) !== inv.iban_sha256) return no(`the IBAN ending ${iban.slice(-4)} on invoice ${inv.invoice_no} is not the account on file for ${ben.name}; nothing is planned`);
-  if (!BIC.test(ben.bic)) return no(`the payee on file has no BIC Purser can put in a SEPA file (${ben.bic || "none"})`);
+  if (!BANK_FILE_BIC.test(ben.bic)) return no(`the payee on file has no BIC Purser can put in a SEPA file (${ben.bic || "none"})`);
   // Where payouts may go (P13-024): a SEPA file pays EUR by the local rail, to the IBAN's and the BIC's countries.
   const corridor = corridorRefusalFor(db, bankCountries(iban, ben.bic), "EUR", "LOCAL");
   if (corridor) return no(`${corridor}; nothing is planned`);
@@ -248,13 +251,21 @@ export function bankFileHoldReason(db: DB, t: BankFileTerms, at: Date): string |
   return corridor ? `${corridor}; nothing is filed` : null;
 }
 
+/** The bill's own id in the inbox, or "" for a payment no inbox invoice made. */
+const billIdOf = (db: DB, proposalId: string): string =>
+  (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").get(proposalId) as { id: string } | undefined)?.id ?? "";
+
 /**
  * Executes an approved bank_file_payment: the execution guard, then the payout row SUBMITTING and FILED with the file in
  * one transaction, then the proposal EXECUTED. Asked again, it returns the file it made (again: true) and makes nothing.
+ * `outside`: what the host keeps outside the ledger (./outside.ts). With it, a bill paid or filed before that a restored
+ * ledger forgot gets no file, and the file's request id is written there before the file is made.
  */
-export async function executeBankFile(db: DB, proposalId: string, now = new Date()): Promise<BankFileResult> {
+export async function executeBankFile(db: DB, proposalId: string, now = new Date(), outside: OutsidePayouts | null = null): Promise<BankFileResult> {
   const filed = bankFileOf(db, proposalId);
   if (filed) {
+    // Unanswered: the download asks again (src/engine/host.ts bankFile), and hands nothing out before it is noted.
+    await outside?.made({ requestId: filed.request_id, termsSha256: filed.terms_sha256, at: now }).catch(() => undefined);
     // A crash between the file and the proposal's last step left it EXECUTING: finished now, with the same file.
     const st = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined)?.status;
     if (st === "EXECUTING") finishExecution(db, proposalId, "EXECUTED", { request_id: filed.request_id, msg_id: filed.msg_id, xml_sha256: filed.xml_sha256, status: "FILED" }, now);
@@ -263,6 +274,11 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   // Hash first: changed, unsigned, expired, held or unchecked terms reach nothing, not even the file.
   hashFirst(db, proposalId, now);
   const termsSha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string }).terms_sha256;
+  if (outside) {
+    const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+    const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha });
+    if (why) { recordBlocked(db, proposalId, why, now, "paid_before_restore"); throw new Error(why); }
+  }
   let creditorIban = "";
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {
     if (t.kind !== BANK_FILE_KIND || t.rail !== "bank_file" || t.format !== BANK_FILE_FORMAT) throw new Error(`${proposalId} is not a bank file payment`);
@@ -281,8 +297,11 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   }, now);
 
   const approvedAt = (db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { created_at: string }).created_at;
-  let file: BankFile;
+  let file: BankFile, kept = false;
+  const mark = { requestId: terms.transfer_request_id, termsSha256: termsSha };
   try {
+    // Outside the ledger first, so a ledger restored to before this moment still finds that a file was made.
+    if (outside) kept = await outside.keep({ ...mark, billId: billIdOf(db, proposalId), at: now });
     const { xml, msgId } = pain001(terms, termsSha, approvedAt, creditorIban);
     file = { proposal_id: proposalId, request_id: terms.transfer_request_id, terms_sha256: termsSha, msg_id: msgId, xml, xml_sha256: sha256Hex(xml), filed_at: now.toISOString() };
     db.transaction(() => {
@@ -298,8 +317,12 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
     }).immediate();
   } catch (err) {
     finishExecution(db, proposalId, "FAILED", { error: (err as Error).message.slice(0, 300) }, now);
+    // No file stands: the note this run wrote goes. If it cannot, it stays, and only a person clears the way for the bill.
+    if (outside && kept) await outside.drop(mark).catch(() => undefined);
     throw err;
   }
   finishExecution(db, proposalId, "EXECUTED", { request_id: file.request_id, msg_id: file.msg_id, xml_sha256: file.xml_sha256, status: "FILED" }, now);
+  // The file may be handed out from here on. Unanswered: the download asks again before it hands anything out.
+  await outside?.made({ ...mark, at: now }).catch(() => undefined);
   return { ...file, again: false };
 }

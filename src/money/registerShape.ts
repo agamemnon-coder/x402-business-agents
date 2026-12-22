@@ -3,7 +3,7 @@
 
 import { csvCell } from "../lib/csv.js";
 
-export type Rail = "airwallex_transfer" | "airwallex_fx" | "airwallex_card" | "airwallex_airi" | "airwallex_receipt" | "metal" | "metal_clearing";
+export type Rail = "airwallex_transfer" | "airwallex_fx" | "airwallex_card" | "airwallex_airi" | "airwallex_receipt" | "metal" | "metal_clearing" | "bank_file";
 export type Direction = "in" | "out" | "internal";
 export type Reconciliation = "matched" | "missing_booking" | "missing_rail_record" | "amount_mismatch" | "not_applicable";
 
@@ -15,6 +15,7 @@ export const RAIL_LABELS: Record<Rail, string> = {
   airwallex_receipt: "Airwallex Global Account",
   metal: "Metal",
   metal_clearing: "Metal clearing",
+  bank_file: "Your own bank (file)",
 };
 
 export const RECONCILIATION_WORDS: Record<Reconciliation, string> = {

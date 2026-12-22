@@ -4,7 +4,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
-import { CONSOLE_LOOK, flatten, PALETTE } from "../cloud/src/consoleLook.js";
+import { CONSOLE_LOOK, flatten, PALETTE, REFUSED } from "../cloud/src/consoleLook.js";
 import { OVERVIEW_PLUS_JS } from "../cloud/src/consoleOverviewPlus.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 
@@ -25,6 +25,32 @@ describe("the colours", () => {
   });
   it("are the same names by day and by night", () => {
     expect(Object.keys(PALETTE.dark).sort()).toEqual(Object.keys(PALETTE.light).sort());
+  });
+});
+
+// 22 Dec 2026: red says "refused" and nothing else; what needs a person, waits or is off is ink with its icon.
+describe("red", () => {
+  const statuses = (JSON.parse(/const ST_IC=(\{[^}]*\})/.exec(html)![1]!.replace(/(\w+):'/g, '"$1":"').replace(/'/g, '"')) as Record<string, string>);
+  it("is one token, used by one list, and the pages' own warning colours are ink", () => {
+    expect(CONSOLE_LOOK).toContain("--warn: var(--text); --bad: var(--text);");
+    expect(CONSOLE_LOOK).not.toContain(`--warn: ${PALETTE.light.warn}`);
+    // Outside its definition (day and night) and its soft ground, the red is only in the rules for what was refused.
+    const users = [...CONSOLE_LOOK.matchAll(/([^{}]+)\{([^{}]*var\(--refused(?:-soft)?\)[^{}]*)\}/g)].map((m) => m[1]!.trim().split("\n").at(-1)!).filter((x) => !x.startsWith(":root:root:root"));
+    for (const u of users) expect(u, u).toMatch(/\.st\.blocked|\.btn\.danger|\.note-bad|\.stopbar|li\.stop/);
+    // No view names the red itself: a new red thing is a line in REFUSED.
+    expect(style.split(CONSOLE_LOOK.trim().slice(0, 200))[0]).not.toMatch(/--refused|#c42d08|#ff7a52/i);
+  });
+  it("every status an invoice can have: blocked and rejected are red, no other", () => {
+    expect(Object.keys(statuses)).toHaveLength(8);
+    for (const [s, icon] of Object.entries(statuses)) {
+      expect(icon, s).toBeTruthy();
+      expect(REFUSED.some((r) => r.includes(`.st.${s}`) || r.includes(`.s-${s} `)), s).toBe(s === "blocked" || s === "rejected");
+    }
+  });
+  it("off, held, waiting, revoked, paused and late are not refusals", () => {
+    for (const r of REFUSED) expect(r).not.toMatch(/held|warn|needs_|paused|revoked|\.off|\.neg|alert/);
+    // Nor does a page call them "bad", the class that is red.
+    expect(html).not.toMatch(/revoked'\?'bad'|paused'\|\|s==='revoked'\?'bad'|deactivated'\?' bad'|closed:'bad'/);
   });
 });
 

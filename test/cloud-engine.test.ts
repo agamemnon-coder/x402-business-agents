@@ -70,6 +70,9 @@ describe("the route table", () => {
       "POST /v1/engine/invoices/{id}/notes ap",
       "POST /v1/engine/invoices/{id}/callback-request ap",
       "POST /v1/engine/invoices/{id}/callback-confirmed ap",
+      // 22 Dec: the company's own account its bank files are paid from: read by its last four digits, set by an owner.
+      "GET /v1/engine/own-account read",
+      "POST /v1/engine/own-account admin",
       // 10 Dec (X-PLAN-062): the call-back of a new or changed payee account. A contact is an owner's (admin, a session
       // with a fresh assertion); the rest let a reader in, then admit only a signed-in owner, CFO or AP clerk, and the
       // outcome only with that person's own approval passkey (test/cloud-callback-routes.test.ts).
@@ -90,6 +93,7 @@ describe("the route table", () => {
       "GET /v1/engine/proposals/{id} read",
       // v1.7.0: the bank file an approved bank file payment was executed as (src/payouts/bankFile.ts), read only.
       "GET /v1/engine/proposals/{id}/bank-file approve",
+      "POST /v1/engine/proposals/{id}/own-bank-check admin",
       // v1.7.0: a payment's authorisation dossier, read only (src/dossier/dossier.ts).
       "GET /v1/engine/proposals/{id}/dossier read",
       "POST /v1/engine/passkey/start approve",
@@ -392,7 +396,7 @@ describe("the cloud's own gates", () => {
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.need !== "admin" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file" && !CALLBACK_READS.includes(r.path));
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(42); // 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel). 10 Dec (X-PLAN-098): the Security settings area. 10 Dec (X-PLAN-062): the call-back (a supplier contact, a task opened, an outcome recorded). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
+    expect(posts).toHaveLength(44); // 22 Dec: a flagged bank statement line an owner checked. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel). 10 Dec (X-PLAN-098): the Security settings area. 10 Dec (X-PLAN-062): the call-back (a supplier contact, a task opened, an outcome recorded). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -610,7 +614,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(61); // 22 Dec: the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(64); // 22 Dec: a flagged bank statement line an owner checked; the company's own account for bank files (read, set); the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

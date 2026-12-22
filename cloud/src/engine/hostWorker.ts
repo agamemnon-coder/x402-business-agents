@@ -59,6 +59,7 @@ import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import type { Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
+import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
@@ -226,7 +227,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const guard = cloudGuard({ sql: d1Sql(env.DB), tenantId, gateway: !!env.AWX_GATEWAY });
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts),
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, () => closedWords(sql, tenantId)) });
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, () => closedWords(sql, tenantId)), filed: filedRegister(sql, tenantId) });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
@@ -284,7 +285,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via) => withAlonePayout(await kept(acts.propose(invoiceId, via)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
@@ -367,7 +368,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),
     exportPdf: async () => host.exportPdf(),
-    bankFile: async (id) => host.bankFile(id),
+    bankFile: async (id, by) => host.bankFile(id, by),
+    ownBankFlags: async (id) => host.ownBankFlags(id),
+    clearOwnBankCheck: async (a) => host.clearOwnBankCheck(a),
+    ownAccount: async () => host.ownAccount(),
+    setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
     evidence: async (id) => host.evidence(id),

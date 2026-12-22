@@ -11,7 +11,7 @@
 //   GET  /v1/engine/export.pdf      the same records as an A4 PDF a person reads (14 Nov, owner)
 // Only the engine's interface is imported (types): nothing of the engine reaches the Worker's bundle through this file.
 import { z } from "zod";
-import { AuthError, bump } from "../auth.js";
+import { AuthError, bump, ownAccountGate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import type { Sql } from "../store.js";
 import { BadRequest } from "../read.js";
@@ -130,8 +130,9 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       if ("refused" in out) return json(400, { error: out.refused.message, code: `invalid_${out.refused.field}`, message: out.refused.message, field: out.refused.field });
       return json(200, out);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}/terms", summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}/terms", summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number.", need: "read", run: on(async (c, e) => {
       const t = await e.terms(c.params[0]!);
+      if (t) ownAccountGate(c.caller!, String(t.terms.kind));
       return t ? json(200, t) : err(404, "no proposal");
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/pay", summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit.", need: "approve", run: on(async (c, e) => {

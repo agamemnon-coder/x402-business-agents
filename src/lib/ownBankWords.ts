@@ -1,0 +1,36 @@
+// What a payment from the company's own bank says about itself, in one sentence per state (src/payouts/ownBank.ts
+// ownBankState): the engine, the cloud's pages and the tools say the same. A file that was made is never called paid;
+// the bank's own statement line is the only thing that says it was booked, and then it is the bank that says so.
+
+export type OwnBankStateName = "filed" | "pending" | "booked" | "returned" | "check" | "confirmed";
+
+/** What the bank said of a flagged line, as an owner records it with their passkey: it paid the bill, or it did not. */
+export const BANK_ANSWERS = ["paid", "not_paid"] as const;
+export type BankAnswer = (typeof BANK_ANSWERS)[number];
+
+/** One flagged bank statement line, as a person reads it before they sign for it. `key`: what is signed. */
+export interface FlaggedLine { key: string; flag: string; amount: string; currency: string; on: string | null }
+
+/**
+ * The status of such an invoice in the company's read model (src/cloudsync/client.ts), so that no list, count or tool
+ * says a signed payment still waits for a signature. The engine's own invoice keeps the status it has.
+ */
+export const BANK_FILE_STATUS = "bank_file";
+
+export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "booked_on" | "returned_on", string>> = {
+  en: {
+    filed: "File ready, not paid yet", pending: "Your bank has it, not booked yet", booked: "Your bank booked it", booked_on: "Your bank booked it on {day}",
+    returned: "Your bank sent the money back", returned_on: "Your bank sent the money back on {day}", check: "Check this line on your bank statement",
+    confirmed: "Your bank paid it, an owner recorded",
+  },
+  nl: {
+    filed: "Bestand klaar, nog niet betaald", pending: "Je bank heeft hem, nog niet geboekt", booked: "Je bank heeft hem geboekt", booked_on: "Je bank boekte hem op {day}",
+    returned: "Je bank stuurde het geld terug", returned_on: "Je bank stuurde het geld terug op {day}", check: "Controleer deze regel op je bankafschrift",
+    confirmed: "Je bank heeft hem betaald, legde een eigenaar vast",
+  },
+};
+
+export function ownBankWords(s: { state: OwnBankStateName; on: string | null }, lang: "en" | "nl"): string {
+  const w = OWN_BANK_WORDS[lang];
+  return s.on && (s.state === "booked" || s.state === "returned") ? w[`${s.state}_on`].replace("{day}", s.on) : w[s.state];
+}

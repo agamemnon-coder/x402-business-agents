@@ -26,6 +26,7 @@ function kit(heard: Heard, o: { approvedFails?: boolean } = {}) {
     json: (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
     err: (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json" } }),
     body: async <T>(c: EngineCtx, schema: z.ZodType<T>) => schema.parse(await c.req.json()),
+    optionalBody: async <T>(c: EngineCtx, schema: z.ZodType<T>) => { const text = await c.req.text(); return text ? schema.parse(JSON.parse(text)) : null; },
     approved: async (_c: EngineCtx, answer: { status: string }) => { heard.approved.push(answer as Json); if (o.approvedFails) throw new Error("the wall is down"); },
     tellOwners: async (_c: EngineCtx, kind: string, detail: Record<string, string | null>) => { heard.told.push([kind, detail]); },
   };

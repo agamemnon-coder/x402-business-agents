@@ -14,6 +14,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
+import { filedRefusal, outsideOf } from "../payouts/outside.js";
 import { planRequestId } from "../payouts/requestId.js";
 import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
@@ -191,7 +192,8 @@ export function negotiationProblem(inv: Pick<Invoice, "invoice_no" | "amount" | 
  * Why this invoice may not get another payment proposal, or null. A payout counts unless it was cancelled (the same
  * rule as the one_live_transfer_per_invoice index); a proposal counts while it can still be approved or is running,
  * and once it was executed (the payment went out; review, 2 November: the Treasury agent's plan and the CFO's own
- * `npm run licence` both pass through this guard).
+ * `npm run licence` both pass through this guard). A payment from the company's own bank counts like the others (22 Dec:
+ * two open bank file proposals of one bill were only refused at the second one's execution).
  */
 export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(), label?: string, who: LedgerParty = {}): string | null {
   // `label`: the number to name the invoice by in the answer (the agent's facts pass a vouched one, never a row's own).
@@ -207,16 +209,17 @@ export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(
     sameBill(mine, { no, party: { ...partyOf(db, no), ...(vendor ? { vendor } : {}) }, original: original === undefined ? negotiatedOriginal(db, no) : original });
   const t = (db.prepare("SELECT invoice_no, status FROM transfers WHERE status <> 'CANCELLED' ORDER BY updated_at DESC").all() as { invoice_no: string; status: string }[])
     .find((r) => same(r.invoice_no));
-  if (t) { const n = label ?? t.invoice_no; return t.status === "PAID" ? `invoice ${n} is already paid` : `invoice ${n} already has a payout (${t.status})`; }
+  if (t) { const n = label ?? t.invoice_no; return t.status === "PAID" ? `invoice ${n} is already paid` : t.status === "FILED" ? `invoice ${n} already has a bank file (made, not paid yet as far as Purser knows)` : `invoice ${n} already has a payout (${t.status})`; }
   const p = (db.prepare(`SELECT proposal_id, status, json_extract(terms_json, '$.invoice_no') AS invoice_no, json_extract(terms_json, '$.vendor') AS vendor,
-    json_extract(terms_json, '$.negotiation.original_invoice_no') AS original FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment')
+    json_extract(terms_json, '$.negotiation.original_invoice_no') AS original, kind FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment', 'bank_file_payment')
     AND (status IN ('APPROVED', 'EXECUTING', 'EXECUTED') OR (status = 'PENDING_APPROVAL' AND expires_at > ?)) ORDER BY created_at DESC`)
-    .all(now.toISOString()) as { proposal_id: string; invoice_no: string | null; vendor: string | null; original: string | null; status: string }[])
+    .all(now.toISOString()) as { proposal_id: string; invoice_no: string | null; vendor: string | null; original: string | null; status: string; kind: string }[])
     .find((r) => same(r.invoice_no ?? "", r.vendor, typeof r.original === "string" ? r.original : null));
   if (!p) return null;
   const n = label ?? p.invoice_no;
   switch (p.status) {
-    case "EXECUTED": return `invoice ${n} is already paid (${p.proposal_id} was executed)`;
+    // A bank file that was made is not a payment that arrived: it is said as what it is.
+    case "EXECUTED": return p.kind === "bank_file_payment" ? `invoice ${n} already has a bank file (${p.proposal_id})` : `invoice ${n} is already paid (${p.proposal_id} was executed)`;
     case "EXECUTING": return `invoice ${n} is being paid under ${p.proposal_id} (executing)`;
     case "APPROVED": return `invoice ${n} is already approved as ${p.proposal_id} and waits to be executed`;
     default: return `invoice ${n} already waits for approval as ${p.proposal_id}`;
@@ -245,6 +248,31 @@ export function otherPayoutForBill(db: DB, t: { transfer_request_id: string; inv
 export function partyOf(db: DB, invoiceNo: string): LedgerParty {
   const r = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { vendor: string; iban_sha256: string } | undefined;
   return r ? { vendor: r.vendor, accountSha256: r.iban_sha256 } : {};
+}
+
+/**
+ * An earlier payout of this invoice closed with no transfer id (refused at its first create, or closed by the CFO's
+ * --close-unsent): before it is planned again, Airwallex is asked by that request_id (re-review, 2 November). A
+ * transfer there means money may have left: no plan, an alarm. No answer: no plan either, until Airwallex answers.
+ * Null: nothing stands in the way. A payment from the company's own bank asks it too (src/payouts/ownBank.ts).
+ */
+export async function closedPayoutRefusal(db: DB, rail: AirwallexRail, invoiceNo: string, now: Date): Promise<string | null> {
+  const closed = (db.prepare("SELECT request_id, invoice_no FROM transfers WHERE status = 'CANCELLED' AND transfer_id IS NULL").all() as { request_id: string; invoice_no: string }[])
+    .filter((r) => invoiceKey(r.invoice_no) === invoiceKey(invoiceNo));
+  for (const c of closed) {
+    let held: Awaited<ReturnType<AirwallexRail["findTransferByRequestIdStrict"]>>;
+    try {
+      // Strict: a list that ignored the filter is an error here, never "nothing" (else the invoice could be paid twice).
+      held = await rail.findTransferByRequestIdStrict(c.request_id);
+    } catch (e) {
+      return `Airwallex could not be asked whether the closed payout ${c.request_id} of invoice ${c.invoice_no} exists after all (${(e as Error).message}); nothing is planned until it answers`;
+    }
+    if (held) {
+      audit(db, "treasury", "transfer.found_after_close", held.id, { request_id: c.request_id, invoice_no: c.invoice_no, status: held.status, amount: `${held.currency} ${fromCents(held.amountCents)}` }, now);
+      return `Airwallex holds transfer ${held.id} (${held.currency} ${fromCents(held.amountCents)}, ${held.status}) under the payout ${c.request_id} that the ledger closed for invoice ${c.invoice_no}; it is not planned again. A person checks it now (npm run reconcile)`;
+    }
+  }
+  return null;
 }
 
 export type InvoiceOutcome =
@@ -328,27 +356,12 @@ export async function proposeInvoicePayment(
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: rid.reason }, now);
     return { kind: "escalated", reason: rid.reason };
   }
-  // An earlier payout of this invoice closed with no transfer id (refused at its first create, or closed by the CFO's
-  // --close-unsent): before it is planned again, Airwallex is asked by that request_id (re-review, 2 November). A
-  // transfer there means money may have left: no plan, an alarm. No answer: no plan either, until Airwallex answers.
-  const closed = (db.prepare("SELECT request_id, invoice_no FROM transfers WHERE status = 'CANCELLED' AND transfer_id IS NULL").all() as { request_id: string; invoice_no: string }[])
-    .filter((r) => invoiceKey(r.invoice_no) === invoiceKey(inv.invoice_no));
-  for (const c of closed) {
-    let held: Awaited<ReturnType<AirwallexRail["findTransferByRequestIdStrict"]>>;
-    try {
-      // Strict: a list that ignored the filter is an error here, never "nothing" (else the invoice could be paid twice).
-      held = await rail.findTransferByRequestIdStrict(c.request_id);
-    } catch (e) {
-      const reason = `Airwallex could not be asked whether the closed payout ${c.request_id} of invoice ${c.invoice_no} exists after all (${(e as Error).message}); nothing is planned until it answers`;
-      audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason }, now);
-      return { kind: "escalated", reason };
-    }
-    if (held) {
-      audit(db, "treasury", "transfer.found_after_close", held.id, { request_id: c.request_id, invoice_no: c.invoice_no, status: held.status, amount: `${held.currency} ${fromCents(held.amountCents)}` }, now);
-      const reason = `Airwallex holds transfer ${held.id} (${held.currency} ${fromCents(held.amountCents)}, ${held.status}) under the payout ${c.request_id} that the ledger closed for invoice ${c.invoice_no}; it is not planned again. A person checks it now (npm run reconcile)`;
-      audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason }, now);
-      return { kind: "escalated", reason };
-    }
+  // A file made for the company's own bank under this id that a restored ledger forgot (src/payouts/outside.ts), then a
+  // payout this ledger closed that Airwallex may hold after all.
+  const still = await filedRefusal(outsideOf(rail), rid.requestId) ?? await closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  if (still) {
+    audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: still }, now);
+    return { kind: "escalated", reason: still };
   }
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")
     .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ibanSha(inv.iban), inv.bic, check.beneficiaryId, sha256Hex(invoiceText), JSON.stringify(inv));

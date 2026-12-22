@@ -4,10 +4,11 @@
 // the console (./consolePayment.ts) and the approval page (./approveView.ts); it decides which of the reader's keys the
 // browser asks for first, never what the engine counts.
 export const KEY_STEP_JS = String.raw`
-/** 'mine': this person's Face ID is in, their security key is next. 'other': only a colleague's is. '': neither.
- *  ids: the credential ids of this person's approval keys. Pure. */
-function keyStep(p,ids){const on=(p&&p.second_key&&p.second_key.people||[]).filter((x)=>x.passkey&&!x.security_key);
-  return on.some((x)=>(ids||[]).includes(x.passkey))?'mine':on.length?'other':''}
-/** The engine's sentence above the button: what is left for its signer, or what the payment needs for anyone else. Pure. */
-function keyWords(p,ids){const k=p.second_key;return keyStep(p,ids)==='mine'?k.message:k.message_new||k.message}
+/** This person's own entry among those with a key in, by any of their approval passkeys (ids); null when none is theirs. Pure. */
+const keysIn=(p,ids)=>(p&&p.second_key&&p.second_key.people||[]).find((x)=>[x.passkey].concat(x.passkeys||[]).some((k)=>k&&(ids||[]).includes(k)))||null;
+/** 'mine': this person's Face ID is in, their security key is next. 'other': only a colleague's is. '': neither. Pure. */
+function keyStep(p,ids){const me=keysIn(p,ids);if(me)return me.passkey&&!me.security_key?'mine':'';
+  return (p&&p.second_key&&p.second_key.people||[]).some((x)=>x.passkey&&!x.security_key)?'other':''}
+/** The engine's sentence above the button: what is left for this person, by their own keys only. Pure. */
+function keyWords(p,ids){const k=p.second_key,me=keysIn(p,ids);return me?me.message:k.message_new||k.message}
 `;
