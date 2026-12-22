@@ -397,6 +397,20 @@ describe("eighth review: odd rows and answers", () => {
     }
   });
 
+  it("1b: a match (or a close match) that says the bank was not asked is no answer: it holds, and never lifts a no match", () => {
+    for (const reason of ["EXTERNAL_SERVICE_UNAVAILABLE", "BANK_NOT_ASKED"]) for (const result of ["match", "close_match"]) {
+      const db = ledger();
+      const { row: p } = filedFirst(db);
+      insert(db, { id: "V-0001", result, reason, min: 2 });
+      expect(vopHold(db, p, at(3)), `${result} ${reason}`).toMatch(/so there is no answer|did not answer/);
+      const paid = ledger();
+      const id = signedPayment(paid);
+      insert(paid, { id: "V-0001", result: "no_match", reason: null, min: 2 });
+      insert(paid, { id: "V-0002", result, reason, min: 3 });
+      expect(() => beginExecution(paid, id, () => {}, at(4)), `${result} ${reason}`).toThrow(/answered no match \(V-0001/);
+    }
+  });
+
   it("2: \"cannot verify\" only from the answer's own code, never against a name result", async () => {
     expect(vopFromAirwallex({ code: "VERIFIED", match: "CANNOT_VERIFY", resolvedName: null, resolvedBank: null }, "r")).toMatchObject({ result: "not_possible" });
     expect(vopFromAirwallex({ code: "VERIFIED", match: "CANNOT_VERIFY", resolvedName: null, resolvedBank: null }, "r").reason).not.toBe("CANNOT_VERIFY");
