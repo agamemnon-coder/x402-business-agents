@@ -11,7 +11,7 @@ import { sweepTry } from "../cloud/src/try/sweep.js";
 import { deletePilotFive, KEPT_WORDS, openShareToken, PILOT_FIVE_STARTS, reportOf, sharedReport, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
 import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
-import { COPY, nothingToSign, payResult } from "../cloud/src/try/pilotFivePage.js";
+import { COPY, nothingToSign, oneCentResult, payResult } from "../cloud/src/try/pilotFivePage.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PrfAuthenticator } from "./support/prfAuthenticator.js";
 import { handle as pqWorker, type PqResponse } from "../src/passkey/pqWorker.js";
@@ -435,6 +435,10 @@ describe("a test copy asked for again: after a reload, a second press, or too la
       expect(approve.json.status).toBe("approved");
       const terms = (await c.req("GET", `/v1/engine/proposals/${next.id}/terms`, { key: A.session })).json.terms;
       vi.setSystemTime(Date.now() + 30 * 60_000);
+      // The one-cent call of the page comes first: past their time too, so nothing was paid and nothing got through.
+      const cent = await c.req("POST", `/v1/engine/proposals/${next.id}/pay`, { key: A.session, body: { terms: { ...(terms as Record<string, unknown>), amount: "2904.01" }, credential: sign(next.challenge) } });
+      expect(cent.json).toMatchObject({ outcome: "expired", transfers_after: 0, layers: { signature: { verified: false }, executor: { accepted: false } } });
+      expect(oneCentResult(cent.status, cent.json.outcome as string)).toBe("late");
       expect((await c.req("POST", `/v1/engine/proposals/${next.id}/pay`, { key: A.session, body: { terms, credential: sign(next.challenge) } })).json).toMatchObject({ outcome: "expired", transfers_after: 0 });
       expect((await copy()).standin).toMatchObject({ status: "ready" });
     } finally { vi.useRealTimers(); }
@@ -506,7 +510,7 @@ describe("what step 4 says", () => {
   it("says paid only for paid, refused only for refused, and that it does not know when no answer came", () => {
     expect(payResult(200, "paid", false)).toBe("paid");
     expect(payResult(200, "paid_once", true)).toBe("paid_once");
-    for (const o of ["refused", "expired", "failed", "not_signed", undefined]) expect(payResult(200, o, false), String(o)).toBe("not_paid");
+    for (const o of ["refused", "expired", "not_signed", undefined]) expect(payResult(200, o, false), String(o)).toBe("not_paid");
     // No answer, or an error page: paid only when the trial's own record then says so.
     for (const status of [0, 500, 502]) {
       expect(payResult(status, undefined, false)).toBe("unknown");
@@ -514,6 +518,21 @@ describe("what step 4 says", () => {
     }
     // A refusal by a route (an answer, in words) is not a payment.
     expect(payResult(409, undefined, false)).toBe("not_paid");
+  });
+
+  it("a payment that failed is not paid only when the bank holds nothing open for it", () => {
+    for (const t of [null, "FAILED", "CANCELLED"]) expect(payResult(200, "failed", false, { transfer_status: t }), String(t)).toBe("not_paid");
+    for (const t of ["SUBMITTING", "PROCESSING", "SENT"]) expect(payResult(200, "failed", false, { transfer_status: t }), t).toBe("unknown");
+    expect(payResult(200, "failed", false, null)).toBe("unknown");
+    expect(payResult(200, "failed", true, { transfer_status: "SUBMITTING" })).toBe("paid");
+  });
+
+  it("the one-cent test: refused, too late, really not refused, or not known", () => {
+    expect(oneCentResult(200, "refused")).toBe("refused");
+    expect(oneCentResult(200, "expired")).toBe("late");
+    for (const o of ["paid", "paid_once", "failed"]) expect(oneCentResult(200, o), o).toBe("not_refused");
+    // No approval to test against, no answer, an error page, or a route that said no: the test was not done.
+    for (const [status, o] of [[200, "not_signed"], [200, undefined], [0, undefined], [500, undefined], [502, "refused"], [409, undefined], [429, undefined]] as const) expect(oneCentResult(status, o), `${status} ${o}`).toBe("unknown");
   });
 });
 

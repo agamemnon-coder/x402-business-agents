@@ -82,12 +82,12 @@ export const COPY = {
   cheat: "Now someone changes one cent",
   refused: "Refused. Nothing was paid.",
   notRefused: "The change wasn't refused as expected.",
-  oneUnknown: "No answer came, so the one-cent test isn't confirmed.",
+  oneUnknown: "Purser couldn't confirm the one-cent test.",
   paid: "Paid in sandbox",
   paidOnce: "Already paid. Not paid again.",
   paidOnceLine: "These exact terms were paid once on the simulated bank, and are never paid twice.",
   notPaid: "Not paid",
-  payUnknown: "No answer. Purser can't say yet if it was paid.",
+  payUnknown: "Purser can't say yet if it was paid.",
   payUnknownLine: "Reload this page: it shows what the simulated bank recorded. It's never paid twice.",
   aloneOpen: "Approved within your limit. Not paid yet.",
   aloneOpenLine: "The simulated bank didn't finish this payment. It needs no Face ID from you.",
@@ -123,7 +123,7 @@ export const COPY = {
 
 /**
  * What the page says when there is nothing to sign (a key of COPY), or null when there is something to sign or signed.
- * Plain script inside: the page embeds these two functions' own source (as ./amount.ts AMOUNT_JS).
+ * Plain script inside: the page embeds these three functions' own source (as ./amount.ts AMOUNT_JS).
  */
 export function nothingToSign(verdicts: string[]): "noneAbove" | "allHeld" | "noneToSign" | null {
   if (!verdicts.length || verdicts.includes("needs_you") || verdicts.includes("signed") || verdicts.includes("paid_sandbox")) return null;
@@ -133,14 +133,29 @@ export function nothingToSign(verdicts: string[]): "noneAbove" | "allHeld" | "no
 /**
  * What the pay route's answer means: its status, its outcome, and whether the trial's own record says the copy is paid.
  * No answer (0) or an error page (5xx) is "unknown", never "not paid" and never "paid", unless that record says paid.
+ * A failed payment is "not paid" only when the bank holds nothing open for it (settled.transfer_status, null: never sent).
  */
-export function payResult(status: number, outcome: string | undefined, recordedPaid: boolean): "paid" | "paid_once" | "not_paid" | "unknown" {
+export function payResult(status: number, outcome: string | undefined, recordedPaid: boolean, settled?: { transfer_status?: string | null } | null): "paid" | "paid_once" | "not_paid" | "unknown" {
   if (status === 200 && outcome === "paid") return "paid";
   if (status === 200 && outcome === "paid_once") return "paid_once";
   if (recordedPaid) return "paid";
+  if (status === 200 && outcome === "failed") {
+    const t = settled ? settled.transfer_status : undefined;
+    return t === null || t === "FAILED" || t === "CANCELLED" ? "not_paid" : "unknown";
+  }
   return status === 0 || status >= 500 ? "unknown" : "not_paid";
 }
-const STEP_JS = `const nothingToSign=${nothingToSign.toString()};const payResult=${payResult.toString()};`;
+/**
+ * What the pay route's answer to the one-cent change means. "late": the terms ran out first, so the change was refused and
+ * the signed terms are not paid either. "not_refused" only for an answer that let it through; anything else is "unknown".
+ */
+export function oneCentResult(status: number, outcome: string | undefined): "refused" | "late" | "not_refused" | "unknown" {
+  if (status !== 200) return "unknown";
+  if (outcome === "refused") return "refused";
+  if (outcome === "expired") return "late";
+  return outcome === "paid" || outcome === "paid_once" || outcome === "failed" ? "not_refused" : "unknown";
+}
+const STEP_JS = `const nothingToSign=${nothingToSign.toString()};const payResult=${payResult.toString()};const oneCentResult=${oneCentResult.toString()};`;
 
 export const PILOT_CSS = `${siteFontFace("/")}
 ${SITE_TOKENS}
@@ -454,13 +469,15 @@ function step4(){
         const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
         changed.amount=Number(changed.amount).toFixed(2);
         const one=await api('POST',at+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
-        const refused=one.status===200&&one.json.outcome==='refused',noAnswer=one.status===0||one.status>=500;
-        const oneWord=refused?C.refused:noAnswer?C.oneUnknown:C.notRefused;
+        const cent=oneCentResult(one.status,one.json.outcome),refused=cent==='refused';
+        // Past their time (signed, then left open for a quarter of an hour): nothing was paid, and the copy is made again.
+        if(cent==='late'){said(card,C.notPaid,C.late,true);card.lastChild.append(btn('',C.pick,()=>copy(i)));return}
+        const oneWord=refused?C.refused:cent==='unknown'?C.oneUnknown:C.notRefused;
         card.append(el('div','x w1',[refused&&one.json.sent_sha256?sealSlot(prop.terms_sha256,'refused','passkey',one.json.sent_sha256):null,el('div','',[el('b','',oneWord),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),refused?el('span','st w1',[icon('hold'),'Refused']):null]));
         const paid=await api('POST',at+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
         // The trial's own record of this payment: what it says is paid, and which signatures it carried.
         const read=await refresh();const sg=state&&state.standins.find((z)=>z.id===s.id);
-        const res=payResult(paid.status,paid.json.outcome,read&&!!sg&&sg.status==='paid');
+        const res=payResult(paid.status,paid.json.outcome,read&&!!sg&&sg.status==='paid',paid.json.settled);
         const why=paid.json.layers&&paid.json.layers.signature&&paid.json.layers.signature.verified===false?paid.json.layers.signature.reason:paid.json.outcome==='expired'?C.late:words(paid.json,'The simulated bank recorded no payment for these terms.');
         const payWord=res==='paid'?C.paid:res==='paid_once'?C.paidOnce:res==='unknown'?C.payUnknown:C.notPaid;
         card.append(el('div','x'+(res==='paid'||res==='paid_once'?'':' w1'),[el('div','',[el('b','',payWord),el('div','m s',res==='paid'?C.paidLine:res==='paid_once'?C.paidOnceLine:res==='unknown'?C.payUnknownLine:why)])]));

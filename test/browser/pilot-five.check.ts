@@ -192,6 +192,19 @@ async function walk(width: number, prf: boolean, lost: boolean): Promise<void> {
     await copyWaits(COPY.finish);
     ok(await step.getByText(COPY.signedBefore).isVisible() && await page.getByRole("button", { name: COPY.sign }).count() === 0, `${tag}: a reload after the signature: signed, not paid, and one button to finish`);
     await shot(page, `pilot-4-finish-${tag}`);
+    // Left open until the terms ran out (the engine's own answer to that, test/pilot-five.test.ts): the page says too late
+    // and not paid, never that the change got through, asks nothing more, and offers the copy again.
+    let asks = 0;
+    const layers = { signature: { verified: false, reason: "This signature is over other terms than the ones on screen. Nothing was paid." }, executor: { accepted: false, said: "expired; approval void" } };
+    await page.route("**/v1/engine/proposals/*/pay", (route) => { asks++; return route.fulfill({ json: { outcome: "expired", layers, transfers_before: 0, transfers_after: 0, settled: null } }); });
+    await page.getByRole("button", { name: COPY.finish }).click();
+    await step.getByText(COPY.late).waitFor({ timeout: 30_000 });
+    const late = await step.innerText();
+    ok(asks === 1 && ![COPY.notRefused, COPY.refused, COPY.paid].some((w) => late.includes(w)), `${tag}: past their time: not paid, and no word that the change got through (${asks} payment call)`);
+    await shot(page, `pilot-4-late-${tag}`);
+    await page.unroute("**/v1/engine/proposals/*/pay");
+    await step.locator(".card .x").last().getByRole("button", { name: COPY.pick }).click();
+    await copyWaits(COPY.finish);
     await page.getByRole("button", { name: COPY.finish }).click();
   } else await page.getByRole("button", { name: COPY.sign }).click();
   await page.locator("#step").getByText(COPY.refused).waitFor({ timeout: 30_000 });
