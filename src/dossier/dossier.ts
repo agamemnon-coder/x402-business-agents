@@ -69,7 +69,7 @@ export interface PaymentDossier {
   signature: { verifies: boolean; detail: string };
   policy: { at_proposal: PolicyAt | null; at_approval: PolicyAt | null };
   checks: {
-    invoices: { id: string; invoice_no: string; vendor: string; status: string; total: string; currency: string; doc_sha256: string; mail_auth: string | null; findings: { code: string; level: string; detail: string }[]; checker: Record<string, unknown> | null }[];
+    invoices: { id: string; invoice_no: string; vendor: string; status: string; total: string; currency: string; doc_sha256: string; mail_auth: string | null; read_by?: string | null; findings: { code: string; level: string; detail: string }[]; checker: Record<string, unknown> | null }[];
     /** The steps the proposal went through, from the audit log: filed, signed, guarded, executed, refused. */
     guard: { seq: number; ts: string; event: string; detail: string }[];
   };
@@ -186,13 +186,15 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
   try { refusal = approved ? approvalSignatureRefusal(db, pid) : `${pid} has no approval`; } catch (e) { refusal = (e as Error).message; }
 
   // The invoices this payment pays, with their checks and how their e-mail was authenticated.
-  const invoices = (db.prepare("SELECT id, invoice_no, vendor, status, total, currency, doc_sha256, findings_json FROM ap_invoices WHERE proposal_id = ? ORDER BY id").all(pid) as
-    { id: string; invoice_no: string; vendor: string; status: string; total: string; currency: string; doc_sha256: string; findings_json: string }[]).map((i) => {
+  const invoices = (db.prepare("SELECT id, invoice_no, vendor, status, total, currency, doc_sha256, findings_json, read_by FROM ap_invoices WHERE proposal_id = ? ORDER BY id").all(pid) as
+    { id: string; invoice_no: string; vendor: string; status: string; total: string; currency: string; doc_sha256: string; findings_json: string; read_by: string | null }[]).map((i) => {
     const meta = parse<Record<string, unknown>>((db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(i.doc_sha256) as { meta_json: string } | undefined)?.meta_json, {});
     const checker = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.checker_decided' AND subject = ? ORDER BY seq DESC LIMIT 1").get(i.id) as { payload_json: string } | undefined;
     return {
       id: i.id, invoice_no: i.invoice_no, vendor: i.vendor, status: i.status, total: i.total, currency: i.currency, doc_sha256: i.doc_sha256,
       mail_auth: str(meta.mail_auth) ?? str(meta.sender_auth),
+      // Who read it, as the inbox recorded (src/ap/inbox.ts read_by): "parser" is Purser's own code, else the model's id.
+      read_by: i.read_by ?? null,
       findings: parse<{ code: string; level: string; detail: string }[]>(i.findings_json, []).map((f) => ({ code: f.code, level: f.level, detail: f.detail })),
       checker: checker ? parse<Record<string, unknown>>(checker.payload_json, {}) : null,
     };

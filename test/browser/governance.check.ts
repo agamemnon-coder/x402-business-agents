@@ -9,7 +9,8 @@ import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { EN } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
-import { addPerson, stepUpHeaders, testCloud } from "../support/cloud.js";
+import { addPerson, cloudAssertion, stepUpHeaders, testCloud } from "../support/cloud.js";
+import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { runMonthlyDigests } from "../../cloud/src/monthlyDigest.js";
 
 const shots = process.argv[2] ?? "";
@@ -34,7 +35,9 @@ await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
 await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Accounting export", scopes: ["read"] } });
 await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
 const fp = (await c.req("GET", "/v1/access-review", { key: t.session })).json.fingerprint as string;
-ok((await c.req("POST", "/v1/access-review/sign-off", { key: t.session, headers: h, body: { fingerprint: fp } })).status === 200, "the owner signed the access review off");
+const rc = await c.req("POST", "/v1/access-review/challenge", { key: t.session, body: { fingerprint: fp } });
+const so = await c.req("POST", "/v1/access-review/sign-off", { key: t.session, body: { challenge_id: rc.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, await accessReviewChallengeOf(rc.json.statement as string)) } });
+ok(so.status === 200, `the owner signed the access review off with a passkey over the list (${so.status})`);
 // A month of made-up payments for the digest (the read model's rows as the engine's sync writes them; test money).
 const row = async (id: string, vendor: string, status: string, at: string, r: Record<string, unknown>) => c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?, 1, ?, ?)",
   [t.id, id, vendor, `INV-${id.slice(3)}`, at.slice(0, 10), String(r.amount), status, "a".repeat(64), at, at, JSON.stringify({ id, vendor, rationale: r }), "b".repeat(64)]);
@@ -59,23 +62,30 @@ await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Promise<[boolean, string][]> }[] = [
   { name: "why", hash: "#/invoices/AP-0001", wait: ".why-dossier:not([hidden]) dl", check: async (p) => {
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
-    return [[keys.join("|") === "What the AI read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
+    return [[keys.join("|") === "What was read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
       [(await p.locator(".why-dossier button").allTextContents()).join("|").includes("The full file (PDF)"), "the full file behind one button"]];
   } },
   { name: "access", hash: "#/records", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
     return [[heads.join("|") === "People|API keys|Outside agents", `people, keys, outside agents (${heads.join(", ")})`],
       [/^Signed off on /.test((await p.locator(".rec-state").textContent()) ?? ""), "the last sign-off said"],
-      [(await p.locator("#rec-sign").count()) === 1, "an owner may sign it off"],
+      [(await p.locator("#rec-sign.linkish").textContent()) === "Sign off again", "signed and unchanged: a quiet Sign off again"],
+      [await sameLine(p), "the state stays on the first line, at the right"],
       [(await p.locator("#view .pill").count()) === 0, "no pills"]];
   } },
   { name: "monthly", hash: "#/records/monthly", wait: ".rec-month", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
-    return [[heads.includes("Paid") && heads.includes("Held") && heads.includes("Kept digests"), `paid, held, kept (${heads.join(", ")})`],
-      [(await p.locator("#rec-mail").count()) === 1, "an owner may switch the e-mail"],
+    return [[heads.includes("Paid") && heads.includes("Held") && heads.includes("Kept monthly reports"), `paid, held, kept (${heads.join(", ")})`],
+      [(await p.locator("#rec-mail").count()) === 0 && /sends no e-mail yet/.test((await p.locator(".rec-state").first().textContent()) ?? ""), "no mail on this cloud: said, and no switch"],
+      [await sameLine(p), "the amount stays on the first line, at the right"],
+      [(await p.locator("#crumbs b").textContent()) === "Monthly report", "the line on top names the tab in words"],
       [(await p.locator("#view .pill").count()) === 0, "no pills"]];
   } },
 ];
+/** The first row's name and what stands beside it share a line, on a phone too. */
+async function sameLine(p: Page): Promise<boolean> {
+  return p.$eval("li.rec-row", (li) => { const n = li.querySelector(".rec-name")!.getBoundingClientRect(), s = li.querySelector(".rec-said")!.getBoundingClientRect(); return Math.abs(n.top - s.top) < 12 && s.left > n.left; });
+}
 const only = (process.env.GOV_PAGES ?? "").split(",").filter(Boolean);
 
 const browser = await chromium.launch();

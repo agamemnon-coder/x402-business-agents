@@ -2494,7 +2494,9 @@ async function route(){
     if(cxf){await connectionsView(q,cxf[1]);shell();return}
     // Records (./consoleRecords.ts): its pages by their tab.
     const rcf=/^\/records(?:\/([a-z]{2,20}))?$/.exec(path);
-    if(rcf){await recordsView(q,rcf[1]||'access');shell();navCountOnce();return}
+    if(rcf){await recordsView(q,rcf[1]||'access');shell();navCountOnce();
+      // The line on top names the tab in words, not its address.
+      const cb=$('#crumbs b');if(cb&&rcf[1])cb.textContent=t('cs.rec.tab.'+rcf[1]);return}
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
     const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).

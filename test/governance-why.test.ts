@@ -17,14 +17,17 @@ const text = (n: Node | string): string => (typeof n === "string" ? n : n.kids.m
 const find = (n: Node | string, pick: (x: Node) => boolean, out: Node[] = []): Node[] => { if (typeof n === "string") return out; if (pick(n)) out.push(n); for (const k of n.kids) find(k, pick, out); return out; };
 const tr = (lang: "en" | "nl") => (k: string, v?: Record<string, string>) => { let s = (MESSAGES[lang] as Record<string, string>)[k] ?? k; for (const x in v ?? {}) s = s.split(`{${x}}`).join(v![x]!); return s; };
 const ma = (c: string, v: string) => `${c} ${v}`;
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The console's day(): "16 Nov 2026". */
+const day = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]} ${m[1]}` : ""; };
 /** The module run as the console runs it, with this page's helpers stubbed: api answers as `answer` does. */
 function load(lang: "en" | "nl", answer: () => Promise<unknown>) {
   const asked: string[] = [];
   const api = (path: string) => { asked.push(path); return answer(); };
-  const f = new Function("el", "t", "ma", "api", "btn", "dl", "note", "download", "Expired", `${DOSSIER_JS}\nreturn { dossierLines, dossierCard };`);
+  const f = new Function("el", "t", "ma", "api", "btn", "dl", "note", "download", "Expired", "day", `${DOSSIER_JS}\nreturn { dossierLines, dossierCard };`);
   const btn = (label: string) => el("button", "btn", label);
   const dl = (rows: [string, string][]) => el("dl", "", rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
-  return { ...(f(el, tr(lang), ma, api, btn, dl, (s: string) => el("p", "note", s), async () => undefined, class Expired extends Error {}) as { dossierLines: (d: unknown, t: unknown, ma: unknown) => [string, string][]; dossierCard: (id: string) => Node }), asked };
+  return { ...(f(el, tr(lang), ma, api, btn, dl, (s: string) => el("p", "note", s), async () => undefined, class Expired extends Error {}, day) as { dossierLines: (d: unknown, t: unknown, ma: unknown, dy?: unknown) => [string, string][]; dossierCard: (id: string) => Node }), asked };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -68,9 +71,18 @@ describe("the refusals: who may not read it gets nothing, and nothing here appro
 
 describe("the five lines", () => {
   it("say what the AI read, what the checks found, which rule applied, who signed and what happened, from the dossier itself", () => {
-    const lines = load("en", async () => null).dossierLines(dossier, tr("en"), ma);
-    expect(lines.map(([k]) => k)).toEqual(["What the AI read", "What the checks found", "Which rule applied", "Who signed", "What happened"]);
-    expect(lines[0]![1]).toBe(`Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR ${dossier.checks.invoices[0]!.total}.`);
+    const lines = load("en", async () => null).dossierLines(dossier, tr("en"), ma, day);
+    // The test engine reads without a model: the record says "parser", and so does the line.
+    expect(dossier.checks.invoices[0]!.read_by).toBe("parser");
+    expect(lines.map(([k]) => k)).toEqual(["What was read", "What the checks found", "Which rule applied", "Who signed", "What happened"]);
+    expect(lines[0]![1]).toBe(`Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR ${dossier.checks.invoices[0]!.total}. Read by Purser's code, without a model.`);
+    // A date in the checks' own words reads as people write it.
+    expect(lines[1]![1]).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    // Read by a model: it is named, under "What the AI read".
+    const byModel = structuredClone(dossier);
+    byModel.checks.invoices[0]!.read_by = "claude-sonnet-4-5";
+    const lm = load("en", async () => null).dossierLines(byModel, tr("en"), ma, day);
+    expect(lm[0]).toEqual(["What the AI read", `Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR ${dossier.checks.invoices[0]!.total}. Read by claude-sonnet-4-5.`]);
     expect(lines[3]![1]).toBe("Nobody yet.");
     expect(lines[4]![1]).toBe("Waiting for a signature; nothing is paid.");
     // No limit to pay alone in this company's policy: a person signs every payment.
@@ -83,17 +95,17 @@ describe("the five lines", () => {
     paid.approvals = [{ decision: "APPROVED", approver: "Clara CFO", method: "passkey", at: "2026-12-05T10:12:00.000Z", approved_sha256: paid.terms.sha256, note: null, policy_version: 2, passkeys: [{ credential_id: "c1", label: "Clara's iPhone", outcome: "verified", verified_at: "2026-12-05T10:12:00.000Z", counter: 3, receipt: null }], cosigners: [] }];
     paid.signature = { verifies: true, detail: "ok" };
     paid.rail.transfers = [{ transfer_id: "T-1", request_id: "r", status: "PAID", amount: paid.payment.amount, currency: "EUR", method: "LOCAL", fee_actual: null, failure_reason: null, updated_at: "2026-12-05T10:13:00.000Z" }];
-    const lines = load("en", async () => null).dossierLines(paid, tr("en"), ma);
-    expect(lines[3]![1]).toBe("Clara CFO signed with Clara's iPhone, 2026-12-05 10:12. The signature checks out today.");
+    const lines = load("en", async () => null).dossierLines(paid, tr("en"), ma, day);
+    expect(lines[3]![1]).toBe("Clara CFO signed with Clara's iPhone, 5 Dec 2026, 10:12. The signature checks out today.");
     expect(lines[4]![1]).toBe(`Paid, EUR ${paid.payment.amount}; the bank says PAID.`);
     // Paid alone within the limit: the rule is Purser's own, and nobody signed.
     const alone = structuredClone(paid);
     alone.approvals = [{ ...paid.approvals[0]!, approver: "Purser's code", method: "policy", note: "Within the limit to pay alone (EUR 500.00).", passkeys: [] }];
-    const l2 = load("en", async () => null).dossierLines(alone, tr("en"), ma);
+    const l2 = load("en", async () => null).dossierLines(alone, tr("en"), ma, day);
     expect([l2[2]![1], l2[3]![1]]).toEqual(["Within the limit to pay alone (EUR 500.00).", "Nobody: within the limit, Purser's code paid it alone."]);
     // A signature that no longer checks out is said, not hidden.
     paid.signature = { verifies: false, detail: "changed" };
-    expect(load("en", async () => null).dossierLines(paid, tr("en"), ma)[3]![1]).toMatch(/does not check out today\.$/);
+    expect(load("en", async () => null).dossierLines(paid, tr("en"), ma, day)[3]![1]).toMatch(/does not check out today\.$/);
   });
 
   it("a held payment says by what; Dutch too; a supplier's words stay text", () => {
@@ -101,8 +113,8 @@ describe("the five lines", () => {
     held.payment.status = "FAILED";
     held.checks.guard = [{ seq: 9, ts: "2026-12-05T10:14:00Z", event: "guard.refused", detail: "guard.refused: <b>terms changed</b>" }];
     held.checks.invoices[0]!.findings = [{ code: "iban_changed", level: "block", detail: "The bank account differs from last time." }];
-    const lines = load("nl", async () => null).dossierLines(held, tr("nl"), ma);
-    expect(lines.map(([k]) => k)).toEqual(["Wat de AI las", "Wat de controles vonden", "Welke regel gold", "Wie tekende", "Wat er gebeurde"]);
+    const lines = load("nl", async () => null).dossierLines(held, tr("nl"), ma, day);
+    expect(lines.map(([k]) => k)).toEqual(["Wat er gelezen is", "Wat de controles vonden", "Welke regel gold", "Wie tekende", "Wat er gebeurde"]);
     expect(lines[1]![1]).toBe("The bank account differs from last time.");
     expect(lines[4]![1]).toBe("Tegengehouden: guard.refused: <b>terms changed</b>");
     for (const k of Object.keys(MESSAGES.en).filter((x) => x.startsWith("cs.dos."))) expect({ k, nl: !!(MESSAGES.nl as Record<string, string>)[k] }).toEqual({ k, nl: true });

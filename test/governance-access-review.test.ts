@@ -5,7 +5,8 @@
 // reminded once; someone removed is out at once, their connector token too. No network.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { remindDueReviews, REVIEW_EVERY_DAYS } from "../cloud/src/accessReviewSign.js";
-import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { accessReviewChallengeOf, approvalChallengeOf, signInChallengeOf } from "../src/lib/challengeDomain.js";
+import { addPerson, cloudAssertion, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
 const SLUG = "review-co";
@@ -17,24 +18,73 @@ type Review = { people: { id: string; role: string; status: string; passkeys: nu
 const review = async (key = A.session) => (await c.req("GET", "/v1/access-review", { key })).json as Review;
 const signed = async (tenant = A.id) => c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'access_review.signed'", [tenant]);
 const DAY = 86_400_000;
+type Pk = TestPerson["passkey"];
+/** An owner's sign-off as the page makes it: a challenge for the list shown, the passkey's signature over its statement. */
+async function challengeFor(session: string, fingerprint: string) { return c.req("POST", "/v1/access-review/challenge", { key: session, body: { fingerprint } }); }
+async function signOffAs(session: string, p: Pk, fingerprint: string) {
+  const ch = await challengeFor(session, fingerprint);
+  if (ch.status !== 200) return ch;
+  const assertion = cloudAssertion(p, await accessReviewChallengeOf(ch.json.statement as string));
+  return c.req("POST", "/v1/access-review/sign-off", { key: session, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion } });
+}
 
 describe("the refusals", () => {
-  it("a key, a CFO, an owner without a fresh passkey, a bad or stale fingerprint: refused, nothing recorded", async () => {
+  it("a key, a CFO, a bad or stale fingerprint, another owner's passkey: refused, nothing recorded", async () => {
     const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const bea = await addPerson(c, SLUG, A.session, "owner", "Bea Owner");
     const r = await review();
-    expect((await c.req("POST", "/v1/access-review/sign-off", { key: A.key, body: { fingerprint: r.fingerprint } })).status).toBe(403);
-    expect((await c.req("POST", "/v1/access-review/sign-off", { key: cfo.session, headers: await up(cfo.session, cfo.passkey), body: { fingerprint: r.fingerprint } })).status).toBe(403);
-    const bare = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body: { fingerprint: r.fingerprint } });
-    expect([bare.status, bare.json.code]).toEqual([403, "step_up_required"]);
-    const h = await up(A.session, A.ownerPasskey);
-    expect((await c.req("POST", "/v1/access-review/sign-off", { key: A.session, headers: h, body: { fingerprint: "nope" } })).status).toBe(400);
-    // Someone is added after the owner looked: the signature would cover a list nobody saw.
+    expect((await challengeFor(A.key, r.fingerprint)).status).toBe(403);
+    expect((await challengeFor(cfo.session, r.fingerprint)).status).toBe(403);
+    expect((await challengeFor(A.session, "nope")).status).toBe(400);
+    // Someone is added after the owner looked: no challenge for a list nobody saw.
     await addPerson(c, SLUG, A.session, "viewer", "Vic Viewer");
-    const stale = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, headers: h, body: { fingerprint: r.fingerprint } });
+    const stale = await challengeFor(A.session, r.fingerprint);
     expect([stale.status, stale.json.code]).toEqual([409, "list_changed"]);
+    // Bea's challenge, signed with Bea's passkey, sent by A: not A's to use; A's challenge signed with Bea's passkey: refused.
+    const now = (await review()).fingerprint;
+    const ch = await challengeFor(A.session, now);
+    const withBea = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body: { challenge_id: ch.json.challenge_id, credential_id: bea.passkey.credential_id, assertion: cloudAssertion(bea.passkey, await accessReviewChallengeOf(ch.json.statement as string)) } });
+    expect([withBea.status, withBea.json.code]).toEqual([403, "not_your_passkey"]);
+    const beaCh = await challengeFor(bea.session, now);
+    const notMine = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body: { challenge_id: beaCh.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, await accessReviewChallengeOf(beaCh.json.statement as string)) } });
+    expect([notMine.status, notMine.json.code]).toEqual([403, "not_yours"]);
     expect(await signed()).toEqual([]);
-    // Another company's owner reads only their own list.
-    expect((await review(B.session)).people.map((p) => p.id)).not.toContain(cfo.id);
+  });
+
+  it("the passkey's signature binds this list, this company and this one challenge", async () => {
+    const r = await review();
+    // A signature over another list: the statement of a second challenge, sent with the first one's id.
+    const one = await challengeFor(A.session, r.fingerprint), two = await challengeFor(A.session, r.fingerprint);
+    const crossed = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body: { challenge_id: one.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, await accessReviewChallengeOf(two.json.statement as string)) } });
+    expect([crossed.status, crossed.json.code]).toEqual([401, "signature"]);
+    // Another company: its challenge id is unknown here.
+    const other = await challengeFor(B.session, (await review(B.session)).fingerprint);
+    const elsewhere = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body: { challenge_id: other.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, await accessReviewChallengeOf(other.json.statement as string)) } });
+    expect([elsewhere.status, elsewhere.json.code]).toEqual([401, "challenge"]);
+    // Signed once: the same challenge and signature again are refused.
+    const ch = await challengeFor(A.session, r.fingerprint);
+    const body = { challenge_id: ch.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, await accessReviewChallengeOf(ch.json.statement as string)) };
+    expect((await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body })).status).toBe(200);
+    const again = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, body });
+    expect([again.status, again.json.code]).toEqual([401, "challenge"]);
+    expect(await signed()).toHaveLength(1);
+  });
+
+  it("is never a step-up and never a payment approval: its own tag, its own challenges", async () => {
+    const r = await review();
+    const ch = await challengeFor(A.session, r.fingerprint);
+    const assertion = cloudAssertion(A.ownerPasskey, await accessReviewChallengeOf(ch.json.statement as string));
+    // Its challenge id is refused as a step-up's ("r…" is not "u…").
+    expect((await c.req("POST", "/v1/auth/step-up", { key: A.session, body: { challenge_id: ch.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion } })).status).toBe(401);
+    // Its signature does not verify for a real step-up challenge either.
+    const up = await c.req("POST", "/v1/auth/step-up/start", { key: A.session });
+    expect((await c.req("POST", "/v1/auth/step-up", { key: A.session, body: { challenge_id: up.json.challenge_id, credential_id: A.ownerPasskey.credential_id, assertion } })).status).toBe(401);
+    // The three tags give three different challenges for the same 32 bytes.
+    const h = "ab".repeat(32);
+    const [rv, ap, si] = [await accessReviewChallengeOf(h), await approvalChallengeOf(h), await signInChallengeOf(Buffer.from(h, "hex").toString("base64url"))];
+    expect(new Set([rv, ap, si]).size).toBe(3);
+    // And the statement names the tag, this company, this owner and the fingerprint shown.
+    expect((ch.json.statement as string).split("\n").slice(0, 4)).toEqual(["purser/access-review/v1", A.id, A.owner, r.fingerprint]);
   });
 });
 
@@ -59,12 +109,16 @@ describe("the review and its sign-off", () => {
   it("an owner signs it off: one audit row with the fingerprint seen; the next is due 90 days on; every owner reminded once", async () => {
     const r = await review();
     expect(Date.parse(r.due_at)).toBeGreaterThan(c.clock.now.getTime());
-    const s = await c.req("POST", "/v1/access-review/sign-off", { key: A.session, headers: await up(A.session, A.ownerPasskey), body: { fingerprint: r.fingerprint } });
+    const s = await signOffAs(A.session, A.ownerPasskey, r.fingerprint);
     expect(s.status, JSON.stringify(s.json)).toBe(200);
     const rows = await signed();
     expect(rows).toHaveLength(1);
     expect(rows[0]!.actor).toBe(A.owner);
-    expect(JSON.parse(rows[0]!.detail_json)).toMatchObject({ fingerprint: r.fingerprint, people: r.people.length });
+    const kept = JSON.parse(rows[0]!.detail_json) as { fingerprint: string; people: number; statement: string; credential_id: string; assertion: { signature: string } };
+    expect(kept).toMatchObject({ fingerprint: r.fingerprint, people: r.people.length, credential_id: A.ownerPasskey.credential_id });
+    // The statement and the signature are kept beside the row: anyone with the owner's public key can check them later.
+    expect(kept.statement.split("\n")[3]).toBe(r.fingerprint);
+    expect(kept.assertion.signature.length).toBeGreaterThan(40);
     const after = await review();
     expect(after.last_sign_off).toMatchObject({ by: A.owner, fingerprint: r.fingerprint });
     expect(after.due_at).toBe(new Date(c.clock.now.getTime() + REVIEW_EVERY_DAYS * DAY).toISOString());

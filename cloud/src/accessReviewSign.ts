@@ -1,8 +1,11 @@
 // The access review with a recorded sign-off (22 Dec 2026, governance). An owner sees everyone who can reach the company
 // (people with their role, passkeys and last sign-in; its API keys with their last use; outside agents: the AI
-// connector tokens and the agent passports) and signs it off with a passkey. The sign-off is a row of the company's own
-// audit trail (security_events, kind access_review.signed) carrying the SHA-256 of the list the owner saw; a list that
-// changed meanwhile is refused (409), so a signature never covers a list nobody looked at. 90 days after the last
+// connector tokens and the agent passports) and signs it off with a passkey over that very list: the server issues a
+// statement (src/lib/challengeDomain.ts ACCESS_REVIEW_TAG; the company, the owner, the list's fingerprint, the time, a
+// one-time nonce), the passkey signs SHA-256(tag ‖ SHA-256(statement)), the server verifies it against the owner's own
+// passkey and keeps the statement and the signature in the row of the company's audit trail (security_events, kind
+// access_review.signed). A list that changed meanwhile is refused (409); a challenge serves once, for its company and
+// its owner only; its tag is its own, so it is never a payment approval, a sign-in or a step-up. 90 days after the last
 // sign-off, or 90 days after the company began when there was none, every owner is reminded once.
 //
 // The fingerprint covers who has access and how (ids, roles, status, passkey counts, scopes, expiry, revocation), not
@@ -10,6 +13,8 @@
 // Every query carries the tenant id (TenantDb). Nothing here approves, pays or changes anyone's access.
 import { bump } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
+import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
+import { ACCESS_REVIEW_TAG, accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { accessReview, type AccessRow } from "./people.js";
 import type { Sql } from "./store.js";
@@ -70,18 +75,58 @@ export async function dueAt(sql: Sql, tenantId: string, last: SignOff | null): P
 
 export class ReviewRefused extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } }
 
-/**
- * Records an owner's sign-off of the list they saw: refused when the list changed since (its fingerprint differs).
- * The caller has checked that a signed-in owner asks, with a fresh passkey assertion.
- */
-export async function signOff(env: OwnerNoticeEnv, a: { tenantId: string; userId: string; name: string; fingerprint: string; now: Date }): Promise<SignOff> {
+const CHALLENGE_TTL_MS = 5 * 60_000;
+const MAX_OPEN = 20;
+
+/** The statement an owner's passkey signs: one line each, so no field can run into the next. */
+export const statementOf = (a: { tenantId: string; userId: string; fingerprint: string; at: string; nonce: string }): string =>
+  [ACCESS_REVIEW_TAG, a.tenantId, a.userId, a.fingerprint, a.at, a.nonce].join("\n");
+
+/** A one-time challenge for an owner to sign the list they are shown: refused when the list changed since (409). */
+export async function reviewChallenge(sql: Sql, a: { tenantId: string; userId: string; fingerprint: string; now: Date }): Promise<{ challenge_id: string; statement: string }> {
   if (!/^[0-9a-f]{64}$/.test(a.fingerprint)) throw new ReviewRefused(400, "fingerprint is the SHA-256 (64 hex) the access review showed", "bad_fingerprint");
-  const list = await accessList(env.sql, a.tenantId, a.now);
-  const now = await fingerprintOf(list);
-  if (now !== a.fingerprint) throw new ReviewRefused(409, "the list changed since it was shown (someone was added, removed or given another role, or a key changed): look at it again, then sign", "list_changed");
-  const s: SignOff = { at: a.now.toISOString(), by: a.userId, fingerprint: now, people: list.people.length, keys: list.keys.length, agents: list.agents.length };
+  if ((await fingerprintOf(await accessList(sql, a.tenantId, a.now))) !== a.fingerprint) throw new ReviewRefused(409, LIST_CHANGED, "list_changed");
+  const iso = a.now.toISOString();
+  await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [a.tenantId, iso]);
+  const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges WHERE tenant_id = ? AND used_at IS NULL AND id LIKE 'r%'", [a.tenantId]))?.n ?? 0;
+  if (open >= MAX_OPEN) throw new ReviewRefused(429, "too many sign-offs are open for this company; try again in a few minutes", "busy");
+  const statement = statementOf({ tenantId: a.tenantId, userId: a.userId, fingerprint: a.fingerprint, at: iso, nonce: randomToken(16) });
+  // "r…": an access review's challenge, taken only here (a sign-in's is "c…", a step-up's "u…", cloud/src/auth.ts).
+  const id = `r${randomToken(12)}`;
+  await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at) VALUES (?, ?, ?, ?)", [id, a.tenantId, statement, new Date(a.now.getTime() + CHALLENGE_TTL_MS).toISOString()]);
+  return { challenge_id: id, statement };
+}
+
+const LIST_CHANGED = "the list changed since it was shown (someone was added, removed or given another role, or a key changed): look at it again, then sign";
+const UNKNOWN = "the sign-off challenge is unknown, used or expired: start the sign-off again";
+
+/**
+ * Records an owner's sign-off: their own passkey's signature over the statement of a challenge issued to them, for this
+ * company, once, while the list is still the one it names. The caller has checked that a signed-in owner asks.
+ */
+export async function signOff(env: OwnerNoticeEnv, a: { tenantId: string; userId: string; name: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<SignOff> {
+  const iso = a.now.toISOString();
+  if (!/^r[A-Za-z0-9_-]{8,40}$/.test(a.challengeId)) throw new ReviewRefused(401, UNKNOWN, "challenge");
+  const taken = await env.sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, a.challengeId, a.tenantId, iso]);
+  if (taken.changes !== 1) throw new ReviewRefused(401, UNKNOWN, "challenge");
+  const statement = (await env.sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ?", [a.challengeId, a.tenantId]))!.challenge;
+  const [tag, tenant, user, fingerprint, at] = statement.split("\n");
+  if (tag !== ACCESS_REVIEW_TAG || tenant !== a.tenantId) throw new ReviewRefused(401, UNKNOWN, "challenge");
+  if (user !== a.userId) throw new ReviewRefused(403, "this sign-off was started by another owner: start your own", "not_yours");
   const t = new TenantDb(env.sql, a.tenantId);
-  await t.apply([t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: s.at, kind: SIGNED_KIND, actor: a.userId, detail_json: JSON.stringify({ fingerprint: s.fingerprint, people: s.people, keys: s.keys, agents: s.agents, by_name: a.name.slice(0, 80), next_due: new Date(a.now.getTime() + REVIEW_EVERY_DAYS * DAY_MS).toISOString() }) })]);
+  const cred = await t.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: a.credentialId });
+  if (!cred || cred.user_id !== a.userId) throw new ReviewRefused(403, "a sign-off needs your own passkey", "not_your_passkey");
+  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await accessReviewChallengeOf(statement), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
+  if (!v.ok) throw new ReviewRefused(401, `the passkey's signature is not over this list (${v.why})`, "signature");
+  const list = await accessList(env.sql, a.tenantId, a.now);
+  if ((await fingerprintOf(list)) !== fingerprint) throw new ReviewRefused(409, LIST_CHANGED, "list_changed");
+  const s: SignOff = { at: iso, by: a.userId, fingerprint: fingerprint!, people: list.people.length, keys: list.keys.length, agents: list.agents.length };
+  // The statement and the signature beside the row: anyone with the owner's public key can check the sign-off later.
+  await t.apply([t.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
+    t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: SIGNED_KIND, actor: a.userId, detail_json: JSON.stringify({
+      fingerprint: s.fingerprint, people: s.people, keys: s.keys, agents: s.agents, by_name: a.name.slice(0, 80), statement, signed_at: at, credential_id: a.credentialId,
+      assertion: { authenticatorData: a.assertion.authenticatorData, clientDataJSON: a.assertion.clientDataJSON, signature: a.assertion.signature },
+      next_due: new Date(a.now.getTime() + REVIEW_EVERY_DAYS * DAY_MS).toISOString() }) })]);
   return s;
 }
 

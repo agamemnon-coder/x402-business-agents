@@ -21,7 +21,8 @@ async function recordsView(q,tab){
   await REC_PAGES[tab](body,q);
 }
 // One row: what it is, a line under it, and what stands, in words.
-const recRow=(name,sub,said)=>el('li','rec-row',[el('div','rec-tx',[el('b','',name),sub?el('span','rec-sub',sub):null]),said?el('span','rec-said',said):null]);
+// The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them.
+const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
 const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.length?el('ul','plain rec-rows',items):el('p','sub',empty)]);
 const recDay=(iso)=>iso?day(iso):'';
 REC_PAGES.access=async function(body){
@@ -34,9 +35,19 @@ REC_PAGES.access=async function(body){
   const agents=r.agents.map((a)=>recRow(a.name,[t(a.kind==='connector'?'cs.rec.acc.connector':'cs.rec.acc.passport'),t('cs.rec.acc.can',{s:a.can}),t('cs.rec.acc.since',{at:recDay(a.since)})].join(' · '),a.last_used_at?t('cs.rec.acc.used',{at:recDay(a.last_used_at)}):a.kind==='connector'?t('cs.rec.acc.unused'):''));
   const out=el('div','');out.setAttribute('role','status');
   let sign=null;
-  if(owner){sign=btn(t('cs.rec.acc.sign'),'primary','scan-face');sign.id='rec-sign';
+  // Signed, and the list as it was and not due: a quiet "Sign off again". Changed or due: the big button.
+  const fresh=!!last&&last.fingerprint===r.fingerprint&&!due;
+  if(owner){sign=fresh?el('button','linkish',t('cs.rec.acc.again')):btn(t('cs.rec.acc.sign'),'primary','scan-face');if(fresh)sign.type='button';sign.id='rec-sign';
     sign.onclick=async()=>{sign.disabled=true;out.replaceChildren();
-      try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const s=await api('/v1/access-review/sign-off',{method:'POST',body:{fingerprint:r.fingerprint}});
+      try{
+        // The passkey signs this list: SHA-256("purser/access-review/v1" ‖ SHA-256(the statement the server issued)),
+        // the statement naming the company, this owner, the fingerprint shown, the time and a nonce; derived here.
+        const ch=await api('/v1/access-review/challenge',{method:'POST',body:{fingerprint:r.fingerprint}});
+        const enc=new TextEncoder(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(ch.statement))),tag=enc.encode('purser/access-review/v1'),u=new Uint8Array(tag.length+h.length);u.set(tag,0);u.set(h,tag.length);
+        if(ch.statement.split('\n')[3]!==r.fingerprint)throw new Error(t('cs.rec.acc.changed'));
+        let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:new Uint8Array(await crypto.subtle.digest('SHA-256',u)),rpId:CFG.rpId,userVerification:'required',timeout:120000}})}
+        catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
+        const s=await api('/v1/access-review/sign-off',{method:'POST',body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
         out.replaceChildren(note(t('cs.rec.acc.signed',{due:recDay(s.due_at)}),'ok'));await REC_PAGES.access(body)}
       catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
   const fp=el('p','fine rec-fp',[t('cs.rec.acc.fp')+' ',el('code','',String(r.fingerprint).slice(0,16)+'…')]);
@@ -61,11 +72,12 @@ REC_PAGES.monthly=async function(body){
   const r=await api('/v1/records/digests');
   const out=el('div','');out.setAttribute('role','status');
   let sw=null;
-  if(owner){sw=btn(t(r.mail_on?'cs.rec.mo.mail_off':'cs.rec.mo.mail_on'),'','mail');sw.id='rec-mail';
+  // No mail on this cloud: the page says so and offers no switch.
+  if(owner&&r.mail_ready){sw=btn(t(r.mail_on?'cs.rec.mo.mail_off':'cs.rec.mo.mail_on'),'','mail');sw.id='rec-mail';
     sw.onclick=async()=>{sw.disabled=true;out.replaceChildren();try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();await api('/v1/records/digest-mail',{method:'POST',body:{on:!r.mail_on}});await REC_PAGES.monthly(body)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{sw.disabled=false}}}
-  const kept=r.items.map((x)=>{const f=el('details','rec-month',[el('summary','',[el('b','',x.month),el('span','rec-sub',t('cs.rec.mo.made',{at:recDay(x.made_at),sha:String(x.sha256).slice(0,12)+'…'}))])]);
+  const kept=r.items.map((x)=>{const f=el('details','rec-month',[el('summary','',[el('b','',recMonth(x.month)),el('span','rec-sub',t('cs.rec.mo.made',{at:recDay(x.made_at),sha:String(x.sha256).slice(0,12)+'…'}))])]);
     let done=false;f.addEventListener('toggle',async()=>{if(!f.open||done)return;done=true;try{const d=await api('/v1/records/digests/'+x.month);f.append(...recDigest(d.digest))}catch(e){if(!(e instanceof Expired))f.append(note(e.message,'bad'))}});return f});
-  body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t(r.mail_on?'cs.rec.mo.on':'cs.rec.mo.off')),el('div','row2',[sw].filter(Boolean)),out,el('p','fine',t('cs.rec.mo.fine'))]),
+  body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t(!r.mail_ready?'cs.rec.mo.no_mail':r.mail_on?'cs.rec.mo.on':'cs.rec.mo.off')),sw?el('div','row2',[sw]):null,out,r.mail_ready?el('p','fine',t('cs.rec.mo.fine')):null]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.now',{month:recMonth(r.this_month.month)})),...recDigest(r.this_month)]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
 };
@@ -84,7 +96,10 @@ export const RECORDS_CSS = String.raw`
 #view .rec-sum .row2 { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 #view .rec-fp code { font-size: 12.5px; }
 #view ul.rec-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-#view li.rec-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 18px; }
+#view li.rec-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name said" "sub sub"; gap: 2px 16px; align-items: baseline; padding: 14px 18px; }
+#view li.rec-row > .rec-name { grid-area: name; font-weight: 600; overflow-wrap: anywhere; }
+#view li.rec-row > .rec-said { grid-area: said; }
+#view li.rec-row > .rec-sub { grid-area: sub; }
 #view li.rec-row + li.rec-row { border-top: 1px solid var(--border); }
 #view .rec-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #view .rec-tx b { font-weight: 600; overflow-wrap: anywhere; }
@@ -94,5 +109,5 @@ export const RECORDS_CSS = String.raw`
 #view .rec-sec .rec-h { font-size: 17px; }
 #view details.rec-month { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 10px; }
 #view details.rec-month summary { cursor: pointer; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
-@media (max-width: 760px) { #view li.rec-row { grid-template-columns: 1fr; } #view .rec-said { text-align: left; color: var(--muted); } }
+@media (max-width: 760px) { #view li.rec-row { padding: 12px 14px; gap: 2px 12px; } }
 `;

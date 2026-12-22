@@ -1,4 +1,4 @@
-// The monthly digest (22 Dec 2026, governance): once a month, for every owner, what was paid and who signed it, what was
+// The monthly report (22 Dec 2026, governance; "digest" in the code): once a month, for every owner, what was paid and who signed it, what was
 // held and why, the limits and the suppliers that changed, and the large reads of the company's data. Kept in the
 // portal (Records, Monthly) for good, with its SHA-256; mailed to every owner who has an address, unless the owners
 // switched the mail off, and one owner cannot switch it off without every owner being told. The portal copy cannot be
@@ -83,13 +83,21 @@ export async function digestMailOn(sql: Sql, tenantId: string): Promise<boolean>
 }
 
 /** An owner switches the mail on or off: every owner is told, whichever way, and the change is in their audit trail. */
-export async function setDigestMail(env: OwnerNoticeEnv, a: { tenantId: string; userId: string; on: boolean; now: Date }): Promise<{ mail_on: boolean; owners_told: number }> {
+export class DigestRefused extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } }
+
+/** Whether this cloud can send e-mail at all (RESEND_API_KEY and ALERT_EMAIL_FROM set: env.alerts.email). */
+export const mailReady = (env: Pick<OwnerNoticeEnv, "alerts">): boolean => !!env.alerts?.email;
+
+export async function setDigestMail(env: OwnerNoticeEnv, a: { tenantId: string; userId: string; on: boolean; now: Date }): Promise<{ mail_on: boolean; owners_in_portal: number; mailed: number }> {
+  // No mail on this cloud: there is nothing to switch, and nobody may read that they were mailed.
+  if (!mailReady(env)) throw new DigestRefused(409, "this cloud sends no e-mail (no mail provider is set): the monthly report is kept in the portal only, and there is no e-mail to switch", "no_mail");
   await tables(env.sql);
   const iso = a.now.toISOString();
   await env.sql.run("INSERT INTO digest_settings (tenant_id, mail_on, changed_at, changed_by) VALUES (?, ?, ?, ?) ON CONFLICT (tenant_id) DO UPDATE SET mail_on = excluded.mail_on, changed_at = excluded.changed_at, changed_by = excluded.changed_by", [a.tenantId, a.on ? 1 : 0, iso, a.userId]);
   const r = await tellEveryOwner(env, a.tenantId, { kind: a.on ? "digest.mail_on" : "digest.mail_off", actor: a.userId, hook: "security.digest_mail", detail: { by: a.userId, mail_on: a.on ? "yes" : "no" },
-    say: a.on ? "An owner switched the monthly digest's e-mail back on." : "An owner switched the monthly digest's e-mail off. It stays in the portal (Records, Monthly); any owner can switch the e-mail on again." }, a.now);
-  return { mail_on: a.on, owners_told: r.owners.length };
+    say: a.on ? "An owner switched the monthly report's e-mail back on." : "An owner switched the monthly report's e-mail off. It stays in the portal (Records, Monthly report); any owner can switch the e-mail on again." }, a.now);
+  // In the portal: every owner's security events, when the row was written. By mail: only the mails that left.
+  return { mail_on: a.on, owners_in_portal: r.recorded ? r.owners.length : 0, mailed: r.emails.filter((e) => e.status === "sent").length };
 }
 
 /** The digests kept, newest first (month, when made, its SHA-256). */
@@ -105,7 +113,7 @@ export async function keptDigest(sql: Sql, tenantId: string, month: string): Pro
 
 const sayOf = (d: MonthlyDigest): string => {
   const total = Object.entries(d.paid_total).map(([c, v]) => `${c} ${v}`).join(", ");
-  return `Purser's digest for ${d.month}: ${d.paid.length} paid${total ? ` (${total})` : ""}, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data. Read it in Records, Monthly.`;
+  return `Purser's monthly report for ${d.month}: ${d.paid.length} paid${total ? ` (${total})` : ""}, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data. Read it in Records, Monthly report.`;
 };
 
 /**
@@ -125,13 +133,14 @@ export async function runMonthlyDigests(env: OwnerNoticeEnv, now: Date): Promise
     const kept = await env.sql.run("INSERT INTO monthly_digests (tenant_id, month, made_at, digest_json, sha256, mailed) VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT (tenant_id, month) DO NOTHING", [id, month, now.toISOString(), json, sha]);
     if (kept.changes !== 1) continue;
     made++;
-    const detail = { month, sha256: sha, paid: String(d.paid.length), held: String(d.held.length), where: "Records, Monthly" };
-    if (await digestMailOn(env.sql, id)) {
-      await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, say: sayOf(d) }, now);
-      await env.sql.run("UPDATE monthly_digests SET mailed = 1 WHERE tenant_id = ? AND month = ?", [id, month]);
+    const detail = { month, sha256: sha, paid: String(d.paid.length), held: String(d.held.length), where: "Records, Monthly report" };
+    if (mailReady(env) && await digestMailOn(env.sql, id)) {
+      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, say: sayOf(d) }, now);
+      // Counted as mailed only for the mails that left.
+      await env.sql.run("UPDATE monthly_digests SET mailed = ? WHERE tenant_id = ? AND month = ?", [r.emails.filter((e) => e.status === "sent").length, id, month]);
     } else {
       const t = new TenantDb(env.sql, id);
-      await t.apply([t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: "digest.monthly", actor: "purser", detail_json: JSON.stringify({ ...detail, mailed: "no: the owners switched the e-mail off" }) })]);
+      await t.apply([t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: "digest.monthly", actor: "purser", detail_json: JSON.stringify({ ...detail, mailed: mailReady(env) ? "no: the owners switched the e-mail off" : "no: this cloud sends no e-mail" }) })]);
     }
   }
   return made;

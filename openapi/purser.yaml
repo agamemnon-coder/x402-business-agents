@@ -4676,17 +4676,39 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/access-review/challenge":
+    post:
+      operationId: startAccessReviewSignOff
+      tags:
+        - Company
+      summary: "Start an owner's sign-off of the access review (a signed-in owner): { fingerprint } as GET /v1/access-review showed it. Answers a one-time challenge for five minutes and the statement it stands for (the company, the owner, the fingerprint, the time, a nonce); the owner's passkey signs SHA-256(\"purser/access-review/v1\" ‖ SHA-256(statement)). 409 when the list changed since."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/access-review/sign-off":
     post:
       operationId: signOffAccessReview
       tags:
         - Company
-      summary: "An owner signs the access review off (a signed-in owner, with a fresh passkey assertion): { fingerprint } as GET /v1/access-review showed it. Recorded as a row of the company's audit trail (access_review.signed) with that fingerprint; 409 when the list changed since. Changes nobody's access."
+      summary: "An owner signs the access review off: { challenge_id, credential_id, assertion }, their own passkey's signature over the statement POST /v1/access-review/challenge gave them. Verified here, recorded with the statement and the signature as a row of the company's audit trail (access_review.signed). A challenge serves once, for its company and owner; 409 when the list changed since; its tag is its own, so it is never a payment approval or a step-up. Changes nobody's access."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4705,7 +4727,7 @@ paths:
       operationId: listMonthlyDigests
       tags:
         - Company
-      summary: "The monthly digests kept for the company (an owner), newest first: month, when made, SHA-256; whether their e-mail is on; and this month so far, read now from the company's records (not kept)."
+      summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept)."
       security:
         - bearer:
             - admin
@@ -4757,7 +4779,7 @@ paths:
       operationId: setDigestMail
       tags:
         - Company
-      summary: "Switch the monthly digest's e-mail on or off (a signed-in owner, with a fresh passkey assertion): { on }. Every owner is told, whichever way; the digest stays in the portal either way."
+      summary: "Switch the monthly report's e-mail on or off (a signed-in owner, with a fresh passkey assertion): { on }. Written to every owner's security events and mailed where mail is set, whichever way; the report stays in the portal either way. 409 when this cloud sends no e-mail."
       security:
         - bearer:
             - admin

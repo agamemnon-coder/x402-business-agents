@@ -37,7 +37,7 @@ describe("the refusals", () => {
     expect((await c.req("GET", "/v1/records/digests", { key: A.session })).json.mail_on).toBe(true);
     const off = await c.req("POST", "/v1/records/digest-mail", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { on: false } });
     expect(off.status, JSON.stringify(off.json)).toBe(200);
-    expect(off.json).toMatchObject({ mail_on: false, owners_told: 2 });
+    expect(off.json).toMatchObject({ mail_on: false, owners_in_portal: 2, mailed: 0 });
     // Every owner reads it, Bea included, though she did not do it.
     const ev = (await c.req("GET", "/v1/security/events", { key: bea.session })).json.items as { kind: string; actor: string; detail: Record<string, string> }[];
     const said = ev.find((e) => e.kind === "digest.mail_off")!;
@@ -45,6 +45,23 @@ describe("the refusals", () => {
     expect(said.detail.owners_told!.split(" ").sort()).toEqual([A.owner, bea.id].sort());
     // No route deletes a kept digest: the portal copy cannot be switched off.
     expect((await c.req("DELETE", "/v1/records/digests/2026-11", { key: A.session })).status).toBe(405);
+  });
+});
+
+describe("a cloud that sends no e-mail", () => {
+  it("says so, offers no switch (409), and counts nobody as mailed", async () => {
+    c.env.alerts = undefined as never;
+    const g = (await c.req("GET", "/v1/records/digests", { key: A.session })).json;
+    expect([g.mail_ready, g.mail_on]).toEqual([false, false]);
+    const sw = await c.req("POST", "/v1/records/digest-mail", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { on: false } });
+    expect([sw.status, sw.json.code]).toEqual([409, "no_mail"]);
+    await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z' WHERE id = ?", [A.id]);
+    await runMonthlyDigests({ sql: c.env.sql }, new Date("2026-12-02T03:00:00Z"));
+    const row = await c.env.sql.first<{ mailed: number }>("SELECT mailed FROM monthly_digests WHERE tenant_id = ? AND month = '2026-11'", [A.id]);
+    expect(row?.mailed).toBe(0);
+    const ev = await c.env.sql.first<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'digest.monthly'", [A.id]);
+    expect(JSON.parse(ev!.detail_json)).toMatchObject({ mailed: "no: this cloud sends no e-mail" });
+    expect(mails).toEqual([]);
   });
 });
 
@@ -82,7 +99,7 @@ describe("the digest", () => {
     const one = await c.req("GET", "/v1/records/digests/2026-11", { key: A.session });
     expect((one.json.digest as { paid: unknown[] }).paid).toHaveLength(1);
     expect(mails.filter((m) => m.to === "owner@digest.test")).toHaveLength(1);
-    expect(mails[0]!.text).toMatch(/^Purser's digest for 2026-11: 1 paid \(EUR 10\.00\), 0 held/);
+    expect(mails[0]!.text).toMatch(/^Purser's monthly report for 2026-11: 1 paid \(EUR 10\.00\), 0 held/);
     // Another company reads only its own.
     expect(((await c.req("GET", "/v1/records/digests/2026-11", { key: B.session })).json.digest as { paid: unknown[] }).paid).toEqual([]);
     // The mail off: the next month is still kept and every owner still reads it in the portal, no e-mail goes out.
