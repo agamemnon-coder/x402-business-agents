@@ -185,6 +185,30 @@ export function generateBatch(o: { seed: string; pack: Pack; n: number; today: s
   return out;
 }
 
+/**
+ * The pack a pilot company generates: generateBatch's, and always with one practice invoice of at most `max` cents that is
+ * payable at once, so that a first signature can end in "Paid" (src/policy/practiceNow.ts). Most packs have one and are
+ * left as they are; else one clean invoice is put in the place of another: an ordinary one where there is one (of the same
+ * supplier first), never a trap before that, else the last. Bergtex's only: the other supplier on file asks its one contracted amount, which a second pack
+ * would repeat. A fraud pack of at most its five kinds stays all traps, as it was asked for. Deterministic as the batch is.
+ */
+export function practicePack(o: { seed: string; pack: Pack; n: number; today: string; billTo?: string }, max: number): SandboxInvoice[] {
+  const out = generateBatch(o), payable = (i: SandboxInvoice) => i.scenario === "clean" || i.scenario === "multi_line" ? i.supplier.name === ON_FILE_BERGTEX.name && !i.expect.held : false;
+  if (out.some((i) => payable(i) && totalOf(i) <= max) || (o.pack === "fraud_week" && o.n <= PACK_FIRST.fraud_week.length)) return out;
+  const copied = (i: SandboxInvoice) => out.some((x) => x.scenario === "duplicate" && x.invoiceNo === `${i.invoiceNo}A`);
+  const plain = (i: SandboxInvoice) => (i.scenario === "clean" || i.scenario === "multi_line") && !copied(i);
+  const at = [out.findIndex((i) => payable(i) && !copied(i)), out.findLastIndex(plain), out.length - 1].find((k) => k >= 0)!, r = rng(`${o.seed}|${o.pack}|${o.n}|${o.today}|small`);
+  const small = ON_FILE_BERGTEX.items.filter((x) => x.unitCents >= 10_000 && Math.ceil(x.unitCents * 1.03) <= max), rest = out.filter((_, k) => k !== at);
+  if (!small.length) throw new Error(`no practice invoice of at most ${max} cents`);
+  for (;;) {
+    const inv = invoiceFrom(r, ON_FILE_BERGTEX, at, o, 1), it = pick(r, small);
+    const one = { ...inv, lines: [{ description: it.description, qty: 1, unitCents: Math.round(it.unitCents * (0.97 + r() * 0.06)) }] };
+    // Never the number or the total of another of that supplier: the checks would rightly hold it as a copy.
+    if (rest.some((x) => x.invoiceNo === one.invoiceNo || (x.supplier.name === one.supplier.name && totalOf(x) === totalOf(one)))) continue;
+    return out.map((x, k) => (k === at ? one : x));
+  }
+}
+
 /** The amount a supplier's contract in code says (integer cents), or undefined: only for a supplier whose net is its total. */
 const contractOf = (s: Supplier): number | undefined => (s.currency === "EUR" && s.vatPct === 0 && Object.hasOwn(CONTRACTED_EUR_CENTS, s.name) ? CONTRACTED_EUR_CENTS[s.name] : undefined);
 

@@ -21,7 +21,7 @@ import { ICON_VERSION } from "../ui/brand/mark.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
 import { AGENT_ICON } from "../ui/agentMark.js";
 import { INVITE_CSS, pilotInviteHtml } from "../ui/siteFlow.js";
-import { FOOTER_NAV_CSS, footerNavHtml } from "../ui/footerNav.js";
+import { FOOTER_NAV_CSS, FOOTER_NL, footerNavHtml, type FooterLang } from "../ui/footerNav.js";
 import { legalRegion } from "../lib/legalEntity.js";
 import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 
@@ -221,6 +221,7 @@ a.pf, a.flink { display: inline-flex; align-items: center; min-height: 24px; ver
  * "What's real?", and in short beside the marks on Home (src/redesign/home.ts NO_ENDORSEMENT).
  */
 export const MARKS_NOTE = "Partner names and marks only say which services Purser uses; no endorsement implied.";
+const MARKS_NOTE_NL = "Namen en merken van anderen zeggen alleen welke diensten Purser gebruikt, niet dat zij Purser aanbevelen.";
 
 /** The one tagline (jury QA, 6 Nov, Q8: was "Agents spend. Limits hold." in og:title): Home's heading, the film's line. */
 export const HEADLINE = TAGLINE_LINE;
@@ -270,12 +271,13 @@ export const CONTACT_PATH = "/business#pilot";
 const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/for-agents", "For AI agents"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
-export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? "", says = "Purser. Sandbox and test money only."): string {
-  return `<footer class="foot"><div class="wrap"><div class="frow"><span>${esc(says)}</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${label}</a>`).join("")}</div>
-<details class="real" id="all-pages"><summary>All pages</summary>${footerNavHtml()}</details>
-<details class="real" id="real"><summary>What's real?</summary><div class="pop"><ul>
+export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? "", says = "Purser. Sandbox and test money only.", lang: FooterLang = "en"): string {
+  const nl = lang === "nl";
+  return `<footer class="foot"><div class="wrap"><div class="frow"><span>${esc(says)}</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${(nl && href !== CONTACT_PATH && FOOTER_NL[href]) || label}</a>`).join("")}</div>
+<details class="real" id="all-pages"><summary>${nl ? "Alle pagina's" : "All pages"}</summary>${footerNavHtml(lang)}</details>
+<details class="real" id="real"><summary>${nl ? "Wat is echt?" : "What's real?"}</summary><div class="pop"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
-<li>${esc(MARKS_NOTE)}</li>
+<li>${esc(nl ? MARKS_NOTE_NL : MARKS_NOTE)}</li>
 <li>${esc(source)}</li></ul>${links.length ? `<p>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join(" ")}</p>` : ""}${builtOn}</div></details>
 <p class="fbottom"><span>© ${YEAR_SLOT}Purser</span>${FOOTER_COMMIT}</p></div></footer>`;
 }

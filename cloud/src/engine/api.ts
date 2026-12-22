@@ -51,6 +51,8 @@ export interface EngineStatus {
   emergency_stop?: { on: boolean; since: string | null; proposal_id: string | null };
   /** The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until `until`. */
   alarm_pause?: { id: string; armed_at: string; until: string; trigger: string };
+  /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/engine/host.ts). */
+  practice_first?: string;
   /** A person's stop of all payments (src/policy/personStop.ts), only while it stands: who, since when, and what it does not reach. */
   person_stop?: { id: string; at: string; by: string; by_id: string | null; sent: number; files: number; waiting: number };
   /**

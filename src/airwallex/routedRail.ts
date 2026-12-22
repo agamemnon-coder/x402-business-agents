@@ -144,7 +144,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
      * Cloud hands in the emergency stop (src/policy/emergencyStop.ts railStop) and whether the company is still open
      * (cloud/src/engine/awxWire.ts); without it nothing is asked here.
      */
-    private readonly stop: (what: "conversion" | "transfer" | "batch", ref: string) => string | null | Promise<string | null> = () => null,
+    private readonly stop: (what: "conversion" | "transfer" | "batch", ref: string, bank: Bank) => string | null | Promise<string | null> = () => null,
   ) {
     // Every Airwallex call: its failure is remembered for the action's fallback decision, then thrown as it came.
     this.awx = new Proxy(awx, {
@@ -225,8 +225,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   }
 
   /** The last ask before a create is sent (the emergency stop): throws, and nothing is sent, when it says no. */
-  private async halt(what: "conversion" | "transfer" | "batch", ref: string): Promise<void> {
-    const why = await this.stop(what, ref);
+  private async halt(what: "conversion" | "transfer" | "batch", ref: string, bank: Bank): Promise<void> {
+    const why = await this.stop(what, ref, bank);
     if (why) throw new HeldBeforeCreate(why);
   }
 
@@ -265,7 +265,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const bank = this.bankOfId("quote", quoteId);
     this.routes.set(`req:${requestId}`, { bank, twin: null });
     const r = await heldIfFrozen(() => this.on(bank));
-    const send = async () => { await this.halt("conversion", requestId); return heldIfFrozen(() => fn(r)); };
+    const send = async () => { await this.halt("conversion", requestId, bank); return heldIfFrozen(() => fn(r)); };
     const c = bank === "airwallex" ? await this.money(requestId, "conversion", sell, sellCents, send) : await send();
     this.routes.set(`conv:${c.conversionId}`, { bank, twin: null });
     return c;
@@ -327,7 +327,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const payee = this.payeeAt(bank, beneficiaryId);
     this.routes.set(`req:${requestId}`, { bank, twin: null });
     const r = await heldIfFrozen(() => this.on(bank));
-    const send = async () => { await this.halt("transfer", requestId); return heldIfFrozen(() => fn(r, payee)); };
+    const send = async () => { await this.halt("transfer", requestId, bank); return heldIfFrozen(() => fn(r, payee)); };
     const tr = bank === "airwallex" ? await this.money(requestId, "transfer", currency, cents, send) : await send();
     this.routes.set(`tr:${tr.id}`, { bank, twin: null });
     // The signed payee, as the ledger knows it, whichever bank's id paid it.
@@ -406,7 +406,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
           if (!ACT_CURRENCIES.has(i.currency)) throw new ActOff(`${i.currency} is not moved at the Airwallex sandbox from Cloud`);
           if (this.bankOfId("ben", i.beneficiaryId) !== "airwallex") throw new ActOff(`the payee ${i.beneficiaryId} is not at the Airwallex sandbox`);
         }
-        await this.halt("batch", id);
+        await this.halt("batch", id, "airwallex");
         // A line refused at a cap: nothing of this call is sent, so what its earlier lines newly spoke for is given back
         // (never a line spoken for before this call: that one may be at Airwallex already).
         const fresh: string[] = [];
@@ -430,7 +430,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
       listItems: async (id): Promise<AwxBatchItem[]> => { await open(); return b.listItems(id); },
       // A closed company submits nothing, also a batch made before it closed (its lines spoken for): the mark is read
       // right before the submission. Reading the batch and deleting it stay open.
-      submitBatch: async (id) => { await open(); await guard.sendable(); await this.halt("batch", id); return b.submitBatch(id); },
+      submitBatch: async (id) => { await open(); await guard.sendable(); await this.halt("batch", id, "airwallex"); return b.submitBatch(id); },
       deleteBatch: async (id) => {
         await open();
         // Deleted before submit: nothing it held was paid, so its lines are free again.
