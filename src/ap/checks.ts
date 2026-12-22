@@ -80,10 +80,10 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   // Each negotiation's agreed invoice and the bill as issued it replaces (src/engine/host.ts recordNegotiated).
   const negotiated = new Map((db.prepare("SELECT subject, json_extract(payload_json, '$.original_invoice_no') AS original FROM audit_log WHERE event = 'ap.negotiated' ORDER BY seq").all() as { subject: string; original: unknown }[])
     .filter((x) => typeof x.original === "string" && x.original).map((x) => [x.subject, x.original as string]));
-  const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, received_at, status, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
-    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; received_at: string; status: ApStatus; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
+  const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, received_at, status, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
+    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; received_at: string; status: ApStatus; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
-      id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
+      id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, ownIssueDate: x.own_issue_date, receivedAt: x.received_at, state: x.status,
       accountKey: accountOfReading(JSON.parse(x.reading_json) as ApReading),
       // The months it printed that it bills for (src/ap/period.ts), kept when it came in; null for invoices from before.
       period: x.period ? (JSON.parse(x.period) as string[]) : null,

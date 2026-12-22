@@ -209,7 +209,7 @@ const envOf = (): Record<string, string | undefined> => (globalThis as { process
 
 /** What ingestDocument stores of an invoice, in the order it gives them. */
 const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
-  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines"] as const;
+  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines", "own_issue_date"] as const;
 
 export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: IngestOptions = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
@@ -410,7 +410,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.slice(1).map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
-      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);
+      periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
   // be checked against the same receipt: the second is checked after the first has drawn on it.

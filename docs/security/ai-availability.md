@@ -46,8 +46,10 @@ anything is filed or paid. Code decides alone only in the cases below, and the a
 
 **When code decides instead:** no key or `ENGINE_CLAUDE` not on; the platform's switch `claude` off; the company or the
 visitor chose to read without AI (`company_off`); a cap reached (`claude.capped` names it); an allowance of reads used
-and a document refused for it; no answer, a refusal or an answer that does not fit (the invoice is then held for a
-person). A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
+and a document refused for it; no answer, a refusal or an answer in the wrong shape from the Reader (the invoice is then
+held for a person). A reading that fails code's check is read once more by the stronger model; one that fails twice is not
+used, and the invoice is filed with the parser's reading, under the same checks as any other. When the Checker, the Coder
+or the Payer gives no usable answer, code's own decision for that step stands, labelled as the fallback. A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
 Payer still decide on it. The review note on Pay in the demo is code's, for speed.
 
 **The caps in force** (the platform's switches, `cloud/src/try/switches.ts`, or the defaults in code):
@@ -59,7 +61,13 @@ Payer still decide on it. The review note on Pay in the demo is code's, for spee
 | Pilot company (defaults) | USD 0.50 | USD 25 | none | USD 50 | USD 250 | 4 |
 
 "At once" counts the actions of every company together. When every turn is taken, an action a person waits on waits up
-to 4 seconds for its turn (`BUSY_WAIT`, `cloud/src/engine/claudeAccess.ts`) before code takes over; no cap was raised.
+to 4 seconds for its turn (`BUSY_WAIT`, `cloud/src/engine/claudeAccess.ts`) before code takes over; no cap was raised. A
+company that chooses to read without AI while its action waits, or as its turn comes, is not read by the model: the choice
+is asked again at every try and once more when the turn is granted.
+
+**Dates.** The duplicate windows are measured from the model's issue date and from the parser's own; where only
+one of them read a date, from the day the invoice came in too. A date that is no calendar date fails the reading's check, and an invoice whose
+date nobody can read is outside no window. So a wrong date from a model can hold more, never less.
 
 ## Bounded, and fail closed
 

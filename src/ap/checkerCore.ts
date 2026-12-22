@@ -29,7 +29,7 @@ import { wordsDifferFromTotal } from "./amountWords.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
-import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
+import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
 
@@ -90,6 +90,8 @@ export interface HistoryInvoice {
   currency: string;
   /** YYYY-MM-DD, or "". */
   issueDate: string;
+  /** The issue date Purser's own parser read, or "" when it read none; absent or null: not known (from before 22 Dec 2026). */
+  ownIssueDate?: string | null;
   /** When it came in (an ISO time); what "earlier" means. */
   receivedAt: string;
   state: ApStatus;
@@ -457,9 +459,19 @@ function examine(c: InvoiceCase): Examined {
   // The dates the windows are measured from: the invoice's own and each delivery date it prints; the months it bills.
   const win = windowsOf(c);
   const day = (x: string) => Date.parse(`${x.slice(0, 10)}T00:00:00Z`);
-  const issued = day(r.issue_date || c.today);
+  // 22 Dec 2026 (money-path review): the issue date was the model's alone, so one wrong or malformed date put a copy
+  // outside every window. The windows are measured from each real date read: the reading's and the parser's own; where
+  // only one of the two is there, from the day it came in too; and where nobody read a date, no window is ever
+  // out of reach (null). More dates only hold more.
+  const datesOf = (read: string, own: string | null | undefined, received: string): { read: string[]; days: number[] | null } => {
+    const read2 = [...new Set([read, own ?? ""].filter(realDate))];
+    return { read: read2, days: read2.length ? [...read2, ...(realDate(read) && realDate(own) ? [] : [received])].map(day).filter((d) => !Number.isNaN(d)) : null };
+  };
+  const issued = datesOf(r.issue_date, parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
+  const theirs = (x: HistoryInvoice) => datesOf(x.issueDate, x.ownIssueDate, x.receivedAt);
+  const within = (a: readonly number[] | null, b: readonly number[] | null, days: number) => !a || !b || a.some((p) => b.some((q) => Math.abs(p - q) <= days * DAY_MS));
   const delivered = deliveryDates(text);
-  const mine = [issued, ...delivered.map(day).filter((d) => !Number.isNaN(d) && d !== issued)];
+  const mine = issued.days && [...issued.days, ...delivered.map(day).filter((d) => !Number.isNaN(d))];
   const periods = servicePeriods(text);
 
   // The same invoice twice: in the inbox already (another file), or already paid or on its way through the ledger. Only
@@ -491,7 +503,7 @@ function examine(c: InvoiceCase): Examined {
       const clones = others
         .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x) && !c.clearedTwins.includes(x.id))
         .filter((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
-          && Math.abs(day(x.issueDate || x.receivedAt) - day(r.issue_date || c.today)) <= win.twinDays * DAY_MS);
+          && within(theirs(x).days, issued.days, win.twinDays));
       for (const clone of clones) {
         f.push({ code: "possible_duplicate", level: "review", of: clone.id, other_supplier: true, detail: `${clone.id} from another supplier, ${clone.vendor}, carries the same invoice number ${clone.invoiceNo} and the same total ${r.currency} ${r.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
       }
@@ -525,9 +537,10 @@ function examine(c: InvoiceCase): Examined {
       // measured from the invoice's date and from each delivery date it prints (a delivery invoiced again two months
       // later meets the invoice of that delivery); and two invoices that print different months are no copy.
       const cleared = new Set(c.clearedTwins);
-      const near = (x: HistoryInvoice, days: number) => mine.some((d) => Math.abs(day(x.issueDate || x.receivedAt) - d) <= days * DAY_MS);
+      const near = (x: HistoryInvoice, days: number) => within(theirs(x).days, mine, days);
       const candidates = earlier.filter((x) => !["blocked", "needs_review"].includes(x.state) && !cleared.has(x.id) && x.currency === r.currency && !periodsDiffer(periods, x.period));
-      const when = (x: HistoryInvoice) => (Math.abs(day(x.issueDate || x.receivedAt) - issued) <= win.twinDays * DAY_MS
+      const unread = (x: HistoryInvoice) => (!issued.days ? "this invoice's date cannot be read" : !theirs(x).days ? `the date of ${x.id} cannot be read` : null);
+      const when = (x: HistoryInvoice) => (unread(x) ? `(${unread(x)}, so any day counts)` : within(theirs(x).days, issued.days, win.twinDays)
         ? `within ${win.twinDays} days` : `within ${win.twinDays} days of the delivery it bills (${delivered.join(", ")})`);
       const twin = candidates.find((x) => x.total === r.total && near(x, win.twinDays));
       if (twin) {
@@ -544,14 +557,14 @@ function examine(c: InvoiceCase): Examined {
         // a copy a few euros dearer (at most SAME_DAY_TWIN_CENTS and NEAR_TWIN_PERCENT). Only when this invoice prints
         // lines and the earlier one's are not known to differ: /try's written invoices print none.
         const lines = itemLines(text);
-        const sameDay = close || !lines.length || !r.issue_date ? undefined : candidates.find((x) => MONEY.test(x.total) && x.issueDate === r.issue_date
+        const sameDay = close || !lines.length ? undefined : candidates.find((x) => MONEY.test(x.total) && (!!unread(x) || theirs(x).read.some((d) => issued.read.includes(d)))
           && (!x.lines || sameLines(x.lines, lines))
           && Math.abs(toCents(x.total) - asked) <= Math.min(SAME_DAY_TWIN_CENTS, Math.floor((Math.max(toCents(x.total), asked) * NEAR_TWIN_PERCENT) / 100)));
         if (close) {
-          f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, within ${win.nearTwinDays} days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+          f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, ${unread(close) ? `(${unread(close)}, so any day counts)` : `within ${win.nearTwinDays} days`}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
           phrases.push(`${win.nearTwinDays} days`);
         } else if (sameDay) {
-          f.push({ code: "possible_duplicate", level: "review", twin_of: sameDay.id, detail: `${sameDay.id} from the same supplier has almost the same total, ${r.currency} ${sameDay.total} against ${r.currency} ${r.total}, on the same invoice date (${r.issue_date}) for the same lines; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+          f.push({ code: "possible_duplicate", level: "review", twin_of: sameDay.id, detail: `${sameDay.id} from the same supplier has almost the same total, ${r.currency} ${sameDay.total} against ${r.currency} ${r.total}, ${unread(sameDay) ? `(${unread(sameDay)}, so any day counts)` : `on the same invoice date (${theirs(sameDay).read.find((d) => issued.read.includes(d))})`} for the same lines; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
         }
       }
     }
