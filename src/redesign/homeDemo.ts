@@ -281,7 +281,8 @@ export const DEMO_JS = `(() => {
   class Stop extends Error { constructor(r) { super(r.json && (r.json.message || r.json.error) || "stop"); this.r = r; } }
   const need = (r, ok) => { if (!ok) throw new Stop(r); return r.json; };
   // Status 0 is no answer; a server's error says as little about what was done. And the engine's own words, as text.
-  const lost = (r) => r.status === 0 || r.status >= 500;
+  // Nor is an answer that leaves out what was asked for (k).
+  const lost = (r, k) => r.status === 0 || r.status >= 500 || (r.status === 200 && typeof r.json[k] !== "string");
   const said = (r) => { const j = r.json || {}; return typeof j.message === "string" && j.message ? j.message : typeof j.error === "string" && /\\s/.test(j.error) ? j.error : ""; };
   const theirs = (words) => (words ? el("p", "", words) : null);
   const P = (id) => "/v1/engine/proposals/" + encodeURIComponent(id);
@@ -405,7 +406,7 @@ export const DEMO_JS = `(() => {
       return pay(me, false);
     }
     if (gone(t) || (a && gone(a))) return stopped(new Stop({ status: 410, json: {} }));
-    if (a && !lost(a)) { step = "error"; return show("error", { say: C.failedSay, go: [C.again, reset], note: [theirs(said(a)) || C.notTaken] }); }
+    if (a && !lost(a, "status")) { step = "error"; return show("error", { say: C.failedSay, go: [C.again, reset], note: [theirs(said(a)) || C.notTaken] }); }
     if (t.status === 200 && t.json.approved === false) return ready(C.missedSay, [C.missed]);
     step = "error"; sealBox.setAttribute("aria-label", C.seal.unsure);
     show("error", { say: C.unsureSay, go: [C.look, () => { show("paying", { say: C.payingSay, go: [C.busy] }); approve(me, null, body, at); }], note: [C.unsure], links: [press(C.again, reset)] });
@@ -415,7 +416,7 @@ export const DEMO_JS = `(() => {
   async function pay(me, before) {
     const ask = () => api("POST", P(S.proposal.id) + "/pay", withPq({ terms, credential: S.cred }));
     let y = await ask();
-    if (lost(y)) { before = true; await new Promise((ok) => setTimeout(ok, 1500)); y = await ask(); }
+    if (lost(y, "outcome")) { before = true; await new Promise((ok) => setTimeout(ok, 1500)); y = await ask(); }
     if (me !== run) return;
     const o = y.status === 200 ? y.json.outcome : "";
     if (o === "paid" || o === "paid_once") {
@@ -451,7 +452,7 @@ export const DEMO_JS = `(() => {
     }
     if (gone(r)) return stopped(new Stop(r));
     // The payment stands as it was; only the check is without its answer.
-    paid(true, lost(r) ? C.centLost : theirs(said(r)) || C.centOdd);
+    paid(true, lost(r, "outcome") ? C.centLost : theirs(said(r)) || C.centOdd);
   }
   const saveFile = (o) => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: "application/json" })); a.href = u; a.download = "purser-proof.json"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
   function refused(quiet) {

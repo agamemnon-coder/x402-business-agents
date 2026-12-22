@@ -64,7 +64,7 @@ describe("the demo says only what the engine answered", () => {
   const on = (end: string, method: string, f: (nth: number, a: Ask) => Answer | undefined) => { let n = 0; return (a: Ask) => (a.method === method && a.path.endsWith(end) && a.path.includes("/proposals/") ? f(++n, a) : undefined); };
   const all = (...fs: ((a: Ask) => Answer | undefined)[]) => (a: Ask) => { for (const f of fs) { const r = f(a); if (r) return r; } return undefined; };
   // No answer at all, a server's error, and an answer cut short are the same to a visitor: nobody said what happened.
-  const LOST: [string, Answer][] = [["no answer", "lost"], ["a 500", { status: 500, json: { error: "internal error" } }], ["an answer cut short", { status: 200, json: undefined }]];
+  const LOST: [string, Answer][] = [["no answer", "lost"], ["a 500", { status: 500, json: { error: "internal error" } }], ["an answer cut short", { status: 200, json: undefined }], ["an answer that says nothing", { status: 200, json: {} }]];
 
   it("with every answer there: signed, paid, one cent refused", async () => {
     const p = homeDemoPage(() => undefined); await p.sign();

@@ -1810,7 +1810,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
 
   // Recordings made before the rename carry no company: they were made with the earlier example company.
   // A recording that links an Alta transaction says that the testnet no longer returns it (src/ui/testnetNote.ts).
-  function altaNote() { document.getElementById("testnet-note").hidden = !document.querySelector('#dash a[href^="https://testnet.metalntwx.com/"]'); }
+  function altaNote() { document.getElementById("testnet-note").hidden = ![].some.call(document.querySelectorAll('#dash a[href^="https://testnet.metalntwx.com/"]'), function (a) { return !a.closest("[hidden]"); }); }
   function recCompany() { return RECORDED.company || "Tidemark Data, the earlier example company"; }
   // The red team's latest report (docs/redteam/report.json), on the landing.
   try {
