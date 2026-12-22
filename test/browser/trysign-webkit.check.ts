@@ -83,7 +83,9 @@ for (const [width, scheme] of [[360, "light"], [360, "dark"], [390, "light"], [3
   check((await page.locator(".testband .tl").innerText()).trim() === TRY_SIGN_LABEL, `${tag}: the label at the top reads "${TRY_SIGN_LABEL}"`);
   await page.locator("details.wr > summary").click();
   const wr = await page.locator("details.wr").innerText();
-  check([...WHATS_REAL.simulated, ...WHATS_REAL.real, ...WHATS_REAL.limits, ...WHATS_REAL.sources].every((l) => wr.includes(l)) && await page.locator("footer details").count() === 0, `${tag}: one "What's real?", opening to its honest lines`);
+  check([...WHATS_REAL.simulated, ...WHATS_REAL.real, ...WHATS_REAL.limits, ...WHATS_REAL.sources].every((l) => wr.includes(l))
+    // One "What's real?" on the page, the band's: the footer's copy stays cut out (its other folds, such as "All pages", are not one).
+    && await page.locator("summary", { hasText: "What's real?" }).count() === 1 && await page.locator("footer details#real").count() === 0, `${tag}: one "What's real?", opening to its honest lines`);
   await page.locator("details.wr > summary").click();
   await page.waitForFunction(() => !(document.getElementById("go-sign") as HTMLButtonElement).disabled || document.getElementById("w-status")?.classList.contains("bad"));
   check(/^[0-9a-f]{16}$/.test(((await page.locator("#w-id").textContent()) ?? "").trim()), `${tag}: the test world opened when the page was shown`);

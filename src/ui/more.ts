@@ -77,11 +77,13 @@ export const headerWord = (word: string, lang: "en" | "nl" = "en"): string => (l
 
 /**
  * The phone's menu, the same markup in both navigations: a <details>, so it opens and closes without any script, by
- * touch, mouse or keyboard. Home and the header's four first, then the other pages.
+ * touch, mouse or keyboard. Home and the header's four first, then the other pages. The list scrolls when it is taller
+ * than the screen; tabindex="-1" keeps that scrolling box out of the Tab order (Firefox gives a scrollable box a stop of
+ * its own, so Tab from the open menu landed on the box, not on Home: CI, 22 Dec 2026), while its links stay in it.
  */
 export function menuHtml(current: string | null = null, /** A link's address on another origin (src/redesign/ui.ts HeaderLinks); its own href without. */ hrefOf: (key: string, href: string) => string = (_k, h) => h, lang: "en" | "nl" = "en"): string {
   const a = (key: string, href: string, label: string) => `<a href="${hrefOf(key, href)}"${key === current ? ' aria-current="page"' : ""}>${headerWord(label, lang)}</a>`;
-  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("pilot", PILOT_PATH, PILOT_LABEL)}</div></details>`;
+  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu" tabindex="-1">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("pilot", PILOT_PATH, PILOT_LABEL)}</div></details>`;
 }
 
 /** The menu's style, shared by both navigations; drawn on phones and narrow tablets only (the row has everything else). */

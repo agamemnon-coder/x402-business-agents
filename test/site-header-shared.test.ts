@@ -35,6 +35,18 @@ describe("the site's header, byte for byte as before", () => {
     // 22 Dec 2026, the rail scenes: the stylesheet and the page anew, the accent and the focus ring alone: green in place of the old blue.
     // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign; the footer of /business is the site's one footer, and the testnet note has its rule. Later that day the page again: the link preview's alt text says the new headline.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
+    // 22 Dec 2026 (Firefox in CI): the menu's scrolling box carries tabindex="-1", so Tab from the open menu lands on Home,
+    // not on the box; the menu and the page anew for that attribute alone.
+  });
+
+  it("the phone menu's scrolling box is out of the Tab order, its links in it, on every page and in Dutch", () => {
+    for (const k of [null, "home", "business", "security", "login"]) {
+      const html = menuHtml(k);
+      expect(html).toMatch(/^<details class="pmore"><summary>[^<]+<\/summary><div class="pmenu" tabindex="-1"><a href="[^"]*"[^>]*>Home<\/a>/);
+      expect([...html.matchAll(/tabindex/g)]).toHaveLength(1);
+    }
+    expect(menuHtml(null, undefined, "nl")).toContain('<div class="pmenu" tabindex="-1">');
+    expect(header("home")).toContain('<div class="pmenu" tabindex="-1">');
   });
 });
 
