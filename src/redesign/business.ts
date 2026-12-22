@@ -525,7 +525,7 @@ ${legalRegion("consent")}
 </main>
 <section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
+    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}\nfooter.foot .frow > :first-child { flex-basis: 100%; }`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,
