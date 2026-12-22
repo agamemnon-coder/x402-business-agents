@@ -4849,7 +4849,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account or clears a bank statement line (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account or clear_check), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: the statement lines it is about) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line or carries on with a held invoice (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check or clear_hold), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: the statement lines it is about) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -4865,6 +4865,7 @@ paths:
                     - ask_bank
                     - own_account
                     - clear_check
+                    - clear_hold
                 target:
                   type: string
                   pattern: "^[A-Za-z0-9_.:-]{1,80}$"
@@ -4948,6 +4949,122 @@ paths:
                   additionalProperties: false
               required:
                 - reason
+                - challenge_id
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/do-not-pay":
+    post:
+      operationId: doNotPayInvoice
+      tags:
+        - Engine (payments)
+      summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+              required:
+                - reason
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/hold-cleared":
+    post:
+      operationId: clearInvoiceHold
+      tags:
+        - Engine (payments)
+      summary: "I checked it, carry on: end the hold on one invoice (a signed-in owner, with their passkey over this invoice, its content and exactly the reasons shown: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_hold; never a key, an agent or a model): { note }. It only ends the hold: the payment still takes its own signature and is never paid alone. Refused (409) for a changed bank account (callback), another supplier's copy (compare), a number seen before or a document that cannot be paid (reject), an amount over the cap (over_cap) and while payments are stopped (stopped); one new reason or a changed invoice makes it void."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  minLength: 10
+                  maxLength: 300
+                challenge_id:
+                  type: string
+                  pattern: "^h[A-Za-z0-9_-]{16,64}$"
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 512
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - note
                 - challenge_id
                 - credential_id
                 - assertion
@@ -6181,6 +6298,41 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/payment-stop":
+    post:
+      operationId: stopOrStartPayments
+      tags:
+        - Engine (payments)
+      summary: "Stop all payments, or start them again (a session only). { on: true }: an owner, or whoever may sign, stops every payment at once, with no signature and also before anyone has a signing key; stopping twice is one stop. Answers { stop, already, sent, files, waiting }: sent payments are not called back, nor is a file made for your own bank. { on: false }: only whoever may sign asks; answers { proposal }, a policy change that names exactly this stop and changes nothing until it is approved with the approval passkey (POST /v1/engine/proposals/{id}/approve). Starting again pays nothing by itself. Every owner is told who stopped."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                on:
+                  type: boolean
+              required:
+                - "on"
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/security-key/start":
     post:
       operationId: startSecurityKey
@@ -7343,6 +7495,29 @@ paths:
       tags:
         - Company
       summary: "A sandbox company only: the console's manual form, an invoice typed in: { supplier: { name, iban (a test IBAN only), street?, city?, country?, vat_id?, bic?, language? (nl, de, fr, en) }, invoice_no, issue_date, due_date, currency? (EUR, GBP, USD), lines: [{ description, quantity, unit_price }] (1 to 20), vat_rate?, vat_case?, credit_note?, note? }. Untrusted data: parsed strictly, its IBAN held to the test IBANs (400 sandbox_real_iban), written into a PDF watermarked SANDBOX · TEST MONEY and filed through the same inbox as an upload or an e-mail, so the same checks decide; it counts against the monthly quota. Answers as POST /v1/engine/documents. To file one's own PDF instead, use POST /v1/engine/documents."
+      security:
+        - bearer:
+            - ap
+      x-purser-needs: ap
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/copies":
+    post:
+      operationId: makePracticeCopy
+      tags:
+        - Company
+      summary: "A sandbox company only: a practice copy of one of the company's own invoices that is blocked because its bank account is real: { invoice_id }. A new invoice with its own number (Practice-copy-...), a supplier on file with a test IBAN, and the same amount, currency and due date; the original stays blocked and is never paid. 409 copy_held when Purser's checks hold the original (a duplicate, a changed account, an unverified sender), copy_not_needed, copy_of_copy, copy_amount or copy_currency. Asked again, the same copy. 201 { invoice, of }"
       security:
         - bearer:
             - ap
