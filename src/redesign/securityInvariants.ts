@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { outLink, repoHref, repoText } from "./productPage.js";
 import { esc } from "./ui.js";
 import { column, diagramHtml, type DNode, type Layout } from "./siteKit.js";
-import { PQ_DOC, pqFacts, type PqFacts } from "./securityHero.js";
+import { PQ_DOC, pqFacts, tlsHostWords, tlsNotMeasured, type PqFacts } from "./securityHero.js";
 
 export interface Invariant { id: string; icon: string; title: string; fn: string; file: string; tests: string[] }
 
@@ -66,5 +66,5 @@ export function hybridHtml(f: PqFacts = pqFacts()): string {
 <ul class="rows sxq-r"><li class="row"><span class="t"><b>${esc("Neither counts alone")}</b><span>${esc("Once your company has such a key, a payment with either signature missing or wrong is refused.")}</span></span></li>
 <li class="row"><span class="t"><b>${esc("If your device can't hold the second key")}</b><span>${esc("Your passkey signs alone, and Purser says so. The passkey's own signature is still a classical one.")}</span></span></li>
 <li class="row"><span class="t"><b>${esc("The records too")}</b><span>${esc(`The audit log's checkpoints carry two signatures (${f.schemeWords}); both must verify.`)}</span></span></li>
-<li class="row"><span class="t"><b>${esc("The connections")}</b><span>${esc(`${f.tlsGroup}, measured on ${f.tlsHosts === f.tlsOf ? (f.tlsOf === 2 ? "both" : `all ${f.tlsOf}`) : `${f.tlsHosts} of ${f.tlsOf}`} public hosts. Every algorithm is in a public inventory (${f.cbom}).`)}</span></span></li></ul></div></section>`;
+<li class="row"><span class="t"><b>${esc("The connections")}</b><span>${esc(`${f.tlsGroup}, measured on ${tlsHostWords(f)}${tlsNotMeasured(f) && `; ${tlsNotMeasured(f)}`}. Every algorithm is in a public inventory (${f.cbom}).`)}</span></span></li></ul></div></section>`;
 }

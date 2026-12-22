@@ -22,7 +22,7 @@ Airwallex sandbox and the Alta (formerly Metal) testnet.*
 
 **Design is ahead of operation, and the operation is ahead of independent proof.** Purser has built a broad set
 of cryptographic controls: hybrid Ed25519 + ML-DSA signatures on its audit record,
-post-quantum TLS key exchange on both public hosts and to every partner, a three-family anchor seal, a Cryptography
+post-quantum TLS key exchange on both workers.dev hosts and to every partner, a three-family anchor seal, a Cryptography
 Bill of Materials with one switch that turns any scheme off, approval notaries, key transparency, code transparency
 and a STARK proof per payment. Most of it is **built and tested, not switched on**: Purser Sentinel scored the
 layers it tracks **design 83, operation 43** on 4 December 2026 (a record on the unmerged `sentinel-upgrade` branch),
@@ -65,7 +65,7 @@ named where used. Nothing in this section is new work.
 | The money path | Passkey over SHA-256 of the exact terms; execution guard re-verifies hash, signature and window; payout row written before the bank call; webhooks only ask | **Live** on the test preview (a live check refused one cent more under the same signature, 2 December) | [assurance.md](../assurance.md), [zero-trust report](../zero-trust/report.json) |
 | Testing depth | 894 tampered proof copies refused; 0 money invariants broken in 317 chaos scenarios; 1,102,845 TLA+ states, no error; 4,502 planted bugs caught by mutation testing | Offline, test world | [README.md](README.md#what-we-did-with-evidence) |
 | Post-quantum signatures | Audit checkpoints, money-row intents, manifests, proof bundles: Ed25519 + ML-DSA-65 (or -87), both must verify | Done since 30 Nov / 4 Dec 2026 | [post-quantum.md](post-quantum.md) |
-| Post-quantum key exchange | X25519MLKEM768 on both public hosts and to all 7 partner hosts | Measured; the Workers' own outbound TLS **not measured** | [post-quantum.md](post-quantum.md#tls-key-exchange) |
+| Post-quantum key exchange | X25519MLKEM768 on both workers.dev hosts and to all 7 partner hosts | Measured; purseragent.com and the Workers' own outbound TLS **not measured** | [post-quantum.md](post-quantum.md#tls-key-exchange) |
 | Approvals | Passkeys **ES256 (classical)**; an ML-DSA-87 leg wrapped under the passkey's PRF output, hybrid by default for new keys; a security-key leg kind ready, no key tested | Platforms ship no ML-DSA passkeys; Yubico's is a beta | [post-quantum.md](post-quantum.md#passkeys-not-post-quantum-yet), [pq-passkey.md](pq-passkey.md) |
 | Family diversity | Anchor seal: Ed25519 + ML-DSA-65 + SLH-DSA-SHA2-192s; FrodoKEM-976 archive suite (off) | Built; no committed record sealed yet | [post-quantum.md](post-quantum.md#beyond-post-quantum), [pq-families-research.md](pq-families-research.md) |
 | Crypto agility | One allow-list for every scheme; drill switched schemes off one at a time, 24 of 24 checks per scenario | Rehearsed 4 Dec 2026 | [crypto-drill record](../evidence/crypto-drill-2026-12-04.json) |

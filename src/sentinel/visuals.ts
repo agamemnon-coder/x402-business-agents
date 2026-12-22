@@ -25,7 +25,7 @@ export const VISUAL_LINKS: readonly VisualLink[] = [
   { layer: "transparency", startsWith: "Anchor head of committed records in Sigstore Rekor", registry: "anchoring" },
   { layer: "transparency", startsWith: "Approver-key transparency log", registry: "key-transparency" },
   { layer: "code", startsWith: "Signed manifests of the code that is deployed", registry: "code-transparency" },
-  { layer: "rails", startsWith: "X25519MLKEM768 into Purser's public hosts", registry: "pq-tls" },
+  { layer: "rails", startsWith: "X25519MLKEM768 into Purser's workers.dev hosts", registry: "pq-tls" },
 ];
 
 /** The shape the visuals hold (a subset of status.ts's Layer). */

@@ -40,7 +40,7 @@ export function alt(f: PqFacts = pqFacts()): string {
   return `Purser Security: Purser's mark turns into a shield, the feather inside it; then four layers: ${l.map((x) => `${x.title} (${x.line})`).join("; ")}. ${classicalLine(f)} ${FOOT.replace(" · test", ". Test")}. (animated)`;
 }
 /** The short alt text the pages use for the <img>. */
-export const ALT = "Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)";
+export const ALT = "Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both workers.dev hosts, and the crypto inventory; passkeys still classical (animated)";
 
 /** Purser's feather in a shield, in the site's ink and teal: still (until 22 Dec 2026 it drew itself, and blank until then). */
 const shield = (c: Pal, x: number, y: number) =>

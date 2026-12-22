@@ -16,7 +16,7 @@
 
 A TLS 1.3 connection does two things a quantum computer would attack differently. The **key exchange** keeps the
 traffic secret: recorded today, it could be opened later (harvest now, decrypt later), so it had to move first, and it
-has: both public hosts and every partner the runner calls negotiate X25519MLKEM768
+has: both workers.dev hosts and every partner the runner calls negotiate X25519MLKEM768
 ([post-quantum.md](post-quantum.md#tls-key-exchange)). The **server authentication** proves the host is who it says:
 the server's certificate (a CA's signature over the server's key) and the server's own signature over the handshake
 (TLS CertificateVerify). Forging those needs a quantum computer **at the moment of the connection**, not later; nothing

@@ -224,7 +224,7 @@ export const REGISTRY: readonly RegistryLayer[] = [
   },
   {
     id: "pq-tls", name: "Post-quantum TLS", defence: "post-quantum", weight: 6,
-    defends: "X25519MLKEM768 on Purser's public hosts, measured nightly; offered first to partners.",
+    defends: "X25519MLKEM768 on Purser's workers.dev hosts, measured nightly; offered first to partners.",
     design: [
       { kind: "code", path: "scripts/pq-tls-check.ts" },
       { kind: "code", path: "src/lib/pqTls.ts" },

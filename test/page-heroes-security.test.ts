@@ -82,13 +82,13 @@ describe("what the picture says: the records' words, and a refusal when they cha
   it("reads each layer from post-quantum.md and the CBOM, the same as the code and the post-quantum picture", () => {
     const f = pqFacts();
     // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table), so only the passkeys are still classical.
-    expect(f).toEqual({ passkey: "ES256", leg: "ML-DSA-87", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
+    expect(f).toEqual({ passkey: "ES256", leg: "ML-DSA-87", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, tlsNames: TRUST.postQuantum.tlsHosts.map((h) => `${h}.max-31b.workers.dev`), cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
     expect(intentHybrid(f)).toBe(true);
     expect(classicalLine(f)).toBe("Still classical: passkeys (ES256); a money row's intent is now hybrid.");
     expect(securityLayers(f).map((l) => [l.title, l.line])).toEqual([
       ["Passkey over exact terms", "ES256 (classical) · SHA-256 of the terms"],
       ["Hybrid ML-DSA signatures", "Ed25519 + ML-DSA-65 · audit checkpoints"],
-      ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`],
+      ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} workers.dev hosts`],
       ["Crypto inventory", "CBOM · CycloneDX 1.7"],
     ]);
     for (const t of ["dark", "light"]) for (const slug of [SLUG, WIDE_SLUG]) {
@@ -117,7 +117,7 @@ describe("what the picture says: the records' words, and a refusal when they cha
     expect(() => pqFacts(doc.replace(/^\| \d{4}-\d\d-\d\d \| `[^\n]*\n/gm, ""), cbom)).toThrow(/no TLS measurement/);
     const failed = pqFacts(doc.replace("| `X25519MLKEM768` | pq-hybrid |", "| `X25519MLKEM768` | classical |"), cbom);
     expect([failed.tlsHosts, failed.tlsOf]).toEqual([1, 2]);
-    expect(securityLayers(failed)[2]!.line).toBe("X25519MLKEM768 · 1 of 2 public hosts");
+    expect(securityLayers(failed)[2]!.line).toBe("X25519MLKEM768 · 1 of 2 workers.dev hosts");
   });
 });
 
@@ -142,7 +142,7 @@ describe("where the picture is shown", () => {
     // block under the contents since 4 Dec 2026, later still (owner: too high under the pitch).
     expect(readme.indexOf("\n## Security and post-quantum\n")).toBeGreaterThan(0);
     const block = readme.slice(readme.indexOf("\n## Security and post-quantum\n"), readme.indexOf("\n## The proof\n"));
-    expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts uses ${f.tlsGroup}`);
+    expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} workers.dev hosts uses ${f.tlsGroup}`);
     expect(block).toContain(`audit checkpoints carry ${f.schemeWords.replace(" + ", " and ")} signatures, both must verify`);
     expect(block).toContain(`Since 4 December a money row's intent is hybrid too (${f.intent.replace(" + ", " and ")}). Still classical: the passkeys (${f.passkey}); nothing here is quantum-proof.`);
     for (const h of [...block.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!).filter((x) => !x.startsWith("http"))) expect({ h, there: there(h) }).toEqual({ h, there: true });

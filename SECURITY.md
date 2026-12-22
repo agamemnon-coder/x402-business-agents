@@ -18,7 +18,7 @@
 
 <!-- Purser Security: the wide shield, the figures, the globe, the architecture, the six cards (scripts/page-heroes/security.ts) -->
 
-<a href="https://purseragent.com/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-wide-dark.svg"><img src="docs/assets/pages/security-shield-wide-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
+<a href="https://purseragent.com/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-wide-dark.svg"><img src="docs/assets/pages/security-shield-wide-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both workers.dev hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
 
 **Purser Security · new in [v1.8.0](docs/releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 51 assets · 53 of 53 attacks stopped before money moved (test money only)
 
