@@ -51,6 +51,7 @@ import { PASSPORTS_JS } from "./consolePassports.js";
 import { EXIT_CSS, EXIT_JS } from "./consoleExit.js";
 import { REGISTER_JS } from "./consoleRegister.js";
 import { PQ_JS } from "./consolePq.js";
+import { AGREEMENT_CSS, AGREEMENT_JS } from "./consoleAgreement.js";
 import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
 import { FIX_CSS, FIX_JS } from "./consoleFix.js";
 import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
@@ -696,7 +697,8 @@ async function signIn(slug,status){
   S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||slug};save(S);ME=null;
 }
 // Lost a passkey, or a new phone (production walkthrough, 3 Dec): what exists, in plain words, and no new way in: a synced
-// passkey, an owner's new invite, the platform's recovery by two admins (cloud/src/recovery.ts), a second key beforehand.
+// passkey, an owner's new invite, and that the platform's recovery needs two admins
+// (cloud/src/recovery.ts) while there is one (22 Dec 2026: a second one changes cs.lost.platform and cs.cont.w.one_approver).
 function lostPasskey(){
   const contact=pilotLink(t('cs.lost.contact'));
   return el('details','lost',[el('summary','',t('cs.lost.short')),el('p','lq',t('cs.lost.q')),el('p','',t('cs.lost.sync')),el('p','',t('cs.lost.owner')),
@@ -813,16 +815,18 @@ function startView(q){
   async function stage3(){
     draw(3);status.replaceChildren();siKeep=null;const lb=$('.si-lang');if(lb)lb.remove();
     ME=null;const m=await me();
-    const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
+    // 22 Dec 2026: a second way in, asked for here, while the owner can still sign in (cs.lost.platform says why).
+    const sa=el('a','btn',t('cs.second.go'));sa.href='#/settings?at=people';const second=el('div','w5',[el('h3','',t('cs.second.h')),el('p','sub',t('cs.second.p')),sa]);second.id='second-way';
+    const inbox=m.inbox?agMail(m):note(agClosed(m)?agGate(m,'g_page'):t('cs.inbox_later'));
     // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
     if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
       // What to do first (16 Dec 2026; four short lines and one button since the pilot walk of 22 Dec): nothing is done for them.
       const w5link=(n)=>el('li','',t('cs.w5.'+n));
       const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[1,2,3,4].map((n)=>w5link(n)))]);w5.id='first-5';
-      stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
+      stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,second,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
-    stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),
+    stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),second,
       el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);
     make.onclick=async()=>{make.disabled=true;try{sync=await api('/v1/keys',{method:'POST',body:{name:t('cs.runner_key_name'),scopes:['sync'],expires_in_days:90}});
       out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.run_this'),
@@ -1112,7 +1116,7 @@ async function invoicesView(q,embed){
   // Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov).
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
   // With an engine: the panel "At work" for everyone, the upload for who may upload (an owner, the AP clerk).
-  const eng=await engineStatus();const may=eng?(await me()).scopes:[],write=may.includes('admin'),files=write||may.includes('ap');if(!live())return;
+  const eng=await engineStatus();const mine=await me();const may=eng?mine.scopes:[],write=may.includes('admin'),files=write||may.includes('ap');if(!live())return;
   // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
   // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
   // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
@@ -1161,7 +1165,7 @@ async function invoicesView(q,embed){
     for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;// To sign, held, ready, paid and rejected add up to all; the older groups open where a link names them.
       if(k!=='all'&&!n||['act','blocked','open'].includes(k)&&filter!==k)continue;const b=el('button','chip',[label||td('f_'+k),' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)?agw('g_after'):files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
@@ -1222,7 +1226,7 @@ async function invoicesView(q,embed){
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
   wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
-  const nodes=[embed?null:head(t('nav.invoices'),files?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),files?uploadRow({filed:reload}):null,wrap,
+  const nodes=[embed?null:head(t('nav.invoices'),files?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files?uploadRow({filed:reload}):null,wrap,
     // The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for.
     write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
@@ -2165,7 +2169,7 @@ async function settingsView(q){
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
-    settingsRow(t('cs.inbox'),m.inbox?t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),fwd,langCo,langCoMsg]);
+    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await identitiesCard(m).catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await sessionsCard().catch(()=>null):null;
   // 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
@@ -2478,7 +2482,7 @@ function platformView(){
       // One platform action, with this admin's passkey step-up when the API asks for it; its answer, or its words as an error.
       const opsCall=async(path,body)=>{let {r,j}=await adminCall(path,body);
         if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall(path,body))}
-        if(!r.ok)throw new Error(j.error||r.statusText);return j};
+        if(!r.ok)throw Object.assign(new Error(j.error||r.statusText),{code:j.code});return j};
       const draw=async(j,made)=>{
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
       const fees=sum(tt.fees);
@@ -2488,8 +2492,8 @@ function platformView(){
       const mainCur=Object.entries(tt.payouts||{}).sort((x,y)=>toCents(y[1])-toCents(x[1]))[0];const maxP=mainCur?Math.max(...cs.map(c=>toCents((c.payouts.totals||{})[mainCur[0]]))):0;
       const tbl=el('table','table pft',[el('thead','',[el('tr','',[el('th','',t('cs.pf.company')),el('th','',t('cs.pf.account')),el('th','',t('cs.pf.payouts')),el('th','r',t('cs.pf.fees')),el('th','',t('cs.pf.last_push'))])])]);const tb=el('tbody','');
       for(const c of cs){const aw=c.airwallex;const pc=mainCur?toCents((c.payouts.totals||{})[mainCur[0]]):0;
-        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?opsPilot(c,opsCall):null])]),
-          el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':aw.status==='refused'?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
+        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?opsPilot(c,opsCall):null,agreementCell(c,opsCall)])]),
+          el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':['refused','closed'].includes(aw.status)?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
           lab(el('td','pay',[el('span','pv',[el('b','num',sum(c.payouts.totals)||'–'),el('span','sub',[t('cs.pf.paid',{n:c.payouts.count}),c.waiting?' · '+t('cs.pf.waiting',{n:c.waiting}):''])]),mainCur?meter(pc,maxP):null]),t('cs.pf.payouts')),
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]));
         // Its start link while nobody started it, and a pilot's limits (./consolePilotOps.ts).
@@ -2884,11 +2888,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + OPS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2904,7 +2908,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

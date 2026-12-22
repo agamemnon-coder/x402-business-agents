@@ -17,8 +17,9 @@
 | **Twilio** (WhatsApp) | An approval alert's phone number and message, opt-in | United States | [data-inventory.md](data-inventory.md#subprocessors-the-code-calls), [transfers.md](../compliance/transfers.md#per-provider) |
 | **Airwallex** | Suppliers' names and bank details (beneficiaries), payouts, conversions; a company's account opening | **Not documented**: "Sandbox today"; "the production region is not documented in this repository" | [data-inventory.md](data-inventory.md#subprocessors-the-code-calls), [transfers.md](../compliance/transfers.md#per-provider) |
 
-Outside the EU: Anthropic, Resend and Twilio are in the United States, and no transfer mechanism is in place or recorded
-for any of them ([transfers.md](../compliance/transfers.md); [owner-checklist.md](owner-checklist.md), item 5). The other
+Outside the EU: Anthropic, Resend and Twilio are in the United States. The transfer mechanism their own terms name is
+recorded, read on 22 December 2026; no lawyer has read it yet, and which terms Purser's accounts are under is not confirmed
+([transfers.md](../compliance/transfers.md); [owner-checklist.md](owner-checklist.md), item 5). The other
 processors the code calls (the bookkeeping packages, sign-in providers, chat tools and Alta's public testnet) and their
 locations are in the [data inventory](data-inventory.md#subprocessors-the-code-calls) and the
 [third-party register](../compliance/third-parties.md).

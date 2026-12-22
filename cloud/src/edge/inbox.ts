@@ -25,6 +25,7 @@ import { slugOf } from "../mail.js";
 import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
 import { PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
+import { isGateRefusal, ownInvoicesRefusal } from "../pilotAgreement.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
 /** The Queue binding's producer side, as used here. */
@@ -47,18 +48,33 @@ export async function enqueueMail(sql: Sql, queue: MailQueue, a: { to: string; d
 
 /**
  * The daily job: e-mail still queued an hour after it came is put on the queue again (a send that failed after the
- * e-mail was stored, a message the queue lost). Safe: a row that is no longer queued is left alone by fileMail.
+ * e-mail was stored, a message the queue lost, or e-mail that waited for the company's agreement to be recorded). Safe:
+ * a row that is no longer queued is left alone by fileMail. A company whose own invoices are still refused
+ * (../pilotAgreement.ts) is passed over, so its waiting e-mail never takes another company's place in the day's `max`. One
+ * whose record cannot be read, or whose message the queue does not take, waits for the next day; the others go on.
  */
 export async function requeueWaitingMail(sql: Sql, queue: MailQueue, now: Date, max = 200): Promise<number> {
-  const rows = await sql.all<{ tenant_id: string; id: string }>(
-    `SELECT m.tenant_id, m.id FROM inbound_mail m JOIN tenants t ON t.id = m.tenant_id
+  const before = new Date(now.getTime() - 3_600_000).toISOString();
+  const waiting = await sql.all<{ tenant_id: string }>(
+    `SELECT m.tenant_id FROM inbound_mail m JOIN tenants t ON t.id = m.tenant_id
      WHERE m.status = 'queued' AND m.received_at < ? AND t.closed_at IS NULL AND m.tenant_id NOT LIKE 't\\_try\\_%' ESCAPE '\\'
-     ORDER BY m.received_at LIMIT ?`, [new Date(now.getTime() - 3_600_000).toISOString(), max]);
-  for (const r of rows) await queue.send({ tenant_id: r.tenant_id, mail_id: r.id });
-  return rows.length;
+     GROUP BY m.tenant_id ORDER BY MIN(m.received_at)`, [before]);
+  let sent = 0;
+  for (const { tenant_id } of waiting) {
+    if (sent >= max) break;
+    try {
+      if (await ownInvoicesRefusal(sql, tenant_id, now)) continue;
+      const rows = await sql.all<{ id: string }>("SELECT id FROM inbound_mail WHERE tenant_id = ? AND status = 'queued' AND received_at < ? ORDER BY received_at LIMIT ?", [tenant_id, before, max - sent]);
+      for (const r of rows) { await queue.send({ tenant_id, mail_id: r.id }); sent += 1; }
+    } catch (e) {
+      logEvent("error", "inbox_requeue_company_failed", { tenant: tenant_id, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+    }
+  }
+  return sent;
 }
 
-export type Filed = { outcome: "filed" | "refused" | "skipped"; note: string } | { outcome: "retry"; note: string };
+/** "waiting": not taken in yet, and the row still waits: the company's agreement is not recorded (../pilotAgreement.ts). */
+export type Filed = { outcome: "filed" | "refused" | "skipped" | "waiting"; note: string } | { outcome: "retry"; note: string };
 
 /** One queued e-mail into the company's engine; the answer says whether the queue should try it again. */
 /** The most attachments one e-mail files (src/ap/inbox.ts MAX_EMAIL_ATTACHMENTS; test/pilot-sandbox.test.ts keeps them equal). */
@@ -85,6 +101,9 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     let intake: (() => Promise<void>) | null = null;
     try { intake = await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) {
       if (!(q instanceof PilotRefused)) throw q;
+      // The sender was told this e-mail arrived, and what is missing is a record of Purser's: it stays waiting, off the
+      // queue, until the daily job finds the record made (requeueWaitingMail).
+      if (isGateRefusal(q)) return { outcome: "waiting", note: q.message };
       // Marked as the quota's (../pilot.ts QUOTA_MAIL_NOTE): the pilot's pages count these and say so to the company.
       await mark("refused", `${q.code === "invoice_quota" ? QUOTA_MAIL_NOTE : ""}${q.message}`);
       return { outcome: "refused", note: q.message };

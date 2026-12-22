@@ -96,9 +96,13 @@ describe("/subprocessors, from the third-party register", () => {
       expect(t).toContain(r.where);
       expect(t).toContain(TRANSFER_WORDS[r.transfer]);
     }
-    expect(t).toContain("26 November 2026"); // register.as_of
-    expect(register.as_of).toBe("2026-11-26");
-    expect(t).toMatch(/No data processing agreement with any of them is recorded yet/);
+    expect(t).toContain("22 December 2026"); // register.as_of
+    expect(register.as_of).toBe("2026-12-22");
+    expect(t).toMatch(/No data processing agreement that Purser signed with any of them is recorded yet/);
+    // A recorded mechanism is said with where it comes from, never as Purser's own contract; the rest say that none is recorded.
+    expect(t).toMatch(/Recorded from its own terms: EU standard contractual clauses/);
+    expect(t).toMatch(/For Anthropic, Cloudflare, Resend, Twilio the transfer basis that their own standard terms name is recorded/);
+    expect(t).toMatch(/not a lawyer's opinion/);
   });
   it("follows the register: a provider added there appears on the page", () => {
     const anthropic = register.providers.find((p) => p.id === "anthropic")!;

@@ -71,7 +71,7 @@ export const LAYERS: readonly LayerDef[] = [
   },
   {
     id: "identity", name: "Identity and access",
-    defends: "Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a sign-in can never be replayed as an approval; four eyes means two people; platform admins step up with a passkey and two admins approve a recovery.",
+    defends: "Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a sign-in can never be replayed as an approval; four eyes means two people; platform admins step up with a passkey, and a recovery needs two of them (there is one today, so none can be made yet).",
     sensors: ["access"],
     enforcedBy: ["cloud/src/adminPasskeys.ts#adminPasskeyGate", "cloud/src/adminPasskeys.ts#adminStepUp", "src/policy/approvals.ts#decide", "cloud/src/recovery.ts#cancelRecovery"],
     refusalTests: ["test/cloud-admin-passkeys.test.ts", "test/cloud-recovery-two-admins.test.ts", "test/cloud-sessions.test.ts", "test/passkey-failures.test.ts"],

@@ -19,7 +19,7 @@ export interface TrustAnswer { id: string; icon: string; q: string; a: string; l
 
 export const TRUST_ANSWERS: readonly TrustAnswer[] = [
   { id: "where", icon: "globe", q: "Where is our data stored?",
-    a: "In the EU. Purser Cloud keeps a company's books in its database in western Europe and its documents in a store under EU jurisdiction (Cloudflare D1 and R2). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
+    a: "In the EU. Purser Cloud keeps a company's books and documents in one database under EU jurisdiction (Cloudflare D1). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
     links: [["/privacy#where", "Where data lives"], [doc("docs/privacy/data-inventory.md"), "The data inventory"]] },
   { id: "ai-train", icon: "sparkles", q: "Does the AI train on our invoices?",
     a: "No. Purser reads invoices with Claude through Anthropic's API, which does not train models on them without permission. Anthropic deletes what it receives and answers within 30 days, except content its safety systems flag (up to two years) or what the law requires. The invoice text does pass through Anthropic in the United States while it is read: see the open points below.",
@@ -46,7 +46,7 @@ export const TRUST_ANSWERS: readonly TrustAnswer[] = [
 
 /** What is not done yet, said plainly; each line is a gap the compliance records also show. */
 export const TRUST_OPEN: readonly string[] = [
-  "No GDPR Chapter V transfer mechanism is recorded yet for the services outside the EU, Anthropic included (docs/compliance/transfers.md).",
+  "For Anthropic, Cloudflare, Resend and Twilio we recorded the transfer basis their own terms name. The assessment for Anthropic is a draft no lawyer has read, and most other services are not recorded yet (docs/compliance/transfers.md).",
   "Claude does not run through an EU region yet.",
   "The DPA and these answers have not been reviewed by a lawyer.",
   "No ISO 27001 or SOC 2 certification: the controls are mapped, not audited.",

@@ -239,7 +239,7 @@ export interface EngineApi {
   /** A signed-in person corrects what was read from an invoice, or types what could not be read (src/engine/host.ts correctInvoice). */
   correctInvoice(a: { person: string; user?: string; invoice_id: string; fields: CorrectionFields }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** A signed-in person asks for a document nobody could read to be read again (src/engine/host.ts readInvoiceAgain). */
-  readInvoiceAgain(a: { person: string; user?: string; invoice_id: string }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string }>;
+  readInvoiceAgain(a: { person: string; user?: string; invoice_id: string; own_closed?: boolean }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string; own_closed?: true }>;
   /** A signed-in owner asks the payee's bank again after a no match (src/engine/host.ts askPayeeBank). */
   askPayeeBank(a: { person: string; beneficiary_id: string; iban: string }): Promise<{ ok: true; check_id: string; result: string; matched_name: string | null } | { ok: false; reason: string }>;
   /** The payees on file and what each payee's bank last said about its account (src/engine/host.ts payees). */
@@ -331,7 +331,7 @@ export interface EngineApi {
    * changes nothing. A statement it cannot read, or of another account, comes back refused. `by`: the caller (a person
    * or a key of this company), named on every audit row.
    */
-  importBankStatement(xml: string, by: ImportBy): Promise<ImportResult>;
+  importBankStatement(xml: string, by: ImportBy, onlyWithFile?: boolean): Promise<ImportResult>;
   /**
    * Key transparency (4 Dec; src/keylog, docs/security/key-transparency.md): the company's approver-key log as the
    * engine verified it (state off without the cloud's log secret): every key it holds with whether it can approve,

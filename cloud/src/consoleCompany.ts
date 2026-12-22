@@ -211,7 +211,7 @@ async function companyView(){
   const svc=[];
   svc.push(el('a','co-svc',[el('span','co-svm',ic('landmark')),el('span','',[el('b','','Airwallex'),el('span','sub',m.demo?cw('awx_demo'):aw?tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none'))])]));svc[0].href='#/airwallex';
   if(CONN.claude){const a=el('a','co-svc',[el('span','co-svm',ic('sparkles')),el('span','',[el('b','',cw('claude')+' (MCP)'),el('span','sub',CONN.claude.demo?cw('cl_demo'):CONN.claude.live===1?cw('cl_tokens_1'):cw('cl_tokens',{n:CONN.claude.live}))])]);a.href='#/claude';svc.push(a)}
-  if(m.inbox){const a=el('a','co-svc',[el('span','co-svm',ic('mail')),el('span','',[el('b','',t('cs.inbox')),el('span','sub mono',m.inbox)])]);a.href='#/settings';svc.push(a)}
+  if(m.inbox&&!agClosed(m)){const a=el('a','co-svc',[el('span','co-svm',ic('mail')),el('span','',[el('b','',t('cs.inbox')),el('span','sub mono',m.inbox)])]);a.href='#/settings';svc.push(a)}
   const conn=el('section','card dcard rise co-conn',[el('div','dh',[el('h2','',cw('conn_h'))]),el('div','co-svcs',svc)]);
   cardLink(conn,'#/connections',cw('conn_manage'));
   const hero=el('div','co-hero',[el('span','co-big',coName(name).charAt(0).toUpperCase()),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),

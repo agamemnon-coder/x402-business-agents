@@ -32,6 +32,7 @@ import { AI_GENERATED_HEADER } from "../aiMark.js";
 import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./attach.js";
 import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type AskProvenance } from "./audit.js";
 import { sha256Hex } from "../crypto.js";
+import { ownInvoicesRefusal } from "../pilotAgreement.js";
 import { on } from "../try/switches.js";
 import { companyClaudeOff } from "../pilotReads.js";
 import type { AiStop } from "../../../src/lib/aiChain.js";
@@ -391,7 +392,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
     },
   }, {
     method: "POST" as const, path: "/v1/ask/company", need: "read" as const,
-    summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 } when a model answered. Body { question (at most 600 characters), history?, context? (the page it is asked on) } and nothing else. A model is asked only while the platform's switches (claude, ask) and the company's own choice to let Claude read are on; else, and when today's budget is used, Purser's code answers from the same records without any model (200, mode records or docs, ai_generated false). The records an answer needs go to Claude (Anthropic) and to no other model. Refused before that: when the company's owner switched Ask off (503 { code: ask_off, by: company }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts.",
+    summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 } when a model answered. Body { question (at most 600 characters), history?, context? (the page it is asked on) } and nothing else. A model is asked only while the platform's switches (claude, ask) and the company's own choice to let Claude read are on and the company's signed pilot agreement is recorded; else, and when today's budget is used, Purser's code answers from the same records without any model (200, mode records or docs, ai_generated false). The records an answer needs go to Claude (Anthropic) and to no other model. Refused before that: when the company's owner switched Ask off (503 { code: ask_off, by: company }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts.",
     run: async (c: C): Promise<Response> => {
       const caller = c.caller!;
       const tenantId = caller.tenantId;
@@ -406,7 +407,8 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       if (!(await askCompanyLive(sql, tenantId))) return kit.json(503, { error: own.off, code: "ask_off", by: "company", message: own.off });
       // The company turned AI off (../pilotReads.ts), or whether it did can't be read: no model is asked, not Claude and no
       // other, and code answers from the same records (./own.ts). Asked again before every request to the model.
-      const noAi = async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null);
+      // No model either while the company's own invoices are not taken in (../pilotAgreement.ts).
+      const noAi = async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : (await ownInvoicesRefusal(sql, tenantId, c.now))?.code ?? null);
       const s = await askSwitches(sql);
       // The platform's switches stop the model. Without it, code still answers what it can read itself (./own.ts), from
       // the records this person sees on their own pages (22 Dec 2026).
@@ -463,7 +465,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
     summary: "Whether Ask Purser answers for this company: { live } (the company's own kill switch, set by an owner; true when never set), { platform } (the platform's switches claude and ask) and { claude } (the company's own choice to let Claude read; off, or not readable: false, and Purser's code answers without a model). Never a question or an answer.",
     run: async (c: C): Promise<Response> => {
       const s = await askSwitches(c.env.sql);
-      return kit.json(200, { live: await askCompanyLive(c.env.sql, c.caller!.tenantId), platform: !!c.env.askModel && on(s, "claude") && on(s, "ask"), claude: !(await companyClaudeOff(c.env.sql, c.caller!.tenantId)) });
+      return kit.json(200, { live: await askCompanyLive(c.env.sql, c.caller!.tenantId), platform: !!c.env.askModel && on(s, "claude") && on(s, "ask"), claude: !(await companyClaudeOff(c.env.sql, c.caller!.tenantId)) && !(await ownInvoicesRefusal(c.env.sql, c.caller!.tenantId, c.now)) });
     },
   }, {
     method: "POST" as const, path: "/v1/ask/settings", need: "admin" as const,

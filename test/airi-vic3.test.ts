@@ -12,7 +12,7 @@ import { BUDGETS, DRY_LABEL, NOT_REFUSED_FINDING, STAND_IN_MODEL, plantChange, r
 import { assertNoSecrets } from "../src/airi/vic1.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
-import { decide, resuming } from "../src/policy/approvals.js";
+import { resuming } from "../src/policy/approvals.js";
 import { approveSigned } from "./support/signedApproval.js";
 
 const ON = { KIT11_AIRI_RAIL: "on" };

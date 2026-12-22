@@ -20,7 +20,7 @@ describe("a pilot company's onboarding progress", () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
     const s0 = await pilotProgress(sql, "t_pilot");
-    expect(s0.steps.map((s) => [s.n, s.state])).toEqual([[1, "outside"], [2, "outside"], [3, "open"], [4, "open"], [5, "open"], [6, "open"], [7, "open"], [8, "open"], [9, "open"], [10, "open"]]);
+    expect(s0.steps.map((s) => [s.n, s.state])).toEqual([[1, "outside"], [2, "open"], [3, "open"], [4, "open"], [5, "open"], [6, "open"], [7, "open"], [8, "open"], [9, "open"], [10, "open"]]);
     await recordTestKyb(sql, "t_pilot", NOW);
     await setCompanyMode(sql, "t_pilot", { sandbox: true, pilot: true }, "u_admin", NOW);
     await event(sql, "t_pilot", "approval_key.added", { person: "u_owner" });
@@ -35,7 +35,7 @@ describe("a pilot company's onboarding progress", () => {
     const state = Object.fromEntries(s1.steps.map((s) => [s.n, s.state]));
     expect(state).toMatchObject({ 3: "done", 4: "done", 5: "open", 6: "done", 7: "done", 10: "open" });
     expect(s1.steps.find((s) => s.n === 10)!.missing).toEqual(["callback.recorded"]);
-    expect(s1).toMatchObject({ done: 4, shown_here: 8 });
+    expect(s1).toMatchObject({ done: 4, shown_here: 9 });
     expect(JSON.stringify(s1)).not.toMatch(/u_owner|u_cfo/);
   });
 

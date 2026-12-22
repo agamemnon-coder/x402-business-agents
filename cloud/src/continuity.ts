@@ -61,7 +61,7 @@ export function continuityOf(people: ContinuityPerson[], keys: ContinuityKey[], 
   const who = o.hasCfo ? "a second CFO" : "a second owner";
   if (ready.length === 0) warnings.push({ code: "no_approver", message: "Nobody can approve payments right now: no one who may approve holds an approval key past its cooling-off." });
   else if (ready.length === 1) warnings.push({ code: "one_approver", person: ready[0]!.person, name: ready[0]!.name,
-    message: `Only ${ready[0]!.name} can approve payments. If their passkey breaks, or they leave or cannot be reached, nothing is approved until a recovery by two platform admins, which takes days. Add a deputy approver: ${who} with an approval passkey of their own.` });
+    message: `Only ${ready[0]!.name} can approve payments. If their passkey breaks, or they leave or cannot be reached, nothing is approved until someone else has an approval key, which takes days. If ${ready[0]!.name} is also the only owner, Purser cannot restore access today: that needs two Purser admins, and there is one. Add a deputy approver: ${who} with an approval passkey of their own.` });
   for (const a of approvers) {
     if (a.ready_keys === 0 && a.cooling_keys === 0) warnings.push({ code: "no_key", person: a.person, name: a.name, message: `${a.name} may approve but holds no approval key yet.` });
     else if (a.ready_keys === 0) warnings.push({ code: "cooling_only", person: a.person, name: a.name, until: a.cooling_until!, message: `${a.name}'s only approval key is in its cooling-off until ${stamp(a.cooling_until!)}: they approve nothing before then.` });

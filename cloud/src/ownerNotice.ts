@@ -95,6 +95,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
+  "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
   "pilot.ending": "Your Purser pilot ends soon",
   "pilot.ended": "Your Purser pilot has ended",

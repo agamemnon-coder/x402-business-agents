@@ -154,7 +154,7 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
   it("gives the rights, objection under Art. 21 included, and the Autoriteit Persoonsgegevens", () => {
     for (const s of ["Art. 15", "Art. 16", "Art. 17", "Art. 18", "Objection (Art. 21)", "Autoriteit Persoonsgegevens"]) expect(said, s).toContain(s);
     expect(all).toContain(`href="${AP_URL}"`);
-    expect(said).toContain("no Chapter V safeguard recorded yet");
+    expect(said).toContain("our assessment of that transfer is a draft no lawyer has read yet");
   });
 
   it("says no tracking cookie, names the one cookieless page count, and the site's pages set no cookie", () => {

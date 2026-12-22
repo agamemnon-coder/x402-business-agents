@@ -427,6 +427,7 @@ export const PURGE_BY_TENANT_COLUMN = ["awx_act_spend"] as const;
 export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
   legal_holds: "a hold outlives nothing: while it is set the purge passes the company by; the platform releases it, and the row goes then",
   pilot_kyb: "the business identity check has its own retention, to 31 December of the seventh year after the check (keep_until), deleted by the daily job (pruneKyb)",
+  pilot_agreement: "the signed agreement's record has its own retention, to 31 December of the seventh year after it was recorded (keep_until), deleted by the daily job once the company is closed (pruneAgreements)",
   security_log: "the platform's own security log, kept a year by a database trigger and pruned by the daily job (pruneSecurityLog), never per company",
   pilot_end: "the days an ended pilot was told, closed and deleted, and the receipt its owners check the deletion with: no name, address or figure of the company; it is the proof of the purge",
   try_companies: "a test company's record (the demo, the pilot in 5 minutes): its data wiped by their own sweep at its end, 24 hours for the demo and up to 7 days for a pilot in 5 minutes (sweepTry); the record stays, marked wiped; never a real company",
@@ -436,10 +437,10 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
 /**
  * The company's own records outside TenantDb that its export carries too (GET /v1/export and the staged export), beside
  * TENANT_TABLES: what Sentinel Guard did and found, the nightly autopilot's digests, the owners' monthly digests, the agents' cards and their
- * approved actions, the revoked approval keys, the files made for its own bank (ids and times), and the business identity check (its signatory's name). Each may not
+ * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops"] as const;
+export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the
@@ -449,6 +450,8 @@ export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_
  */
 export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_TABLES)[number], readonly string[]>>> = {
   pilot_kyb: ["tenant_id", "company_name", "registration_number", "country", "signatory_name", "signatory_email_domain", "company_domain"],
+  // What the company signed and who signed for it; who at Purser recorded it is Purser's own.
+  pilot_agreement: ["tenant_id", "version", "signed_on", "signatory_name", "signatory_role", "recorded_at"],
 };
 
 /** One extra table's rows for the company's export, or none when the table was never made. */

@@ -363,7 +363,12 @@ describe("a file nobody could read", () => {
     const inv = await e.scan();
     const still = await e.host.readInvoiceAgain({ person: PERSON, invoice_id: inv.id });
     expect(still).toMatchObject({ ok: true, read: false, invoice: { id: inv.id, fix: { unread: true } } });
+    // Before the company's agreement is recorded (docs/pilot/agreement-gate.md) its own document goes to no model again.
+    const rows = () => (e.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.read_again_asked'").get() as { n: number }).n, was = rows();
     scan.on = true;
+    expect(await e.host.readInvoiceAgain({ person: PERSON, invoice_id: inv.id, own_closed: true })).toMatchObject({ ok: false, own_closed: true });
+    expect(rows()).toBe(was);
+    expect(row(e.db, inv.id).doc_kind).toBe("unread");
     const now = await e.host.readInvoiceAgain({ person: PERSON, invoice_id: inv.id });
     expect(now).toMatchObject({ ok: true, read: true, invoice: { id: inv.id, invoice_no: "BTX-2026-55", total: "119.00", payable: false } });
     expect((e.db.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n).toBe(1);

@@ -66,8 +66,7 @@ flowchart LR
     R["Its runner<br/>(own machine)"]
   end
   subgraph PC["Purser Cloud (Purser, processor)"]
-    D1[("D1, western Europe<br/>every company's rows,<br/>scoped by tenant_id")]
-    R2[("R2, EU jurisdiction<br/>documents, e-mails")]
+    D1[("D1, EU jurisdiction<br/>every company's rows, scoped<br/>by tenant_id; documents, e-mails")]
     DO[("Durable Objects<br/>each company's engine;<br/>EU since 30 Nov")]
   end
   S -->|"passkey sign-in<br/>and approvals"| PC
@@ -79,10 +78,10 @@ flowchart LR
 
 | Element | What |
 |---|---|
-| **Multi-tenant books** | One D1 database for every company; each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in R2 under the company's prefix |
+| **Multi-tenant books** | One D1 database for every company; each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in the same database under the company's prefix, while there is no R2 bucket ([cloud/src/blobsSql.ts](../../cloud/src/blobsSql.ts)) |
 | **Passkeys** | Sign-in and payment approvals: the public key, its counter, signatures over the SHA-256 of the exact terms, a label (often the person's name) |
 | **Alert channels** | When a payment waits: e-mail (Resend), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
-| **US transfers** | Anthropic (invoice reading, the agents, reviews, Ask Purser), Resend and Twilio (alerts): no Chapter V safeguard recorded ([transfers.md](transfers.md)) |
+| **US transfers** | Anthropic (invoice reading, the agents, reviews, Ask Purser), Resend and Twilio (alerts): what their own terms name is recorded (22 December 2026), not confirmed for Purser's accounts ([transfers.md](transfers.md)) |
 | **The public chain** | Agent payments on Alta's public testnet: addresses, amounts and hashes, copied to every node, never erasable |
 | **People** | The companies' staff; suppliers and customers who are sole traders, and their contacts; people named as alert targets; for Purser's own activities, visitors and people who write to Purser |
 
@@ -99,7 +98,7 @@ why it is there and how it is protected. Read from `main` at v1.8.1 and the ASVS
 | The person's acceptance of the privacy notice, its version and time (staff) | D1 `security_events`, kind `privacy.accepted` (`cloud/src/app.ts`, since 5 Dec) | Proof of opt-in consent before use (ASVS V8.3.3) | Tenant-scoped, read by the company's owners | With the company's security log |
 | Security events: actor, network address, route (staff, visitors) | D1 `security_events`, `security_log` (`cloud/src/securityLog.ts`, `securityAudit.ts`) | Detecting attacks and misuse | Append-only; the person whose own passkey changed is told (since 5 Dec) | The security log's retention ([retention.md](../privacy/retention.md)) |
 | Books: suppliers, customers (sole traders among them), bank details, invoices, payments | D1 `vendors`, `invoices`, `payments`, `transactions`, ledger tables (`cloud/src/sync.ts`) | Bookkeeping and payment approval | Tenant-scoped; encrypted at rest by Cloudflare (recorded, [at-rest-platform-2026-12-05.json](../evidence/at-rest-platform-2026-12-05.json)); on the runner only on an encrypted volume (`src/ops/startGate.ts`) | Seven years while the company uses Purser; 30 days after it leaves |
-| Documents and e-mails (supplier staff named in them) | D1 (or R2 where bound) under `t/<tenant>/` (`cloud/src/sync.ts`, `cloud/src/mail.ts`) and the company's Durable Object | The source of each booking | Since 22 December encrypted by Purser under the company's own key (`cloud/src/sealedFiles.ts`), not end to end; scanned for malicious content before storage (`src/lib/fileScan.ts`, since 5 Dec); served as downloads only | As the books |
+| Documents and e-mails (supplier staff named in them) | D1, or R2 once a bucket is bound, under `t/<tenant>/` (`cloud/src/sync.ts`, `cloud/src/mail.ts`) and the company's Durable Object | The source of each booking | Since 22 December encrypted by Purser under the company's own key (`cloud/src/sealedFiles.ts`), not end to end; scanned for malicious content before storage (`src/lib/fileScan.ts`, since 5 Dec); served as downloads only | As the books |
 | Alert targets: phone numbers, e-mail addresses, chat hooks (staff, named recipients) | D1 `alert_targets`, `chat_hooks`, `webhooks` | Telling people a payment waits | Sealed at rest, bound to their row (`cloud/src/sealedFields.ts`) | Until removed |
 | Request logs (visitors, staff) | Workers Logs | Operating the service | The route's pattern only, never a URL or a body (`cloud/src/app.ts`); the site Worker's line the method, path, status and time, nothing of the visitor (`worker/src/requestLine.ts`); no invocation logs in any Worker since 21 December 2026 (no URL query, header or `request.cf` location) | At most 7 days (Cloudflare's documented maximum; the plan's own period to be confirmed) |
 | A pilot request, and the form's sign-in (people asking for a pilot; Purser controls) | The site Worker's Durable Object, "pilot" instance (`worker/src/pilotDesk.ts`, `worker/src/pilotSignin.ts`) | Answering the request | Only the provider's name kept from a sign-in, never a token; no model reads it; erasure and export on request (`POST /api/pilot-requests/subject`) | 12 months; a sample invoice 90 days at most |
@@ -129,7 +128,7 @@ companies.
 | 1 | **One company sees another's data** (a query without its tenant scope) | Low | High | Cloudflare's rate limit per address before any read (since 5 Dec); Every table carries `tenant_id`; `TenantDb` scopes every read and write; offboarding and purge tests hold another company's rows and objects byte for byte | Low |
 | 2 | **An approval forged or replayed** (a person "approves" what they did not see) | Low | High | Passkey signature over the hash of the exact terms; counters; step-up for sensitive changes; no biometric leaves the device | Low |
 | 3 | **An alert reaches the wrong person or leaks a payment's details** (a mistyped number, a shared channel) | Medium | Medium | Only owners set targets, after a passkey check; targets sealed at rest and masked in the API; the message holds amount, payee and link, nothing that approves; a removed target is told | Medium |
-| 4 | **Personal data in the United States without a safeguard** (Anthropic, Resend, Twilio) | High (it happens on every use) | Medium | Minimisation before sending; Ask Purser tells the visitor; Claude is off for a company unless switched on | **High until a Chapter V mechanism is recorded** ([templates/tia.md](templates/tia.md)) |
+| 4 | **Personal data in the United States on a safeguard that no lawyer has read** (Anthropic, Resend, Twilio) | High (it happens on every use) | Medium | Minimisation before sending; Ask Purser tells the visitor; no invoice of a company's own comes in before its signed agreement is recorded ([agreement-gate.md](../pilot/agreement-gate.md)); from then on Claude is on, and in a pilot company the owner or CFO can turn it off | **High until the owner confirms the terms and a lawyer has read the [draft assessment](templates/tia-anthropic.md)** |
 | 5 | **A person's data on the public chain for good** | Low | High | The [invariant below](#the-public-chain): addresses of companies and agents only; never a name or contact | Low for addresses Purser creates; medium for a counterparty's own |
 | 6 | **Books kept longer than needed** after a company leaves | Low (since 30 Nov) | Medium | 30-day grace period, then deletion; the archive only on the company's recorded instruction | Low |
 | 7 | **The platform account is compromised** (the Cloudflare account, the admin token) | Low | High | Owner accounts on passkeys only, checked where an API allows it ([owner-accounts.md](../security/owner-accounts.md)); the security configuration's integrity manifest ([config-integrity.json](../security/config-integrity.json)); Sealed secrets need the Worker's key too; the admin token kept only as its SHA-256; owner recovery needs two platform admins; break-glass in [backup-and-restore.md](../ops/backup-and-restore.md#break-glass) | Medium: one administrator today |
@@ -176,7 +175,7 @@ no Chapter V mechanism can cover it ([transfers.md](transfers.md)). The rule, in
 
 | Action | Owner | Before |
 |---|---|---|
-| Record a Chapter V mechanism for Anthropic, Resend and Twilio (DPF check or SCCs with a [TIA](templates/tia.md)), or switch them off for real data | The owner, with an adviser | Any real company's data |
+| Confirm which terms Purser's accounts with Anthropic, Resend and Twilio are under, and have a lawyer read the [draft assessment for Anthropic](templates/tia-anthropic.md), or switch them off for real data | The owner, with an adviser | Any real company's data |
 | Have this DPIA and the [legitimate-interest assessments](legitimate-interest.md) reviewed | The owner, with a privacy adviser | Any real company's data |
 | Name a deputy for incidents and breaches, or set a breach notice period one person can keep | The owner | Signing the first DPA |
 | Decide whether sole traders may take part in on-chain payments | The owner, with an adviser | Real money on a public chain |
@@ -188,8 +187,8 @@ no Chapter V mechanism can cover it ([transfers.md](transfers.md)). The rule, in
 ## Consultation and sign-off
 
 No data protection officer is appointed and no data subject was consulted. Prior consultation of the Autoriteit
-Persoonsgegevens (Art. 36) is needed if a high residual risk remains: risk 4 is high until a transfer mechanism is
-recorded, so **real data must not go to the United States recipients before then**, or the authority is consulted.
+Persoonsgegevens (Art. 36) is needed if a high residual risk remains: risk 4 is high until the transfer
+mechanism is confirmed and read by a lawyer, so **real data must not go to the United States recipients before then**, or the authority is consulted.
 
 | Signed off by | Role | Date |
 |---|---|---|

@@ -23,6 +23,7 @@ import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
+import { AGREEMENT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
 import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
@@ -290,6 +291,9 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: aanmelden met een account kan weer als het voorbij is");
+  // The agreement gate (./pilotAgreement.ts): what happened, what to do, what still works.
+  add(AGREEMENT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft je getekende pilotovereenkomst nog niet vastgelegd. Er is niets binnengekomen. Stuur de getekende overeenkomst naar je contactpersoon bij Purser, die legt hem vast; tot dan kun je met oefenfacturen werken.");
+  add(TRANSFER_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Pursers vastlegging van een dienst die ze zou verwerken is niet compleet. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot dan kun je met oefenfacturen werken.");
   for (const r of ROSTER) {
     const nl = ROSTER_NL[r.id];
     add(r.name, AGENT_NAMES_NL[r.id]);

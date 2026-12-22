@@ -19,6 +19,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { fileMail } from "../cloud/src/edge/inbox.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { testCloud } from "./support/cloud.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 import { recordTestKyb } from "./support/pilotKyb.js";
 
 const NOW = new Date("2026-12-16T10:00:00Z");
@@ -64,7 +65,7 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     const p0 = await pilotProgress(sql, "t_pilot");
     expect(p0.steps.map((s) => s.id)).toEqual([...STEP_IDS]);
     expect(p0.next).toEqual({ n: 4, id: "passkey", href: "#/settings?at=continuity" });
-    // Outside steps (an agreement, a call) and the sandbox Purser makes have no page in the console.
+    // An outside step (a call), the agreement Purser records and the sandbox Purser makes have no page in the console.
     for (const id of ["request", "agreement", "sandbox"]) expect(p0.steps.find((s) => s.id === id)!.href).toBeNull();
     // Another company's passkey is not this one's.
     await event(sql, "t_other", "approval_key.added", { person: "u_x" });
@@ -88,9 +89,13 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     await event(sql, "t_pilot", "emergency_stop.on");
     expect((await pilotProgress(sql, "t_pilot")).next!.href).toBe("#/callbacks");
     await event(sql, "t_pilot", "callback.recorded");
+    // The agreement waits on Purser, so it is named last; once recorded, nothing is left.
+    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 2, id: "agreement", href: null });
+    await recordTestAgreement(sql, "t_pilot", NOW);
     const done = await pilotProgress(sql, "t_pilot");
     expect(done.next).toBeNull();
-    expect(done).toMatchObject({ done: 8, shown_here: 8 });
+    expect(done).toMatchObject({ done: 9, shown_here: 9 });
+    expect(JSON.stringify(done)).not.toContain("Test Signatory");
     expect(JSON.stringify(done)).not.toMatch(/u_owner|u_cfo|u_x/);
   });
 

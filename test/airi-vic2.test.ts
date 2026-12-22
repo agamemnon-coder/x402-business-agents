@@ -2,7 +2,6 @@
 // network: the rail's clients are the zero-budget guards over a stand-in, and the CFO's approvals are stand-in decisions.
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
-import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { StandInAiriClient } from "../src/airi/standIn.js";
 import { decide } from "../src/policy/approvals.js";
 import { executePolicyChange } from "../src/executors/policyChange.js";

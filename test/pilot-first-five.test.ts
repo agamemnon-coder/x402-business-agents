@@ -20,6 +20,6 @@ describe("what to do first", () => {
     const html = consolePage("n", { origin: "https://app.example", rpId: "app.example", mailDomain: "", engine: true });
     expect(html).toContain("w5.id='first-5'");
     expect(html).toContain("[1,2,3,4].map((n)=>w5link(n))");
-    expect(html).toContain("m.inbox?inbox:null,w5,go,");
+    expect(html).toContain("m.inbox?inbox:null,w5,go,second,");
   });
 });

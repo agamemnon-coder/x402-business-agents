@@ -395,7 +395,7 @@ export function privacyPage(): string {
       esc("In Purser Cloud you do it yourself: download your own data (GET /v1/me/data) and correct your name (POST /v1/me/name); an owner of your company corrects your e-mail address or erases you. For your company's books, your company decides: Purser processes them for it."),
       esc(`A vulnerability: ${SECURITY_CONTACT} (security.txt).`),
       `${esc("A complaint: to the Dutch supervisory authority, the Autoriteit Persoonsgegevens.")} ${outLink(AP_URL, "autoriteitpersoonsgegevens.nl")}`,
-      esc("Outside the EEA: Ask Purser's questions go to Anthropic in the United States, with no Chapter V safeguard recorded yet; where a service's country is not recorded, the table says so."),
+      esc("Outside the EEA: Ask Purser's questions go to Anthropic in the United States, on the standard contractual clauses in Anthropic's own terms; our assessment of that transfer is a draft no lawyer has read yet. Where a service's country is not recorded, the table says so."),
       `${outLink(repoHref("docs/compliance/gdpr.md", "#purser-as-controller-art-301-and-art-13"), "The record")} ${outLink(repoHref("docs/compliance/legitimate-interest.md"), "How each interest was weighed")}`,
     ])}
     ${foldHtml("Cookies, browser storage and logs", [

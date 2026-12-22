@@ -13,6 +13,7 @@ import { endedWords, extendPilotWindow, PILOT_WINDOW, pilotWindow } from "../clo
 import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { ROUTES } from "../cloud/src/app.js";
 import { platformCompanies } from "../cloud/src/platformView.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 import { recordTestKyb } from "./support/pilotKyb.js";
 
 const START = new Date("2026-12-18T09:00:00Z");
@@ -26,6 +27,8 @@ async function pilotDb(pilot = true) {
   const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
   await set("awx_act", "on"); await set("awx_act_company_cents_day", "100000"); await set("awx_act_global_cents_day", "500000");
   if (pilot) await recordTestKyb(sql, "t_pilot_w", START);
+  // Its signed agreement is on record: without one none of its own invoices is taken in (test/pilot-agreement.test.ts).
+  await recordTestAgreement(sql, "t_pilot_w", START);
   await setCompanyMode(sql, "t_pilot_w", { sandbox: true, pilot, invoice_quota: 1_000 }, "platform:test", START);
   return sql;
 }

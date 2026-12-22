@@ -47,8 +47,8 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Where is customer data stored? | D1 placed in western Europe; documents in R2 in the EU jurisdiction; each company's engine in the EU since 30 November; Durable Objects made before, and logs, not pinned | [where-data-is-processed.md](../privacy/where-data-is-processed.md) |
-| Transfers outside the EEA? | Yes: Anthropic, Resend and Twilio process in the United States. **No safeguard recorded yet** (no DPF check, no SCCs) | [transfers.md](transfers.md), [templates/tia.md](templates/tia.md) |
+| Where is customer data stored? | In a D1 database created in the EU jurisdiction, the documents too (there is no R2 bucket yet); each company's engine in the EU since 30 November; Durable Objects made before, and logs, not pinned | [where-data-is-processed.md](../privacy/where-data-is-processed.md) |
+| Transfers outside the EEA? | Yes: Anthropic, Resend and Twilio process in the United States. What their own terms name is recorded, read on 22 December 2026 (Anthropic: SCCs; Resend and Twilio: listed under the DPF). **Not confirmed for Purser's accounts, and no lawyer has read it** | [transfers.md](transfers.md), [templates/tia-anthropic.md](templates/tia-anthropic.md) |
 | Data processing agreement? | A template exists; **signed with nobody** | [templates/dpa.md](templates/dpa.md) |
 | Subprocessor list | Yes, generated from the register, with contracting entity and country where recorded | [third-parties.md](third-parties.md) |
 | Record of processing, DPIA | Yes, drafts | [gdpr.md](gdpr.md), [dpia-purser-cloud.md](dpia-purser-cloud.md) |
@@ -64,7 +64,7 @@
 | Customer sign-in | Passkeys (no passwords); optional Google, Microsoft, Apple sign-in | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
 | MFA for payment approval | A passkey signature over the hash of the exact terms (possession, unlocked by biometrics or PIN on the device) | [psd2-sca.md](psd2-sca.md), [phone-approval.md](../phone-approval.md) |
 | Role-based access | Owner, CFO, accountant, viewer; scoped API keys; step-up for sensitive changes | [roles.md](../security/roles.md) |
-| Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins | [cloud.md](../cloud.md) |
+| Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins, and there is one today, so no recovery can be made yet | [cloud.md](../cloud.md) |
 
 ## Cryptography and keys
 
@@ -79,7 +79,7 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); **R2 documents are not backed up**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
+| Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); the documents are in the same D1 database, with **no second copy elsewhere**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
 | RTO / RPO | Targets only: 4 hours / 1 hour; not measured | [ops/backup-and-restore.md](../ops/backup-and-restore.md#targets) |
 | Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`); no monitor set up yet | [ops/slo.md](../ops/slo.md) |
 | Incident response | Documented classes, runbook, communication plan, breach register; never exercised on a real incident | [incident-response.md](incident-response.md), [docs/runbook.md](../runbook.md) |

@@ -2798,7 +2798,7 @@ export class EngineHost {
    * A person asks for a document Purser could not read to be read again (22 Dec 2026), where a model may read it: through
    * the inbox as a new document, under its own number, with every check. `read`: whether anything was read this time.
    */
-  readInvoiceAgain(a: { person: string; user?: string; invoice_id: string }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string }> {
+  readInvoiceAgain(a: { person: string; user?: string; invoice_id: string; own_closed?: boolean }): Promise<{ ok: true; read: boolean; invoice: InvoiceView } | { ok: false; reason: string; own_closed?: true }> {
     return this.act(async () => {
       try {
         const { db } = this.deps, inv = apInvoice(db, a.invoice_id);
@@ -2809,6 +2809,8 @@ export class EngineHost {
         if (!this.modelReads()) throw new Error("there is no model here to read it: type it yourself, or upload the PDF your supplier sent");
         const filed = this.filedDoc(inv.doc_sha256);
         if (!filed) throw new Error(`${inv.id}: its document is missing`);
+        // The company's own papers are not taken in yet (cloud/src/pilotAgreement.ts): its document goes to no model again.
+        if (a.own_closed && !filed.practice) return { ok: false as const, reason: `${inv.id} is not read again: the company's own invoices are not open yet`, own_closed: true as const };
         audit(db, "human", "ap.read_again_asked", inv.id, { by: a.person.trim().slice(0, 100), ...(a.user ? { user: a.user } : {}), doc_sha256: inv.doc_sha256 }, this.now());
         await this.ingest(filed.doc, { readAgain: { tries: 0, timedOut: 0, person: true }, task: filed.task });
         return { ok: true as const, read: apInvoice(db, inv.id)?.doc_kind !== "unread", invoice: this.invoice(inv.id)! };
@@ -3604,9 +3606,11 @@ export class EngineHost {
    * camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank booked for the bank files this
    * ledger wrote, recorded and flagged. It writes only its own rows and audit rows: no money moves, nothing is resent,
    * no payout row, proposal or terms change. The same statement again changes nothing. `by`: who imports it (a person or
-   * a key of this company), on every audit row it writes.
+   * a key of this company), on every audit row it writes. `onlyWithFile`: nothing is read unless this ledger wrote a bank
+   * file, whatever became of it (the company's own papers are not taken in yet: cloud/src/pilotAgreement.ts).
    */
-  importBankStatement(xml: string, by: ImportBy): ImportResult {
+  importBankStatement(xml: string, by: ImportBy, onlyWithFile = false): ImportResult {
+    if (onlyWithFile && !this.deps.db.prepare("SELECT 1 FROM bank_files LIMIT 1").get()) return { ok: false, code: "no_bank_file", reason: "no bank file was made for this company; no statement is read" };
     return importBankStatement(this.deps.db, xml, by, this.now());
   }
 }

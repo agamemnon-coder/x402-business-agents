@@ -269,7 +269,8 @@ The step, with what happens without it, is in the privacy checklist:
 
 An owner recovery in Purser Cloud now takes two platform admins: one named admin key asks, a different one approves
 (`cloud/src/recovery.ts`, [roles.md](roles.md)). Until a second key with the `recovery` scope exists, no recovery can
-be issued at all. On the second person's own computer:
+be issued at all, and the sign-in page says so (since 22 December). It must be a second **person**. Once there is one,
+change `cs.lost.platform` and `cs.cont.w.one_approver` in `src/ui/i18n.ts` and the sentence in `cloud/src/continuity.ts`. On the second person's own computer:
 
 ```bash
 npm run cloud:admin-key -- --id <second-holder>-<quarter> --scopes recovery --days 90

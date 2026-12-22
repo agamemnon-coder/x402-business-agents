@@ -7,6 +7,7 @@ import type { ConnectEnv } from "./connect.js";
 import { CONNECT_PROVIDERS } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { IDPS } from "./oidc.js";
+import { ownInvoicesState } from "./pilotAgreement.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -35,7 +36,8 @@ export async function yourConnections(sql: Sql, a: { tenantId: string; userId: s
       return { id: p, name: p === "slack" ? "Slack" : "Microsoft Teams", status: h && !h.disabled_at ? "connected" : "not_connected", detail: h?.disabled_at ? "switched off after failures" : null, where: "#/connections" };
     }),
     { id: "alerts", name: "Approval alerts (e-mail, WhatsApp, Slack, Teams)", status: alerts ? "connected" : "not_connected", detail: alerts ? `${alerts} target${alerts === 1 ? "" : "s"}` : null, where: "#/connections" },
-    { id: "inbox", name: "Invoices by e-mail (forward from Gmail or Outlook)", status: a.mailDomain ? "connected" : "not_available", detail: a.mailDomain ? `${slug}@${a.mailDomain}` : null, where: "#/settings" },
+    { id: "inbox", name: "Invoices by e-mail (forward from Gmail or Outlook)", // Not connected while its mail is still refused (./pilotAgreement.ts), whatever its address is.
+      status: !a.mailDomain ? "not_available" : (await ownInvoicesState(sql, a.tenantId, a.now)) === "open" ? "connected" : "not_connected", detail: a.mailDomain ? `${slug}@${a.mailDomain}` : null, where: "#/settings" },
   ];
   for (const p of CONNECT_PROVIDERS) {
     const offered = Boolean(a.connect?.clients[p]);

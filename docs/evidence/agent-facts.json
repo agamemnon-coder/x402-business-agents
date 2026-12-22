@@ -105,7 +105,7 @@
       "claim": "Security and business checklist items done, of all tracked",
       "value": "569 of 1147",
       "record": "docs/security/master-checklist/tracker.json",
-      "record_sha256": "65045cdeadd67e4753727bf930efc4e092d95110709b33b4b02a3afd419d03c9"
+      "record_sha256": "68e894f22deafcec4d1aa6175d31d931d26f5d9d3945a2054144f1f634ad1de0"
     },
     {
       "id": "brand",
@@ -136,5 +136,5 @@
       "record_sha256": "c656252c40bffb829b1996f1df8e6b337e49e8751190e5c0a93d5c71332a831b"
     }
   ],
-  "bundle_sha256": "04fb24746a23d9a221aef549fe69d88e609787e569fd74b3b76dacd9d3ce18c0"
+  "bundle_sha256": "08c6bf34a7f2ebcd406080a70d2ccdce7232ea76410b9a89002b295b07a5a794"
 }

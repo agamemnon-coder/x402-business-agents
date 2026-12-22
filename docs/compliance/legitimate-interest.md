@@ -133,8 +133,8 @@ Controller: Purser. Anthropic (Claude) answers in the United States.
 |---|---|
 | **Purpose test** | Answering the question a visitor chose to ask about Purser, with a model that can read the docs and the demo records. A real interest in explaining the product. |
 | **Necessity test** | The question's text and any file the visitor attaches go to the model for that one answer. Without them there is no answer. Purser keeps neither; only hourly counts. The page says not to upload real personal data or invoices. |
-| **Balancing test** | The visitor writes the question and is told, under the input, that it goes to Anthropic in the United States. The question is not expected to hold personal data. **Weighing against it:** the transfer to the United States has no safeguard recorded yet (no Data Privacy Framework check, no Standard Contractual Clauses), and a visitor may still type a name or attach a real document. |
-| **Outcome** | **Passes only with the transfer gap closed.** Until a Chapter V safeguard for Anthropic is recorded ([transfers.md](transfers.md), [templates/tia.md](templates/tia.md)), the owner should treat this as an open risk: either check and record Anthropic's DPF listing or sign its SCCs, or switch Claude off for Ask Purser (the docs answer alone). |
+| **Balancing test** | The visitor writes the question and is told, under the input, that it goes to Anthropic in the United States. The question is not expected to hold personal data. **Weighing against it:** the transfer to the United States rests on the Standard Contractual Clauses in Anthropic's own terms (recorded 22 December 2026), with an assessment that is still a draft, and a visitor may still type a name or attach a real document. |
+| **Outcome** | **Passes only with the transfer gap closed.** Anthropic is not on the Data Privacy Framework list (22 December 2026). Until the owner has confirmed the clauses for Purser's account and a lawyer has read the [draft assessment](templates/tia-anthropic.md) ([transfers.md](transfers.md)), the owner should treat this as an open risk, or switch Claude off for Ask Purser (the docs answer alone). |
 
 <a id="r12"></a>
 

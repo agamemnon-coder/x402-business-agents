@@ -13,6 +13,7 @@ import type { DB } from "../src/db/open.js";
 import { I18N_JS } from "../src/ui/i18n.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 import { addPerson, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const ledgers = new Map<string, DB>();
@@ -44,6 +45,18 @@ describe("who may correct an invoice through the cloud", () => {
       expect((await again(id, key)).status, String(status)).toBe(status);
     }
     expect(row(id)).toEqual(before);
+  });
+
+  it("read again: 403 while the company's agreement is not recorded, and the engine is told so; typing it stays open", async () => {
+    const photo = await file(await scanPdf()), told: unknown[] = [], real = c.env.engine!;
+    c.env.engine = (t) => ({ ...real(t), readInvoiceAgain: async (a) => { told.push(a.own_closed); return a.own_closed ? { ok: false, reason: "closed", own_closed: true } : { ok: false, reason: "no model" }; } });
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [A.id]);
+    try {
+      const r = await again(photo, clerk.session);
+      expect([r.status, r.json.code]).toEqual([403, "agreement_missing"]);
+      expect((await correct(photo, { total: "119.00", subtotal: "", tax: "" }, clerk.session)).json.code).not.toBe("agreement_missing");
+    } finally { await recordTestAgreement(c.env.sql, A.id, c.clock.now); c.env.engine = real; }
+    expect(told).toEqual([true]);
   });
 
   it("another company never reaches it: its own engine has no such invoice", async () => {

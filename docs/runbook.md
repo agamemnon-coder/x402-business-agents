@@ -622,6 +622,10 @@ passkey on the runner.
 
 ### Owner recovery: the only owner lost their passkey
 
+**Not usable yet (22 December 2026): it takes two platform admins and there is one.** Until a second person holds a named
+admin key ([owner-actions.md](security/owner-actions.md#a-second-platform-admin-key-for-owner-recoveries-20-november)), an
+only owner without a passkey stays locked out. A second key held by the same person would make the check worthless.
+
 Tested: `test/cloud-recovery.test.ts` (the full flow, reuse, expiry, another company, a non-owner, a racing sign-in) and
 `test/cloud-recovery-two-admins.test.ts` (two different named admin keys, the legacy token refused).
 

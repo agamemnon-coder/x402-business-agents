@@ -49,6 +49,7 @@ tables are also made by their module on first use.
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `tenants` | Company name, address (slug), language, when it closed, its purge day | Company data (personal data when the company is a sole trader) | Contract (b) | Until the purge; a tombstone (`[purged]`) stays so the address is never reused | `purgeExpired` renames it |
+| `pilot_kyb`, `pilot_agreement` | The business identity check of a pilot company (21 Dec; [docs/pilot/kyb.md](../pilot/kyb.md)) and the agreement it signed (22 Dec; [docs/pilot/agreement-gate.md](../pilot/agreement-gate.md)): the version of the text, the day, the name and role of who signed, who recorded it; never the signed file | Personal: identity of the signatory | Contract (b); the sanctions screening: legal obligation (c) | Until 31 December of the seventh year; the agreement also as long as the company is open | Daily job (`pruneKyb`, `pruneAgreements`); both stay past the purge for that period |
 | `users` | Name, e-mail, role, language | Personal: identity, contact | Contract (b) | While the account is active | Erasure (`eraseUser`) or offboarding (`offboardTenant`): name made a pseudonym, e-mail removed at once; row deleted at the purge |
 | `credentials` | Passkey public keys and counters | Personal: authentication | Contract (b) | While the person has access | Deleted on erasure, passkey removal and offboarding |
 | `identity_links` | Google, Microsoft, GitHub or Apple subject, e-mail and account name (GitHub's @name) | Personal: identity, contact | Contract (b) | While linked | Deleted on unlinking, erasure and offboarding |
@@ -460,7 +461,7 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 
 | Service | What it receives | When | Where in the code | Location |
 |---|---|---|---|---|
-| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile, Web Analytics) | Everything Purser Cloud stores and every request; the site's pilot requests; the public pages' views ([above](#page-views-cloudflare-web-analytics-the-sites-worker)) | Always (Turnstile: the hands-on demo only; Web Analytics: only when `WEB_ANALYTICS_TOKEN` is set) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
+| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile, Web Analytics) | Everything Purser Cloud stores and every request; the site's pilot requests; the public pages' views ([above](#page-views-cloudflare-web-analytics-the-sites-worker)) | Always (Turnstile: the hands-on demo only; Web Analytics: only when `WEB_ANALYTICS_TOKEN` is set) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 created in the EU jurisdiction, with the documents in it while no R2 bucket is bound (a bucket is to be created there too); Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
 | **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts; on the public demo, a visitor's Ask Purser question and any file attached to it (not stored by Purser; the page says so under its input) | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`, on for the public demo). A pilot company's owner or CFO can turn it off for that company (`POST /v1/pilot/program/claude`, since 17 Dec 2026): then none of its invoice text goes to Anthropic, and Purser's parser and checks read every invoice. Anthropic deletes what goes in and comes out within 30 days, except content its safety systems flag (up to 2 years) or what the law requires, and trains no model on it without permission ([its page](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), read 22 December 2026); no zero data retention agreement is recorded | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
 | **Airwallex** | Suppliers' names and bank details (beneficiaries), payouts, conversions; the company's account opening | When a payment runs or an account opens | [src/airwallex/](../../src/airwallex/), [cloud/src/awxPlatform.ts](../../cloud/src/awxPlatform.ts) | Sandbox today |
 | **Visa**, through Airwallex Airi | One agent purchase: merchant, amount, description (Purser never sees a card number) | An agent purchase in Airi | [src/airi/](../../src/airi/), [src/visa/](../../src/visa/) | Through Airwallex's sandbox |
@@ -491,9 +492,15 @@ processing ([docs/compliance/gdpr.md](../compliance/gdpr.md)), 22 since 21 Decem
 [third-party register](../compliance/third-parties.json) where the page is built, with what each receives and where
 (`test/privacy-page.test.ts` holds the page to the register).
 
-The repository records no data processing agreement or international transfer mechanism (such as the EU Standard
-Contractual Clauses or the EU-US Data Privacy Framework) for any of these. The owner must put them in place, and list the
-subprocessors in each company's agreement, before Purser holds real company data. A template agreement, with the
+The repository records no data processing agreement that Purser signed with any of these. For Anthropic, Cloudflare, Resend
+and Twilio the [register](../compliance/third-parties.md#transfers-gdpr-chapter-v) records the transfer mechanism their own
+terms name, with the day it was read (22 December 2026); for the rest none is recorded. Since that day a company's own
+invoices are refused until its agreement is recorded and those rows are complete
+([agreement-gate.md](../pilot/agreement-gate.md)). **Not covered:** the public trial and the pilot in 5 minutes. Where
+Purser switched them on, they take a visitor's own files with no recorded agreement, and Claude reads them (in the pilot
+in 5 minutes the visitor can choose the reader without AI); the files are erased after 24 hours (the trial) or 7 days (the pilot in 5 minutes), unless a
+legal hold keeps them. The owner must confirm the agreements, and list the subprocessors in
+each company's agreement, before Purser holds real company data. A template agreement, with the
 subprocessors from the register, is [docs/compliance/templates/dpa.md](../compliance/templates/dpa.md); the mechanism
 each transfer would need is in [docs/compliance/transfers.md](../compliance/transfers.md). Everything only the owner can
 do (the legal entity, the agreements, the transfer mechanisms, a zero-data-retention request to Anthropic, the sealing

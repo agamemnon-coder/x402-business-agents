@@ -7,6 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { HONEST_LINE } from "./controls.js";
+import type { TransferRow } from "./transferRecord.js";
 
 export const REGISTER_FILE = "docs/compliance/third-parties.json";
 export const REGISTER_FORMAT = "purser.ict-third-parties/v1";
@@ -48,9 +49,10 @@ export interface OpenQuestion { topic: string; status: "to confirm by owner"; qu
  * Who Purser would contract with and where the data goes: the contracting entity and its country (an ISO 3166 code, or
  * "not recorded"), where the data is processed (a code, "public chain" or "not recorded"), the day the entity's listing
  * under the EU-US Data Privacy Framework was checked ("not checked", or "YYYY-MM-DD: listed" / "YYYY-MM-DD: not listed")
- * and the Chapter V mechanism in place ("none recorded" until one is signed).
+ * and the Chapter V mechanism the provider's own terms name ("none recorded" until a person read them). Since 22 Dec 2026
+ * a row also carries the pages it was read from, the day, and what those pages could not show (./transferRecord.ts).
  */
-export interface Transfer { contracting_entity: string; entity_country: string; data_country: string; dpf_checked: string; mechanism: string }
+export type Transfer = TransferRow;
 
 /** The EEA: the 27 Member States, Iceland, Liechtenstein and Norway. */
 export const EEA: readonly string[] = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"];
@@ -135,9 +137,20 @@ export function registerMarkdown(r: Register = loadRegister()): string {
   const CH5: Record<ChapterV, string> = { eea: "in the EEA", adequate: "adequate", "third-country": "**transfer: needs a mechanism**", "public-chain": "public chain: keep personal data off", "not-recorded": "not known: a country is not recorded" };
   for (const p of r.providers) {
     const t = p.transfer;
-    L.push(t ? `| **${cell(p.name)}** | ${cell(t.contracting_entity)} | ${cell(t.entity_country)} | ${cell(t.data_country)} | ${cell(t.dpf_checked)} | ${cell(t.mechanism)} | ${CH5[chapterV(p)]} |` : `| **${cell(p.name)}** | not recorded | not recorded | not recorded | not checked | none recorded | ${CH5["not-recorded"]} |`);
+    L.push(t ? `| **${cell(p.name)}** | ${cell(t.contracting_entity)} | ${cell(t.entity_country)} | ${cell(t.data_country)} | ${cell(t.dpf_checked)} | ${cell(t.mechanism)} | ${chapterV(p) === "third-country" && t.mechanism !== "none recorded" ? "**transfer**: a mechanism is recorded" : CH5[chapterV(p)]} |` : `| **${cell(p.name)}** | not recorded | not recorded | not recorded | not checked | none recorded | ${CH5["not-recorded"]} |`);
   }
   L.push("");
+  const read = r.providers.filter((p) => p.transfer?.checked);
+  if (read.length) {
+    L.push("### Where each recorded row was read", "");
+    L.push("Recorded means that a person read it on the provider's own page on that day. It does not say that a transfer is lawful, that Purser's own account is under those terms, or that a lawyer agreed. Purser Cloud takes in no invoice of a company's own while the row of a service that would touch it is incomplete ([agreement-gate.md](../pilot/agreement-gate.md)).", "");
+    L.push("| Provider | Checked | Read from | Not verified |", "|---|---|---|---|");
+    for (const p of read) {
+      const t = p.transfer!;
+      L.push(`| **${cell(p.name)}** | ${t.checked} | ${(t.links ?? []).map((l) => `<${l}>`).join("<br>")} | ${(t.not_verified ?? []).map((x) => cell(`${x[0]!.toUpperCase()}${x.slice(1)}.`)).join("<br>") || "nothing noted"} |`);
+    }
+    L.push("");
+  }
   const open = r.providers.flatMap((p) => (p.open_questions ?? []).map((q) => ({ p, q })));
   if (open.length) {
     L.push("## To confirm by the owner", "");

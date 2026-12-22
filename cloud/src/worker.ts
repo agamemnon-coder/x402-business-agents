@@ -22,6 +22,7 @@ import { runSecurityCheckpoints } from "./securityCheckpoints.js";
 import { hybridWrapDeks } from "./tenantDek.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
@@ -349,6 +350,8 @@ function askModelOf(b: Bindings, key: string, sql: Sql) {
 
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
+  // Where Claude's second route is on, the agreement gate asks for Amazon's row of the register too (./pilotAgreement.ts).
+  useBedrockSetting(Boolean(b.AI_BEDROCK_REGION && b.AI_BEDROCK_MODELS && b.AWS_BEARER_TOKEN_BEDROCK));
   // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
   useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
@@ -570,6 +573,8 @@ export default {
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
     // Pilot customers' business identity checks past 31 December of their seventh year (./pilotKyb.ts; docs/privacy/retention.md).
     await edge("kyb_prune_failed", () => pruneKyb(env.sql, new Date()));
+    // Signed agreements past the same term, of companies that are closed or gone (./pilotAgreement.ts).
+    await edge("agreement_prune_failed", () => pruneAgreements(env.sql, new Date()));
     // The deployment's own sanctions list, when none or an older one is stored (./sanctionsList.ts seedSanctionsList).
     await edge("sanctions_list_seed_refused", () => seedSanctionsList(env.sql, env.asset, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));

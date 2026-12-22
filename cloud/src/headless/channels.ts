@@ -21,6 +21,7 @@ import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { PilotRefused, reserveIntake } from "../pilot.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import { createAsk, HeadlessRefused, listAsks, waitingCount } from "./asks.js";
@@ -207,10 +208,18 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
   const engine = env.engine?.(t.id);
   if (!engine) return quarantine("this company's engine runs on its own computer; the mail waits there");
   let invoiceId: string | null;
+  // Counted, and asked, as every other way in is (../pilot.ts reserveIntake, ../pilotAgreement.ts); before 22 Dec 2026 it was not.
+  let intake: () => Promise<void>;
+  try { intake = await reserveIntake(env.sql, t.id, "mail", now); } catch (e) {
+    if (e instanceof PilotRefused) return quarantine(e.message.slice(0, 300));
+    throw e;
+  }
   try {
-    invoiceId = (await engine.upload({ bytes: mail.raw, filename: "ask-mail.eml", mime: "message/rfc822", sender_auth: senderAuthWords(auth) })).invoice?.id ?? null;
-  } catch (e) { return quarantine(`the inbox refused it: ${(e instanceof Error ? e.message : "refused").slice(0, 160)}`); }
-  if (!invoiceId) return quarantine("the PDF is not an invoice Purser could read");
+    const got = await engine.upload({ bytes: mail.raw, filename: "ask-mail.eml", mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
+    invoiceId = got.invoice?.id ?? null;
+    if (invoiceId && got.kind === "duplicate_document") await intake();
+  } catch (e) { await intake().catch(() => undefined); return quarantine(`the inbox refused it: ${(e instanceof Error ? e.message : "refused").slice(0, 160)}`); }
+  if (!invoiceId) { await intake().catch(() => undefined); return quarantine("the PDF is not an invoice Purser could read"); }
   const ask = await createAsk(env.sql, { tenantId: t.id, kind: "payment", terms: { invoice_id: invoiceId }, source: "email", by: `email:${senderKey(mail.from).slice(0, 16)}`, now, origin: env.origin });
   return { outcome: "asked", reason: "filed through the inbox; a payment ask waits for the CFO", ask_id: ask.id };
 }

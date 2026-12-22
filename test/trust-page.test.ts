@@ -32,7 +32,7 @@ describe("the trust page", () => {
 
   it("says what is not done yet, as the compliance records do", () => {
     for (const line of TRUST_OPEN) expect(text).toContain(line);
-    expect(readFileSync(new URL("../docs/compliance/transfers.md", import.meta.url), "utf8")).toMatch(/A transfer mechanism is recorded for none of them/);
+    expect(readFileSync(new URL("../docs/compliance/transfers.md", import.meta.url), "utf8")).toMatch(/A transfer mechanism is recorded for 4 of them \(Anthropic, Cloudflare, Resend, Twilio\)/);
     expect(text).toMatch(/not been reviewed by a lawyer/);
     expect(text).toMatch(/Test money only/);
   });

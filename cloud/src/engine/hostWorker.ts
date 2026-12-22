@@ -408,7 +408,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),
     shadow: async (csv, o) => host.shadow(csv, o),
-    importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
+    importBankStatement: async (xml, by, onlyWithFile) => host.importBankStatement(xml, by, onlyWithFile),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     callbacks: async () => host.callbacks(),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),

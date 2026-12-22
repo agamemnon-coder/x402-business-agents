@@ -35,7 +35,7 @@ function startCard(m){
   const owner=m.scopes.includes('admin');
   const step=(n,icon,h,sub,href)=>{const a=el('a','st-step',[el('span','st-n',String(n)),el('span','st-ic',ic(icon)),el('span','st-b',[el('b','',h),el('span','sub',sub)]),ic('chevron-right')]);a.href=href;return a};
   return el('section','card startc rise',[el('div','dh',[el('h2','',t('cs.start.h')),el('p','sub',t('cs.start.sub'))]),el('div','st-steps',[
-    step(1,'inbox',t('cs.start.invoices'),m.inbox?t('cs.start.invoices_sub')+' '+m.inbox:t('cs.start.invoices_sub'),'#/invoices'),
+    step(1,'inbox',t('cs.start.invoices'),agClosed(m)?agGate(m,'g_page'):m.inbox?t('cs.start.invoices_sub')+' '+m.inbox:t('cs.start.invoices_sub'),'#/invoices'),
     owner?step(2,'users',t('cs.start.cfo'),t('cs.start.cfo_sub'),'#/settings?at=people'):null,
     step(owner?3:2,'bot',t('cs.start.ai'),t('cs.start.ai_sub'),'#/connections?at=claude'),
     step(owner?4:3,'link-2',t('cs.start.cx'),t('cs.start.cx_sub'),'#/connections')].filter(Boolean))])}
