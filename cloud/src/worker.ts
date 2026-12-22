@@ -25,7 +25,7 @@ import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
-import { d1Sql, type D1Like, type R2Like } from "./store.js";
+import { d1Sql, type D1Like, type R2Like, type Sql } from "./store.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
 import { placementLookup, placementSetting } from "./engine/placement.js";
 import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
