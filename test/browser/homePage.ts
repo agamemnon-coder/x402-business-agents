@@ -2,7 +2,7 @@
 // redesign.check.ts. Rewritten for the Home of 21 Dec 2026 (the owner's banknote design, src/redesign/home.ts): the
 // headline beside the live demo, then the page's sections in their order.
 //
-// Checked: the heading is HERO, one primary button to the trial and "See how it works", the demo in its first state with a
+// Checked: the heading is HERO, one button to the trial and "See how it works", the demo in its first state with a
 // button that names what it does; nothing is asked of the engine by the page alone, scrolled to its end and back; every
 // section in its order; the red team's record as the page says it; the limit's slider moves the decision by the keyboard;
 // every link and button in <main> is at least 44 px high (links inside a sentence apart, WCAG 2.5.8); the judge tour
@@ -30,14 +30,15 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
 
   if (squash(await page.locator("main h1").innerText()) !== HERO) fail(`the heading is not "${HERO}"`);
   const acts = await page.locator("main .hero .acts a.btn").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), text: (a.textContent ?? "").trim(), primary: a.classList.contains("primary") })));
-  if (JSON.stringify(acts) !== JSON.stringify([{ href: PILOT_PATH, text: HOME_CTA, primary: true }, { href: "#how", text: "See how it works", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
-  const first = await page.locator("main .hero .acts a.btn.primary").boundingBox();
-  if (!first || first.y + first.height > o.height) fail("the first button is not in the first screen");
+  if (JSON.stringify(acts) !== JSON.stringify([{ href: PILOT_PATH, text: HOME_CTA, primary: false }, { href: "#how", text: "See how it works", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
+  // The one dark button of the first screen is the demo's own (22 Dec 2026, checked below). Beside it on a wide window, not on a phone, where they come after the demo.
+  const first = await page.locator("main .hero .acts a.btn").first().boundingBox();
+  if (!first || (o.width > 1180 && first.y + first.height > o.height)) fail("the first button is not in the first screen");
   if (!squash(await page.locator("main .award").innerText()).startsWith(AWARD_WORDS)) fail(`the award's line does not say "${AWARD_WORDS}"`);
   // The demo: its first state, its button named for what it does, the money said to be test money.
   if ((await page.locator("#demo").getAttribute("data-state")) !== "idle") fail(`the demo starts in "${await page.locator("#demo").getAttribute("data-state")}"`);
   if (!/^Sign with /.test(squash(await page.locator("#d-go").innerText()))) fail(`the demo's button says "${squash(await page.locator("#d-go").innerText())}"`);
-  if (o.width >= 1100) { const b = await page.locator("#d-go").boundingBox(); if (!b || b.y + b.height > o.height) fail("the demo's button is not in the first screen"); }
+  { const b = await page.locator("#d-go").boundingBox(); if (!b || b.y + b.height > o.height) fail("the demo's button is not in the first screen"); }
   await o.shot?.("card");
 
   const order = await page.locator("main section[id]").evaluateAll((ss) => ss.map((s) => s.id));
