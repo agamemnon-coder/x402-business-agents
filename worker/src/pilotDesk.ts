@@ -37,6 +37,8 @@ import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
 import { COMPANY_PATH } from "../../src/company/api.js";
+import { CRM_FILE_PATH, CRM_PATH } from "../../src/company/crm.js";
+import { CrmDesk } from "./crmDesk.js";
 import { CompanyDesk, type CompanyOptions } from "./companyDesk.js";
 import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
@@ -128,7 +130,7 @@ const MAX_BODY_BYTES = 3_000_000;
 export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH || path === COMPANY_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH || path === COMPANY_PATH || path === CRM_PATH || path === CRM_FILE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
 export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; terms_accepted?: { version: string; sha256: string; at: string } }
@@ -196,6 +198,8 @@ export const UNREADABLE = "[unreadable: failed its integrity check]";
 const addressOf = (email: string): string => email.trim().toLowerCase();
 /** A request whose plain columns still say who sent it (r: pilot_requests, f: pilot_files). */
 const PLAIN_WHO = "(r.name <> '' OR r.email <> '' OR r.company <> '' OR r.message <> '' OR COALESCE(f.name, '') <> '')";
+/** Where a request's rows are, and how an erasure counts them. */
+const REQUEST_TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
 /** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
 export const INVOICE_REFUSED = "the stored sample invoice failed its integrity check and is not served";
 
@@ -217,6 +221,7 @@ export class PilotDesk {
   private readonly reference: () => string;
   private readonly growth: GrowthDesk | null;
   private readonly company: CompanyDesk | null;
+  private readonly crm: CrmDesk | null;
   private readonly sealer: PilotSealer;
 
   constructor(private readonly sql: Sql, private readonly o: PilotOptions) {
@@ -256,7 +261,14 @@ export class PilotDesk {
     // only while the terms are live, deleted with its request.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
     this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting(), sealer: this.sealer }) : null;
-    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l) }) : null;
+    // The records link this desk's requests and the Growth desk's leads, so they need both.
+    this.crm = this.growth && o.company ? new CrmDesk(sql, {
+      sealer: this.sealer, now: this.now, log: (l) => this.logLine(l), growth: this.growth,
+      requests: async () => { const rows = await this.requests(); return { rows, unreadable: new Set(rows.filter((r) => r.email === UNREADABLE).map((r) => r.reference)) }; },
+      setRequest: (ref, status) => { sql.exec("INSERT OR REPLACE INTO pilot_status (ref, status, at) SELECT ref, ?, ? FROM pilot_requests WHERE ref = ?", status, this.now().getTime(), ref); },
+      eraseRequest: (ref) => { this.eraseRequest(ref); },
+    }) : null;
+    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [] }) : null;
   }
 
   /** For the Growth desk's Monday brief: the pilot requests not answered yet, and this week's. Counts only. */
@@ -297,7 +309,7 @@ export class PilotDesk {
    * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all. The
    * Growth desk's rows go along (./growthDesk.ts resealPending), counted as `growth`.
    */
-  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; who: number; failed: number; growth?: number }> {
+  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; who: number; failed: number; growth?: number; records?: number }> {
     const done = { files: 0, fields: 0, who: 0, failed: 0 };
     if (!this.sealer.on) return done;
     const { previous } = await this.sealer.ids();
@@ -355,8 +367,8 @@ export class PilotDesk {
       } catch (e) { fail(r.ref, "who", e); }
     }
     if (this.growth) {
-      const g = await this.growth.resealPending(limit);
-      return { ...done, failed: done.failed + g.failed, growth: g.rows };
+      const g = await this.growth.resealPending(limit), c = await this.crm?.resealPending(limit);
+      return { ...done, failed: done.failed + g.failed + (c?.failed ?? 0), growth: g.rows, ...(c ? { records: c.rows } : {}) };
     }
     return done;
   }
@@ -366,7 +378,7 @@ export class PilotDesk {
    * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
    * previous key. Counts only, never a value.
    */
-  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number; growth?: number } | null }> {
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number; growth?: number; records?: number } | null }> {
     const { previous } = await this.sealer.ids();
     const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
@@ -376,7 +388,7 @@ export class PilotDesk {
       files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous)),
       fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
       who: n("SELECT COUNT(*) AS n FROM pilot_who WHERE sealed LIKE ?", `${SEALED_TEXT_PREFIX}${previous}:%`),
-      ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}),
+      ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}), ...(this.crm ? { records: this.crm.countUnderPrevious(previous) } : {}),
     } : null;
     return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
   }
@@ -432,7 +444,10 @@ export class PilotDesk {
   }
 
   /** The company desk's hourly look (the cron's, ./index.ts pilotPrune). */
-  async watchRun(): Promise<void> { await this.company?.look(); }
+  async watchRun(): Promise<void> {
+    await this.crm?.tidy().catch((e: unknown) => this.logLine({ level: "error", event: "crm_tidy_failed", error: e instanceof Error ? e.name : "Error" }));
+    await this.company?.look();
+  }
 
   private logLine(l: Record<string, unknown>): void { (this.o.log ?? ((x: Record<string, unknown>) => console.log(JSON.stringify(x))))(l); }
 
@@ -448,6 +463,7 @@ export class PilotDesk {
     if (url.pathname === PILOT_SUBJECT_PATH) return req.method === "POST" ? this.subject(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === GROWTH_PATH) return this.growth ? (await this.refuseUnlessOwner(req)) ?? this.growth.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === COMPANY_PATH) return this.company ? (await this.refuseUnlessOwner(req)) ?? this.company.fetch(req) : json(404, { error: "not found" });
+    if (url.pathname === CRM_PATH || url.pathname === CRM_FILE_PATH) return this.crm ? (await this.refuseUnlessOwner(req)) ?? this.crm.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
@@ -765,22 +781,22 @@ export class PilotDesk {
         };
       }));
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
-      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), elsewhere });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm && ask.email !== undefined ? await this.crm.exportFor(ask.email) : {}), elsewhere });
     }
+    // Counted, then deleted: the Sql interface answers rows, not how many a statement changed.
     const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0 };
-    // Counted, then deleted, table by table: the Sql interface answers rows, not how many a statement changed.
-    const n = (q: string, ref: string) => (this.sql.exec(`SELECT COUNT(*) AS n FROM ${q} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
-    const TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
-    for (const { ref } of refs) {
-      for (const [table, key] of TABLES) {
-        counts[key] += n(table, ref);
-        this.sql.exec(`DELETE FROM ${table} WHERE ref = ?`, ref);
-      }
-    }
+    for (const { ref } of refs) for (const [table, key] of REQUEST_TABLES) counts[key] += (this.sql.exec(`SELECT COUNT(*) AS n FROM ${table} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
+    // The company's records first, for what only they hold: they find the person by the request and the lead that still stand.
+    const records = this.crm && ask.email !== undefined ? await this.crm.eraseFor(ask.email) : {};
+    for (const { ref } of refs) this.eraseRequest(ref);
     const outreach = this.growth && ask.email !== undefined ? await this.growth.eraseFor(ask.email) : {};
+    await this.crm?.tidy();
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
-    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, elsewhere });
+    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, ...records, elsewhere });
   }
+
+  /** Every row of one request, in one go. */
+  private eraseRequest(ref: string): void { for (const [table] of REQUEST_TABLES) this.sql.exec(`DELETE FROM ${table} WHERE ref = ?`, ref); }
 
   /** One test notice to every channel set (no person's data in it), and what each answered; TEST_MAX a window. */
   private async testNotice(req: Request): Promise<Response> {

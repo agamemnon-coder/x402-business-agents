@@ -18,7 +18,8 @@ export type AgentName = (typeof AGENTS)[number];
 export type Act =
   | { do: "open"; url: string; label: Words }
   | { do: "copy"; text: string; label: Words }
-  | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth"; label: Words };
+  | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth"; label: Words }
+  | { do: "go"; to: "record"; id: string; label: Words };
 
 export interface Item {
   /** The same while the matter is the same; a matter that gets worse has another id, so "not now" never hides the worse one. */

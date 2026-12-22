@@ -22,7 +22,7 @@ export const TODAY_CSS = `
 .ib-wrap.on-today .ib-status:not(.bad), .ib-wrap:not(.on-req) .ib-head p { display: none; }
 @media (max-width: 560px) { .td-stack .gw-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } .td-stack .gw-b { justify-self: start; } }
 .td-sub { border-top: 1px solid var(--gl); } .td-more .td-sub summary { font-weight: 600; } .td-more .td-sub .gw-row { padding-left: 32px; }
-@media (max-width: 420px) { .td-item .gw-acts .gw-b { flex: 1 1 auto; } .ib-desk { display: flex; } .ib-desk button { flex: 1; padding: 0 8px; } }
+@media (max-width: 420px) { .td-item .gw-acts .gw-b { flex: 1 1 auto; } .ib-desk { display: flex; } .ib-desk button { flex: 1 1 auto; padding: 0 6px; font-size: 15px; } }
 `;
 
 /** In the page's head, beside its title: only while Today is open. */
@@ -35,7 +35,7 @@ export const TODAY_HTML = `<section class="gw" id="td" aria-labelledby="ib-title
 </section>`;
 
 const T = {
-  today: ["Today", "Vandaag"], requests: ["Requests", "Aanvragen"], growth: ["Growth", "Groei"],
+  today: ["Today", "Vandaag"], companies: ["Companies", "Bedrijven"], requests: ["Requests", "Aanvragen"], growth: ["Growth", "Groei"],
   later: ["Not now", "Niet nu"], none: ["Nothing needs you now.", "Je hoeft nu niets te doen."], noneWhy: ["Everything that was checked is in order.", "Alles wat is nagekeken is in orde."], nonePart: ["Some things could not be checked. They are named below.", "Een paar dingen konden niet worden nagekeken. Ze staan hieronder."], noneOff: ["What you put off is below.", "Wat je hebt uitgesteld staat hieronder."],
   wait: ["What comes after", "Wat daarna komt"], off: ["Put off", "Uitgesteld"], back: ["Bring back", "Haal terug"], until: ["Back on", "Terug op"],
   seen: ["What Watch sees", "Wat Watch ziet"], look: ["Look again", "Kijk opnieuw"], looking: ["Looking…", "Even kijken…"], looked: ["Last look:", "Laatst gekeken:"], never: ["Not looked yet.", "Nog niet gekeken."],
@@ -59,7 +59,7 @@ export const TODAY_JS = `
     if (a.do === "open") { if (!/^(https:\\/\\/|\\/(?!\\/))/.test(a.url)) return null; b = el("a", "gw-b" + (main ? " solid" : ""), tv(a.label)); b.href = a.url; b.target = "_blank"; b.rel = "noopener noreferrer"; return b; }
     b = tdB(tv(a.label), main);
     if (a.do === "copy") b.addEventListener("click", function () { navigator.clipboard.writeText(a.text).then(function () { tdSay(tw("copied")); }, function () { tdSay(tw("notCopied")); }); });
-    else b.addEventListener("click", function () { if (a.to === "watch") tdDo({ action: "look" }, function () { tdShow("watch"); }); else if (a.to === "deadlines") tdShow("dates"); else deskShow(a.to === "growth" ? "growth" : "req"); });
+    else b.addEventListener("click", function () { if (a.to === "watch") tdDo({ action: "look" }, function () { tdShow("watch"); }); else if (a.to === "deadlines") tdShow("dates"); else if (a.to === "record") coShow(a.id); else deskShow(a.to === "growth" ? "growth" : "req"); });
     return b;
   };
   var tdItem = function (i, first) {
@@ -112,29 +112,30 @@ export const TODAY_JS = `
   var tdLoad = function () {
     api(COMPANY).then(function (x) {
       // An older Worker or the local relay has no company desk: the requests are the start page, as before.
-      if (x.res.status === 404) { tdHas = false; $("ib-d-today").hidden = true; if (desk === "today") deskShow("req"); return; }
+      if (x.res.status === 404) { tdHas = false; $("ib-d-today").hidden = $("ib-d-co").hidden = true; if (desk === "today" || desk === "co") deskShow("req"); return; }
       if (x.res.status === 401) { load(false); return; }
       if (x.res.ok) tdTake(x.j); else tdSay((x.j && x.j.error) || String(x.res.status));
     }, function () { tdSay(tw("offline")); });
   };
   /** Locked: nothing of the desk stays on the page. */
   var tdClear = function () { tdState = null; tdDrawn = ""; tdOpen = {}; ["td-now", "td-more", "td-toast"].forEach(function (i) { $(i).textContent = ""; }); };
-  ["en", "nl"].forEach(function (l) { $("td-" + l).addEventListener("click", function () { tdLang = l; try { localStorage.setItem(LANG, l); } catch (e) {} tdDrawn = ""; tdDraw(); }); });
+  ["en", "nl"].forEach(function (l) { $("td-" + l).addEventListener("click", function () { tdLang = l; try { localStorage.setItem(LANG, l); } catch (e) {} tdDrawn = ""; tdDraw(); if (desk === "co") coDraw(); }); });
 
   // ── Which part of the desk is open ──
   var desk = "", deskWords = function () {
-    $("ib-title").textContent = desk === "today" ? tw("today") : desk === "growth" ? "Growth" : "Pilot inbox"; $("ib-title").lang = desk === "today" ? tdLang : "en";
-    [["today", "today"], ["req", "requests"], ["growth", "growth"]].forEach(function (b) { $("ib-d-" + b[0]).textContent = tw(b[1]); }); $("ib-desk").lang = tdLang;
+    $("ib-title").textContent = desk === "today" ? tw("today") : desk === "co" ? (coRec ? coRec.name : tw("companies")) : desk === "growth" ? "Growth" : "Pilot inbox"; $("ib-title").lang = desk === "today" || desk === "co" ? tdLang : "en";
+    [["today", "today"], ["co", "companies"], ["req", "requests"], ["growth", "growth"]].forEach(function (b) { $("ib-d-" + b[0]).textContent = tw(b[1]); }); $("ib-desk").lang = tdLang;
   };
-  var deskShow = function (part) {
-    if (part === "today" && !tdHas) part = "req";
-    desk = part; $("td").hidden = part !== "today"; $("ib-req").hidden = part !== "req"; $("gw").hidden = part !== "growth";
-    ["today", "req", "growth"].forEach(function (b) { $("ib-d-" + b).setAttribute("aria-pressed", String(b === part)); });
-    var w = document.querySelector(".ib-wrap"); w.classList.toggle("on-today", part === "today"); w.classList.toggle("on-req", part === "req"); deskWords();
-    try { history.replaceState(null, "", part === "growth" ? "#growth" : part === "req" ? "#requests" : location.pathname); } catch (e) {}
-    if (part === "growth") gwLoad(); if (part === "today") { tdDraw(); tdLoad(); }
+  /** With one set, a company is being opened, so the list need not load. */
+  var deskShow = function (part, one) {
+    if ((part === "today" || part === "co") && !tdHas) part = "req";
+    desk = part; if (part !== "co" || !one) coRec = null; $("td").hidden = part !== "today"; $("co").hidden = part !== "co"; $("ib-req").hidden = part !== "req"; $("gw").hidden = part !== "growth";
+    ["today", "co", "req", "growth"].forEach(function (b) { $("ib-d-" + b).setAttribute("aria-pressed", String(b === part)); });
+    var w = document.querySelector(".ib-wrap"); w.classList.toggle("on-today", part === "today"); w.classList.toggle("on-req", part === "req"); w.classList.toggle("on-co", part === "co"); deskWords();
+    try { history.replaceState(null, "", part === "growth" ? "#growth" : part === "req" ? "#requests" : part === "co" ? "#companies" : location.pathname); } catch (e) {}
+    if (part === "growth") gwLoad(); if (part === "co" && !one) { coDraw(); coLoad(); } if (part === "today") { tdDraw(); tdLoad(); }
   };
   /** Locked: no part is open, and the page says what it is. */
-  var deskClose = function () { tdClear(); desk = "req"; var w = document.querySelector(".ib-wrap"); w.classList.remove("on-today"); w.classList.add("on-req"); deskWords(); };
-  ["today", "req", "growth"].forEach(function (b) { $("ib-d-" + b).addEventListener("click", function () { deskShow(b); }); });
+  var deskClose = function () { tdClear(); desk = "req"; var w = document.querySelector(".ib-wrap"); w.classList.remove("on-today", "on-co"); w.classList.add("on-req"); deskWords(); };
+  ["today", "co", "req", "growth"].forEach(function (b) { $("ib-d-" + b).addEventListener("click", function () { deskShow(b); }); });
 `;

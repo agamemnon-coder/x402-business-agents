@@ -33,7 +33,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 export class CompanyDesk {
   private looking: Promise<void> | null = null;
 
-  constructor(private readonly sql: Sql, private readonly o: CompanyOptions & { now: () => Date; log: (l: Record<string, unknown>) => void }) {
+  /** `more`: the items of the agents that read the company's records (./crmDesk.ts). */
+  constructor(private readonly sql: Sql, private readonly o: CompanyOptions & { now: () => Date; log: (l: Record<string, unknown>) => void; more: () => Promise<Item[]> }) {
     sql.exec("CREATE TABLE IF NOT EXISTS company_watch (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, report TEXT NOT NULL, slow TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS company_later (id TEXT PRIMARY KEY, until INTEGER NOT NULL)");
   }
@@ -64,15 +65,15 @@ export class CompanyDesk {
     this.o.log({ level: "info", event: "company_watch", wrong: report.checks.filter((x) => x.state === "bad").length, unknown: report.checks.filter((x) => x.state === "unknown").length });
   }
 
-  private items(): Item[] {
+  private async items(): Promise<Item[]> {
     const now = this.o.now().getTime(), w = this.stored(), silent = watchSilent(w ? new Date(w.at).toISOString() : null, now);
-    return [...(silent ? [silent] : []), ...(w?.report.items ?? []), ...dueItems(this.o.deadlines, now)];
+    return [...(silent ? [silent] : []), ...(w?.report.items ?? []), ...dueItems(this.o.deadlines, now), ...(await this.o.more().catch((e: unknown) => { this.o.log({ level: "error", event: "company_records_failed", error: e instanceof Error ? e.name : "Error" }); return []; }))];
   }
 
-  state(): CompanyState {
+  async state(): Promise<CompanyState> {
     const now = this.o.now().getTime(), w = this.stored();
     const put = new Map((this.sql.exec("SELECT id, until FROM company_later WHERE until > ?", now).toArray() as { id: string; until: number }[]).map((r) => [r.id, r.until]));
-    return { now: new Date(now).toISOString(), ...today(this.items(), put, now), watch: { at: w ? new Date(w.at).toISOString() : null, checks: w?.report.checks ?? [] }, deadlines: [...this.o.deadlines] };
+    return { now: new Date(now).toISOString(), ...today(await this.items(), put, now), watch: { at: w ? new Date(w.at).toISOString() : null, checks: w?.report.checks ?? [] }, deadlines: [...this.o.deadlines] };
   }
 
   prune(): void { this.sql.exec("DELETE FROM company_later WHERE until < ?", this.o.now().getTime()); }
@@ -80,7 +81,7 @@ export class CompanyDesk {
   /** The owner's request (the caller has checked the key). */
   async fetch(req: Request): Promise<Response> {
     if (new URL(req.url).pathname !== COMPANY_PATH) return json(404, { error: "not found" });
-    if (req.method === "GET" || req.method === "HEAD") { if (!this.stored()) await this.look(); return json(200, this.state()); }
+    if (req.method === "GET" || req.method === "HEAD") { if (!this.stored()) await this.look(); return json(200, await this.state()); }
     if (req.method !== "POST") return json(405, { error: "method not allowed: GET, POST" });
     const origin = req.headers.get("origin");
     if (origin !== null && origin !== new URL(req.url).origin) return json(403, { error: "requests must come from this site's own pages" });
@@ -94,11 +95,11 @@ export class CompanyDesk {
     if (a.data.action === "look") { if (now - (this.stored()?.at ?? 0) >= LOOK_AGAIN_MS) await this.look(); }
     else if (a.data.action === "back") this.sql.exec("DELETE FROM company_later WHERE id = ?", a.data.id);
     else {
-      const id = a.data.id, item = this.items().find((i) => i.id === id);
-      if (!item) return json(404, { error: "that is no longer waiting", state: this.state() });
+      const id = a.data.id, item = (await this.items()).find((i) => i.id === id);
+      if (!item) return json(404, { error: "that is no longer waiting", state: await this.state() });
       this.sql.exec("INSERT INTO company_later (id, until) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET until = excluded.until", id, laterUntil(item, now));
     }
     this.o.log({ level: "info", event: "company_desk", action: a.data.action });
-    return json(200, this.state());
+    return json(200, await this.state());
   }
 }

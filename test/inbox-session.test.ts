@@ -41,7 +41,7 @@ async function token(priv: CryptoKey, over: Record<string, unknown> = {}, header
 describe("the Access token", () => {
   it("is accepted when signed by the team's key, for this app, not expired", async () => {
     const { kp, jwk } = await keyPair();
-    expect(await verifyAccessJwt(await token(kp.privateKey), cfg, async () => [jwk], NOW)).toEqual({ email: "owner@example.com" });
+    expect(await verifyAccessJwt(await token(kp.privateKey), cfg, async () => [jwk], NOW)).toEqual({ email: "owner@example.com", signedInAt: NOW });
   });
 
   it("is refused when signed by another key", async () => {
@@ -94,7 +94,7 @@ describe("the config", () => {
 describe("the session cookie", () => {
   it("is HttpOnly, Secure, SameSite=Strict, host-only, and valid for its hours only", async () => {
     const set = await mintSession(SECRET, NOW);
-    expect(set).toMatch(new RegExp(`^${INBOX_SESSION_COOKIE}=v1\\.\\d{13}\\.[A-Za-z0-9_-]{43}; `));
+    expect(set).toMatch(new RegExp(`^${INBOX_SESSION_COOKIE}=v2\\.\\d{13}\\.0\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}; `));
     for (const part of ["HttpOnly", "Secure", "SameSite=Strict", "Path=/"]) expect(set).toContain(part);
     expect(set).not.toMatch(/Domain=/i);
     const cookie = set.split(";")[0]!;
@@ -106,8 +106,12 @@ describe("the session cookie", () => {
     const cookie = (await mintSession(SECRET, NOW)).split(";")[0]!;
     expect(await sessionValid(cookie, "another-secret-0123456789abcdef0123", NOW)).toBe(false);
     const [name, value] = cookie.split("=");
-    const [v, exp, sig] = value!.split(".");
-    expect(await sessionValid(`${name}=${v}.${Number(exp) + 3600_000}.${sig}`, SECRET, NOW)).toBe(false);
+    const [v, exp, at, mark, sig] = value!.split(".");
+    expect(await sessionValid(`${name}=${[v, Number(exp) + 3600_000, at, mark, sig].join(".")}`, SECRET, NOW)).toBe(false);
+    // Neither when it signed in nor for whom can be edited, and a cookie of before 22 December opens nothing.
+    expect(await sessionValid(`${name}=${[v, exp, NOW, mark, sig].join(".")}`, SECRET, NOW)).toBe(false);
+    expect(await sessionValid(`${name}=${[v, exp, at, "A".repeat(22), sig].join(".")}`, SECRET, NOW)).toBe(false);
+    expect(await sessionValid(`${name}=v1.${exp}.${sig}`, SECRET, NOW)).toBe(false);
     expect(await sessionValid(null, SECRET, NOW)).toBe(false);
     expect(await sessionValid(`${name}=garbage`, SECRET, NOW)).toBe(false);
   });

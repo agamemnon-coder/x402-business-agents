@@ -286,7 +286,7 @@ export class RelayObject extends DurableObject<Env> {
         settings: settingsFrom(this.env as unknown as Record<string, unknown>, pilotChannelReport(this.env as unknown as Record<string, unknown>).channels.length) } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
-  async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number; who: number; failed: number; growth?: number } }> {
+  async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number; who: number; failed: number; growth?: number; records?: number } }> {
     const desk = this.pilotDesk();
     const pruned = desk.prune();
     const sealed = await desk.sealPending();

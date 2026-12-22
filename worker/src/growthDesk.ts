@@ -45,7 +45,8 @@ import { parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
-import { SEALED_TEXT_PREFIX, SealRefused, textKeyId, type PilotSealer, type SealPlace } from "./pilotSeal.js";
+import type { PilotSealer, SealPlace } from "./pilotSeal.js";
+import { countUnder, openRow, resealRows, sealRow, type SealedTable } from "./sealedRows.js";
 
 /** The most the desk's agents may spend in a UTC day, in US dollars, and what one call keeps aside before it is made. */
 export const GROWTH_DAILY_USD = 0.5;
@@ -81,7 +82,7 @@ interface LeadWords {
 interface Lead extends LeadWords { id: string; state: LeadState; created_at: number; last_at: number; started_at: number | null; finished_at: number | null; stored: string }
 interface LeadRow { id: string; sealed: string; state: string; created_at: number; last_at: number; started_at: number | null; finished_at: number | null }
 interface Draft { kind: DraftKind; rev: number; subject: string; text: string; made_by: DraftView["made_by"]; note: string | null }
-interface Sent { kind: DraftKind; at: number; channel: Contact["channel"]; contact: string; subject: string; text: string }
+export interface Sent { kind: DraftKind; at: number; channel: Contact["channel"]; contact: string; subject: string; text: string }
 
 /** The sealed tables, and the row id each value is bound to (./pilotSeal.ts), as SQL. */
 const SEALED = [
@@ -89,7 +90,7 @@ const SEALED = [
   { table: "growth_drafts", ref: "lead_id || '/' || rev" },
   { table: "growth_sent", ref: "lead_id || '/' || kind" },
   { table: "growth_blocked", ref: "id" },
-] as const satisfies readonly { table: SealPlace["table"]; ref: string }[];
+] as const satisfies readonly SealedTable[];
 const NO_KEY = "Set PILOT_SEAL_KEY first. Leads are stored only sealed.";
 /** What still works without that key: it stores nothing of a company or a person. */
 const WITHOUT_KEY: ReadonlySet<GrowthAction["action"]> = new Set(["erase", "week", "posted"]);
@@ -97,10 +98,10 @@ const WITHOUT_KEY: ReadonlySet<GrowthAction["action"]> = new Set(["erase", "week
 const GONE = "that company is not on the desk any more";
 
 /** A refusal the owner reads: its status and its words. */
-class Refused extends Error { constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) { super(message); } }
+export class Refused extends Error { constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) { super(message); } }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-const newId = (kind = "GL"): string => { const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return `${kind}-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join("")}`; };
+export const newId = (kind = "GL"): string => { const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return `${kind}-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join("")}`; };
 const sha256 = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /** What stands on the do-not-contact list for a contact: the address, and the company's domain (never a free mailbox's). */
@@ -111,6 +112,7 @@ function blockKeys(contact: string | null, host: string | null): string[] {
   if (host) keys.push(`site:${host}`);
   return [...new Set(keys)];
 }
+const contactKeys = (addresses: readonly string[], host: string | null): string[] => [...new Set([...(host ? blockKeys(null, host) : []), ...addresses.flatMap((a) => blockKeys(a, null))])];
 /** Every key a contact is stopped by: its own, and those of the domains above its own (shop.bakker.example, bakker.example). */
 const stoppedBy = (keys: readonly string[]): string[] => [...new Set(keys.flatMap((k) => {
   if (!k.startsWith("site:")) return [k];
@@ -144,15 +146,8 @@ export class GrowthDesk {
 
   // ── Sealed rows ──
 
-  private async seal(v: unknown, table: SealPlace["table"], ref: string): Promise<string> { return (await this.o.sealer.sealText(JSON.stringify(v), { table, column: "sealed", ref }))!; }
-  /** A sealed row's words; null when it does not open, was moved or was never sealed: then the row is as good as not there. */
-  private async open<T>(stored: string, table: SealPlace["table"], ref: string): Promise<T | null> {
-    if (textKeyId(stored) === null) return null;
-    try { return JSON.parse((await this.o.sealer.openText(stored, { table, column: "sealed", ref }))!) as T; } catch (e) {
-      if (e instanceof SealRefused || e instanceof SyntaxError) return null;
-      throw e;
-    }
-  }
+  private seal(v: unknown, table: SealPlace["table"], ref: string): Promise<string> { return sealRow(this.o.sealer, v, table, ref); }
+  private open<T>(stored: string, table: SealPlace["table"], ref: string): Promise<T | null> { return openRow<T>(this.o.sealer, stored, table, ref); }
   private async openLead(r: LeadRow): Promise<Lead | null> {
     const words = await this.open<LeadWords>(r.sealed, "growth_leads", r.id);
     return words && { ...words, id: r.id, state: r.state as LeadState, created_at: r.created_at, last_at: r.last_at, started_at: r.started_at, finished_at: r.finished_at, stored: r.sealed };
@@ -179,34 +174,15 @@ export class GrowthDesk {
   }
 
   /**
-   * For the pilot desk's hourly sweep (./pilotDesk.ts sealPending) while PILOT_SEAL_KEY is rotated: seals up to `limit`
-   * rows of each table again, from the previous key to the one in force. Each is opened, sealed, opened again and compared
-   * before it is replaced, and only while it is still the row that was read. One that fails stays as it was, stays counted
-   * and is logged by its table only. Nothing is touched while the desk is on a company: that work would then be refused.
+   * For the pilot desk's hourly sweep (./pilotDesk.ts sealPending) while PILOT_SEAL_KEY is rotated (./sealedRows.ts).
+   * Nothing is touched while the desk is on a company: that work would then be refused.
    */
   async resealPending(limit: number): Promise<{ rows: number; failed: number }> {
-    const done = { rows: 0, failed: 0 }, { previous } = await this.o.sealer.ids();
-    if (!this.o.sealer.on || !previous || this.busy) return done;
-    for (const { table, ref } of SEALED) {
-      for (const r of this.rows<{ ref: string; sealed: string }>(`SELECT ${ref} AS ref, sealed FROM ${table} WHERE sealed LIKE ? ORDER BY random() LIMIT ?`, `${SEALED_TEXT_PREFIX}${previous}:%`, limit)) {
-        const place: SealPlace = { table, column: "sealed", ref: r.ref };
-        try {
-          const words = await this.o.sealer.openText(r.sealed, place), sealed = await this.o.sealer.sealText(words, place);
-          if (words === null || sealed === null || (await this.o.sealer.openText(sealed, place)) !== words) throw new SealRefused("the row did not open to the same words");
-          this.sql.exec(`UPDATE ${table} SET sealed = ? WHERE sealed = ?`, sealed, r.sealed);
-          done.rows++;
-        } catch (e) {
-          done.failed++;
-          this.o.log({ level: "warn", event: "growth_seal_sweep_failed", table, error: e instanceof SealRefused ? "SealRefused" : "Error" });
-        }
-      }
-    }
-    return done;
+    if (this.busy) return { rows: 0, failed: 0 };
+    return resealRows(this.sql, this.o.sealer, SEALED, limit, (table, error) => this.o.log({ level: "warn", event: "growth_seal_sweep_failed", table, error }));
   }
   /** How many rows only the previous key opens (./pilotDesk.ts sealStatus): above 0, that key must stay. */
-  countUnderPrevious(previous: string): number {
-    return SEALED.reduce((n, { table }) => n + this.rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE sealed LIKE ?`, `${SEALED_TEXT_PREFIX}${previous}:%`)[0]!.n, 0);
-  }
+  countUnderPrevious(previous: string): number { return countUnder(this.sql, SEALED, previous); }
 
   /** Deletes what is past its time, and anything left of a lead that is gone. */
   prune(): void {
@@ -570,6 +546,26 @@ export class GrowthDesk {
       seal_key_missing: !this.o.sealer.on, leads, unreadable: held.unreadable, week, blocked: this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM growth_blocked")[0]!.n,
     };
   }
+
+  // ── The company's records (./crmDesk.ts): the leads stay here, a record links them ──
+
+  /** Every lead that opens, as the desk shows it, with the messages that went out. */
+  async forRecords(): Promise<{ lead: LeadView; sent: Sent[]; created_at: number; started_at: number | null; finished_at: number | null; last_at: number }[]> {
+    this.prune();
+    return Promise.all((await this.leads()).leads.map(async (l) => ({ lead: await this.leadView(l), sent: await this.sentOf(l.id), created_at: l.created_at, started_at: l.started_at, finished_at: l.finished_at, last_at: l.last_at })));
+  }
+  /** They answered or called: no follow-up is made any more, and the term starts again. */
+  noteAnswer(id: string, waits: boolean): void {
+    this.sql.exec("UPDATE growth_leads SET state = CASE WHEN state IN ('open', 'replied', 'answered') THEN ? ELSE state END, last_at = ? WHERE id = ?", waits ? "replied" : "answered", this.t(), id);
+    this.dropDraft(id);
+  }
+  /** Where the conversation stands, as the owner set it on the record. */
+  async noteState(id: string, state: "pilot" | "finished" | "closed"): Promise<void> { await this.setState(id, state); }
+  /** Whether one of these addresses, or the company's site, is on the do-not-contact list; refuses while it cannot be read. */
+  async isStopped(addresses: readonly string[], host: string | null): Promise<boolean> { return this.blocked(contactKeys(addresses, host)); }
+  /** Puts them on the do-not-contact list, as a fingerprint only, and erases the leads it stops. */
+  async stopAll(addresses: readonly string[], host: string | null): Promise<void> { await this.block(contactKeys(addresses, host), "stop"); }
+  forget(id: string): void { this.eraseLead(id); }
 
   // ── A person's rights (./pilotDesk.ts subject) ──
 
