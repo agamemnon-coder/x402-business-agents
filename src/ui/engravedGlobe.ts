@@ -86,19 +86,19 @@ const DATA = () => { const p = globePlaces(); return { P: p.map((x) => [x.name, 
 export const globeJs = (): string => String.raw`const PurserGlobe = (() => {
 const D = ${JSON.stringify(DATA())};
 ${FRAME_JUDGE_JS}
-const draw=(cv,over,P,TOUR,LAND_RLE)=>{
+/** Made in small pieces: rest() lets a frame through, and answers false once the drawing is no longer wanted. */
+const make=async(cv,over,P,TOUR,LAND_RLE,ratio,rest)=>{
+ // Its size first: a canvas that changes its size after it has a context is made twice.
+ const cap=(w,h)=>Math.min(ratio(),4096/Math.max(w,h,1)),fit=(w,h)=>{const k=cap(w,h),W=Math.round(w*k),H=Math.round(h*k);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}if(over.width!==W||over.height!==H){over.width=W;over.height=H}return k};
+ let box=null;const size=()=>box||(box={w:pic.clientWidth,h:pic.clientHeight});if(typeof ResizeObserver==="function")new ResizeObserver(()=>{box=null}).observe(pic);addEventListener("resize",()=>{box=null});{const{w,h}=size();if(w)fit(w,h)}
  const gl=cv.getContext('webgl2',{antialias:true,premultipliedAlpha:true,failIfMajorPerformanceCaveat:false});if(!gl)return null;
  const x=over.getContext('2d'),RAD=Math.PI/180,unit=(lo,la)=>[Math.cos(la*RAD)*Math.sin(lo*RAD),Math.sin(la*RAD),Math.cos(la*RAD)*Math.cos(lo*RAD)];
- // land: the grid, blurred a little, so the coast is a smooth curve and not steps
- const W=720,H=360,raw=new Float32Array(W*H);LAND_RLE.split('|').forEach((r,y)=>{let i=0,on=0;r.split(',').forEach(n=>{const k=parseInt(n,36);if(on)raw.fill(1,y*W+i,y*W+i+k);i+=k;on^=1})});
- const G=[.06,.24,.4,.24,.06],t1=new Float32Array(W*H),px=new Uint8Array(W*H);
- for(let y=0;y<H;y++)for(let i=0;i<W;i++){let s=0;for(let k=-2;k<3;k++)s+=G[k+2]*raw[y*W+(i+k+W)%W];t1[y*W+i]=s}
- for(let y=0;y<H;y++)for(let i=0;i<W;i++){let s=0;for(let k=-2;k<3;k++)s+=G[k+2]*t1[Math.max(0,Math.min(H-1,y+k))*W+i];px[y*W+i]=Math.round(s*255)}
- const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,W,H,0,gl.RED,gl.UNSIGNED_BYTE,px);
- for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
- const prog=(vs,fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error('globe: '+gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);const u={};return{p,u:n=>u[n]??(u[n]=gl.getUniformLocation(p,n))}};
+ // The shaders go off first: the graphics card's driver works on them while the land is read.
+ const side=gl.getExtension("KHR_parallel_shader_compile");
+ const prog=(vs,fs)=>{const p=gl.createProgram(),all=[];for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);gl.attachShader(p,o);all.push(o)}gl.linkProgram(p);const at={},was={},u=n=>n in at?at[n]:(at[n]=gl.getUniformLocation(p,n));
+  return{p,u,ready:()=>!side||gl.getProgramParameter(p,side.COMPLETION_STATUS_KHR),check:()=>{if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error('globe: '+gl.getProgramInfoLog(p)+all.map(o=>gl.getShaderInfoLog(o)).join(' '))},one:(n,v)=>{if(was[n]!==v)gl.uniform1f(u(n),was[n]=v)},list:(n,v)=>{if(was[n]!==v)gl.uniform3fv(u(n),was[n]=v)}}};
  const PAL=${B}uniform vec3 ink[4];vec3 pal(float a){a=fract(a)*4.;int i=int(a);return mix(ink[i],ink[(i+1)%4],smoothstep(0.,1.,fract(a)));}${B};
- const ball=prog(${B}in vec2 q;void main(){gl_Position=vec4(q,0,1);}${B},${B}
+ const ball=prog(${B}layout(location=0) in vec2 q;void main(){gl_Position=vec4(q,0,1);}${B},${B}
  uniform vec2 c;uniform float R,px,shift,dark;uniform mat3 toWorld;uniform sampler2D land;uniform vec3 body,soft;${"$"}{PAL}out vec4 o;
  float line(float u,float w){float f=fwidth(u),d=abs(fract(u)-.5);float a=1.-smoothstep(w*.5-f*.6,w*.5+f*.6,d);return mix(a,w,smoothstep(.45,1.,f));}
  vec4 over(vec4 a,vec3 col,float al){return vec4(col*al+a.rgb*(1.-al),al+a.a*(1.-al));}
@@ -127,41 +127,51 @@ const draw=(cv,over,P,TOUR,LAND_RLE)=>{
    k.rgb=mix(k.rgb,hue,(1.-smoothstep(0.,2.2*e,1.-r))*.9);
    o=k*in1+o*(1.-in1);}
  }${B});
- const arc=prog(${B}in vec2 q;uniform vec3 A,B;uniform mat3 toView;uniform vec2 c,res;uniform float R,wd,lift;out float t;out float sd;out vec3 v;
- vec3 at(float s){float d=acos(clamp(dot(A,B),-1.,1.)),h=1.+lift*sin(3.14159265*s);return toView*((sin((1.-s)*d)*A+sin(s*d)*B)/sin(d))*h;}
- void main(){t=q.x;sd=q.y;v=at(t);vec3 n=at(min(1.,t+.01)),m=at(max(0.,t-.01));vec2 d=normalize(n.xy-m.xy+1e-6);vec2 s=v.xy*R+c+vec2(-d.y,d.x)*sd*(wd*.5+1.);gl_Position=vec4(s/res*2.-1.,0,1);}${B},
- ${B}in float t,sd;in vec3 v;uniform float wd,head,tail,base,shift,px;uniform vec3 hot;${"$"}{PAL}out vec4 o;
+ // All lines in one call: each carries where it goes and how far that is (ends).
+ const arc=prog(${B}layout(location=0) in vec2 q;layout(location=1) in vec4 ends;uniform vec3 A;uniform mat3 toView;uniform vec2 c,res;uniform float R,px,hot,go,land;out float t;out float sd;out vec3 v;flat out vec4 how;flat out float wd;
+ vec3 at(float s,float lift){float d=acos(clamp(dot(A,ends.xyz),-1.,1.)),h=1.+lift*sin(3.14159265*s);return toView*((sin((1.-s)*d)*A+sin(s*d)*ends.xyz)/sin(d))*h;}
+ void main(){bool on=abs(float(gl_InstanceID+1)-hot)<.5,far=ends.w>.5;float lift=.03+.24*ends.w/1.6;wd=px*(on?3.6:far?1.8:1.3);how=vec4(on?go+land*.9:-1.,on?.6:.01,on||far?.42:.34,0.);
+  t=q.x;sd=q.y;v=at(t,lift);vec3 n=at(min(1.,t+.01),lift),m=at(max(0.,t-.01),lift);vec2 d=normalize(n.xy-m.xy+1e-6);vec2 s=v.xy*R+c+vec2(-d.y,d.x)*sd*(wd*.5+1.);gl_Position=vec4(s/res*2.-1.,0,1);}${B},
+ ${B}in float t,sd;in vec3 v;flat in vec4 how;flat in float wd;uniform vec3 hue;out vec4 o;
  void main(){if(v.z<0.&&length(v.xy)<1.)discard;float w=wd*.5+1.,d=abs(sd)*w,al=1.-smoothstep(wd*.5-.6,wd*.5+.6,d);
-  float run=t<=head?smoothstep(head-tail,head,t):0.;vec3 k=hot;float a=al*max(base,run);o=vec4(k*a,a);}${B});
- const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
- const SEG=96,rib=new Float32Array((SEG+1)*4);for(let i=0;i<=SEG;i++)rib.set([i/SEG,-1,i/SEG,1],i*4);const rb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,rb);gl.bufferData(gl.ARRAY_BUFFER,rib,gl.STATIC_DRAW);
- const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),pts=P.map(p=>unit(p[1],p[2]));
- const tour=TOUR;
- const STEP=${GLOBE_STEP},ease=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
- function frame(t,{dark=false,cx=.5,cy=.5,r=.42,dpr=Math.min(3,devicePixelRatio||1),still=false}={}){
-  const w=cv.clientWidth,h=cv.clientHeight,k=Math.min(dpr,4096/Math.max(w,h));for(const e of[cv,over])if(e.width!=Math.round(w*k)||e.height!=Math.round(h*k)){e.width=Math.round(w*k);e.height=Math.round(h*k)}
-  const R=Math.min(w,h)*r*k,X=w*cx*k,Y=h*(1-cy)*k,ink=(dark?['#3fd0bf','#7d95ff','#b184ff','#ff6fb0']:['#007f78','#1f3fd6','#7429cf','#cc1f73']).flatMap(hex);
-  const n=tour.length,at=i=>tour[((i%n)+n)%n],s0=Math.floor(t/STEP),f0=t/STEP-s0,aim=i=>[14+(P[i][1]-14)*.40,41-(P[i][1]>90?7:0)],A0=aim(at(s0-1)),A1=aim(at(s0)),mv=ease(Math.min(1,f0/.72)),
-   lon=(still?12:A0[0]+(A1[0]-A0[0])*mv),lat=still?40:A0[1]+(A1[1]-A0[1])*mv,cl=Math.cos(lon*RAD),sl=Math.sin(lon*RAD),ct=Math.cos(lat*RAD),st=Math.sin(lat*RAD);
-  // rows of the view matrix: x=(cl,0,-sl) y=(-sl*st,ct,-cl*st) z=(sl*ct,st,cl*ct)
-  const V=[[cl,0,-sl],[-sl*st,ct,-cl*st],[sl*ct,st,cl*ct]],toView=[V[0][0],V[1][0],V[2][0],V[0][1],V[1][1],V[2][1],V[0][2],V[1][2],V[2][2]],toWorld=[...V[0],...V[1],...V[2]];
+  float run=t<=how.x?smoothstep(how.x-how.y,how.x,t):0.;float a=al*max(how.z,run);o=vec4(hue*a,a);}${B});
+ if(!await rest())return null;
+ // land: the grid, blurred a little, so the coast is a smooth curve and not steps; some rows at a time
+ const W=720,H=360,raw=new Float32Array(W*H),G=[.06,.24,.4,.24,.06],t1=new Float32Array(W*H),px=new Uint8Array(W*H),rows=LAND_RLE.split('|');
+ for(let y=0;y<H;y++){if(rows[y]){let i=0,on=0;for(const n of rows[y].split(',')){const k=parseInt(n,36);if(on)raw.fill(1,y*W+i,y*W+i+k);i+=k;on^=1}}for(let i=0;i<W;i++){let s=0;for(let k=-2;k<3;k++)s+=G[k+2]*raw[y*W+(i+k+W)%W];t1[y*W+i]=s}if(y%60===59&&!await rest())return null}
+ for(let y=0;y<H;y++){for(let i=0;i<W;i++){let s=0;for(let k=-2;k<3;k++)s+=G[k+2]*t1[Math.max(0,Math.min(H-1,y+k))*W+i];px[y*W+i]=Math.round(s*255)}if(y%60===59&&!await rest())return null}
+ const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,W,H,0,gl.RED,gl.UNSIGNED_BYTE,px);
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+ for(const q of[ball,arc]){while(!q.ready())if(!await rest(20))return null;q.check()}
+ const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),pts=P.map(p=>unit(p[1],p[2])),SEG=96,rib=new Float32Array((SEG+1)*4);for(let i=0;i<=SEG;i++)rib.set([i/SEG,-1,i/SEG,1],i*4);
+ const fill=(at,data,n,every)=>{gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,n,gl.FLOAT,false,0,0);if(every)gl.vertexAttribDivisor(at,every)};
+ const one=gl.createVertexArray();gl.bindVertexArray(one);fill(0,new Float32Array([-1,-1,3,-1,-1,3]),2);
+ const many=gl.createVertexArray();gl.bindVertexArray(many);fill(0,rib,2);fill(1,Float32Array.from(pts.slice(1).flatMap(p=>[...p,Math.acos(pts[0].reduce((s,v,j)=>s+v*p[j],0))])),4,1);
+ const tour=TOUR,STEP=${GLOBE_STEP},ease=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2,look=(inks,hot,body,soft,pt,ground,paper)=>({ink:Float32Array.from(inks.flatMap(hex)),hot:hex(hot),body:hex(body),soft:hex(soft),inks:[...inks,inks[0]],pt,ground,paper});
+ const DAY=look(['#007f78','#1f3fd6','#7429cf','#cc1f73'],'#0b1c2c','#fbfdfd','#9fb2bc','#0b1c2c','#ffffff','#fbfdfd'),NIGHT=look(['#3fd0bf','#7d95ff','#b184ff','#ff6fb0'],'#ffffff','#0a1826','#4b6480','#eef4f6','#07121d','#07121d');
+ // The seal that opens where a payment lands: its seven lines once, for a radius of 1.
+ const seal=typeof Path2D==="function"?new Path2D():x;const rose=g=>{for(let j=0;j<7;j++)for(let s=0;s<=160;s++){const an=s/160*Math.PI*2,rr=.70+.26*Math.sin(8*an+j/7*Math.PI*2)*Math.cos(j/7*Math.PI+an);s?g.lineTo(rr*Math.cos(an),rr*Math.sin(an)):g.moveTo(rr,0)}};if(seal!==x)rose(seal);
+ const n=tour.length,at=i=>tour[((i%n)+n)%n],aimX=i=>14+(P[i][1]-14)*.40,aimY=i=>41-(P[i][1]>90?7:0),toView=new Float32Array(9),toWorld=new Float32Array(9),dot=new Float64Array(3);
+ function frame(t,{dark=false,cx=.5,cy=.5,r=.42,still=false}={}){
+  const{w,h}=size();if(!w||!h)return-1;const k=fit(w,h),L=dark?NIGHT:DAY,R=Math.min(w,h)*r*k,X=w*cx*k,Y=h*(1-cy)*k,step=Math.floor(t/STEP),f=t/STEP-step,p0=at(step-1),p1=at(step),mv=ease(Math.min(1,f/.72)),
+   lon=still?12:aimX(p0)+(aimX(p1)-aimX(p0))*mv,lat=still?40:aimY(p0)+(aimY(p1)-aimY(p0))*mv,cl=Math.cos(lon*RAD),sl=Math.sin(lon*RAD),ct=Math.cos(lat*RAD),st=Math.sin(lat*RAD);
+  // The view matrix, row by row: x=(cl,0,-sl) y=(-sl*st,ct,-cl*st) z=(sl*ct,st,cl*ct)
+  toWorld[0]=toView[0]=cl;toWorld[1]=toView[3]=0;toWorld[2]=toView[6]=-sl;toWorld[3]=toView[1]=-sl*st;toWorld[4]=toView[4]=ct;toWorld[5]=toView[7]=-cl*st;toWorld[6]=toView[2]=sl*ct;toWorld[7]=toView[5]=st;toWorld[8]=toView[8]=cl*ct;
   const shift=still?.5:.5+t/(STEP*n);
   gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  const bind=(p,b)=>{gl.useProgram(p.p);gl.bindBuffer(gl.ARRAY_BUFFER,b);const a=gl.getAttribLocation(p.p,'q');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.uniform2f(p.u('c'),X,Y);gl.uniform1f(p.u('R'),R);gl.uniform3fv(p.u('ink'),ink);gl.uniform1f(p.u('shift'),shift);gl.uniform1f(p.u('px'),k)};
-  bind(ball,quad);gl.uniform1f(ball.u('dark'),dark?1:0);gl.uniformMatrix3fv(ball.u('toWorld'),false,toWorld);gl.uniform3fv(ball.u('body'),hex(dark?'#0a1826':'#fbfdfd'));gl.uniform3fv(ball.u('soft'),hex(dark?'#4b6480':'#9fb2bc'));gl.drawArrays(gl.TRIANGLES,0,3);
+  // The ball, and only where the ball and its light are: the rest of the section costs nothing.
+  const far=Math.ceil(R*1.14)+2;gl.enable(gl.SCISSOR_TEST);gl.scissor(Math.floor(X-far),Math.floor(Y-far),far*2,far*2);
+  gl.useProgram(ball.p);gl.bindVertexArray(one);gl.uniform2f(ball.u('c'),X,Y);ball.one('R',R);ball.list('ink',L.ink);ball.one('shift',shift);ball.one('px',k);ball.one('dark',dark?1:0);gl.uniformMatrix3fv(ball.u('toWorld'),false,toWorld);ball.list('body',L.body);ball.list('soft',L.soft);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.SCISSOR_TEST);
   // which payment is on its way, and how far
-  const step=Math.floor(t/STEP),f=t/STEP-step,now=still?-1:at(step),go=ease(Math.min(1,f/.62)),land=Math.max(0,(f-.60)/.40);
-  bind(arc,rb);gl.uniformMatrix3fv(arc.u('toView'),false,toView);gl.uniform2f(arc.u('res'),cv.width,cv.height);gl.uniform3fv(arc.u('A'),pts[0]);gl.uniform3fv(arc.u('hot'),hex(dark?'#ffffff':'#0b1c2c'));
-  const u=Math.max(.7,R/k/380);
-  for(let i=1;i<P.length;i++){const d=Math.acos(pts[0].reduce((s,v,j)=>s+v*pts[i][j],0)),hot=i==now,far=d>.5;gl.uniform3fv(arc.u('B'),pts[i]);gl.uniform1f(arc.u('lift'),.03+.24*d/1.6);gl.uniform1f(arc.u('wd'),k*u*(hot?3.6:far?1.8:1.3));gl.uniform1f(arc.u('base'),hot?.42:far?.42:.34);gl.uniform1f(arc.u('head'),hot?go+(land>0?land*.9:0):-1);gl.uniform1f(arc.u('tail'),hot?.6:.01);gl.drawArrays(gl.TRIANGLE_STRIP,0,(SEG+1)*2)}
+  const now=still?-1:p1,go=ease(Math.min(1,f/.62)),land=Math.max(0,(f-.60)/.40),u=Math.max(.7,R/k/380);
+  gl.useProgram(arc.p);gl.bindVertexArray(many);gl.uniform2f(arc.u('c'),X,Y);arc.one('R',R);arc.one('px',k*u);gl.uniformMatrix3fv(arc.u('toView'),false,toView);gl.uniform2f(arc.u('res'),cv.width,cv.height);arc.list('A',pts[0]);arc.list('hue',L.hot);arc.one('hot',now);arc.one('go',go);arc.one('land',land);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(SEG+1)*2,P.length-1);
   // places and names, on top
-  x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,w,h);const S=q=>{const v=V.map(a=>a[0]*q[0]+a[1]*q[1]+a[2]*q[2]);return[w*cx+v[0]*R/k,h*cy-v[1]*R/k,v[2]]},pInk=dark?'#eef4f6':'#0b1c2c',pBg=dark?'#07121d':'#ffffff';
-  const say=still?null:P[now];
-  if(now>0){const[a,b,z]=S(pts[now]);if(z>.03){// the payment lands: a small seal opens round the place
-   if(land>0){const q=1-(1-Math.min(1,land*1.5))**3,out=land>.8?1-(land-.8)/.2:1;x.save();x.translate(a,b);x.globalAlpha=q*out*.9;x.beginPath();x.arc(0,0,46*u*q,0,7);x.fillStyle=dark?'#07121d':'#fbfdfd';x.fill();x.globalAlpha=q*out;const g=x.createConicGradient(t,0,0);(dark?['#3fd0bf','#7d95ff','#b184ff','#ff6fb0','#3fd0bf']:['#007f78','#1f3fd6','#7429cf','#cc1f73','#007f78']).forEach((c,i)=>g.addColorStop(i/4,c));x.strokeStyle=g;x.lineWidth=1.15*u;const RR=46*u*q;for(let j=0;j<7;j++){x.beginPath();for(let s=0;s<=160;s++){const an=s/160*Math.PI*2,rr=RR*(.70+.26*Math.sin(8*an+j/7*Math.PI*2)*Math.cos(j/7*Math.PI+an));s?x.lineTo(rr*Math.cos(an),rr*Math.sin(an)):x.moveTo(rr,0)}x.stroke()}x.restore()}}}
-  P.forEach((p,i)=>{const[a,b,z]=S(pts[i]);if(z<.03)return;x.globalAlpha=Math.min(1,z*6);const big=i==0||i==now&&land>0;x.beginPath();x.arc(a,b,(big?5:2.5)*u,0,7);x.fillStyle=pInk;x.fill();x.lineWidth=(big?2.4:1.3)*u;x.strokeStyle=pBg;x.stroke()});x.globalAlpha=1;
+  x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,w,h);const S=q=>{dot[0]=w*cx+(cl*q[0]-sl*q[2])*R/k;dot[1]=h*cy-(-sl*st*q[0]+ct*q[1]-cl*st*q[2])*R/k;return dot[2]=sl*ct*q[0]+st*q[1]+cl*ct*q[2]};
+  if(now>0&&land>0&&S(pts[now])>.03){// the payment lands: a small seal opens round the place
+   const q=1-(1-Math.min(1,land*1.5))**3,out=land>.8?1-ease((land-.8)/.2):1,RR=46*u*q;if(RR>.01){x.save();x.translate(dot[0],dot[1]);x.globalAlpha=q*out*.9;x.beginPath();x.arc(0,0,RR,0,7);x.fillStyle=L.paper;x.fill();x.globalAlpha=q*out;const g=x.createConicGradient(t,0,0);L.inks.forEach((c,i)=>g.addColorStop(i/4,c));x.strokeStyle=g;x.scale(RR,RR);x.lineWidth=1.15*u/RR;if(seal===x){x.beginPath();rose(x);x.stroke()}else x.stroke(seal);x.restore()}}
+  x.fillStyle=L.pt;x.strokeStyle=L.ground;for(let i=0;i<pts.length;i++){const z=S(pts[i]);if(z<.03)continue;x.globalAlpha=Math.min(1,z*6);const big=i===0||i===now&&land>0;x.beginPath();x.arc(dot[0],dot[1],(big?5:2.5)*u,0,7);x.fill();x.lineWidth=(big?2.4:1.3)*u;x.stroke()}x.globalAlpha=1;
   // The country whose line is being drawn; none before the pen has set off.
- return go>.04?now:-1
+  return go>.04?now:-1
  }
  return frame};
 const by = (id) => document.getElementById(id), pic = by("g-pic"), cv = by("g-gl"), over = by("g-ov"), now = by("g-now"), stop = by("g-stop");
@@ -169,10 +179,10 @@ if (!pic || typeof IntersectionObserver !== "function") return null;
 const small = matchMedia("(max-width: 900px)"), night = matchMedia("(prefers-color-scheme: dark)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
 const saver = !!(navigator.connection && navigator.connection.saveData);
-let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, gone = false, id = 0, t = 0, last = 0, shown = -1, img = null, ext = null, look = 0;
+let land = null, frame = null, asking = false, seen = false, paused = false, pace = 0, dead = false, weak = false, held = false, resting = false, gone = false, id = 0, t = 0, last = 0, shown = -1, img = null, ext = null, look = 0;
 let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1); const judge = frameJudge(ratio), STEP = ${GLOBE_STEP}; let end = (D.T.length - .12) * STEP;
 const rested = (on) => { paused = on; stop.textContent = on ? D.play : D.pause; };
-const place = () => (small.matches ? { cx: .5, cy: .5, r: .46 } : { cx: .69, cy: .5, r: .45 });
+const SMALL = { cx: .5, cy: .5, r: .46 }, WIDE = { cx: .69, cy: .5, r: .45 }, place = () => (small.matches ? SMALL : WIDE);
 const quiet = () => calm.matches || saver || weak;
 /** What stands in the section: the still picture with nothing to pause and no country named, or the drawing. Never a canvas that lost its memory: a browser shows that as a white field. */
 const picture = () => { if (!img) { img = document.createElement("img"); img.alt = over.getAttribute("aria-label"); img.width = 1600; img.height = 1000; pic.append(img); } img.src = D.still[dark() ? "dark" : "light"]; cv.hidden = over.hidden = stop.hidden = now.hidden = true; };
@@ -180,23 +190,27 @@ const drawing = () => { if (img) img.remove(); img = null; cv.hidden = over.hidd
 /** On screen and still nothing that draws: the picture. Asked for again whenever the drawing may have gone. */
 const check = () => { clearTimeout(look); look = setTimeout(() => { if (seen && !frame && !asking && !img) picture(); }, 300); };
 const halt = () => { cancelAnimationFrame(id); id = 0; };
-const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; now.classList.add("g-on"); } };
+const view = { cx: .5, cy: .5, r: .46, dark: false, still: false };
+const paint = (still) => { Object.assign(view, place()); view.dark = dark(); view.still = still; const i = frame(t, view); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; now.classList.add("g-on"); } };
 const step = (at) => {
-  id = 0; if (!frame || paused || held || !seen || document.hidden) return;
-  const ms = last ? at - last : 16, was = Math.floor(t / STEP); t += Math.min(ms, 250) / 1000;
+  id = 0; if (!frame || held || !seen || document.hidden || (paused && pace < .01)) return;
+  // It moves by the time that went by, whatever the screen's rate, sets off softly, and Pause lets it run out softly.
+  const ms = last ? at - last : 1, was = Math.floor(t / STEP), dt = Math.min(ms, 250) / 1000, to = paused ? 0 : 1, k = paused ? 12 : 5, e = Math.exp(-k * dt); t += to * dt + (pace - to) * (1 - e) / k; pace = to + (pace - to) * e;
   // One round of the countries, then it rests on the last one, its line drawn, until someone asks for another.
-  if (t >= end) { t = end; end += D.T.length * STEP; last = 0; paint(false); rested(true); return; }
+  if (t >= end) { t = end; end += D.T.length * STEP; last = pace = 0; paint(false); rested(true); return; }
   // Another sharpness only between two countries, never while it turns. Too slow for either: one still frame, as for less motion.
   if (judge.ratio() !== ratio) { if (Math.floor(t / STEP) !== was) ratio = judge.ratio(); } else if (last && judge.see(ms) === "stop") { weak = true; go(); return; }
   last = at; paint(false);
   id = requestAnimationFrame(step);
 };
-const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (paused) { paint(false); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };
+const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (paused && pace < .01) { paint(false); return; } if (!id) { last = 0; if (!paused) pace = 0; id = requestAnimationFrame(step); } };
 /** A reader who is here before the drawing: the picture, on screen before the drawing's setup takes the page's time; waited for at most 0.8 s. */
 const first = async () => { if (dead || resting) return; if (!img) picture(); if (img.decode) await Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 800))]); };
+/** Lets a frame through. The making goes on in the browser's free time, and stops when the drawing is no longer wanted. */
+const rest = (ms) => new Promise((ok) => { const f = () => ok(!dead && !resting); if (ms || typeof requestIdleCallback !== "function") setTimeout(f, ms || 4); else requestIdleCallback(f, { timeout: 60 }); });
 const begin = async () => {
-  if (frame || asking || dead || resting) return; asking = true;
-  try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (seen) await first(); if (!dead && !resting) frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
+  if (frame || asking || dead || resting) return; asking = true; if (!judge.screen()) judge.probe();
+  try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (seen) await first(); if (!dead && !resting) frame = await make(cv, over, D.P, D.T, land, () => ratio, rest); if (dead || resting) frame = null; } catch (e) { frame = null; }
   asking = false; if (frame) { drawing(); go(); } else if (!resting) { dead = true; picture(); } else check();
 };
 cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; halt(); if (resting) check(); else picture(); });
@@ -208,7 +222,7 @@ const again = () => { if (img) picture(); else if (frame && !id) paint(quiet());
 night.addEventListener("change", again); addEventListener("resize", again); new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 // On paper: the frame it stands on, drawn in the same moment the page is taken.
 addEventListener("beforeprint", () => { if (frame) paint(quiet()); });
-stop.addEventListener("click", () => { rested(!paused); if (!paused) go(); });
+stop.addEventListener("click", () => { rested(!paused); if (!id) go(); });
 now.hidden = quiet();
 /** Gives the drawing's memory back. Its canvas goes out of sight first. */
 const free = () => { halt(); const g = frame && cv.getContext("webgl2"); frame = null; cv.hidden = over.hidden = true; ext = g && g.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); };

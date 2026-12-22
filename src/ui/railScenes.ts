@@ -73,7 +73,7 @@ export const RAILS_CSS = `
 .rs-dark { display: none; } :root[data-theme="dark"] .rs-dark { display: block; } :root[data-theme="dark"] .rs-light { display: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rs-dark { display: block; } :root:not([data-theme="light"]) .rs-light { display: none; } }
 .rs-w { position: relative; } .rs-again { position: absolute; right: 0; bottom: 0; min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; } .rs-again[hidden] { display: none; }
-.rs canvas { opacity: 0; transition: opacity .25s; } .rs.rs-on canvas { opacity: 1; } .rs.rs-on > img { visibility: hidden; }
+.rs canvas { opacity: 0; transition: opacity .36s cubic-bezier(.45, 0, .2, 1); } .rs.rs-on canvas { opacity: 1; } .rs.rs-on > img { visibility: hidden; }
 `;
 
 const VS = `#version 300 es
@@ -126,13 +126,15 @@ export const RAILS_JS = String.raw`"use strict";
 
   // ---- Matrices, column by column, and one mesh: a slab with round corners and a small bevel that catches the light ----
 
-  const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++) o[c * 4 + r] += a[i * 4 + r] * b[c * 4 + i]; return o; };
+  // A frame asks for some thirty matrices: they come from one ring of them, so that nothing is left behind to be cleared away.
+  const ring16 = Array.from({ length: 96 }, () => new Float32Array(16)); let turn16 = 0; const m16 = () => ring16[turn16 = (turn16 + 1) % 96];
+  const mul = (a, b) => { const o = m16(); for (let c = 0; c < 16; c += 4) for (let r = 0; r < 4; r++) o[c + r] = a[r] * b[c] + a[4 + r] * b[c + 1] + a[8 + r] * b[c + 2] + a[12 + r] * b[c + 3]; return o; };
   const at = (x, y, z, rx = 0, ry = 0, rz = 0) => {
-    const [a, b, c] = [rx, ry, rz].map((q) => Math.cos(q * RAD)), [d, e, f] = [rx, ry, rz].map((q) => Math.sin(q * RAD));
-    return new Float32Array([b * c, d * e * c + a * f, -a * e * c + d * f, 0, -b * f, -d * e * f + a * c, a * e * f + d * c, 0, e, -d * b, a * b, 0, x, y, z, 1]);
+    const a = Math.cos(rx * RAD), b = Math.cos(ry * RAD), c = Math.cos(rz * RAD), d = Math.sin(rx * RAD), e = Math.sin(ry * RAD), f = Math.sin(rz * RAD), o = m16();
+    o[0] = b * c; o[1] = d * e * c + a * f; o[2] = -a * e * c + d * f; o[3] = 0; o[4] = -b * f; o[5] = -d * e * f + a * c; o[6] = a * e * f + d * c; o[7] = 0; o[8] = e; o[9] = -d * b; o[10] = a * b; o[11] = 0; o[12] = x; o[13] = y; o[14] = z; o[15] = 1; return o;
   };
   /** The inverse of a turn and a move. */
-  const undo = (m) => new Float32Array([m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, ...[0, 1, 2].map((i) => -(m[i * 4] * m[12] + m[i * 4 + 1] * m[13] + m[i * 4 + 2] * m[14])), 1]);
+  const undo = (m, o = m16()) => { for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) o[j * 4 + i] = m[i * 4 + j]; o[i * 4 + 3] = 0; o[12 + i] = -(m[i * 4] * m[12] + m[i * 4 + 1] * m[13] + m[i * 4 + 2] * m[14]); } o[15] = 1; return o; };
   const slab = (gl, w, h, d, r, b = Math.min(.018, d * .4)) => {
     const v = [], ix = [], round = [], C = 7, B = 3;
     for (let q = 0; q < 4; q++) for (let j = 0; j <= C; j++) { const a = (q + j / C) * Math.PI / 2; round.push([(q === 0 || q === 3 ? 1 : -1) * (w / 2 - r), (q < 2 ? 1 : -1) * (h / 2 - r), Math.cos(a), Math.sin(a)]); }
@@ -178,7 +180,7 @@ ${SEAL_RINGS_JS}
     airwallex: (gl, F, P) => {
       // Each sheet is half of an open book: its words on the outside, its half of the seal at the seam. A small seal carries every second line, as the flat one does.
       const W = 1.62, H = 2.06, X0 = .17, Y = 1.25, R = .80, SEAM = -.30, list = rings(bytes(F.sha), "a");
-      const half = (g, x) => { g.strokeStyle = "#0f0"; g.lineWidth = .0058; for (const r of list) for (let i = 0; i < r.lines; i += 2) { g.beginPath(); for (let k = 0; k <= 1440; k++) { const t = k / 1440 * TAU, z = R * radius(r, i, t); g.lineTo(x + z * Math.cos(t), Y + z * Math.sin(t)); } g.stroke(); } };
+      const half = (g, x) => { g.strokeStyle = "#0f0"; g.lineWidth = .0058; for (const r of list) { const line = tracer(r, 1440); for (let i = 0; i < r.lines; i += 2) { const p = line(i); g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(x + R * p[k], Y + R * p[k + 1]); g.stroke(); } } };
       const sheet = (left, title, word) => { const x = left ? X0 : W - X0, align = left ? "left" : "right"; return face(W, H, 520, (l, t) => {
         ribbon(l, -.1, W + .1, H * .93, .10, 9, 4, .006); half(l, left ? W : 0); say(t, title, x, .28, .128, P.ink, { weight: 700, align }); say(t, F.money, x, .51, .17, P.ink, { weight: 740, wide: true, align }); say(t, F.sha.slice(0, 4) + " … " + F.sha.slice(-4), x, .68, .10, P.soft, { weight: 560, align }); stamped(l, word, true, left ? .50 : W - .44, 1.76, .118); }); };
       const base = { mesh: slab(gl, W, H, .035, .07), body: P.paper, edge: P.edge, engr: .34, curve: .4, stampc: P.teal, inks: P.sealInks }, mine = { ...base, art: sheet(true, F.yours, F.signed) }, theirs = { ...base, art: sheet(false, F.theirs, F.status) };
@@ -239,41 +241,49 @@ ${SEAL_RINGS_JS}
   // ---- One drawing for all of them, copied to a flat canvas in each scene's box ----
 
   const main = (kit) => {
-    const all = [...document.querySelectorAll(".rs[data-rail]")].map((el) => ({ el, F: JSON.parse(el.dataset.facts), t: 0, share: 0, seen: false, near: false })); if (!all.length) return;
+    const all = [...document.querySelectorAll(".rs[data-rail]")].map((el) => ({ el, size: kit.sizer(el), F: JSON.parse(el.dataset.facts), t: 0, share: 0, seen: false, near: false })); if (!all.length) return;
     const it = { el: (all.length > 1 && all[0].el.closest("section")) || all[0].el, rank: 4 }, eye = [0, 0]; let gl = null, cv = null, prog = null, ground = null, blank = null, theme = null, ready = false;
     const texture = (c) => { const t = gl.createTexture(), fine = gl.getExtension("EXT_texture_filter_anisotropic"); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
     const print = (art, px) => { const p = plate(art, px); return [texture(p.lines), texture(p.words)]; };
-    const forget = (s) => { if (s.set) for (const o of s.set.items) if (o.tex && o.tex !== blank) o.tex.forEach((x) => gl.deleteTexture(x)); s.set = null; };
+    /** The colours of an object as the graphics card takes them, reckoned once. */
+    const colours = (o, P) => { o.k = { inks: Float32Array.from((o.inks || P.inks).flatMap(rgb)), body: rgb(o.body), edge: rgb(o.edge), core: rgb(o.core || o.edge), print: rgb(P.soft), stampc: rgb(o.stampc || P.teal) }; };
+    const forget = (s) => { if (s.set) for (const o of s.set.items) if (o.tex !== blank) for (const x of o.tex || [o.line]) if (x) gl.deleteTexture(x); s.set = null; };
     /** The other colours: the still picture in them stands there until the scene is printed again. */
     const recolour = () => { theme = isDark(); for (const s of all) { forget(s); s.el.classList.remove("rs-on"); s.drawn = false; } };
-    /** One piece of work for one frame, and only for a scene that is near: its objects, or one printed face. True while there is more. */
+    /** One piece of work for one frame, and only for a scene that is near: its objects, or a part of one printed face. True while there is more. */
     const prepare = () => {
       const s = all.find((x) => (x.seen || x.near) && !(x.set && x.set.whole)); if (!s) return false;
-      if (!s.set) { s.P = theme ? DARK : LIGHT; s.set = SCENES[s.F.k](gl, s.F, s.P); s.set.whole = false; return true; }
-      const o = s.set.items.find((x) => !x.tex), px = s.el.clientWidth * kit.ratio() / s.set.need[0] * 1.3; if (o) o.tex = o.art ? print(o.art, px) : blank; s.set.whole = s.set.items.every((x) => x.tex); return true;
+      if (!s.set) { s.P = theme ? DARK : LIGHT; s.set = SCENES[s.F.k](gl, s.F, s.P); s.set.whole = false; for (const o of s.set.items) colours(o, s.P); s.bad = rgb(s.P.bad); return true; }
+      // A face takes three turns: it is drawn, then its lines go to the graphics card, then its words.
+      const o = s.set.items.find((x) => !x.tex); if (o && !o.art) o.tex = blank; else if (o && !o.half) o.half = plate(o.art, s.size().w * kit.ratio() / s.set.need[0] * 1.3); else if (o && !o.line) o.line = texture(o.half.lines); else if (o) { o.tex = [o.line, texture(o.half.words)]; o.half = null; } s.set.whole = s.set.items.every((x) => x.tex); return true;
     };
     /** Before the section is on screen there are no frames to work in: the same pieces, between other work. */
-    const ahead = () => { if (ready && !it.seen && prepare()) setTimeout(ahead, 40); };
+    let waiting = false; const ahead = () => { if (waiting) return; waiting = true; const f = () => { waiting = false; if (ready && !it.seen && prepare()) ahead(); }; if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 60 }); else setTimeout(f, 16); };
+    /** Every uniform is sent only when it is another one than the last time. */
+    let sent = {}; const one = (n, v) => { if (sent[n] !== v) gl.uniform1f(prog.u(n), sent[n] = v); }, whole = (n, v) => { if (sent[n] !== v) gl.uniform1i(prog.u(n), sent[n] = v); }, three = (n, v) => { if (sent[n] !== v) gl.uniform3fv(prog.u(n), sent[n] = v); };
+    const boxes = new Float32Array(32), turned = new Float32Array(128), cast = [], proj = new Float32Array(16), LOOKS = ["dull", "engr", "shown", "lit", "stamp", "red", "curve"], INKS = ["inks", "body", "edge", "core", "print", "stampc"];
+    const put = (o, M) => { gl.uniformMatrix4fv(prog.u("M"), false, M); gl.bindVertexArray(o.vao); gl.drawElements(gl.TRIANGLES, o.n, gl.UNSIGNED_SHORT, 0); };
     const paint = (s, tilt) => {
-      const w = s.el.clientWidth, h = s.el.clientHeight, k = kit.ratio(), W = Math.round(w * k), H = Math.round(h * k), S = s.set, u = prog.u; if (!w) return;
+      const { w, h } = s.size(), k = kit.ratio(), W = Math.round(w * k), H = Math.round(h * k), S = s.set, u = prog.u; if (!w) return;
+      // Nothing of it moved since the last time: that picture still stands.
+      if (s.drawn && s.wasT === s.t && s.wasX === tilt[0] && s.wasY === tilt[1] && s.flat.width === W && s.flat.height === H) return; s.wasT = s.t; s.wasX = tilt[0]; s.wasY = tilt[1];
       if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); } gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); S.at(s.t);
       // The eye: far enough that all of it fits, turned a little by the pointer.
-      const f = 1 / Math.tan(12 * RAD), far = Math.max(S.need[1], S.need[0] * h / w) / 2 * f, view = mul(at(0, 0, -far), mul(at(0, 0, 0, S.view[0] + tilt[1] * 5), mul(at(0, 0, 0, 0, S.view[1] + tilt[0] * 9), at(0, -S.view[2], 0)))), near = far - 4, end = far + 5, inv = undo(view), cast = S.items.filter((o) => !o.off && !o.noShadow).slice(-8);
-      const VP = mul(new Float32Array([f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (end + near) / (near - end), -1, 0, 0, 2 * end * near / (near - end), 0]), view);
-      gl.useProgram(prog.p); gl.enable(gl.CULL_FACE); gl.uniform1i(u("lines"), 0); gl.uniform1i(u("words"), 1); gl.uniformMatrix4fv(u("VP"), false, VP); gl.uniform3f(u("eye"), inv[12], inv[13], inv[14]); gl.uniform1i(u("boxes"), cast.length); gl.uniform4fv(u("box"), cast.flatMap((o) => o.mesh.box)); gl.uniformMatrix4fv(u("inv"), false, cast.flatMap((o) => [...undo(o.M)])); gl.uniform1f(u("dark"), theme ? 1 : 0); gl.uniform2f(u("port"), W, H); gl.uniform3fv(u("bad"), rgb(s.P.bad)); gl.uniform1f(u("shift"), tilt[0] * .12 + .05);
-      const put = (o, M) => { gl.uniformMatrix4fv(u("M"), false, M); gl.bindVertexArray(o.vao); gl.drawElements(gl.TRIANGLES, o.n, gl.UNSIGNED_SHORT, 0); };
+      const f = 1 / Math.tan(12 * RAD), far = Math.max(S.need[1], S.need[0] * h / w) / 2 * f, view = mul(at(0, 0, -far), mul(at(0, 0, 0, S.view[0] + tilt[1] * 5), mul(at(0, 0, 0, 0, S.view[1] + tilt[0] * 9), at(0, -S.view[2], 0)))), near = far - 4, end = far + 5, inv = undo(view); cast.length = 0; for (const o of S.items) if (!o.off && !o.noShadow) cast.push(o); while (cast.length > 8) cast.shift(); cast.forEach((o, i) => { boxes.set(o.mesh.box, i * 4); turned.set(undo(o.M), i * 16); });
+      proj[0] = f * h / w; proj[5] = f; proj[10] = (end + near) / (near - end); proj[11] = -1; proj[14] = 2 * end * near / (near - end); const VP = mul(proj, view);
+      gl.useProgram(prog.p); gl.enable(gl.CULL_FACE); whole("lines", 0); whole("words", 1); gl.uniformMatrix4fv(u("VP"), false, VP); gl.uniform3f(u("eye"), inv[12], inv[13], inv[14]); whole("boxes", cast.length); gl.uniform4fv(u("box"), boxes); gl.uniformMatrix4fv(u("inv"), false, turned); one("dark", theme ? 1 : 0); gl.uniform2f(u("port"), W, H); three("bad", s.bad); one("shift", tilt[0] * .12 + .05);
       // The ground takes only their shadows.
-      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1i(u("self"), -1); gl.uniform1f(u("floorA"), theme ? .55 : .26); put(ground, at(0, S.floor, 0, -90)); gl.uniform1f(u("floorA"), 0); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); whole("self", -1); one("floorA", theme ? .55 : .26); put(ground, at(0, S.floor, 0, -90)); one("floorA", 0); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       for (const o of S.items) {
-        if (o.off) continue; o.tex.forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); }); gl.uniform1i(u("self"), cast.indexOf(o)); gl.uniform2f(u("size"), ...o.mesh.size); gl.uniform1f(u("thick"), o.mesh.d);
-        for (const n of ["dull", "engr", "shown", "lit", "stamp", "red", "curve"]) gl.uniform1f(u(n), o[n] || 0); gl.uniform3fv(u("inks"), (o.inks || s.P.inks).flatMap(rgb)); for (const [n, c] of [["body", o.body], ["edge", o.edge], ["core", o.core || o.edge], ["print", s.P.soft], ["stampc", o.stampc || s.P.teal]]) gl.uniform3fv(u(n), rgb(c));
+        if (o.off) continue; for (let i = 0; i < 2; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, o.tex[i]); } whole("self", cast.indexOf(o)); gl.uniform2f(u("size"), o.mesh.size[0], o.mesh.size[1]); one("thick", o.mesh.d);
+        for (const n of LOOKS) one(n, o[n] || 0); for (const n of INKS) three(n, o.k[n]);
         put(o.mesh, o.M);
       }
       if (!s.flat) { s.flat = document.createElement("canvas"); s.flat.setAttribute("aria-hidden", "true"); s.el.append(s.flat); s.g = s.flat.getContext("2d"); } if (s.flat.width !== W || s.flat.height !== H) { s.flat.width = W; s.flat.height = H; } else s.g.clearRect(0, 0, W, H);
       s.g.drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H); s.el.classList.add("rs-on"); s.drawn = true;
     };
     it.up = () => {
-      cv = document.createElement("canvas"); cv.width = cv.height = 2; gl = kit.context(cv, true); if (!gl) return false; prog = kit.program(gl, [VS, FS], true); kit.guard(it, cv); ground = slab(gl, 8, 8, .002, .1, .0005); blank = print(face(1, 1, 2, () => {}), 2); theme = isDark(); const mine = gl;
+      cv = document.createElement("canvas"); const b = all[0].size(), k = kit.ratio(); cv.width = Math.max(2, Math.round(b.w * k)); cv.height = Math.max(2, Math.round(b.h * k)); gl = kit.context(cv, true); if (!gl) return false; sent = {}; prog = kit.program(gl, [VS, FS], true); kit.guard(it, cv); ground = slab(gl, 8, 8, .002, .1, .0005); blank = print(face(1, 1, 2, () => {}), 2); theme = isDark(); const mine = gl;
       const fonts = document.fonts && document.fonts.load ? Promise.all(["560", "640", "740"].map((x) => document.fonts.load(x + " 20px " + FONT))).catch(() => {}) : Promise.resolve(); 
       const on = () => { if (gl !== mine) return; let done; try { done = prog.ready(); } catch { kit.end(it); return; } if (!done) { setTimeout(on, 60); return; } ready = true; it.loop.go(); ahead(); }; fonts.then(on); return true;
     };

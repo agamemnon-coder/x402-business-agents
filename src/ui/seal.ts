@@ -81,6 +81,17 @@ export const SEAL_RINGS_JS = String.raw`  /** A SHA-256 in hex as 32 numbers; an
   const radius = (g, i, t) => {
     const f = i / g.lines * TAU;
     return g.r + g.amp * (1 + 2 * g.pa * Math.sin(g.p * t + g.ph)) * Math.sin(g.n * t + f) * Math.cos(g.tw * f / 2 + (g.p >> 1) * t + g.ph) + .018 * Math.sin(3 * g.n * t + f * 2);
+  };
+  /** The same for all lines of a ring at once: what does not depend on the line is reckoned once a ring, so a line costs sums and no sines. line(i) fills xy with x and y at each step, for a radius of 1. */
+  const tracer = (g, steps) => {
+    const n = steps + 1, T = new Float64Array(n * 8), xy = new Float64Array(n * 2);
+    for (let k = 0; k < n; k++) { const t = k / steps * TAU, m = (g.p >> 1) * t + g.ph; T.set([Math.cos(t), Math.sin(t), g.amp * (1 + 2 * g.pa * Math.sin(g.p * t + g.ph)), Math.sin(g.n * t), Math.cos(g.n * t), Math.cos(m), Math.sin(m), Math.sin(3 * g.n * t)], k * 8); }
+    const c3 = Float64Array.from({ length: n }, (_, k) => Math.cos(3 * g.n * k / steps * TAU));
+    return (i) => {
+      const f = i / g.lines * TAU, sf = Math.sin(f), cf = Math.cos(f), sh = Math.sin(g.tw * f / 2), ch = Math.cos(g.tw * f / 2), s2 = .018 * Math.sin(2 * f), c2 = .018 * Math.cos(2 * f);
+      for (let k = 0, j = 0; k < n; k++, j += 8) { const z = g.r + T[j + 2] * (T[j + 3] * cf + T[j + 4] * sf) * (ch * T[j + 5] - sh * T[j + 6]) + T[j + 7] * c2 + c3[k] * s2; xy[k * 2] = z * T[j]; xy[k * 2 + 1] = z * T[j + 1]; }
+      return xy;
+    };
   };`;
 
 export const SEAL_JS = String.raw`
@@ -127,8 +138,9 @@ ${SEAL_RINGS_JS}
     return on;
   };
   /** The portrait: engraved lines that swell inside the quill. Closed shapes, around (0, 0). */
+  let engraved = null;
   const engraving = () => {
-    const S = 5.6, out = [];
+    if (engraved) return engraved; const S = 5.6, out = [];
     for (let y = -13 * S; y < 13 * S; y += 2.7) {
       let up = [], dn = [];
       const flush = () => { if (up.length > 1) out.push(up.concat(dn.reverse())); up = []; dn = []; };
@@ -139,7 +151,7 @@ ${SEAL_RINGS_JS}
       }
       flush();
     }
-    return out;
+    return (engraved = out);
   };
   const wide = (text) => [...String(text)].reduce((n, ch) => n + (/[.,:;'il|I1 -]/.test(ch) ? .32 : /[mwMW@]/.test(ch) ? .9 : /[A-Z0-9€$£]/.test(ch) ? .68 : .56), 0);
   const fits = (text, size, room) => Math.min(size, room / Math.max(1, wide(text)));
@@ -196,10 +208,18 @@ ${SEAL_RINGS_JS}
   const scale = (w, h) => Math.min(2, devicePixelRatio || 1, MAX / Math.max(w, h));
   const sheet = (w, h, d, cv) => { const c = cv || document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return [c, g]; };
   /** The rings' lines in black, around (x, y): the mask the ink is laid over. */
-  const strokeRings = (g, list, x, y, R, width, colour = "#000") => {
+  const drain = (job) => { let x; do x = job.next(); while (!x.done); return x.value; };
+  // Drawing that nobody waits for goes in slices of a few milliseconds between two frames, so that a page being scrolled never stands still for it.
+  const jobs = [], SLICE = 4; let working = false;
+  const between = (f) => { if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 100 }); else setTimeout(f, 8); };
+  const work = () => { const until = performance.now() + SLICE; while (jobs.length && performance.now() < until) { const j = jobs[0]; let x; try { x = j.off() ? { done: true } : j.job.next(); } catch (e) { jobs.shift(); j.no(e); continue; } if (x.done) { jobs.splice(jobs.indexOf(j), 1); j.ok(x.value); } } if (jobs.length) between(work); else working = false; };
+  /** Runs a job (a generator) in slices; answers its value, or undefined once off() says that nobody wants it. */
+  const slowly = (job, off = () => false) => new Promise((ok, no) => { jobs.push({ job, off, ok, no }); if (!working) { working = true; between(work); } });
+  const strokeRings = (...a) => drain(ringSteps(...a));
+  const ringSteps = function* (g, list, x, y, R, width, colour = "#000") {
     // A small seal carries fewer of the same lines, or they would run together into a blot.
     g.save(); g.translate(x, y); g.lineWidth = width; g.strokeStyle = colour; const steps = R < 130 ? 360 : STEPS, every = R < 60 ? 5 : R < 130 ? 2 : 1;
-    for (const r of list) for (let i = 0; i < r.lines; i += every) { g.beginPath(); for (let k = 0; k <= steps; k++) { const t = k / steps * TAU, z = R * radius(r, i, t); if (k) g.lineTo(z * Math.cos(t), z * Math.sin(t)); else g.moveTo(z * Math.cos(t), z * Math.sin(t)); } g.stroke(); }
+    for (const r of list) { const line = tracer(r, steps); for (let i = 0, m = 0; i < r.lines; i += every) { const p = line(i); g.beginPath(); g.moveTo(R * p[0], R * p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(R * p[k], R * p[k + 1]); g.stroke(); if (++m % 6 === 0) yield; } yield; }
     g.restore();
   };
   /** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the
@@ -224,18 +244,22 @@ ${SEAL_RINGS_JS}
   const lit = new Set(); let eye = null, wired = false, asked = 0, lx = 0, ly = 0;
   const shine = () => { asked = 0; const s = (1 - Math.cos((lx + ly * .5) * 2.1)) / 2; for (const o of lit) if (o.near) o.light(s, lx, ly); };
   const move = (x, y) => { lx = x; ly = y; if (!asked) asked = requestAnimationFrame(shine); };
+  /** Without a pointer the light moves with the scroll. Where the browser can tie a movement to the scroll itself, it does so without this script and at the screen's own rate. */
+  const ties = () => typeof ViewTimeline === "function" && matchMedia("(hover: none)").matches && !still();
+  /** Ties each [element, frames] to el's way across the screen; answers how to let go. */
+  const tie = (el, list) => { const timeline = new ViewTimeline({ subject: el, axis: "block" }), all = list.map(([c, frames]) => { c.style.transition = "none"; return c.animate(frames, { timeline, fill: "both", easing: "linear" }); }); return () => all.forEach((x) => x.cancel()); };
   const light = (el, fn) => {
-    if (still() || typeof IntersectionObserver !== "function") return () => {};
+    if (still() || ties() || typeof IntersectionObserver !== "function") return () => {};
     const o = { el, near: false, light: fn };
     if (!eye) eye = new IntersectionObserver((list) => { for (const e of list) for (const l of lit) if (l.el === e.target) l.near = e.isIntersecting; });
     if (!wired) {
       wired = true;
       addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") move(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
-      addEventListener("scroll", () => { if (matchMedia("(hover: none)").matches) move(0, Math.sin(scrollY / 240)); }, { passive: true });
+      if (matchMedia("(hover: none)").matches) addEventListener("scroll", () => move(0, Math.sin(scrollY / 240)), { passive: true });
     }
     lit.add(o); eye.observe(el); return () => { lit.delete(o); eye.unobserve(el); };
   };
-  const EASE = "transform .3s ease-out, opacity .3s ease-out";
+  const EASE = "transform .36s cubic-bezier(.2,.7,.2,1), opacity .36s cubic-bezier(.2,.7,.2,1)";
   const layer = (el, moves) => { const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); Object.assign(c.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none" }); if (moves && !still()) c.style.transition = EASE; el.append(c); return c; };
   /** Redraw after the element's own size, the theme or the typeface changed. */
   const watch = (el, draw) => {
@@ -247,35 +271,41 @@ ${SEAL_RINGS_JS}
   };
 
   /** One payment's seal in el, a square box with a position of its own; what already stands in el stays above it. */
-  const seal = (el, first) => {
+  const seal = (el, first, lazy) => {
     const base = layer(el), fam = { b: [layer(el, true), layer(el, true)], a: [layer(el, true), layer(el, true)] }, all = [base, ...fam.b, ...fam.a]; el.prepend(...all);
-    let o = {}, stopRun = null, living = null;
+    let o = {}, stopRun = null, living = null, turn = 0, loose = null;
+    const untie = () => { if (loose) loose(); loose = null; };
+    /** The scroll's own way to move the light: the two families drift apart and the second printing shows a little halfway. */
+    const tieAll = () => { untie(); if (!ties() || living || o.state === "waiting") return; const far = o.state === "refused" ? 0 : Math.min(5, el.clientWidth / 90), list = []; for (const [k, dir] of [["a", 1], ["b", -1]]) fam[k].forEach((c, i) => { const go = (q) => "translateY(" + (q * far * dir).toFixed(2) + "px)"; list.push([c, i ? [{ transform: go(-1), opacity: 0 }, { opacity: .4 }, { transform: go(1), opacity: 0 }] : [{ transform: go(-1) }, { transform: go(1) }]]); }); loose = tie(el, list); };
     // A few pixels on a large seal, less on a small one, and none on a refused one: its halves belong on their own side.
-    const shift = (s, x, y) => { const far = o.state === "refused" ? 0 : Math.min(5, el.clientWidth / 90); for (const [k, dir] of [["a", 1], ["b", -1]]) { fam[k].forEach((c) => { c.style.transform = "translate(" + (x * far * dir).toFixed(1) + "px," + (y * far * dir).toFixed(1) + "px)"; }); fam[k][1].style.opacity = s.toFixed(2); } };
+    const shift = (s, x, y) => { const far = o.state === "refused" ? 0 : Math.min(5, el.clientWidth / 90); for (const [k, dir] of [["a", 1], ["b", -1]]) { fam[k].forEach((c) => { c.style.transform = "translate(" + (x * far * dir).toFixed(2) + "px," + (y * far * dir).toFixed(2) + "px)"; }); fam[k][1].style.opacity = s.toFixed(3); } };
     fam.a[1].style.opacity = fam.b[1].style.opacity = "0";
     /** Draws the state as it stands; print: the ink arrives. */
-    const draw = (print) => {
-      if (stopRun) stopRun(); stopRun = null; if (living) { living(o, false); return; }
+    const draw = (print) => { turn++; drain(drawing(print)); };
+    /** The same between two frames, for a seal nobody waits for; one drawn at once meanwhile stands. */
+    const drawLater = () => { const mine = ++turn; slowly(drawing(false), () => mine !== turn); };
+    const drawing = function* (print) {
+      if (stopRun) stopRun(); stopRun = null; untie(); if (living) { living(o, false); return; }
       const w = el.clientWidth, h = el.clientHeight, sha = bytes(o.sha), no = o.state === "refused" ? bytes(o.asked) : null; if (!w || !h || !sha) return;
       const d = scale(w, h), cx = w / 2, cy = h / 2, R = Math.min(w, h) * .436, I = inks(), which = families(o.signatures === "pq-passkey" ? "passkey" : o.signatures), big = R > 130, width = big ? .8 : .7, rest = o.state === "waiting";
       const [, g] = sheet(w, h, d, base);
       const half = (q, right, fn) => { q.save(); q.beginPath(); q.rect(right ? cx + 1 : 0, 0, cx - 1, h); q.clip(); fn(); q.restore(); };
-      /** One family's lines in one printing; ph turns its colours. */
+      /** One family's lines, stroked once: the two printings are the same lines in other inks. */
+      const lines = function* (b, k) { const [c, q] = sheet(w, h, d); yield* ringSteps(q, rings(b, which).filter((r) => r.ink === k), cx, cy, R, width); return c; };
+      const inked = (c, cols, ph) => { const [e, q] = sheet(w, h, d); q.drawImage(c, 0, 0, w, h); lay(q, cols, cx, cy, w, h, ph); return e; };
+      /** One family in one printing; ph turns its colours. */
       const printing = (k, ph) => {
-        const [c, q] = sheet(w, h, d), mine = (b) => rings(b, which).filter((r) => r.ink === k);
-        strokeRings(q, mine(sha), cx, cy, R, width); lay(q, I[k], cx, cy, w, h, ph);
-        if (!no) return c;
-        const [c2, q2] = sheet(w, h, d); strokeRings(q2, mine(no), cx, cy, R, width); lay(q2, I[k === "a" ? "badA" : "badB"], cx, cy, w, h, ph);
-        const [c3, q3] = sheet(w, h, d); half(q3, false, () => q3.drawImage(c, 0, 0, w, h)); half(q3, true, () => q3.drawImage(c2, 0, 0, w, h)); return c3;
+        const c = inked(plain[k][0], I[k], ph); if (!no) return c;
+        const c2 = inked(plain[k][1], I[k === "a" ? "badA" : "badB"], ph), [c3, q3] = sheet(w, h, d); half(q3, false, () => q3.drawImage(c, 0, 0, w, h)); half(q3, true, () => q3.drawImage(c2, 0, 0, w, h)); return c3;
       };
-      const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}; if (!rest) for (const k of kinds) sheets[k] = printing(k, .4);
+      const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}, plain = {}; if (!rest) for (const k of kinds) { plain[k] = [yield* lines(sha, k), no && (yield* lines(no, k))]; sheets[k] = printing(k, .4); yield; }
       const paperwork = (faint) => {
         g.clearRect(0, 0, w, h); if (rest) { strokeBlanks(g, rings(sha, which).reduce((n, r) => n + r.lines, 0), cx, cy, R, I); return; } if (faint) { g.globalAlpha = I === DARK ? .4 : .26; for (const k of kinds) g.drawImage(sheets[k], 0, 0, w, h); g.globalAlpha = 1; }
         if (big && o.text) { g.globalAlpha = .8; const px = R > 300 ? 8.5 : 7.5; if (no) { half(g, false, () => strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink)); half(g, true, () => strokeMicro(g, o.askedText || o.text, cx, cy, R * 1.04, px, I.bad)); } else strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink); g.globalAlpha = 1; }
         if (no) { g.strokeStyle = I.ink; g.lineWidth = 1.5; for (const y of [-1, 1]) { g.beginPath(); g.moveTo(cx, cy + y * R * .42); g.lineTo(cx, cy + y * R * (y < 0 ? 1.02 : 1.1)); g.stroke(); } }
       };
       const put = (c, from, clip) => { const q = c.getContext("2d"); q.save(); q.setTransform(d, 0, 0, d, 0, 0); if (clip) { q.beginPath(); clip(q); q.clip(); } else q.clearRect(0, 0, w, h); q.globalAlpha = .92; q.drawImage(from, 0, 0, w, h); q.restore(); };
-      const settle = () => { stopRun = null; paperwork(rest); for (const k of ["a", "b"]) for (const i of [0, 1]) { const c = fam[k][i], on = !rest && kinds.includes(k); if (!on) { c.width = c.height = 0; continue; } const [, q] = sheet(w, h, d, c); q.globalAlpha = .92; if (i === 0) q.drawImage(sheets[k], 0, 0, w, h); else q.drawImage(printing(k, k === "a" ? 2.3 : 2.7), 0, 0, w, h); } if (lit.size) move(lx, ly); };
+      const settle = () => { stopRun = null; paperwork(rest); for (const k of ["a", "b"]) for (const i of [0, 1]) { const c = fam[k][i], on = !rest && kinds.includes(k); if (!on) { c.width = c.height = 0; continue; } const [, q] = sheet(w, h, d, c); q.globalAlpha = .92; if (i === 0) q.drawImage(sheets[k], 0, 0, w, h); else q.drawImage(printing(k, k === "a" ? 2.3 : 2.7), 0, 0, w, h); } if (lit.size) move(lx, ly); tieAll(); };
       if (!print || rest || still() || document.hidden) { settle(); return; }
       // The ink arrives in slices, each painted once: the seal turns in, a refusal comes down on its own half.
       paperwork(true); for (const k of kinds) { sheet(w, h, d, fam[k][0]); fam[k][1].style.opacity = "0"; if (no) { half(fam[k][0].getContext("2d"), false, () => { const q = fam[k][0].getContext("2d"); q.globalAlpha = .92; q.drawImage(sheets[k], 0, 0, w, h); }); } }
@@ -288,88 +318,91 @@ ${SEAL_RINGS_JS}
       id = requestAnimationFrame(step); stopRun = () => cancelAnimationFrame(id);
     };
     const set = (next, print) => { const was = JSON.stringify(o); o = { ...o, ...next }; if (print && was === JSON.stringify(o)) return; if (living) living(o, !!print); else draw(print); };
-    const unlight = light(el, shift), unwatch = watch(el, () => draw()); set(first || {});
+    const unlight = light(el, shift), unwatch = watch(el, () => draw()); if (lazy) { o = { ...first }; drawLater(); } else set(first || {});
     /** Another drawing in this one's place: told every state, now and from now on; null: this one again. */
-    const live = (fn) => { living = fn; if (stopRun) stopRun(); stopRun = null; for (const c of all) c.style.display = fn ? "none" : ""; if (fn) fn(o, false); else draw(); };
-    const api = { set, live, print: (next) => set(next || {}, true), stop: () => { if (stopRun) stopRun(); unlight(); unwatch(); mounted.delete(el); all.forEach((c) => c.remove()); } };
+    const live = (fn) => { living = fn; if (stopRun) stopRun(); stopRun = null; untie(); for (const c of all) c.style.display = fn ? "none" : ""; if (fn) fn(o, false); else draw(); };
+    const api = { set, live, print: (next) => set(next || {}, true), stop: () => { turn++; if (stopRun) stopRun(); untie(); unlight(); unwatch(); mounted.delete(el); all.forEach((c) => c.remove()); } };
     mounted.set(el, api); return api;
   };
 
   const writeWords = (g, f, I) => { g.textBaseline = "alphabetic"; for (const t of words(f)) { g.font = t.w + " " + t.s + "px " + FONT; g.fillStyle = I[t.c]; g.textAlign = t.end ? "right" : "left"; if ("letterSpacing" in g) g.letterSpacing = (t.sp || 0) + "px"; g.fillText(t.t, t.x, t.y); } };
   /** The whole note on one canvas of w by h; ph turns its inks. White paper unless the page asks for its dark inks: a picture that leaves the page and a print always are. */
-  const paintNote = (g, f, w, h, d, ph, I = LIGHT) => {
+  const paintNote = (...a) => drain(noteSteps(...a));
+  const noteSteps = function* (g, f, w, h, d, ph, I = LIGHT) {
     const PAPER = I.paper, b = bytes(f.sha), k = w / NW; if (!b) return;
     const part = (fn, ink) => { const [c, q] = sheet(w, h, d); q.scale(k, k); fn(q); ink(q); return c; }, turn = (cols) => (q) => lay(q, cols, NX, NY, NW, NH, ph), put = (c, a) => { g.globalAlpha = a; g.drawImage(c, 0, 0, w, h); g.globalAlpha = 1; };
     g.fillStyle = "rgb(" + PAPER + ")"; g.fillRect(0, 0, w, h);
-    put(part((q) => { q.lineWidth = .8; for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); } }, (q) => { const off = ph * 180, s = q.createLinearGradient(-off, 0, 2400 - off, 0), c = I.weave.concat(I.weave, I.weave[0]); c.forEach((z, i) => s.addColorStop(i / (c.length - 1), z)); q.globalCompositeOperation = "source-in"; q.fillStyle = s; q.fillRect(0, 0, NW, NH); }), I.faint);
+    put(part((q) => { q.lineWidth = .8; for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); } }, (q) => { const off = ph * 180, s = q.createLinearGradient(-off, 0, 2400 - off, 0), c = I.weave.concat(I.weave, I.weave[0]); c.forEach((z, i) => s.addColorStop(i / (c.length - 1), z)); q.globalCompositeOperation = "source-in"; q.fillStyle = s; q.fillRect(0, 0, NW, NH); }), I.faint); yield;
     g.save(); g.scale(k, k);
     const fade = g.createLinearGradient(0, 0, 720, 0); [[0, .95], [.72, .86], [1, 0]].forEach(([o, a]) => fade.addColorStop(o, "rgba(" + PAPER + "," + a + ")")); g.fillStyle = fade; g.fillRect(0, 0, 720, NH);
     g.beginPath(); g.arc(NX, NY, NR * 1.105, 0, TAU); g.fillStyle = "rgba(" + PAPER + ",.96)"; g.fill(); g.restore();
-    const list = rings(b, noteFamilies(f)); for (const n of ["b", "a"]) { const mine = list.filter((r) => r.ink === n); if (mine.length) put(part((q) => strokeRings(q, mine, NX, NY, NR, Math.max(.75, .6 / k)), turn(I[n])), .94); }
-    put(part((q) => { q.translate(NX, NY); q.fillStyle = "#000"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.translate(-NX, -NY); }, turn(I.quill)), 1);
-    g.save(); g.scale(k, k); strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink);
+    const list = rings(b, noteFamilies(f)); for (const n of ["b", "a"]) { const mine = list.filter((r) => r.ink === n); if (!mine.length) continue; const [c, q] = sheet(w, h, d); q.scale(k, k); yield* ringSteps(q, mine, NX, NY, NR, Math.max(.75, .6 / k)); turn(I[n])(q); put(c, .94); yield; }
+    put(part((q) => { q.translate(NX, NY); q.fillStyle = "#000"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.translate(-NX, -NY); }, turn(I.quill)), 1); yield;
+    g.save(); g.scale(k, k); strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); yield;
     writeWords(g, f, I); g.restore();
   };
   /**
    * The note's plates, for a drawing that inks and lights it itself: one sheet with the lines (red: the waves, and the
    * quill inside the seal; green: the passkey's family; blue: the post-quantum key's) and one with the words.
    */
-  const plates = (f, k, I) => {
+  const plates = (...a) => drain(plateSteps(...a));
+  const plateSteps = function* (f, k, I) {
     const b = bytes(f.sha), [lines, q] = sheet(NW, NH, k), [text, g] = sheet(NW, NH, k); if (!b) return null;
     q.fillStyle = "#000"; q.fillRect(0, 0, NW, NH); q.globalCompositeOperation = "lighter";
     q.save(); q.beginPath(); q.rect(0, 0, NW, NH); q.arc(NX, NY, NR * 1.08, 0, TAU, true); q.clip(); q.strokeStyle = "#f00"; q.lineWidth = .8;
-    for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); } q.restore();
-    const list = rings(b, noteFamilies(f)); for (const [n, c] of [["a", "#0f0"], ["b", "#00f"]]) strokeRings(q, list.filter((r) => r.ink === n), NX, NY, NR, Math.max(.62, .6 / k), c);
-    q.save(); q.translate(NX, NY); q.fillStyle = "#f00"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.restore();
+    for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); } q.restore(); yield;
+    const list = rings(b, noteFamilies(f)); for (const [n, c] of [["a", "#0f0"], ["b", "#00f"]]) yield* ringSteps(q, list.filter((r) => r.ink === n), NX, NY, NR, Math.max(.62, .6 / k), c);
+    q.save(); q.translate(NX, NY); q.fillStyle = "#f00"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.restore(); yield;
     strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); writeWords(g, f, I); return { lines, text };
   };
   const fontsReady = () => (document.fonts && document.fonts.load ? Promise.all(["640 20px", "760 112px"].map((s) => document.fonts.load(s + " " + FONT))).catch(() => {}) : Promise.resolve());
   /** The note in el: two printings on top of each other, whose opacity trades places as the light moves; the paper tilts a little. */
   const note = (el, first) => {
-    let f = first, living = null; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
+    let f = first, living = null, turn = 0, loose = null; const untie = () => { if (loose) loose(); loose = null; }; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
     if (!still()) el.style.transition = EASE;
-    const draw = () => { const w = el.clientWidth, h = w * NH / NW; if (!w || !f) return; const d = scale(w, h); el.setAttribute("aria-label", noteLabel(f)); if (living) { living(f); return; } sheets.forEach((c, i) => { const [, g] = sheet(w, h, d, c); paintNote(g, f, w, h, d, .9 + i * 1.7, inks()); }); };
-    const unlight = light(el, (s, x, y) => { if (living) return; sheets[1].style.opacity = s.toFixed(2); el.style.transform = "perspective(1600px) rotateX(" + (-y * 3).toFixed(2) + "deg) rotateY(" + (x * 4).toFixed(2) + "deg)"; });
+    const drawing = function* (w, h) { const d = scale(w, h), I = inks(), made = []; for (const i of [0, 1]) { const [c, g] = sheet(w, h, d); yield* noteSteps(g, f, w, h, d, .9 + i * 1.7, I); made.push(c); yield; } sheets.forEach((c, i) => { const [, g] = sheet(w, h, d, c); g.drawImage(made[i], 0, 0, w, h); }); untie(); if (ties()) { const tilt = (a) => "perspective(1600px) rotateX(" + a + "deg)"; loose = tie(el, [[sheets[1], [{ opacity: 0 }, { opacity: .4 }, { opacity: 0 }]], [el, [{ transform: tilt(3) }, { transform: tilt(-3) }]]]); } };
+    const draw = (now) => { const w = el.clientWidth, h = w * NH / NW, mine = ++turn; if (!w || !f) return; el.setAttribute("aria-label", noteLabel(f)); if (living) { living(f); return; } if (now === true) drain(drawing(w, h)); else slowly(drawing(w, h), () => mine !== turn); };
+    const unlight = light(el, (s, x, y) => { if (living) return; sheets[1].style.opacity = s.toFixed(3); el.style.transform = "perspective(1600px) rotateX(" + (-y * 3).toFixed(2) + "deg) rotateY(" + (x * 4).toFixed(2) + "deg)"; });
     const unwatch = watch(el, draw); draw();
     const api = {
       set: (next) => { f = { ...f, ...next }; draw(); },
       /** Another drawing in this one's place (told the fields, now and at each change); null: this one again. What is saved and printed stays this one's. */
-      live: (fn) => { living = fn; el.style.transform = ""; for (const c of sheets) c.style.display = fn ? "none" : ""; draw(); },
+      live: (fn) => { living = fn; untie(); el.style.transform = ""; for (const c of sheets) c.style.display = fn ? "none" : ""; draw(!fn); },
       /** A picture of it, 180 mm wide at 300 dots an inch and a little more. */
       png: async () => { await fontsReady(); const [c, g] = sheet(NW, NH, 2); paintNote(g, f, NW, NH, 2, .9); return new Promise((done) => c.toBlob(done, "image/png")); },
       /** The browser's own print window, with the note alone on the page, as vectors. */
       print: () => { const t = noteTree(f); if (!t) return; const box = document.createElement("div"); box.className = "purser-print"; box.append(treeEl(t)); document.body.append(box); document.body.classList.add("purser-printing"); const end = () => { box.remove(); document.body.classList.remove("purser-printing"); }; addEventListener("afterprint", end, { once: true }); print(); },
-      stop: () => { unlight(); unwatch(); mounted.delete(el); sheets.forEach((c) => c.remove()); },
+      stop: () => { turn++; untie(); unlight(); unwatch(); mounted.delete(el); sheets.forEach((c) => c.remove()); },
     };
     mounted.set(el, api); return api;
   };
 
   /** A large detail of a payment's seal in one night ink, still. */
-  const detail = (cv, sha) => { const b = bytes(sha); if (!b) return () => {}; const draw = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; const d = scale(w, h), x = w * .5, y = h * 1.02, [, g] = sheet(w, h, d, cv); strokeRings(g, rings(b, "ab"), x, y, Math.max(w * .62, 620), .8); lay(g, NIGHT, x, y, w, h, 0); }; draw(); return watch(cv, draw); };
+  const detail = (cv, sha) => { const b = bytes(sha); if (!b) return () => {}; let turn = 0; const draw = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; const d = scale(w, h), x = w * .5, y = h * 1.02; const mine = ++turn, [c, q] = sheet(w, h, d); slowly((function* () { yield* ringSteps(q, rings(b, "ab"), x, y, Math.max(w * .62, 620), .8); lay(q, NIGHT, x, y, w, h, 0); const [, g] = sheet(w, h, d, cv); g.drawImage(c, 0, 0, w, h); })(), () => mine !== turn); }; draw(); return watch(cv, draw); };
 
   /**
    * Many small seals on one canvas, each broken in two: one for every hash, in rows of cols, in the night inks (it stands
-   * on a dark band in both themes). Drawn once, a few a frame; hot(i) moves one seal's halves further apart and redraws
+   * on a dark band in both themes). Drawn once, a few between two frames; hot(i) moves one seal's halves further apart and redraws
    * only the two cells that change. at(x, y) is the seal under a point of the canvas, or -1.
    */
   const broken = (cv, hashes, cols = 9) => {
-    const list = hashes.map(bytes).filter(Boolean); let on = -1, id = 0, g = null, side = 0, d = 1, cells = [];
-    const cell = (i) => { const [c, q] = sheet(side, side, d); strokeRings(q, rings(list[i], "ab"), side / 2, side / 2, side * .4, .6); lay(q, DARK.badA, side / 2, side / 2, side, side, i); return c; };
+    const list = hashes.map(bytes).filter(Boolean); let on = -1, turn = 0, g = null, side = 0, d = 1, cells = [];
+    const cell = function* (i) { const [c, q] = sheet(side, side, d); yield* ringSteps(q, rings(list[i], "ab"), side / 2, side / 2, side * .4, .6); lay(q, DARK.badA, side / 2, side / 2, side, side, i); return c; };
     const put = (i) => {
-      const x = i % cols * side, y = Math.floor(i / cols) * side, gap = side * (i === on ? .085 : .03); if (!cells[i]) cells[i] = cell(i);
+      const x = i % cols * side, y = Math.floor(i / cols) * side, gap = side * (i === on ? .085 : .03); if (!cells[i]) cells[i] = drain(cell(i));
       g.save(); g.beginPath(); g.rect(x, y, side, side); g.clip(); g.clearRect(x, y, side, side); g.globalAlpha = i === on ? 1 : .85;
       for (const dir of [-1, 1]) { g.save(); g.translate(x + dir * gap, y + dir * gap * .7); g.beginPath(); g.rect(dir < 0 ? -side : side / 2, -side, dir < 0 ? side * 1.5 : side, side * 3); g.clip(); g.drawImage(cells[i], 0, 0, side, side); g.restore(); }
       g.restore();
     };
     const draw = () => {
-      cancelAnimationFrame(id); const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; side = w / cols; d = scale(w, h); cells = []; [, g] = sheet(w, h, d, cv);
-      let i = 0; const some = () => { for (let n = 0; n < 5 && i < list.length; n++) put(i++); if (i < list.length) id = requestAnimationFrame(some); }; some();
+      const mine = ++turn, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; side = w / cols; d = scale(w, h); cells = []; [, g] = sheet(w, h, d, cv);
+      slowly((function* () { for (let i = 0; i < list.length; i++) { if (!cells[i]) cells[i] = yield* cell(i); put(i); yield; } })(), () => mine !== turn);
     };
     draw(); const unwatch = watch(cv, draw);
     return {
       hot: (i) => { if (i === on) return; const was = on; on = i; if (was >= 0) put(was); if (on >= 0) put(on); },
       at: (x, y) => { const i = Math.floor(y / side) * cols + Math.floor(x / side); return x >= 0 && y >= 0 && x < side * cols && i < list.length ? i : -1; },
-      stop: () => { cancelAnimationFrame(id); unwatch(); },
+      stop: () => { turn++; unwatch(); },
     };
   };
 
@@ -377,10 +410,10 @@ ${SEAL_RINGS_JS}
   const slots = (root = document) => {
     for (const el of root.querySelectorAll("[data-purser-seal]")) {
       const s = el.dataset, o = { sha: s.termsSha256, signatures: s.signatures || "passkey", state: s.state || "signed", asked: s.askedSha256, text: s.text };
-      const at = mounted.get(el); if (at) at.set(o); else seal(el, o);
+      const at = mounted.get(el); if (at) at.set(o); else seal(el, o, true);
     }
   };
-  const kit = { blank: BLANK, box: [NW, NH, NX, NY, NR], inks: () => { const I = inks(); return { ...I, dark: I === DARK }; }, sheet, strokeMicro, plates, fontsReady, noteFamilies, still };
+  const kit = { blank: BLANK, box: [NW, NH, NX, NY, NR], inks: () => { const I = inks(); return { ...I, dark: I === DARK }; }, sheet, strokeMicro, plates, slowly, platesSlowly: (f, k, I, off) => slowly(plateSteps(f, k, I), off), fontsReady, noteFamilies, still };
   return { bytes, families, rings, radius, micro, noteSvg, seal, note, detail, broken, slots, kit, at: (el) => mounted.get(el) || null };
 })();
 `;
