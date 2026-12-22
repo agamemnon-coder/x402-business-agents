@@ -2,17 +2,17 @@
 
 For the company and for Purser, in order. Test money only.
 
-`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 3 to 10 are done or open,
-and an open step names the records it lacks. Steps 1 and 2 are marked outside: no record in Purser Cloud can show them,
-so they are ticked off by hand. The answer gives kinds and counts only, never who. Each step also has an id and the
-console page where it is done (`href`), and `next` is the first open step (16 Dec): the console's Onboarding progress
+`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 2 to 10 are done or open,
+and an open step names the records it lacks. Step 1 is marked outside: no record in Purser Cloud can show it,
+so it is ticked off by hand. The answer gives kinds and counts only, never who. Each step also has an id and the
+console page where it is done (`href`), and `next` is the first open step the company can do itself (16 Dec; the agreement is Purser's to record): the console's Onboarding progress
 page shows that one step on top, in plain words (English or Dutch) with a link, then the list, the month's invoice
 quota once it bites, and the Feedback box.
 
 | # | Step | Who | Done when |
 |---|---|---|---|
 | 1 | Pilot request on /business; intro call | Company, Purser | Scope agreed: flows, limits, people |
-| 2 | Pilot agreement signed ([template](../compliance/templates/pilot-agreement.md)) | Company, Purser | Signed copy on file |
+| 2 | Pilot agreement signed ([template](../compliance/templates/pilot-agreement.md)) | Company, Purser | Signed copy on file, and recorded on the platform page: before that the company's own invoices are refused ([agreement-gate.md](agreement-gate.md)); practice invoices work |
 | 3 | Sandbox company created (`POST /v1/admin/tenants` with `sandbox`) | Purser | Company in Purser Cloud, SANDBOX banner shown |
 | 4 | Owner signs in, enrols a passkey; the PQ leg bound | Company owner | Key log shows both |
 | 5 | Second approver and CFO invited, each with their own passkey | Owner | Roles in Settings |

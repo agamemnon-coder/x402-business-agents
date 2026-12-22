@@ -1,0 +1,320 @@
+// The pilot agreement gate (22 Dec 2026; cloud/src/pilotAgreement.ts, docs/pilot/agreement-gate.md): no invoice of a
+// company's own goes in before the platform's owner recorded its signed agreement. The refusals first: every way in
+// answers agreement_missing, and nothing was stored, filed or shown to a model. Practice stays open.
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { newAdminKey } from "../cloud/src/adminKeys.js";
+import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
+import { fileMail } from "../cloud/src/edge/inbox.js";
+import { receiveAskMail } from "../cloud/src/headless/channels.js";
+import { receiveEmail } from "../cloud/src/mail.js";
+import { AGREEMENT_MISSING, pruneAgreements, requireOwnInvoicesOpen, servicesTouching, TRANSFER_MISSING, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
+import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { platformCompanies } from "../cloud/src/platformView.js";
+import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
+import { softPasskey } from "../src/metal/softPasskey.js";
+import { EN } from "./fakes/apInvoices.js";
+import { emlWith, pdfOf } from "./fakes/pdf.js";
+import { ADMIN_TOKEN, ORIGIN, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
+
+const DOMAIN = "in.cloud.test";
+let c: TestCloud;
+/** A pilot and an ordinary company, neither with a recorded agreement. */
+let P: TestTenant, O: TestTenant;
+let pdf: Buffer;
+
+const typed = (no: string) => ({
+  supplier: { name: "Stockline Data GmbH", iban: "DE02120300000000202051", bic: "BYLADEM1001", street: "Datenallee 12", city: "10115 Berlin", language: "en" },
+  invoice_no: no, issue_date: "2026-11-02", due_date: "2026-12-02", lines: [{ description: "Stock data licence, monthly", quantity: 1, unit_price: "890.00" }], vat_rate: 0, vat_case: "reverse_charge",
+});
+const upload = (key: string) => c.req("POST", "/v1/engine/documents", { key, body: { filename: "invoice.pdf", mime: "application/pdf", base64: pdf.toString("base64") } });
+const count = async (table: string, t: TestTenant) => (await c.env.sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = ?`, [t.id]))!.n;
+const invoices = async (t: TestTenant) => (await c.env.engine!(t.id).invoices()).length;
+const mail = (slug: string, raw: Buffer, from = "accounts@supplier.example") => {
+  const said: string[] = [];
+  return { said, msg: { from, to: `${slug}@${DOMAIN}`, raw: new Uint8Array(raw), rawSize: raw.length, setReject: (r: string) => { said.push(r); } } };
+};
+const text = async (key: string, path: string, type: string, body: string) => {
+  const res = await c.fetch(`${ORIGIN}${path}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": type, origin: ORIGIN }, body });
+  return { status: res.status, json: JSON.parse(await res.text()) as { code?: string; error?: string } };
+};
+const refused = (r: { status: number; json: { code?: string; error?: string } }) => {
+  expect([r.status, r.json.code], JSON.stringify(r.json).slice(0, 300)).toEqual([403, "agreement_missing"]);
+  expect(r.json.error).toMatch(/agreement/);
+};
+
+beforeAll(async () => {
+  c = testCloud({ engine: true });
+  P = await c.tenant("gate-pilot", { pilot: true, agreement: false });
+  O = await c.tenant("gate-ordinary", { agreement: false });
+  pdf = await pdfOf(EN);
+}, 120_000);
+afterAll(() => c.close());
+
+describe("without a recorded agreement, every way in is refused before anything is stored", () => {
+  it("an upload, for a pilot and for an ordinary company", async () => {
+    for (const t of [P, O]) {
+      refused(await upload(t.session));
+      refused(await upload(t.key));
+      expect(await invoices(t)).toBe(0);
+    }
+  }, 60_000);
+
+  it("a typed invoice, and one an AI hands in", async () => {
+    refused(await c.req("POST", "/v1/sandbox/invoices", { key: P.session, body: typed("STO-G-1") }));
+    const token = (await c.req("POST", "/v1/claude/connectors", { key: P.session, body: { name: "Our AI", submit: true } })).json.token as string;
+    refused(await c.req("POST", "/v1/ai/invoices", { key: token, body: typed("STO-G-2") }));
+    expect(await invoices(P)).toBe(0);
+  }, 60_000);
+
+  it("a supplier's agent over A2A: not taken, and the supplier is not told why", async () => {
+    const k = await c.req("POST", "/v1/a2a/counterparties", { key: P.session, body: { supplier_name: "Stockline Data GmbH" }, headers: await stepUpHeaders(c, P.session, P.ownerPasskey) });
+    const r = await c.req("POST", "/v1/a2a", { key: k.json.api_key as string, body: { jsonrpc: "2.0", id: 1, method: "message/send", params: { message: { role: "user", messageId: "m-1", kind: "message", parts: [{ kind: "data", data: { skill: "invoice_submit", invoice: typed("STO-G-3") } }] } } } });
+    expect(r.json.result).toBeUndefined();
+    expect(JSON.stringify(r.json)).not.toMatch(/agreement/);
+    expect(await invoices(P)).toBe(0);
+  }, 60_000);
+
+  it("an e-mail at the door: bounced, and neither its bytes nor a row are kept", async () => {
+    for (const [slug, t] of [["gate-pilot", P], ["gate-ordinary", O]] as const) {
+      const m = mail(slug, emlWith(pdf));
+      const got = await receiveEmail(c.env.sql, c.env.blobs, m.msg, { domain: DOMAIN, now: c.clock.now });
+      expect(got.queued).toBe(false);
+      expect(m.said).toHaveLength(1);
+      // The sender is a supplier: it is not told how the company stands with Purser.
+      expect(m.said[0]).not.toMatch(/agreement|contract/i);
+      expect(await count("inbound_mail", t)).toBe(0);
+      expect(await c.env.blobs.list(`t/${t.id}/mail/`)).toEqual([]);
+    }
+  });
+
+  it("an e-mail that was waiting before the gate: refused for good, never handed to the engine; the runner does not get it either", async () => {
+    await c.env.blobs.put(`t/${O.id}/mail/old.eml`, new Uint8Array(emlWith(pdf)));
+    await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) VALUES (?, 'm_old', ?, ?, 10, ?, 'queued', NULL)", [O.id, `t/${O.id}/mail/old.eml`, "a".repeat(64), c.clock.now.toISOString()]);
+    refused(await c.req("GET", "/v1/mail", { key: O.key }));
+    refused(await c.req("GET", "/v1/mail/m_old/raw", { key: O.key }));
+    let asked = 0;
+    const engine = () => ({ upload: () => { asked += 1; return Promise.reject(new Error("never")); } }) as never;
+    expect(await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine }, { tenant_id: O.id, mail_id: "m_old" }, 1)).toMatchObject({ outcome: "refused", note: expect.stringMatching(/agreement/) });
+    expect(asked).toBe(0);
+    // Refused, not deleted: the stored mail stays until retention takes it.
+    expect(await c.env.blobs.get(`t/${O.id}/mail/old.eml`)).not.toBeNull();
+  });
+
+  it("an e-mail to the ask address", async () => {
+    const from = "ap@supplier.example";
+    await c.env.sql.run("INSERT INTO headless_email_senders (tenant_id, id, sender_sha256, masked, added_by, added_at, removed_at) VALUES (?, 'hs_1', ?, 'a***@supplier.example', ?, ?, NULL)", [P.id, createHash("sha256").update(from).digest("hex"), P.owner, c.clock.now.toISOString()]);
+    const eml = emlWith(pdf).toString("latin1").replace("From: Accounts <accounts@supplier.example>", `ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=pass header.d=supplier.example; spf=pass; dmarc=pass\r\nFrom: ${from}`);
+    let asked = 0;
+    const engine = () => ({ upload: () => { asked += 1; return Promise.resolve({ invoice: null }); } }) as never;
+    const r = await receiveAskMail({ sql: c.env.sql, origin: ORIGIN, mailDomain: DOMAIN, engine }, { to: `gate-pilot+asks@${DOMAIN}`, from, raw: new Uint8Array(Buffer.from(eml, "latin1")) }, c.clock.now);
+    expect(asked).toBe(0);
+    expect(r).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/agreement/) });
+  });
+
+  it("the runner's push of new invoices or documents; nothing of it is stored", async () => {
+    const sha256 = createHash("sha256").update(pdf).digest("hex");
+    refused(await c.req("POST", "/v1/sync", { key: O.key, body: { documents: [{ sha256, filename: "i.pdf", mime: "application/pdf", base64: pdf.toString("base64") }] } }));
+    refused(await c.req("POST", "/v1/sync", { key: O.key, body: { invoices: [{ id: "AP-0001", vendor: "V", invoice_no: "1", due_date: "2026-12-02", currency: "EUR", total: "10.00", status: "ready", doc_sha256: sha256, received_at: c.clock.now.toISOString(), updated_at: c.clock.now.toISOString(), body: {} }] } }));
+    expect(await count("documents", O)).toBe(0);
+    expect(await count("invoices", O)).toBe(0);
+    // A push with neither (statuses, the books) goes on: an existing company's record is not cut off.
+    expect((await c.req("POST", "/v1/sync", { key: O.key, body: {} })).status).toBe(200);
+  });
+
+  it("the company's own files: past payments, supplier list, back-test, bank statement; and connecting its own systems", async () => {
+    refused(await c.req("POST", "/v1/shadow/import", { key: O.session, body: { csv: "invoice_no,amount,date\nBT-3,50.00,2026-11-21\n" } }));
+    refused(await c.req("POST", "/v1/suppliers/import", { key: O.session, body: { csv: "name,iban,country\nAcme BV,4300,NL\n" }, headers: await stepUpHeaders(c, O.session, O.ownerPasskey) }));
+    refused(await text(O.session, "/v1/engine/shadow", "text/csv", "vendor,invoice_no,amount\nA,1,10.00\n"));
+    refused(await text(O.session, "/v1/engine/bank-statements", "application/xml", "<Document/>"));
+    // Connecting is switched on for this test only: the gate answers before the provider is named or asked.
+    c.env.connect = { tokenKey: Buffer.alloc(32, 7).toString("base64"), clients: {}, fetch: async () => { throw new Error("nothing may be asked"); } };
+    for (const step of ["start", "finish"]) refused(await c.req("POST", `/v1/connect/moneybird/${step}`, { key: O.session, body: {}, headers: await stepUpHeaders(c, O.session, O.ownerPasskey) }));
+    delete c.env.connect;
+  }, 60_000);
+});
+
+describe("what stays open without one", () => {
+  it("practice invoices, making a key and adding a person", async () => {
+    const g = await c.req("POST", "/v1/sandbox/generate", { key: P.session, body: { pack: "mixed", n: 1, seed: "gate-practice" } });
+    expect(g.status, JSON.stringify(g.json)).toBe(201);
+    expect(await invoices(P)).toBeGreaterThan(0);
+    expect((await c.req("POST", "/v1/keys", { key: O.session, body: { name: "k", scopes: ["read"] } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/users", { key: O.session, body: { display_name: "CFO", role: "cfo" } })).status).toBe(201);
+    expect((await c.req("GET", "/v1/invoices", { key: O.session })).status).toBe(200);
+  }, 60_000);
+});
+
+// ---- Recording it ------------------------------------------------------------------------------------------------------
+
+const signed = { version: "1.0", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+/** A platform admin: the named key, and the person signed in with that admin's passkey, each with a fresh step-up. */
+async function person(x: TestCloud, id: string) {
+  const k = await newAdminKey({ id, scopes: ["tenants", "recovery", "read", "try"], days: 30, now: x.clock.now });
+  x.env.adminKeys = [x.env.adminKeys, k.entry].filter(Boolean).join(",");
+  const pk = softPasskey(), credential_id = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url"), p = { pk, credential_id };
+  const xy = (h: string) => Buffer.from(h.slice(2), "hex").toString("base64url");
+  const reg = await x.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "register" } });
+  expect((await x.req("POST", "/v1/admin/passkey", { key: k.key, body: { challenge_id: reg.json.challenge_id, credential_id, x: xy(pk.key.qx), y: xy(pk.key.qy), assertion: signInAssertion(p, reg.json.challenge as string) } })).status).toBe(201);
+  const ch = await x.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "step-up" } });
+  const up = await x.req("POST", "/v1/admin/step-up", { key: k.key, body: { challenge_id: ch.json.challenge_id, credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+  const si = await x.req("POST", "/v1/admin/signin/challenge", {});
+  const s = await x.req("POST", "/v1/admin/signin", { body: { challenge_id: si.json.challenge_id, credential_id, assertion: signInAssertion(p, si.json.challenge as string) } });
+  expect(s.status, JSON.stringify(s.json)).toBe(200);
+  return { key: k.key, keyUp: up.json.step_up as string, session: s.json.session as string, sessionUp: s.json.step_up as string };
+}
+const put = (x: TestCloud, tenantId: string, key: string, up: string | null, body: unknown = signed) =>
+  x.req("POST", `/v1/admin/tenants/${tenantId}/agreement`, { key, body, ...(up ? { headers: { [ADMIN_STEP_UP_HEADER]: up } } : {}) });
+
+describe("recording the agreement", () => {
+  it("only a person signed in with their passkey, asked for it again: no key, no token, no company, no session alone", async () => {
+    const T = await c.tenant("gate-record", { pilot: true, agreement: false });
+    const A = await person(c, "agreement-admin");
+    // The admin's key with that admin's own fresh step-up: still a key.
+    const byKey = await put(c, T.id, A.key, A.keyUp);
+    expect([byKey.status, byKey.json.code]).toEqual([403, "agreement_person"]);
+    const byToken = await put(c, T.id, ADMIN_TOKEN, null);
+    expect(byToken.status).toBe(403);
+    const alone = await put(c, T.id, A.session, null);
+    expect([alone.status, alone.json.code]).toEqual([403, "admin_step_up_required"]);
+    for (const own of [T.session, T.key]) expect((await put(c, T.id, own, null)).status).toBeGreaterThanOrEqual(401);
+    // Not signed yet, a day to come, no name, no tick, another field: nothing is recorded.
+    const later = await put(c, T.id, A.session, A.sessionUp, { ...signed, signed_on: "2099-01-01" });
+    expect([later.status, later.json.code]).toEqual([400, "agreement_day"]);
+    for (const bad of [{ ...signed, confirmed: false }, { ...signed, version: "final" }, { ...signed, signatory_name: "" }, { ...signed, signed_on: "2026-02-31" }, { ...signed, extra: 1 }]) expect((await put(c, T.id, A.session, A.sessionUp, bad)).status).toBe(400);
+    for (const id of ["t_demo_company", "t_try_abcdefgh", "t_nobody_here"]) expect((await put(c, id, A.session, A.sessionUp)).status, id).toBe(404);
+    expect(await count("pilot_agreement", T)).toBe(0);
+    refused(await upload(T.session));
+
+    const ok = await put(c, T.id, A.session, A.sessionUp);
+    expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+    expect(ok.json).toMatchObject({ replaced: null, agreement: { version: "1.0", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", recorded_by: "platform:agreement-admin" } });
+    // The same upload goes in now, and only this company's: another without a record is still refused.
+    const up = await upload(T.session);
+    expect(up.status, JSON.stringify(up.json).slice(0, 300)).toBe(200);
+    expect(await invoices(T)).toBe(1);
+    refused(await upload(P.session));
+
+    // Audited: the version and the day, never who signed. A new record replaces the old one and says which.
+    const again = await put(c, T.id, A.session, A.sessionUp, { ...signed, version: "1.1" });
+    expect(again.json).toMatchObject({ replaced: "1.0", agreement: { version: "1.1" } });
+    const events = await c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'pilot.agreement_recorded' ORDER BY at, id", [T.id]);
+    expect(events).toHaveLength(2);
+    expect(events.map((e) => e.actor)).toEqual(["platform:agreement-admin", "platform:agreement-admin"]);
+    expect(events.map((e) => e.detail_json).join()).toContain("1.1");
+    expect(events.map((e) => e.detail_json).join()).not.toContain("Signatory");
+    // On the platform's page: the version and the day only. In the company's export: what it signed and who signed.
+    const row = (await platformCompanies(c.env.sql, c.clock.now)).companies.find((r) => r.id === T.id)!;
+    expect(row.agreement).toEqual({ version: "1.1", signed_on: "2026-11-02" });
+    const exported = /"pilot_agreement":\[\{[^\]]*\}\]/.exec(JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json))?.[0] ?? "";
+    expect(exported).toContain("Test Signatory");
+    expect(exported).not.toMatch(/recorded_by|platform:/);
+    const seen = await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } });
+    expect(seen.json).toMatchObject({ agreement: { version: "1.1" } });
+
+    // A closed company has no agreement to record.
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [c.clock.now.toISOString(), O.id]);
+    expect((await put(c, O.id, A.session, A.sessionUp)).status).toBe(404);
+    await c.env.sql.run("UPDATE tenants SET closed_at = NULL WHERE id = ?", [O.id]);
+  }, 120_000);
+
+  it("is kept to the end of the seventh year and as long as the company is open", async () => {
+    const T = await c.tenant("gate-keep", { bare: true });
+    const kept = async () => (await c.env.sql.first<{ keep_until: string }>("SELECT keep_until FROM pilot_agreement WHERE tenant_id = ?", [T.id]))?.keep_until ?? null;
+    expect(await kept()).toBe(`${c.clock.now.getUTCFullYear() + 7}-12-31`);
+    const late = new Date(Date.UTC(c.clock.now.getUTCFullYear() + 8, 0, 1));
+    await pruneAgreements(c.env.sql, late);
+    expect(await kept()).not.toBeNull(); // open: the job never closes the way in of a company in use
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [late.toISOString(), T.id]);
+    await pruneAgreements(c.env.sql, new Date(Date.UTC(c.clock.now.getUTCFullYear() + 7, 11, 31)));
+    expect(await kept()).not.toBeNull();
+    await pruneAgreements(c.env.sql, late);
+    expect(await kept()).toBeNull();
+  });
+
+  it("Gmail's forwarding code reaches the owner before the agreement is recorded; the message is not stored", async () => {
+    const raw = Buffer.from("From: forwarding-noreply@google.com\r\nTo: x\r\nSubject: (#123456789) Gmail Forwarding Confirmation - Receive Mail from ap.example@gmail.com\r\n\r\nconfirm\r\n");
+    const m = mail("gate-pilot", raw, "forwarding-noreply@google.com");
+    expect((await receiveEmail(c.env.sql, c.env.blobs, m.msg, { domain: DOMAIN, now: c.clock.now })).queued).toBe(false);
+    expect(m.said).toEqual([]);
+    expect((await c.req("GET", "/v1/mail/forwarding-confirmations", { key: P.session })).json.items).toMatchObject([{ code: "123456789" }]);
+    expect(await count("inbound_mail", P)).toBe(0);
+  });
+});
+
+// ---- The services that would touch the invoice ---------------------------------------------------------------------------
+
+describe("the third-party register's rows", () => {
+  const full: TransferRow = { contracting_entity: "Example Ltd", entity_country: "IE", data_country: "US", dpf_checked: "2026-11-01: not listed", mechanism: "SCCs", links: ["https://example.com/dpa"], checked: "2026-11-01" };
+  const all = (over: Record<string, TransferRow | undefined> = {}) => new Map<string, TransferRow | undefined>([...["cloudflare", "anthropic", "aws-bedrock", "resend", "twilio"].map((id) => [id, full] as const), ...Object.entries(over)]);
+  const gate = (t: TestTenant, rows: ReadonlyMap<string, TransferRow | undefined>, now = new Date("2026-12-01T00:00:00Z")) => requireOwnInvoicesOpen(c.env.sql, t.id, now, rows);
+  const alertTo = (t: TestTenant, channel: string) => c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_by, created_at) VALUES (?, ?, ?, 'x', 'u', '2026-11-01T00:00:00.000Z')", [t.id, `al_${channel}`, channel]);
+  let T: TestTenant;
+  beforeAll(async () => { T = await c.tenant("gate-services", { bare: true }); await recordTestAgreement(c.env.sql, T.id, c.clock.now); });
+  afterEach(() => { useBedrockSetting(false); vi.restoreAllMocks(); });
+
+  it("each missing part of a row that would touch the invoice refuses; the log names it, the company is not asked to fix it", async () => {
+    await gate(T, all());
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const holes: [string, Partial<TransferRow>][] = [["the company", { contracting_entity: "not recorded" }], ["its country", { entity_country: "not recorded" }], ["where the data goes", { data_country: "not recorded" }],
+      ["the legal basis of the transfer", { mechanism: "none recorded" }], ["the Data Privacy Framework check", { dpf_checked: "not checked" }], ["a link to its terms", { links: [] }], ["the day it was checked", { checked: "" }]];
+    for (const [what, hole] of holes) {
+      expect(transferGaps({ ...full, ...hole }), what).toEqual([what]);
+      for (const id of ["cloudflare", "anthropic"]) await expect(gate(T, all({ [id]: { ...full, ...hole } })), `${id}: ${what}`).rejects.toMatchObject({ status: 403, code: "transfer_record_missing", message: TRANSFER_MISSING });
+    }
+    await expect(gate(T, all({ cloudflare: undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
+    expect(log.mock.calls.flat().join()).toMatch(/transfer_record_missing.*the legal basis of the transfer/);
+  });
+
+  it("asks only for the services this company's invoice reaches", async () => {
+    const S = await c.tenant("gate-few", { bare: true });
+    expect(await servicesTouching(c.env.sql, S.id)).toEqual(["cloudflare", "anthropic"]);
+    await gate(S, all({ resend: undefined, twilio: undefined, "aws-bedrock": undefined }));
+    await alertTo(S, "email");
+    await expect(gate(S, all({ resend: undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
+    await alertTo(S, "whatsapp");
+    await expect(gate(S, all({ twilio: undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
+    useBedrockSetting(true);
+    await expect(gate(S, all({ "aws-bedrock": undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
+    // Claude turned off by the company: neither of its two routes is asked.
+    await c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u', '2026-11-01T00:00:00.000Z')", [S.id]);
+    await gate(S, all({ anthropic: undefined, "aws-bedrock": undefined }));
+  });
+
+  it("an old check only warns", async () => {
+    const said: string[] = [];
+    for (const k of ["log", "warn", "error", "info"] as const) vi.spyOn(console, k).mockImplementation((x: unknown) => { said.push(String(x)); });
+    await gate(T, all(), new Date("2027-11-01T00:00:00Z"));
+    expect(said.join()).not.toContain("transfer_check_old");
+    await gate(T, all(), new Date("2027-11-03T00:00:00Z"));
+    expect(said.join()).toContain("transfer_check_old");
+  });
+
+  it("the four rows of the deployed register are complete, and say what could not be verified", () => {
+    const reg = JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; transfer?: TransferRow }[] };
+    for (const id of ["anthropic", "cloudflare", "resend", "twilio"]) {
+      const row = reg.providers.find((p) => p.id === id)!.transfer!;
+      expect(transferGaps(row), id).toEqual([]);
+      expect(row.not_verified!.length, id).toBeGreaterThan(0);
+      expect(JSON.stringify(row), id).not.toMatch(/compliant|approved/i);
+    }
+  });
+});
+
+describe("no way around the check", () => {
+  it("every place in the cloud that hands the engine a document reserves its place first (the public trial has its own terms)", () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []));
+    const callers = files("cloud/src").filter((f) => !f.startsWith(join("cloud", "src", "try"))).filter((f) => /\.(?:upload|fileSandbox)\(/.test(readFileSync(f, "utf8")));
+    // The two hosts pass the call on to the engine; they decide nothing.
+    const hosts = [join("cloud", "src", "engine", "hostWorker.ts"), join("cloud", "src", "engine", "node.ts")];
+    expect(callers.filter((f) => !hosts.includes(f) && !readFileSync(f, "utf8").includes("await reserveIntake("))).toEqual([]);
+    expect(callers.length).toBeGreaterThan(4);
+  });
+
+  it("says it in Dutch too", () => {
+    for (const s of [AGREEMENT_MISSING, TRANSFER_MISSING]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
+  });
+});

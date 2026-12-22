@@ -102,6 +102,8 @@ export const ERROR_CODES = {
   needs_propose_token: "The tool files a proposal; this token reads only. A token made to propose files payments, never approves them.",
   needs_submit_token: "The tool submits a test invoice; only a submit-only token of a sandbox company has it. It never approves or pays.",
   sandbox_only: "Test invoices are submitted to a sandbox or pilot company only, with a published test IBAN; nothing was filed.",
+  agreement_missing: "Purser has not recorded this company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser.",
+  transfer_record_missing: "Purser's own record of a service that would handle the invoice is not complete, so none are taken in; nothing was filed. Purser finishes it.",
   invoice_quota: "The company's monthly invoice quota is used; nothing was filed. The platform owner can raise it.",
   rate_limited: "Too many submissions with this token in the last minute; wait a minute. Nothing was filed.",
   not_available_over_mcp: "Approving, paying, changing a limit or writing to the books is never possible over MCP, for any token: the CFO approves with a passkey in Purser Cloud.",
@@ -627,7 +629,7 @@ function submitInputSchema(): Json {
 
 /** What submit_invoice answers: the invoice as Purser's checks left it, and that nothing was approved or paid. */
 export type SubmitOutcome = { ok: true; invoice: { id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; findings: { code: string; message: string }[] } | null; kind: string }
-  | { ok: false; code: "sandbox_only" | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
+  | { ok: false; code: "sandbox_only" | "agreement_missing" | "transfer_record_missing" | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
 
 const SUBMIT_TOOLS: Tool[] = [
   {

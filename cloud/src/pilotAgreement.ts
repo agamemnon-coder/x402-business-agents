@@ -1,0 +1,136 @@
+// The agreement gate (22 Dec 2026; docs/pilot/agreement-gate.md): no invoice of a company's own goes into Purser Cloud
+// before the platform's owner recorded the pilot agreement that company signed. Two parts:
+//
+//   the record   one row per company (pilot_agreement, migration 0050): the version of the text, the day, and the name
+//                and role of who signed. Written by a person of the platform, signed in with their own passkey and asked
+//                for it again (cloud/src/app.ts POST /v1/admin/tenants/{id}/agreement); never by a key or an agent. A
+//                new record replaces the old one, and the event names the version it replaced. Nothing removes it while
+//                the company is open.
+//   the gate     requireOwnInvoicesOpen: the one function every way in for a company's own invoices and files asks,
+//                before a byte is stored or shown to a model. It also asks whether the third-party register records the
+//                services that would touch them (docs/compliance/third-parties.json; ../../src/compliance/transferRecord.ts).
+//
+// Closed on any doubt: no row, no table, a row that cannot be read. Practice invoices, the made-up mailbox, the demo and
+// the hands-on trial's companies are not asked. Nothing is deleted and nothing already in is hidden: a company from before
+// this gate keeps all it has, and takes in nothing new of its own until its agreement is recorded.
+import { z } from "zod";
+import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
+import { kybKeepUntil } from "../../src/compliance/kyb.js";
+import { transferCheckOld, transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
+import { isDemoTenant } from "./guest/guest.js";
+import { logEvent } from "./log.js";
+import { PilotRefused } from "./pilot.js";
+import { companyClaudeOff } from "./pilotReads.js";
+import type { Sql } from "./store.js";
+import { isTryTenant } from "./try/start.js";
+
+const oneLine = (max: number) => z.string().trim().min(2).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, "plain text on one line");
+
+export const AgreementBody = z.object({
+  /** The version printed on the signed text (docs/compliance/templates/pilot-agreement.md), e.g. 1.0. */
+  version: z.string().regex(/^\d{1,3}\.\d{1,3}$/, "the version printed on the signed text, e.g. 1.0"),
+  signed_on: z.string().date("the day it was signed, YYYY-MM-DD"),
+  signatory_name: oneLine(120),
+  signatory_role: oneLine(80),
+  /** The person's checkbox: "I have the signed agreement". */
+  confirmed: z.literal(true),
+}).strict();
+export type AgreementBody = z.infer<typeof AgreementBody>;
+
+export interface AgreementRow { version: string; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
+
+const missingTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
+
+/** The company's recorded agreement, or null (none, or a database without the table). Any other failure is thrown. */
+export async function agreementOf(sql: Sql, tenantId: string): Promise<AgreementRow | null> {
+  try {
+    return await sql.first<AgreementRow>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
+  } catch (e) {
+    if (missingTable(e)) return null;
+    throw e;
+  }
+}
+
+/** Each company's recorded version and day, for the platform's own page (./platformView.ts): never who signed. */
+export async function agreementsByCompany(sql: Sql): Promise<Map<string, { version: string; signed_on: string }>> {
+  try {
+    return new Map((await sql.all<{ tenant_id: string; version: string; signed_on: string }>("SELECT tenant_id, version, signed_on FROM pilot_agreement")).map((r) => [r.tenant_id, { version: r.version, signed_on: r.signed_on }]));
+  } catch (e) {
+    if (missingTable(e)) return new Map();
+    throw e;
+  }
+}
+
+/** Records (or replaces) the company's agreement. A day still to come is refused: an agreement is recorded once signed. */
+export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBody, by: string, now: Date): Promise<{ agreement: AgreementRow; replaced: string | null }> {
+  // Two hours ahead of UTC: just after midnight in the Netherlands the day signed is not tomorrow.
+  if (b.signed_on > new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 10)) throw new PilotRefused(400, "agreement_day", "the day signed is still to come: record the agreement once it is signed; nothing was recorded");
+  const was = await agreementOf(sql, tenantId);
+  const r: AgreementRow = { version: b.version, signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
+  await sql.run(`INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
+      recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at, keep_until = excluded.keep_until`,
+  [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until]);
+  return { agreement: r, replaced: was?.version ?? null };
+}
+
+/**
+ * The daily job: records past keep_until (31 December of the seventh year) of a company that is closed or gone. An open
+ * company's record stays, so this job never closes the gate on a company in use.
+ */
+export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
+  try {
+    return (await sql.run("DELETE FROM pilot_agreement WHERE keep_until < ? AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = pilot_agreement.tenant_id AND t.closed_at IS NULL)", [now.toISOString().slice(0, 10)])).changes;
+  } catch (e) {
+    if (missingTable(e)) return 0;
+    throw e;
+  }
+}
+
+// ---- The gate ---------------------------------------------------------------------------------------------------------
+
+export const AGREEMENT_MISSING = "Your own invoices cannot come in yet: Purser has not recorded your signed pilot agreement. Nothing was taken in. Send the signed agreement to your contact at Purser, who records it; until then you can work with practice invoices.";
+export const TRANSFER_MISSING = "Your own invoices cannot come in yet: Purser's record of a service that would handle them is not complete. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.";
+
+/** The register's row ids the gate asks for, and when. */
+export type TouchingService = "cloudflare" | "anthropic" | "aws-bedrock" | "resend" | "twilio";
+
+/** Whether this deployment has Claude's second route (Amazon Bedrock) switched on: set by the Worker from its own settings. */
+let bedrockOn = false;
+export const useBedrockSetting = (on: boolean): void => { bedrockOn = on; };
+
+/**
+ * The services that would touch an invoice of this company's: Cloudflare holds it, Anthropic reads it unless the company
+ * turned Claude off (and Amazon with it, where this deployment uses that route), and Resend or Twilio carry its payee and
+ * amount when the company has alerts by e-mail or WhatsApp. Slack, Teams and ntfy get those only at an address of the
+ * company's own choosing, so they are the company's services, not Purser's.
+ */
+export async function servicesTouching(sql: Sql, tenantId: string): Promise<TouchingService[]> {
+  const out: TouchingService[] = ["cloudflare"];
+  if (!(await companyClaudeOff(sql, tenantId))) out.push("anthropic", ...(bedrockOn ? ["aws-bedrock" as const] : []));
+  const channels = new Set((await sql.all<{ channel: string }>("SELECT DISTINCT channel FROM alert_targets WHERE tenant_id = ?", [tenantId])).map((r) => r.channel));
+  if (channels.has("email")) out.push("resend");
+  if (channels.has("whatsapp")) out.push("twilio");
+  return out;
+}
+
+export type TransferRows = ReadonlyMap<string, TransferRow | undefined>;
+const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; transfer?: TransferRow }[]).map((p) => [p.id, p.transfer]));
+
+/** A way in for a company's own invoices or files. Anything else (a practice invoice) is not asked. */
+export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Date, rows: TransferRows = DEPLOYED): Promise<void> {
+  // The demo company and the hands-on trial's companies (their own terms, their own clock) are not customers.
+  if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return;
+  if (!(await agreementOf(sql, tenantId))) throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
+  for (const id of await servicesTouching(sql, tenantId)) {
+    const row = rows.get(id), gaps = transferGaps(row);
+    if (gaps.length) {
+      logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: id, missing: gaps.join(", ") }, now);
+      throw new PilotRefused(403, "transfer_record_missing", TRANSFER_MISSING);
+    }
+    if (transferCheckOld(row, now)) logEvent("warn", "transfer_check_old", { provider: id, checked: row!.checked ?? "" }, now);
+  }
+}
+
+/** Whether a refusal is this gate's: for good until a person records something, so a queued e-mail is not tried again. */
+export const isGateRefusal = (e: unknown): e is PilotRefused => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");

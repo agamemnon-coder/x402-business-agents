@@ -3,6 +3,7 @@
 // waiting, and Purser's platform fees that were taken. Everything comes from the rows the companies' runners pushed
 // (the transactions register) and the awx_accounts table; nothing is estimated. Never a key, never an account number.
 import type { Sql } from "./store.js";
+import { agreementsByCompany } from "./pilotAgreement.js";
 import { pilotWindow } from "./pilotWindow.js";
 
 type Totals = Record<string, string>;
@@ -12,6 +13,8 @@ export interface CompanyRow {
   /** A pilot company's window (./pilotWindow.ts) once it started; null otherwise. */
   pilot: { ends_at: string; used: number; invoice_limit: number; ended: "days" | "invoices" | null } | null;
   slug: string; name: string; created_at: string; closed: boolean;
+  /** The signed agreement on record (./pilotAgreement.ts): its version and day, or null: none, so no invoice of its own comes in. */
+  agreement: { version: string; signed_on: string } | null;
   airwallex: { account_id: string | null; status: string } | null;
   payouts: { count: number; totals: Totals };
   waiting: number;
@@ -46,9 +49,10 @@ export async function platformCompanies(sql: Sql, now: Date = new Date()): Promi
     const w = await pilotWindow(sql, t.id, now, { open: false });
     windows.set(t.id, w ? { ends_at: w.ends_at, used: w.used, invoice_limit: w.invoice_limit, ended: w.ended } : null);
   }
+  const agreements = await agreementsByCompany(sql);
   const companies = tenants.map((t): CompanyRow => {
     const a = accounts.get(t.id); const p = per.get(t.id);
-    return { id: t.id, pilot: windows.get(t.id) ?? null, slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
+    return { id: t.id, pilot: windows.get(t.id) ?? null, agreement: agreements.get(t.id) ?? null, slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
       airwallex: a ? { account_id: a.account_id, status: a.status } : null,
       payouts: { count: p?.count ?? 0, totals: p ? out(p.payouts) : {} }, waiting: p?.waiting ?? 0, fees: p ? out(p.fees) : {}, last_push: pushes.get(t.id) ?? null };
   });

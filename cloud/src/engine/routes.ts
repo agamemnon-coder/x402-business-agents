@@ -22,6 +22,7 @@ import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { pilotPrecheck, reserveIntake } from "../pilot.js";
+import { requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { askBankWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
@@ -401,7 +402,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false });
       return json(200, { ...st, my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
-    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope). 403 agreement_missing while the company's signed pilot agreement is not recorded, as on every way in for a company's own invoices: nothing is stored or read.", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
       const bytes = documentBytes(b.base64);
       // A pilot's monthly invoice quota (../pilot.ts): counted before it is filed, given back for a duplicate or a refusal.
@@ -934,6 +935,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const limit = c.url.searchParams.get("alone_limit");
       if (limit !== null && limit !== "none" && !/^\d{1,9}\.\d{2}$/.test(limit)) throw new BadRequest("alone_limit is an amount in EUR like 2000.00, or none");
       if (!kit.text) return err(404, "no such route");
+      // The company's own past invoices: not before its agreement is recorded (../pilotAgreement.ts).
+      if (c.env.sql) await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
       const csv = await kit.text(c, ["text/csv", "text/plain"], SHADOW_BODY_MAX_BYTES);
       const out = await e.shadow(csv, limit === null ? {} : { aloneLimit: limit === "none" ? null : limit });
       if (!out.ok) return err(400, out.reason);
@@ -949,6 +952,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const who = c.caller!;
       if (!who.scopes.has("admin") && !who.scopes.has("approve")) return err(403, "only an owner or the approver imports a bank statement");
       if (!kit.text) return err(404, "no such route");
+      if (c.env.sql) await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
       const xml = await kit.text(c, ["application/xml", "text/xml"], BANK_STATEMENT_BODY_MAX_BYTES);
       // Who imports it, on every audit row: the signed-in person, or the key (an admin key keeps its own id).
       const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal });

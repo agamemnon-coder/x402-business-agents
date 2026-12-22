@@ -11,7 +11,8 @@ sandbox, no real money moves.
    address: your passkeys are bound to it (`RP_ID`), so they do not work on another host, and the public test preview
    (`/try`) is not your company's console. The starter key works only until the first owner's passkey exists and
    expires after 7 days; ask us for a new one.
-2. **Invoices in:** drop a PDF, type one, generate a scenario pack (Sandbox page), or let your own AI submit one
+2. **Invoices in:** your own invoices are taken in once Purser has recorded the agreement you signed
+   ([agreement-gate.md](agreement-gate.md)); practice invoices work from the first minute. Drop a PDF, type one, generate a scenario pack (Sandbox page), or let your own AI submit one
    (`submit_invoice`, Settings → Connect your AI). Your AI can submit; it can never approve or pay.
    Or start the pilot programme (Pilot programme page): 100 invoices over 30 days, at the pace you choose;
    Claude reads up to 100 of your invoices ([sandbox.md](sandbox.md#the-pilot-programme-100-invoices-over-30-days)).

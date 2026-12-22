@@ -104,6 +104,12 @@ const tally = () => ({ added: 0, changed: 0, unchanged: 0 });
 
 export function docBlobKey(tenantId: string, sha: string): string { return `t/${tenantId}/docs/${sha}`; }
 
+/** Whether a push carries a document the cloud does not hold for this company. */
+export async function newDocument(db: TenantDb, sha256: readonly string[]): Promise<boolean> {
+  for (const s of new Set(sha256)) if (!(await db.one("documents", { sha256: s }))) return true;
+  return false;
+}
+
 /** Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds (GET /v1/sync/state). */
 export async function syncState(db: TenantDb): Promise<{ audit: { seq: number; hash: string | null }; ledger: { entry_id: number; hash: string | null }; documents: string[] }> {
   const a = (await db.select<{ seq: number; row_hash: string }>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];

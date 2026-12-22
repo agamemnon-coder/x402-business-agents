@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { recordTestAgreement } from "./pilotAgreement.js";
 import { testKyb } from "./pilotKyb.js";
 import { seedCommittedSanctionsList } from "./sanctionsCloud.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
@@ -38,9 +39,10 @@ export interface TestCloud {
   /**
    * A company as its owner leaves the first run: the owner's passkey enrolled with the starter key (which that revokes),
    * signed in, and a full read+sync+admin key made with that session. { bare: true }: straight after the platform made
-   * it, with only the starter key (as `key`) and no passkey.
+   * it, with only the starter key (as `key`) and no passkey. Its signed agreement is recorded (./pilotAgreement.ts), as a
+   * company that sends its own invoices has it; { agreement: false }: not yet, so none of its own is taken in.
    */
-  tenant(slug: string, opts?: { bare?: boolean; sandbox?: boolean; pilot?: boolean }): Promise<TestTenant>;
+  tenant(slug: string, opts?: { bare?: boolean; sandbox?: boolean; pilot?: boolean; agreement?: boolean }): Promise<TestTenant>;
   close(): void;
 }
 
@@ -156,6 +158,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
       const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true, kyb: testKyb(`${slug} test company`, clock.now) } : {}) } });
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       const id = (r.json.tenant as { id: string }).id, starter = r.json.api_key as string, owner = (r.json.owner as { id: string }).id;
+      if (opts.agreement !== false) await recordTestAgreement(sql, id, clock.now);
       const pk = softPasskey();
       const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
       const bare = { id, key: starter, owner, starter, session: "", ownerPasskey: { pk, credential_id } };

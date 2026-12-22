@@ -67,7 +67,7 @@ export function submitFor(c: SubmitCtx): (args: unknown) => Promise<SubmitOutcom
       const v = out.invoice;
       return { ok: true, kind: out.kind, invoice: v ? { id: v.id, status: v.status, status_words: v.status_words, payable: v.payable, vendor: v.vendor, invoice_no: v.invoice_no, currency: v.currency, total: v.total, findings: v.findings.map((f) => ({ code: f.code, message: f.message })) } : null };
     } catch (e) {
-      if (e instanceof PilotRefused) return no(e.code === "invoice_quota" ? "invoice_quota" : e.code === "sandbox_real_iban" ? "invalid_arguments" : "sandbox_only", e.message);
+      if (e instanceof PilotRefused) return no(e.code === "invoice_quota" || e.code === "agreement_missing" || e.code === "transfer_record_missing" ? e.code : e.code === "sandbox_real_iban" ? "invalid_arguments" : "sandbox_only", e.message);
       if (e instanceof BadRequest) return no("invalid_arguments", e.message);
       const said = e instanceof Error ? e.message : String(e);
       if (/nothing was filed$/.test(said)) return no("invalid_arguments", said.slice(0, 300));
@@ -80,7 +80,7 @@ export function submitFor(c: SubmitCtx): (args: unknown) => Promise<SubmitOutcom
 export function aiSubmitOpenApi(origin: string): Record<string, unknown> {
   const schema = z.toJSONSchema(SubmitInvoice, { unrepresentable: "any" }) as Record<string, unknown>;
   delete schema.$schema;
-  const error = { description: "Refused; nothing was filed", content: { "application/json": { schema: { type: "object", required: ["error", "code"], properties: { error: { type: "string" }, code: { type: "string", enum: ["invalid_arguments", "sandbox_only", "invoice_quota", "rate_limited", "forbidden", "unauthorized"] } } } } } };
+  const error = { description: "Refused; nothing was filed", content: { "application/json": { schema: { type: "object", required: ["error", "code"], properties: { error: { type: "string" }, code: { type: "string", enum: ["invalid_arguments", "sandbox_only", "agreement_missing", "transfer_record_missing", "invoice_quota", "rate_limited", "forbidden", "unauthorized"] } } } } } };
   return {
     openapi: "3.1.0",
     info: { title: "Purser sandbox: submit a test invoice", version: SERVER_VERSION,

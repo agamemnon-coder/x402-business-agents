@@ -18,6 +18,7 @@ import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek
 import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
@@ -342,6 +343,8 @@ function envOf(b: Bindings): CloudEnv {
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
   // Unset: nothing new of those is stored (the routes say which secret to set); rows written before still work.
   useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
+  // Where Claude's second route is on, the agreement gate asks for Amazon's row of the register too (./pilotAgreement.ts).
+  useBedrockSetting(Boolean(b.AI_BEDROCK_REGION && b.AI_BEDROCK_MODELS && b.AWS_BEARER_TOKEN_BEDROCK));
   // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the hybrid wrap of each company's data keys, and the
   // composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
   useDekPqKey(b.PURSER_DEK_PQ_KEY ?? null, b.PURSER_DEK_PQ_KEY_PREVIOUS ?? null);
@@ -560,6 +563,8 @@ export default {
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
     // Pilot customers' business identity checks past 31 December of their seventh year (./pilotKyb.ts; docs/privacy/retention.md).
     await edge("kyb_prune_failed", () => pruneKyb(env.sql, new Date()));
+    // Signed agreements past the same term, of companies that are closed or gone (./pilotAgreement.ts).
+    await edge("agreement_prune_failed", () => pruneAgreements(env.sql, new Date()));
     // The deployment's own sanctions list, when none or an older one is stored (./sanctionsList.ts seedSanctionsList).
     await edge("sanctions_list_seed_refused", () => seedSanctionsList(env.sql, env.asset, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));

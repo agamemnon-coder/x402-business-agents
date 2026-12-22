@@ -6,6 +6,8 @@ import { scanUntrusted } from "../../src/lib/fileScan.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { bump } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
+import { logEvent } from "./log.js";
+import { isGateRefusal, requireOwnInvoicesOpen } from "./pilotAgreement.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -46,6 +48,19 @@ export async function receiveEmail(sql: Sql, blobs: Blobs, msg: InboundEmail, op
   if (tenant && isDemoTenant(tenant.id)) return refuse("unknown address");
   if (!tenant || tenant.closed_at) return refuse("unknown address");
   if (msg.rawSize > MAX_MAIL_BYTES) return refuse("message too large (25 MB at most)");
+  // 22 Dec 2026: before the company's signed agreement is recorded (./pilotAgreement.ts) nothing of its mail is kept. The
+  // sender is a supplier, so the bounce says that the mailbox is closed, not why; Gmail's forwarding code, which an
+  // owner needs to set up the mailbox, still reaches them, and that message is not stored either.
+  try { await requireOwnInvoicesOpen(sql, tenant.id, opts.now); } catch (e) {
+    if (!isGateRefusal(e)) throw e;
+    const confirmation = await bytesOf(msg.raw);
+    if (confirmation.length <= MAX_MAIL_BYTES && forwardingConfirmation(confirmation, msg.from)) {
+      await noteForwardingConfirmation(new TenantDb(sql, tenant.id), confirmation, msg.from, opts.now);
+      return { queued: false, reason: "only the forwarding code was kept" };
+    }
+    logEvent("warn", "mail_refused_gate", { tenant: tenant.id, code: e.code }, opts.now);
+    return refuse("this mailbox does not take invoices yet; nothing was kept");
+  }
   const bytes = await bytesOf(msg.raw);
   if (bytes.length > MAX_MAIL_BYTES) return refuse("message too large (25 MB at most)");
   // ASVS V12.4.2: the raw message scanned before it is stored (src/lib/fileScan.ts); its attachments are scanned again,

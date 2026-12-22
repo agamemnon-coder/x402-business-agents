@@ -33,7 +33,7 @@ describe("the engine's smoke run", () => {
       };
       const lines: string[] = [];
       const out = await runSmoke({ base: ORIGIN, adminToken: ADMIN_TOKEN, fetch, log: (l) => lines.push(l) });
-      expect(out.failed).toMatchObject({ step: "read the ledger back", reason: expect.stringContaining("7") });
+      expect(out.failed).toMatchObject({ step: "read the ledger back", reason: expect.stringContaining("5 entries") });
       expect(lines.at(-1)).toMatch(/^smoke: FAILED at "read the ledger back": /);
       const code = await main([ORIGIN], { PURSER_ADMIN_TOKEN: ADMIN_TOKEN }, { fetch, log: () => undefined });
       expect(code).toBe(1);
