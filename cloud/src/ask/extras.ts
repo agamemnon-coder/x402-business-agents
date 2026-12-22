@@ -25,8 +25,8 @@ export const EXTRAS_WORDS = {
   nl: {
     mic: "Spreek je vraag in", listening: "Luistert… tik om te stoppen", speaking: "Leest het antwoord voor… tik om te stoppen", noMic: "Deze browser kan hier geen spraak omzetten in tekst.",
     chart: "Grafiek", chartOf: "Bedragen in dit antwoord", pdf: "Bewaar als pdf", listen: "Voorlezen",
-    connect: "Verbind een agent", connectHead: "Verbind Claude of je agent", connectLine: "Purser als MCP-server: leest de boeken; keurt nooit goed en betaalt nooit.",
-    books: "De boeken (alleen lezen)", headless: "Headless agents", copy: "Kopieer", copied: "Gekopieerd", how: "Zo verbind je",
+    connect: "Koppel een agent", connectHead: "Koppel Claude of je agent", connectLine: "Purser als MCP-server: leest de boeken; keurt nooit goed en betaalt nooit.",
+    books: "De boeken (alleen lezen)", headless: "Headless agents", copy: "Kopieer", copied: "Gekopieerd", how: "Zo koppel je",
     info: "Over deze antwoorden",
   },
 };

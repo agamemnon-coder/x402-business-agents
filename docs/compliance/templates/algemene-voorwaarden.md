@@ -50,10 +50,10 @@ voor consumenten. Door deze voorwaarden te aanvaarden bevestigt u dat u voor een
    een MCP-server en vastleggingen die u kunt controleren.
 2. **Purser is geen bank, geen betaalinstelling en geen elektronischgeldinstelling, en verleent geen betaaldiensten.**
    Purser houdt, ontvangt of verstuurt nooit uw geld en zit nooit in de geldstroom. Een betaling wordt uitgevoerd door
-   een betaaldienstverlener waar u zelf een rekening heeft, onder diens eigen voorwaarden.
+   een betaaldienstverlener waarbij u zelf een rekening heeft, volgens diens eigen voorwaarden.
 3. **De agents doen alleen voorstellen.** Een betaling boven de limieten die uw CFO instelt, vereist de handtekening
    van uw eigen bevoegde goedkeurder met diens passkey over de exacte voorwaarden van die betaling; de code van Purser
-   weigert elke betaling waarvan de voorwaarden één cent afwijken van wat werd ondertekend. Onder die limieten lopen
+   weigert elke betaling waarvan de voorwaarden ook maar één cent afwijken van wat werd ondertekend. Onder die limieten lopen
    betalingen alleen binnen de limieten die uw CFO ondertekende.
 4. Purser geeft geen juridisch, fiscaal, boekhoudkundig of financieel advies.
 
@@ -102,7 +102,7 @@ U:
    Purser Cloud begint, voor ten hoogste **100 van uw eigen facturen**.
 2. Zijn de 100 facturen gebruikt, dan neemt uw onderneming geen nieuwe eigen factuur meer in; oefenfacturen en
    betalingen gaan door tot het einde van de 30 dagen. Na de 30 dagen neemt zij geen nieuwe factuur meer in en wordt
-   geen betaling meer ingediend of verstuurd; zij blijft leesbaar (facturen, betalingen, de boekhouding, het audittrail
+   geen betaling meer ingediend of verstuurd; uw gegevens blijven leesbaar (facturen, betalingen, de boekhouding, het audittrail
    en het rapport). Op uw verzoek kunnen wij de pilot verlengen; wij beslissen of wij verlengen. Uw eigenaren horen het
    vijf dagen voor het einde van de 30 dagen en opnieuw bij dat einde.
 3. Wordt de pilot niet verlengd, dan sluiten wij uw onderneming **14 dagen** na het einde van de 30 dagen (later als
@@ -122,7 +122,7 @@ brengen wij u nooit iets in rekening.
 
 1. Voor uw gegevens in Purser Cloud bent u de verwerkingsverantwoordelijke en zijn wij uw verwerker: onze
    [verwerkersovereenkomst](verwerkersovereenkomst.md) is van toepassing en maakt deel uit van deze voorwaarden.
-2. Voor onze eigen activiteiten (de website, de demo, Ask Purser, pilot- en privacyverzoeken, beveiligingslogboeken)
+2. Voor onze eigen activiteiten (de website, de demo, Ask Purser, pilotaanvragen en privacyverzoeken, beveiligingslogboeken)
    zijn wij de verwerkingsverantwoordelijke, zoals onze [privacyverklaring](https://purseragent.com/privacy) zegt.
 
 ## 12. Geheimhouding
@@ -149,12 +149,12 @@ brengen wij u nooit iets in rekening.
 
 1. Wij streven de doelen na uit onze [verklaring over het serviceniveau](serviceniveau.md), naar beste vermogen; wij
    beloven geen serviceniveau.
-2. Wij mogen de dienst wijzigen. Wij laten u **{{change_notice}}** van tevoren weten als een wijziging vermindert waar u
-   op vertrouwt, tenzij beveiliging of de wet eerder vereist.
+2. Wij mogen de dienst wijzigen. Beperkt een wijziging iets waar u op vertrouwt, dan laten wij u dat
+   **{{change_notice}}** van tevoren weten, tenzij de beveiliging of de wet een snellere wijziging vereist.
 
 ## 15. Geen garantie
 
-De dienst wordt geleverd zoals hij is en zoals hij beschikbaar is. Voor zover de wet het toelaat, geven wij geen
+De dienst wordt geleverd in de staat waarin hij is en voor zover hij beschikbaar is. Voor zover de wet het toelaat, geven wij geen
 garantie dat hij geschikt is voor een bepaald doel, foutloos of ononderbroken werkt, bestand is tegen elke aanval, of
 dat de AI-uitvoer juist is. *Counsel: open. Toetsen aan art. 6:248 lid 2 BW en, waar van toepassing, art. 7:17 BW.*
 
@@ -220,8 +220,8 @@ recht uploadde, of uit uw gebruik van de dienst in strijd met deze voorwaarden o
 
 ## 22. Wijziging van deze voorwaarden
 
-1. Wij mogen deze voorwaarden wijzigen. Wij publiceren de nieuwe versie, met haar versienummer en SHA-256, en laten het
-   u per e-mail **{{change_notice}}** voordat zij geldt weten, tenzij de wet een wijziging eerder vereist.
+1. Wij mogen deze voorwaarden wijzigen. Wij publiceren de nieuwe versie, met haar versienummer en SHA-256, en laten
+   u dat **{{change_notice}}** voordat zij geldt per e-mail weten, tenzij de wet een wijziging eerder vereist.
 2. Bent u het niet eens met een wijziging, dan mag u de overeenkomst beëindigen voordat zij geldt. Een wijziging geldt
    niet voor een lopende pilot, tenzij u haar aanvaardt.
 

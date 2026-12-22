@@ -309,7 +309,7 @@ export const LEGAL_DOCS: readonly LegalDoc[] = [
     description: "De verwerkersovereenkomst van Purser (art. 28 AVG): instructies, beveiliging, subverwerkers 30 dagen vooraf aangekondigd, datalekken binnen 48 uur, audits, doorgifte en verwijdering." },
   { key: "pilotovereenkomst", doc: `${T}pilotovereenkomst.md`, from: "1. Partijen", slot: { text: VOORWAARDEN_PARTY, region: "partij" }, title: "Pilotovereenkomst",
     lead: "De korte overeenkomst voor een pilot van 30 dagen met testgeld, voor ten hoogste 100 facturen, kosteloos.",
-    description: "De pilotovereenkomst van Purser: een kosteloze pilot van 30 dagen voor ten hoogste 100 facturen met testgeld, de CFO die iedere betaling goedkeurt, geheimhouding en een aansprakelijkheidsbeperking." },
+    description: "De pilotovereenkomst van Purser: een kosteloze pilot van 30 dagen voor ten hoogste 100 facturen met testgeld, de CFO die iedere betaling boven de limiet goedkeurt, geheimhouding en een aansprakelijkheidsbeperking." },
   { key: "serviceniveau", doc: `${T}serviceniveau.md`, from: "1. Naar beste vermogen", title: "Serviceniveau",
     lead: "Naar beste vermogen tijdens de pilot, geen service level agreement, de doelen die wij volgen, de statuspagina en ondersteuning.",
     description: "De verklaring over het serviceniveau van Purser: naar beste vermogen tijdens de pilot, geen SLA, de doelen die de eigenaar volgt, status, onderhoud en ondersteuning." },
@@ -318,7 +318,7 @@ export const LEGAL_DOCS: readonly LegalDoc[] = [
     description: "Het beleid voor aanvaardbaar gebruik van Purser: alleen testgeld, geen fraude of sanctieontwijking, geen aanvallen, en crawlers en AI-agents binnen robots.txt." },
   { key: "kwetsbaarheidMelden", doc: `${T}kwetsbaarheid-melden.md`, from: "1. Wij horen het graag", title: "Kwetsbaarheid melden",
     lead: "Hoe u een kwetsbaarheid in Purser meldt, de regels, en wat wij beloven: antwoord binnen 3 werkdagen en geen juridische stappen als u de regels volgt.",
-    description: "Coordinated vulnerability disclosure bij Purser, volgens de leidraad van het NCSC: hoe u meldt, wat eronder valt, de regels en wat wij beloven." },
+    description: "Een kwetsbaarheid in Purser melden, volgens de leidraad van het NCSC: hoe u meldt, wat eronder valt, de regels en wat wij beloven." },
   { key: "cookieverklaring", doc: `${T}cookieverklaring.md`, from: "1. In het kort", title: "Cookieverklaring",
     lead: "Geen trackingcookies en geen cookiebanner: de paar cookies van Purser zijn strikt noodzakelijk, hier ieder met naam en levensduur.",
     description: "De cookieverklaring van Purser: geen tracking-, analyse- of advertentiecookies; de strikt noodzakelijke cookies met hun levensduur; bezoekers tellen zonder cookies." },
@@ -340,7 +340,7 @@ function templateLinks(fromGated: boolean): Record<string, string> {
 /** The words a template's page uses around it, in its language. */
 const PAGE_WORDS = {
   en: { version: "Version", dated: "Dated", counsel: "Reviewed by counsel", open: "Open points for counsel", other: "Nederlands", set: "Terms set SHA-256", real: ["Test money only: Purser runs in sandboxes and on a testnet.", "A template for a lawyer to review; not legal advice."] },
-  nl: { version: "Versie", dated: "Datum", counsel: "Beoordeeld door een advocaat", open: "Open punten voor de advocaat", other: "English", set: "SHA-256 van de voorwaarden", real: ["Alleen testgeld: Purser draait in sandboxes en op een testnet.", "Een sjabloon voor een advocaat; geen juridisch advies."] },
+  nl: { version: "Versie", dated: "Datum", counsel: "Beoordeeld door een advocaat", open: "Open punten voor de advocaat", other: "English", set: "SHA-256 van de voorwaarden", real: ["Alleen testgeld: Purser draait in sandboxes en op een testnet.", "Een sjabloon dat een advocaat nog moet beoordelen; geen juridisch advies."] },
 } as const;
 const YES_NO_NL: Record<string, string> = { No: "Nee", Yes: "Ja" };
 

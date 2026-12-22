@@ -34,10 +34,10 @@ Dit zijn doelen, geen beloften. De eigenaar houdt ze in de gaten en handelt erna
 
 | Wat | Doel |
 |---|---|
-| De statuscontrole van Purser Cloud antwoordt | 99,5% van de controles over 30 dagen |
-| Een betaling alleen uitgevoerd met een goedkeuring over precies haar voorwaarden | Iedere betaling; één misser is een incident |
+| Purser Cloud is bereikbaar bij onze automatische controle | 99,5% van de controles over 30 dagen |
+| Een betaling wordt alleen uitgevoerd als precies die betaling is goedgekeurd | Altijd; één keer niet is een incident |
 | Een factuur die meer dan eens is betaald | Nooit; één keer is een incident |
-| De afstemming vindt geen verschil | Iedere run, zonder gat van meer dan 3 uur |
+| Bij de afstemming van de boekhouding is er geen verschil | Iedere keer; tussen twee controles zit nooit meer dan 3 uur |
 
 Hoe ieder doel wordt gemeten, en wat er gebeurt als het wordt gemist, staat in het document met de doelen. Er is nog
 geen maand gemeten; wij publiceren de eerste gemeten maand zodra die er is.
@@ -54,12 +54,12 @@ onderbreking verwachten, kondigen wij waar mogelijk vooraf aan op de statuspagin
 ## 5. Incidenten
 
 Een beveiligingsincident of datalek dat uw onderneming raakt, wordt afgehandeld zoals de
-[pagina over incidenten](https://purseragent.com/incidents) beschrijft: voor uw gegevens in Purser Cloud laten wij het u
-binnen 48 uur weten nadat wij op de hoogte zijn geraakt van een datalek (de verwerkersovereenkomst, artikel 8).
+[pagina over incidenten](https://purseragent.com/incidents) beschrijft: bij een datalek met uw gegevens in Purser Cloud laten
+wij u dat weten binnen 48 uur nadat wij er kennis van hebben genomen (de verwerkersovereenkomst, artikel 8).
 
 ## 6. Ondersteuning
 
-Vragen over de dienst: antwoord op de e-mail waarmee uw pilot begon, of schrijf naar het contact op de
+Vragen over de dienst: antwoord op de e-mail waarmee uw pilot begon, of mail het adres op de
 [juridische pagina](https://purseragent.com/legal). Privacy: **privacy@purseragent.com**. Beveiliging:
 **security@purseragent.com**. Wij streven ernaar een vraag binnen 3 werkdagen te beantwoorden.
 

@@ -20,7 +20,7 @@ export const OLD_BLUES = [
 const rgbOf = (h: string) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** Files another builder is in: what is there is listed, not changed (22 Dec 2026). */
 const NOT_OURS: Record<string, string[]> = {
-  "cloud/src/consoleShell.ts": ["5c8bd6", "2e4e81", "4382e8", "2563eb"],
+  "cloud/src/consoleShell.ts": [],
   "cloud/src/consolePayment.ts": [],
 };
 

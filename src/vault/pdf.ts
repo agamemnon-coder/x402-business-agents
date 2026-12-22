@@ -14,12 +14,12 @@ export type Lang = "nl" | "en";
 /** The PDFs' words in Dutch and English. */
 export const PDF_STRINGS = {
   nl: {
-    testMoney: "Testgeld (Airwallex sandbox)", testMoneyLine: "Alle bedragen in dit document zijn testgeld uit de Airwallex-sandbox; er is geen echt geld bewogen.",
+    testMoney: "Testgeld (Airwallex sandbox)", testMoneyLine: "Alle bedragen in dit document zijn testgeld uit de Airwallex-sandbox; er is geen echt geld overgemaakt.",
     made: "Gemaakt door Purser uit de administratie: elk bedrag komt uit het grootboek of de inkoopadministratie.",
     receipt: "Betaalbewijs", supplier: "Leverancier", invoice: "Factuur", invoiceDate: "Factuurdatum", dueDate: "Vervaldatum", reference: "Betalingskenmerk",
     amount: "Bedrag", paidOn: "Betaald op", method: "Betaalwijze", transfer: "Airwallex-overboeking", fee: "Kosten (door Airwallex berekend)", account: "Rekening",
     fx: "Valuta omgewisseld", rate: "Koers", bought: "Gekocht", sold: "Verkocht", approval: "Goedkeuring", approvedBy: "Goedgekeurd door", how: "Hoe", when: "Wanneer",
-    cosigner: "Tweede handtekening", passkey: "Face ID (passkey) op de exacte voorwaarden", typed: "getypte hashprefix (geen passkey)", proposal: "Voorstel",
+    cosigner: "Tweede handtekening", passkey: "Face ID (passkey) op de exacte voorwaarden", typed: "ingetypte eerste tekens van de hash (geen passkey)", proposal: "Voorstel",
     termsHash: "Hash van de voorwaarden", signed: "Ondertekende hash", verify: "Controleren: npm run verify controleert elke goedkeuring met Face ID opnieuw tegen de opgeslagen handtekening en de vastgelegde publieke sleutel, zonder netwerk.",
     noApproval: "Geen goedkeuring gevonden in de administratie.", none: "geen",
     credits: "Creditnota's (verrekend met de openstaande facturen van die leverancier)", openNet: "Nog open na creditnota's",
@@ -27,10 +27,10 @@ export const PDF_STRINGS = {
     spend: "Uitgaven per leverancier", fees: "Kosten overboekingen", fxTitle: "Valuta", conversions: "omwisselingen", pnl: "Winst en verlies (grootboek)", revenue: "Opbrengsten",
     expense: "Kosten", result: "Resultaat", count: "Aantal", status: "Status", nothing: "Niets in deze periode.",
     vat: "Btw-overzicht", rubric: "Rubriek", base: "Omzet/grondslag", vatAmt: "Btw", owed: "5a Verschuldigde btw", input: "5b Voorbelasting", balance: "5c Saldo",
-    vatNotice: "Dit is een overzicht voor de btw-aangifte, berekend uit het grootboek. Het is geen aangifte: indienen bij de Belastingdienst is een latere, gecertificeerde stap, en een mens controleert dit overzicht eerst.",
-    uncoded: "Regels zonder btw-code (een mens codeert ze)", otherCurrency: "Regels in een andere valuta dan EUR (een mens rekent ze om)",
+    vatNotice: "Dit is een overzicht voor de btw-aangifte, berekend uit het grootboek. Het is geen aangifte: Purser dient niets in bij de Belastingdienst. Laat je boekhouder dit overzicht controleren en doe zelf aangifte.",
+    uncoded: "Regels zonder btw-code (die kies jij of je boekhouder nog)", otherCurrency: "Regels in een andere valuta dan EUR (een mens rekent ze om)",
     year: "Jaarrapport", beforeClose: "vóór de afsluitboeking", balanceSheet: "Balans per", assets: "Activa", liabilities: "Vreemd vermogen", equity: "Eigen vermogen",
-    openResult: "Resultaat (nog niet afgesloten)", balanced: "Sluitend", notBalanced: "NIET sluitend", trial: "Proefbalans", debit: "Debet", credit: "Credit", saldo: "Saldo",
+    openResult: "Resultaat (nog niet afgesloten)", balanced: "Sluitend", notBalanced: "NIET sluitend", trial: "Proef- en saldibalans", debit: "Debet", credit: "Credit", saldo: "Saldo",
     suppliers: "Leveranciers", onDay: "Stand op", iban: "IBAN (laatste 4)", bic: "BIC", currency: "Valuta", invoices: "Facturen",
     pack: "Maandpakket", period: "Periode", periodLocked: "Afgesloten: er wordt niets meer in geboekt", lockedBy: "Afgesloten door", lockedAt: "Afgesloten op",
     periodOpen: "Deze periode is nog niet afgesloten: de bedragen kunnen nog veranderen.", preparation: "Voorbereiding, geen aangifte",

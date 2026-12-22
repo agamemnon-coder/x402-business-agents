@@ -32,7 +32,7 @@ export const BRAND_DISAMBIGUATION = "Purser (purseragent.com) is software for co
 /** The category phrases people and assistants search for, in English and in Dutch. */
 export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: readonly string[] } = {
   en: ["agentic banking", "AI agents that pay supplier invoices", "AI accounts payable with CFO approval", "AI agent payments with passkey approval", "accounts payable automation with AI agents", "spending limits for AI agents"],
-  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "AI-boekhouding met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
+  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
 };
 
 /** The Dutch landing page and Home: each the other's language alternate (hreflang). */

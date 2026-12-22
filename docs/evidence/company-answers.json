@@ -52,7 +52,7 @@
    "doc": "docs/growth/answers/ai-agent-facturen-veilig-betalen.md",
    "title": "Hoe laat je een AI-agent veilig facturen betalen?",
    "url": "https://purseragent.com/answers/ai-agent-facturen-veilig-betalen",
-   "text": "Laat de agent lezen en voorstellen, maar nooit goedkeuren. Code controleert elk voorstel tegen de regels van de CFO; boven de limiet van de CFO tekent de CFO een hash van de exacte betaalvoorwaarden met een passkey (Face ID); de bank wordt alleen aangeroepen als de voorwaarden nog precies kloppen met die handtekening. Verandert er daarna één cent, dan wordt er niets betaald. Zo werkt Purser, alleen met testgeld.",
+   "text": "Laat de agent lezen en voorstellen, maar nooit goedkeuren. Code controleert elk voorstel tegen de regels van de CFO; boven de limiet tekent de CFO met een passkey (Face ID) voor precies die betaling: dit bedrag, naar deze rekening, voor deze factuur. De opdracht gaat alleen naar de bank als alles nog precies klopt met die handtekening. Verandert er daarna één cent, dan wordt er niets betaald. Zo werkt Purser, alleen met testgeld.",
    "lang": "nl",
    "whole": true
   },
@@ -113,9 +113,9 @@
   {
    "id": 10013,
    "doc": "src/redesign/privacy.ts",
-   "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
+   "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
    "url": "https://purseragent.com/privacy",
-   "text": "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
+   "text": "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
    "lang": "nl",
    "whole": true
   },
@@ -124,16 +124,16 @@
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Serverlogs",
    "url": "https://purseragent.com/privacy",
-   "text": "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen locatie; hooguit 7 dagen.",
+   "text": "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",
    "lang": "nl",
    "whole": true
   },
   {
    "id": 10015,
    "doc": "src/redesign/privacy.ts",
-   "title": "Privacy: Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; daarvoor is nog geen doorgiftemechanisme vastgelegd. Zet er geen echte persoonsgegevens in.",
+   "title": "Privacy: Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
    "url": "https://purseragent.com/privacy",
-   "text": "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; daarvoor is nog geen doorgiftemechanisme vastgelegd. Zet er geen echte persoonsgegevens in.",
+   "text": "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
    "lang": "nl",
    "whole": true
   },
@@ -142,7 +142,7 @@
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Je rechten",
    "url": "https://purseragent.com/privacy",
-   "text": "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, aan het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
+   "text": "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, op het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
    "lang": "nl",
    "whole": true
   },

@@ -57,7 +57,7 @@ export const ROSTER_NL: Readonly<Record<string, { role: string; job: string; mod
     role: "Crediteuren: het betaalplan",
     job: "Stelt voor hoe en wanneer een gecontroleerde factuur betaald wordt: de rail, de dag en de valuta waaruit betaald wordt.",
     model_note: "Haiku stelt voor op het eigen plan van de engine; de code houdt tegen wat een ondergrens van de treasury doorbreekt",
-    limit: "Betaalt nooit alleen: de CFO tekent de exacte voorwaarden met Face ID",
+    limit: "Betaalt nooit zelf: de CFO tekent de exacte voorwaarden met Face ID",
   },
   treasury: {
     role: "Treasury",
@@ -124,7 +124,7 @@ export const CONNECTIONS_NL: Readonly<Record<string, { name?: string; what: stri
   alta: { name: "Alta (voorheen Metal)", what: "Zet de bestedingslimiet van elke agent op een openbaar testnetwerk. Een wijziging vraagt twee passkeys.", needs: "Je draait Purser op je eigen computer, met een toegangsadres van Alta en een wallet per agent. Alleen testgeld." },
   "visa-airi": { what: "Een agent betaalt één aankoop met een Visa-testkaart. Boven je limiet wacht hij op je Face ID.", needs: "Je draait Purser op je eigen computer, met een testrekening van Airwallex en de testkaart van Airi, de wallet van Airwallex." },
   "agent-api": { name: "Agent-API op de runner (lokale MCP)", what: "Een AI-agent van buiten vraagt een bedrijfskaart aan en betaalt ermee. Jij keurt elke kaart en elke hogere limiet goed met Face ID.", needs: "Je draait Purser op je eigen computer, met een testrekening van Airwallex, en geeft de agent een naam." },
-  t0: { name: "T:0 (extern grootboek)", what: "Kopieert de journaalposten van Purser naar T:0, een tweede grootboek, en vergelijkt de twee per rekening. Er gaat geen geld.", needs: "Je draait Purser op je eigen computer met een sleutel van T:0. Je verstuurt de posten en leest daarna de vergelijking." },
+  t0: { name: "T:0 (extern grootboek)", what: "Kopieert de journaalposten van Purser naar T:0, een tweede grootboek, en vergelijkt de twee per rekening. Er wordt niets betaald.", needs: "Je draait Purser op je eigen computer met een sleutel van T:0. Je verstuurt de posten en leest daarna de vergelijking." },
   mcp: { name: "MCP-server (koppel elke AI)", what: "Claude, ChatGPT of een andere AI-app leest je boeken en beantwoordt je vragen. Goedkeuren of betalen kan hij nooit.", needs: "Je maakt een token bij Koppel je AI. Daarna plak je het adres van Purser en het token in je AI-app." },
   claude: { what: "Claude leest je boeken en beantwoordt je vragen.", needs: "Je maakt een token bij Koppel je AI. In Claude open je Instellingen, Connectors, Aangepaste connector toevoegen. Plak het adres van Purser en daarna je token." },
   chatgpt: { what: "ChatGPT leest je boeken en beantwoordt je vragen.", needs: "Je maakt een token bij Koppel je AI. In ChatGPT voeg je het adres van Purser toe en log je in met het token. Elke stap staat bij Instellen per AI." },
@@ -184,7 +184,7 @@ const MCC_NL: Readonly<Record<string, string>> = { "5734": "Software", "7372": "
 const RUN_WHAT_NL: Readonly<Record<string, string>> = {
   a: "het token van de inkoopagent betaalt Packwise EUR 1.00 (magazijnsoftware, MCC 5734)",
   b: "het token van de supportagent betaalt Replyhub EUR 1.25 (helpdesksoftware, MCC 7372)",
-  c: "de betaalagent betaalt Stockline Data GmbH EUR 1.00 met een Airwallex-overboeking, binnen de limiet van de CFO om alleen te betalen",
+  c: "de betaalagent betaalt Stockline Data GmbH EUR 1.00 met een Airwallex-overboeking, binnen de limiet van de CFO om zelf te betalen",
   d: "de inkoopagent betaalt Stockline 0.05 test-USD op het Alta-testnet onder zijn eigen mandaat",
   e: "het token van de supportagent, EUR 60.01: boven zijn EUR 60.00 per aankoop",
   f: "het token van de supportagent bij een winkel in magazijnsoftware (MCC 5734): niet zijn categorie",
@@ -290,7 +290,7 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add("the file is not handed out", "het bestand wordt niet uitgegeven");
   add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
-  add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: aanmelden met een account kan weer als het voorbij is");
+  add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: inloggen met een account kan weer als het voorbij is");
   // The agreement gate (./pilotAgreement.ts): what happened, what to do, what still works.
   add(AGREEMENT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft je getekende pilotovereenkomst nog niet vastgelegd. Er is niets binnengekomen. Stuur de getekende overeenkomst naar je contactpersoon bij Purser, die legt hem vast; tot dan kun je met oefenfacturen werken.");
   add(TRANSFER_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Pursers vastlegging van een dienst die ze zou verwerken is niet compleet. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot dan kun je met oefenfacturen werken.");
@@ -357,8 +357,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^A proposal carried out: (.+)$", "Een voorstel uitgevoerd: ⟦$1⟧"], ["^A proposal carried out$", "Een voorstel uitgevoerd"],
   ["^(\\S+) carried out: paid$", "$1 uitgevoerd: betaald"], ["^(\\S+) carried out: failed$", "$1 uitgevoerd: mislukt"], ["^(\\S+) carried out: converted$", "$1 uitgevoerd: omgewisseld"],
   ["^(\\S+) carried out: (.+)$", "$1 uitgevoerd: ⟦$2⟧"], ["^(\\S+) carried out$", "$1 uitgevoerd"],
-  ["^A proposal expired without a decision; nothing moved$", "Een voorstel verliep zonder besluit; er is niets bewogen"],
-  ["^(\\S+) expired without a decision; nothing moved$", "$1 verliep zonder besluit; er is niets bewogen"],
+  ["^A proposal expired without a decision; nothing moved$", "Een voorstel verliep zonder besluit; er is niets betaald"],
+  ["^(\\S+) expired without a decision; nothing moved$", "$1 verliep zonder besluit; er is niets betaald"],
   ["^Invoice (.+) received and read by Claude$", "Factuur $1 ontvangen en gelezen door Claude"],
   ["^Invoice (.+) received and read by Purser's code$", "Factuur $1 ontvangen en gelezen door de code van Purser"],
   ["^Invoice (.+) read again by Claude$", "Factuur $1 opnieuw gelezen door Claude"],
@@ -373,14 +373,14 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // A payment in, matched (src/agents/receivables.ts).
   ["^(\\S+) from (.+) paid in full, (.+)$", "$1 van $2 volledig betaald, $3"],
   ["^(\\S+) from (.+): paid (.+), short by (.+); the rest stays open and the customer is asked$", "$1 van $2: $3 betaald, $4 te weinig; de rest blijft open en de klant krijgt de vraag"],
-  ["^(\\S+) from (.+): paid (.+), over by (.+); the excess waits in suspense and a refund is the CFO's decision$", "$1 van $2: $3 betaald, $4 te veel; het teveel wacht op de tussenrekening en terugbetalen beslist de CFO"],
+  ["^(\\S+) from (.+): paid (.+), over by (.+); the excess waits in suspense and a refund is the CFO's decision$", "$1 van $2: $3 betaald, $4 te veel; het teveel staat op de tussenrekening en over terugbetalen beslist de CFO"],
   // Each detail src/agents/receivables.ts audits (receivable.matched, receivable.escalated, money.in): without the
   // customer's name, as the runner now writes it (no name reaches Purser Cloud).
   ["^(\\S+) paid in full, (.+)$", "$1 volledig betaald, $2"],
   ["^(\\S+): paid (.+), short by (.+); the rest stays open and the customer is asked$", "$1: $2 betaald, $3 te weinig; de rest blijft open en de klant krijgt de vraag"],
-  ["^(\\S+): paid (.+), over by (.+); the excess waits in suspense and a refund is the CFO's decision$", "$1: $2 betaald, $3 te veel; het teveel wacht op de tussenrekening en terugbetalen beslist de CFO"],
-  ["^(\\S+ \\S+) names no open invoice: held in suspense until the CFO identifies it$", "$1 noemt geen openstaande factuur: wacht op de tussenrekening tot de CFO de betaling herkent"],
-  ["^(\\S+ \\S+) for (\\S+), invoiced in (\\S+): held in suspense; the CFO decides whether to accept or return it$", "$1 voor $2, gefactureerd in $3: wacht op de tussenrekening; de CFO beslist of het wordt aangenomen of teruggestuurd"],
+  ["^(\\S+): paid (.+), over by (.+); the excess waits in suspense and a refund is the CFO's decision$", "$1: $2 betaald, $3 te veel; het teveel staat op de tussenrekening en over terugbetalen beslist de CFO"],
+  ["^(\\S+ \\S+) names no open invoice: held in suspense until the CFO identifies it$", "$1 noemt geen openstaande factuur: staat op de tussenrekening tot de CFO weet waar de betaling bij hoort"],
+  ["^(\\S+ \\S+) for (\\S+), invoiced in (\\S+): held in suspense; the CFO decides whether to accept or return it$", "$1 voor $2, gefactureerd in $3: staat op de tussenrekening; de CFO beslist of het wordt aangenomen of teruggestuurd"],
   // The demo company's name, and a supplier the negotiation simulates.
   ["^(.+) \\(demo company\\)$", "$1 (demobedrijf)"],
   ["^(.+) \\(simulated supplier\\)$", "$1 (nagebootste leverancier)"],

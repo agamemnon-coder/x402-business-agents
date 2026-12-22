@@ -161,7 +161,7 @@ const FOUND_WORDS: Record<Lang, Record<Found, (where: string) => string>> = {
   },
   nl: {
     website: (w) => `Ik vond dit adres op ${w}.`, kvk: () => "Ik vond dit adres in uw vermelding in het Handelsregister (KvK).",
-    linkedin: () => "Ik vond u op LinkedIn, via uw rol bij het bedrijf.", invited: () => "Ik schrijf omdat u om contact vroeg.",
+    linkedin: () => "Ik vond u op LinkedIn, via uw rol bij het bedrijf.", invited: () => "Ik schrijf u omdat u om contact vroeg.",
   },
 };
 export const foundLine = (c: Contact, lang: Lang): string => FOUND_WORDS[lang][c.found](c.found_where.trim().replace(/[.\s]+$/, ""));

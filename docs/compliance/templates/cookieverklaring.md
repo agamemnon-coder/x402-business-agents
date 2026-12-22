@@ -22,20 +22,20 @@
 
 ## 1. In het kort
 
-1. Purser plaatst **geen tracking-, analyse- of advertentiecookies** en volgt u niet over andere sites, en toont daarom
+1. Purser plaatst **geen tracking-, analyse- of advertentiecookies** en volgt u niet op andere sites, en toont daarom
    geen cookiebanner.
 2. Een openbare pagina van de site plaatst helemaal geen cookie. Een cookie wordt alleen geplaatst als u iets start dat
    er een nodig heeft: een inlog, of een stap in de demo.
-3. Iedere cookie van Purser is first-party, `HttpOnly`, `Secure` en beperkt tot deze site (`__Host-`), en leeft uren of
-   minuten, geen maanden.
+3. Iedere cookie komt van Purser zelf, werkt alleen op deze site en is beveiligd (`HttpOnly`, `Secure`, `__Host-`). Een
+   cookie verloopt na minuten of uren, niet na maanden.
 
 ## 2. De cookies
 
 | Cookie | Geplaatst wanneer | Wat erin staat | Levensduur |
 |---|---|---|---|
-| `__Host-pilot_oauth` | U kiest op het pilotformulier om in te loggen met GitHub, Google of Microsoft | De status van de inlog, zodat het antwoord van de aanbieder kan worden gecontroleerd | 10 minuten, verwijderd als de inlog eindigt |
+| `__Host-pilot_oauth` | U kiest op het pilotformulier om in te loggen met GitHub, Google of Microsoft | Een code die bij deze inlogpoging hoort, zodat wij het antwoord van GitHub, Google of Microsoft kunnen controleren | 10 minuten, verwijderd als de inlog eindigt |
 | `__Host-pilot_id` | Die inlog is afgerond | De naam en het e-mailadres die de aanbieder gaf, één keer gelezen om het formulier in te vullen | 10 minuten, verwijderd zodra gelezen |
-| `__Host-kit11_session` | Een beheerder logt met een passkey in op zijn goedkeuringsrelay | Een willekeurig sessie-id | 12 uur |
+| `__Host-kit11_session` | Een beheerder logt met een passkey in op zijn eigen goedkeuringsserver | Een willekeurig sessie-id | 12 uur |
 | `__Host-purser-inbox` | De eigenaar opent de pilotinbox | Een ondertekende sessie, alleen voor de eigenaar | 8 uur |
 | `__Host-purser_try_cfo` | In de demo nodigt u als test-CFO een tweede goedkeurder uit | Een willekeurig kenmerk, door de server alleen als SHA-256 bewaard, zodat dezelfde browser niet ook de tweede goedkeurder kan zijn | 3 uur |
 
@@ -51,7 +51,7 @@ precies wat er wordt verstuurd.
 ## 4. Wat uw browser bewaart
 
 De pagina's van Purser bewaren sommige dingen in de eigen opslag van uw browser (`localStorage` en `sessionStorage`),
-alleen op uw apparaat en nooit vanzelf naar Purser verstuurd: uw inlog in Purser Cloud voor het tabblad, uw
+alleen op uw apparaat en nooit vanzelf naar Purser verstuurd: uw sessie in Purser Cloud, alleen voor dit tabblad, uw
 instellingen (taal, laatste onderneming, indeling), de voortgang van de demo en de gesprekken met Ask Purser. De
 privacyverklaring noemt iedere sleutel. U kunt ze altijd wissen in uw browser.
 

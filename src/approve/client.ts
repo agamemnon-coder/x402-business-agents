@@ -820,7 +820,7 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
       rows: each.map((e) => [e.id, lineWords(e.terms, e.f)] as [string, string]),
       short: `${n} betalingen`,
       warnings: [
-        ...(totalsAgree ? [] : [`Het totaal in deze batch (${Object.entries(signedTotals).map(([c, v]) => `${c} ${money(v)}`).join(" · ")}) is niet de som van de regels met Purser-vergoedingen (${totals.join(" · ")}); niet goedkeuren`]),
+        ...(totalsAgree ? [] : [`Niet goedkeuren: het totaal in deze batch (${Object.entries(signedTotals).map(([c, v]) => `${c} ${money(v)}`).join(" · ")}) is niet de som van de regels plus de Purser-vergoedingen (${totals.join(" · ")})`]),
         ...each.flatMap((e) => e.f.warnings.map((w) => `${ownInvoiceNo(e.terms) || e.id}: ${w}`)),
       ],
       amountLabel: "Totaal", label: `Batch van ${n}`, big: totals[0] ?? "", unit: "",

@@ -10,7 +10,7 @@ export interface Message { subject: string; text: string }
 
 const QUESTION: Record<Lang, string> = {
   en: "Would a test with a few of your own invoices be useful to you?",
-  nl: "Zou een test met een paar van uw eigen facturen nuttig voor u zijn?",
+  nl: "Heeft u iets aan een test met een paar van uw eigen facturen?",
 };
 const SUBJECT: Record<Lang, (company: string) => string> = { en: (c) => `Supplier invoices at ${c}`, nl: (c) => `Leveranciersfacturen bij ${c}` };
 

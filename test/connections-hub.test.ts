@@ -121,7 +121,7 @@ describe("the catalogue, GET /v1/connections", () => {
     for (const k of [...keys, ...page, "cs.cx.title", "cs.cx.lede", "cs.cx.hub", "cs.cx.guide", "cs.cx.rule"]) {
       expect({ k, en: k in MESSAGES.en, nl: k in MESSAGES.nl }).toEqual({ k, en: true, nl: true });
     }
-    expect(MESSAGES.nl["cs.cx.title" as keyof typeof MESSAGES.nl]).toBe("Alle verbindingen");
+    expect(MESSAGES.nl["cs.cx.title" as keyof typeof MESSAGES.nl]).toBe("Alle koppelingen");
   });
 
   it("gives every connection a unique id, what a company needs, the company's own rows it stands on, and a record that is a file", async () => {

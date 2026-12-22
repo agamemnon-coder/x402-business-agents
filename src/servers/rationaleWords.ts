@@ -7,7 +7,7 @@
 
 export const RATIONALE_WORDS_JS = `const WHY_LABELS={
   en:{why:'Why it was paid this way',entity:'Paying entity',funding:'Paid from',rail:'Rail',rule:'Rule',approval:'Approval',replaced:'Replaced',refused:'Refused',policy:'CFO policy v',none:'No approval recorded',executed:'paid or on its way',failed:'failed at Airwallex',stopped:'refused by Purser'},
-  nl:{why:'Waarom zo betaald',entity:'Betalende entiteit',funding:'Betaald uit',rail:'Route',rule:'Regel',approval:'Goedkeuring',replaced:'Vervangen',refused:'Geweigerd',policy:'CFO-beleid v',none:'Geen goedkeuring vastgelegd',executed:'betaald of onderweg',failed:'mislukt bij Airwallex',stopped:'geweigerd door Purser'}};
+  nl:{why:'Waarom zo betaald',entity:'Bedrijf dat betaalt',funding:'Betaald uit',rail:'Betaalwijze',rule:'Regel',approval:'Goedkeuring',replaced:'Vervangen',refused:'Geweigerd',policy:'CFO-beleid v',none:'Geen goedkeuring vastgelegd',executed:'betaald of onderweg',failed:'mislukt bij Airwallex',stopped:'geweigerd door Purser'}};
 // In the page's language: a page that says NL (src/ui/i18n.ts I18N_JS) gets the Dutch words (27 Nov); without NL, English.
 function rationaleWords(r,nl){
   if(nl===undefined)nl=typeof NL!=='undefined'&&!!NL;

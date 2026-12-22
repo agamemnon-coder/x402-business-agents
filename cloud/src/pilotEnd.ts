@@ -66,8 +66,8 @@ export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { 
     closed: `Your Purser pilot is closed. Sign-ins, passkeys and keys are gone now. Your invoices and books are deleted after ${x.deletes}.\n\nCheck the deletion here: ${x.receipt}`,
   }, dutch = {
     ending: `Je Purser-pilot eindigt op ${x.ends}. Tot die dag verandert er niets.\n\nWil je verder, vraag dan om meer tijd via de Pilotdesk in Purser Cloud. Wil je je gegevens meenemen, open dan Instellingen, Je gegevens.`,
-    ended: `Je Purser-pilot is geëindigd op ${x.ends}. Er komt geen nieuwe factuur meer binnen en er wordt geen betaling klaargezet. Alles blijft leesbaar.\n\nWil je verder, vraag dan voor ${x.closes} om meer tijd via de Pilotdesk. Doe je dat niet, dan sluit Purser je bedrijf op ${x.closes} en verwijdert de gegevens 30 dagen later. Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
-    closed: `Je Purser-pilot is gesloten. Inlogs, passkeys en sleutels zijn nu weg. Je facturen en boekhouding worden verwijderd na ${x.deletes}.\n\nControleer de verwijdering hier: ${x.receipt}`,
+    ended: `Je Purser-pilot is geëindigd op ${x.ends}. Purser neemt geen nieuwe facturen meer aan en dient geen betalingen meer in. Je kunt alles nog lezen.\n\nWil je verder, vraag dan vóór ${x.closes} om meer tijd via de Pilotdesk. Doe je dat niet, dan sluit Purser op ${x.closes} het account van je bedrijf en verwijdert het de gegevens in Purser 30 dagen later. Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
+    closed: `Je Purser-pilot is gesloten. Inlogs, passkeys en sleutels zijn nu weg. Je facturen en boekhouding in Purser worden na ${x.deletes} verwijderd.\n\nControleer de verwijdering hier: ${x.receipt}`,
   };
   return (nl ? dutch : en)[kind];
 }

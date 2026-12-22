@@ -303,7 +303,7 @@ describe("the console's Cash & FX and Receivables pages", () => {
     expect(NAV_GROUPS.find((g) => g[0] === "money")![1]).toEqual(["invoices", "transactions", "suppliers", "cash", "receivables", "books"]);
     expect(page).toContain('<a href="#/cash" data-tab="cash" data-t="cs.nav.cash">Cash and currency</a>');
     expect(page).toContain('href="#/receivables" data-tab="receivables"');
-    expect(MESSAGES.nl["cs.nav.cash"]).toBe("Kas en valuta");
+    expect(MESSAGES.nl["cs.nav.cash"]).toBe("Saldi en valuta");
     expect(MESSAGES.nl["cs.nav.ar"]).toBe("Debiteuren");
     for (const k of Object.keys(MESSAGES.en).filter((x) => /^cs\.(cash|fx|ar|ml)\./.test(x))) expect(MESSAGES.nl[k as keyof typeof MESSAGES.nl], k).toBeTruthy();
   });

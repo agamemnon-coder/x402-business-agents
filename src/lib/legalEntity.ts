@@ -71,7 +71,7 @@ export const LEGAL_ROUTES: readonly LegalRoute[] = [
   { path: "/responsible-disclosure", key: "disclosure", label: "Responsible disclosure", line: "How to report a vulnerability, and the safe harbour.", lang: "en", gated: false, pair: "/nl/kwetsbaarheid-melden" },
   { path: "/cookies", key: "cookies", label: "Cookie statement", line: "No tracking cookies; the few strictly necessary ones, each named.", lang: "en", gated: false, pair: "/nl/cookies" },
   { path: "/nl/aanvaardbaar-gebruik", key: "aanvaardbaarGebruik", label: "Aanvaardbaar gebruik", line: "Het beleid voor aanvaardbaar gebruik, in het Nederlands.", lang: "nl", gated: false, pair: "/acceptable-use" },
-  { path: "/nl/kwetsbaarheid-melden", key: "kwetsbaarheidMelden", label: "Kwetsbaarheid melden", line: "Coordinated vulnerability disclosure, in het Nederlands.", lang: "nl", gated: false, pair: "/responsible-disclosure" },
+  { path: "/nl/kwetsbaarheid-melden", key: "kwetsbaarheidMelden", label: "Kwetsbaarheid melden", line: "Zo meldt u een zwakke plek in Purser.", lang: "nl", gated: false, pair: "/responsible-disclosure" },
   { path: "/nl/cookies", key: "cookieverklaring", label: "Cookieverklaring", line: "De cookieverklaring, in het Nederlands.", lang: "nl", gated: false, pair: "/cookies" },
   { path: "/terms", key: "terms", label: "Terms of service", line: "The general terms for Purser Cloud, its pilot and its demo.", lang: "en", gated: true, pair: "/nl/voorwaarden" },
   { path: "/dpa", key: "dpa", label: "Data processing agreement", line: "GDPR Art. 28: Purser as your processor.", lang: "en", gated: true, pair: "/nl/verwerkersovereenkomst" },

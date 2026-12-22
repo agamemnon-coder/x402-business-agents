@@ -49,7 +49,7 @@ export const SIGNIN_WORDS = {
   },
   nl: {
     h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Gebruik een passkey", new_q: "Nog geen account?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", lang: "English",
-    more: "Andere manieren om in te loggen", slug: "Bedrijfsadres", slug_go: "Gebruik een passkey voor dit bedrijf", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
+    more: "Andere manieren om in te loggen", slug: "Bedrijfscode", slug_go: "Gebruik een passkey voor dit bedrijf", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
     opening: "{p} wordt geopend…", again: "Gebruik een ander {p}-account", back: "Terug naar inloggen",
     nl_h: "Dit {p}-account is nog niet aan een bedrijf gekoppeld", nl_p: "Purser raadt je bedrijf nooit uit een e-mailadres. Kies wat bij je past:",
     nl_inv: "Ik ben uitgenodigd", nl_inv_p: "Open de link die je kreeg en kies daar {p}.",

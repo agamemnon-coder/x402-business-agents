@@ -15,7 +15,7 @@ export function rejectionWords(id: string, frees: readonly string[]): HoldWords 
   return frees.length
     ? {
       en: `Another invoice has the same number and total. Rejecting ${id} lets ${and(frees)} be paid, so confirm with your passkey (Face ID); then the rejection goes through.`,
-      nl: `Een andere factuur heeft hetzelfde nummer en totaal. Door ${id} af te wijzen kan ${and(frees)} betaald worden, dus bevestig met je passkey (Face ID); dan gaat de afwijzing door.`,
+      nl: `Een andere factuur heeft hetzelfde nummer en totaal. Wijs je ${id} af, dan is betalen weer mogelijk voor ${and(frees)}. Bevestig daarom met je passkey (Face ID); dan gaat de afwijzing door.`,
     }
     : {
       en: `Rejecting ${id} means it is never paid. It sets no other invoice free. Confirm with your passkey (Face ID); then the rejection goes through.`,
@@ -59,7 +59,7 @@ export function clearCheckWords(proposal: string, answer: BankAnswer, lines: rea
 export function clearHoldWords(id: string, reasons: number): HoldWords {
   return {
     en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: the payment still needs its own signature. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
-    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat heft alleen het aanhouden op: de betaling vraagt nog steeds haar eigen handtekening. Komt er iets nieuws bij op deze factuur, dan wordt hij weer aangehouden. Bevestig met je passkey (Face ID).`,
+    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat maakt alleen een einde aan het vasthouden: de betaling vraagt nog steeds haar eigen handtekening. Komt er iets nieuws bij op deze factuur, dan wordt hij weer vastgehouden. Bevestig met je passkey (Face ID).`,
   };
 }
 
@@ -75,6 +75,6 @@ export function releaseDebitWords(id: string): HoldWords {
 export function askBankWords(name: string | null, last4: string): HoldWords {
   return {
     en: `Purser asks the payee's bank, through Airwallex, whether the account ending in ${last4} is in the name of ${name ?? "this payee"}. The answer is kept. Only a match lifts a no match, and nothing is paid by it. Confirm with your passkey (Face ID); then the bank is asked.`,
-    nl: `Purser vraagt de bank van de leverancier, via Airwallex, of de rekening die eindigt op ${last4} op naam staat van ${name ?? "deze leverancier"}. Het antwoord wordt bewaard. Alleen een ja heft een nee op, en er wordt niets door betaald. Bevestig met je passkey (Face ID); dan wordt de bank gevraagd.`,
+    nl: `Purser vraagt de bank van de leverancier, via Airwallex, of de rekening die eindigt op ${last4} op naam staat van ${name ?? "deze leverancier"}. Het antwoord wordt bewaard. Zei de bank eerder nee, dan geldt dat tot de bank ja zegt. Met deze vraag wordt niets betaald. Bevestig met je passkey (Face ID); dan vraagt Purser het de bank.`,
   };
 }

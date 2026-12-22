@@ -39,7 +39,7 @@ export const SHADOW_WORDS = {
     compared: "Facturen vergeleken", agree: "Eens", differs: "Anders", pending: "Nog geen besluit van een persoon", unverified: "Niet vast te stellen",
     would_h: "Wat Purser zou hebben besloten", payable: "Betaalbaar binnen de limiet", held: "Tegengehouden ter controle", needs_cfo: "Handtekening CFO nodig",
     all: "Alle", filter: "Toon", invoice: "Factuur", supplier: "Leverancier", amount: "Bedrag", would: "Purser zou", did: "Je bedrijf deed", match: "Vergelijking",
-    none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en het uwe hier naast elkaar.",
+    none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en dat van jou hier naast elkaar.",
     limit: "Vastgelegde limiet om zelf te betalen: {amt} ({src}).", no_limit: "Geen limiet om zelf te betalen vastgelegd: Purser vraagt de CFO elke factuur te tekenen.",
     more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegd besluit, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog geen besluit {p}, niet vast te stellen {u}", none_f: "Niets past bij dit filter.",
     pending_note: "Nog geen besluit van een persoon: Purser hield de factuur zelf tegen, ze wacht nog, of de code van Purser betaalde binnen de limiet van de CFO. Geen daarvan is je bedrijf dat het met Purser eens is, dus geen telt als eens. Geef hieronder aan wat je deed, of importeer je betalingsbestand.",
@@ -77,7 +77,7 @@ export const FIGURE_WORDS = {
     yours_s: "door jou geüpload, gemaild of ingetypt", practice_s: "door Purser gemaakt voor de pilot",
     period: "Gestart {start} · {day} echte dagen · oefenschema op {pace}: dag {s} van {n}", period_1: "Gestart {start} · 1 echte dag · oefenschema op {pace}: dag {s} van {n}",
     pace_realtime: "echte tijd", pace_10x: "10x", pace_now: "alles tegelijk",
-    released: "{r} van {total} oefenfacturen vrijgegeven · {f} ingeboekt als factuur", released_nf: "{r} van {total} oefenfacturen vrijgegeven · {f} ingeboekt als factuur, {nf} niet ingeboekt (hetzelfde document stond er al, of de inbox weigerde het)",
+    released: "{r} van {total} oefenfacturen verstuurd · {f} opgeslagen als factuur", released_nf: "{r} van {total} oefenfacturen verstuurd · {f} opgeslagen als factuur, {nf} niet opgeslagen (hetzelfde document stond er al, of de inbox weigerde het)",
     by_code: "Tegengehouden, per bevinding",
   },
 } as const;

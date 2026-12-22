@@ -45,7 +45,7 @@ describe("the registry's words", () => {
     const says = (id: string, en: RegExp, nl: RegExp) => { const c = all.find((x) => x.id === id)!, d = CONNECTIONS_NL[id]!; expect(`${c.what} ${c.needs}`).toMatch(en); expect(`${d.what} ${d.needs}`).toMatch(nl); };
     says("airwallex", /its own test account, with test money/, /eigen testrekening, met testgeld/); says("alta", /Test money only/, /Alleen testgeld/); says("visa-airi", /test card/, /testkaart/);
     says("quickbooks", /Sending bills is planned/, /Facturen versturen staat gepland/); says("xero", /as drafts\. Purser never approves or pays/, /als concept.*keurt daar nooit een factuur goed en betaalt er nooit een/);
-    says("peppol-ubl", /never received one over the Peppol network/, /nog nooit een ontvangen via het Peppol-netwerk/); says("iso20022", /No bank sent it/, /Geen bank heeft het verstuurd/); says("t0", /moves no money/, /geen geld/);
+    says("peppol-ubl", /never received one over the Peppol network/, /nog nooit een ontvangen via het Peppol-netwerk/); says("iso20022", /No bank sent it/, /Geen bank heeft het verstuurd/); says("t0", /moves no money/, /niets betaald/);
     for (const id of ["mcp", "sdks", "zapier-make", "n8n", "slack-teams", "alerts"]) says(id, /never approve|cannot approve|Nobody can approve/, /[Gg]oedkeuren/);
     for (const c of all) expect(`${c.what} ${c.needs}`).not.toMatch(/\b(?:certified by|partner|guarantee|instantly|secure|encrypted|production)\b/i);
   });

@@ -230,8 +230,8 @@ async function walk(width: number, prf: boolean, lost: boolean, nl = false): Pro
   await page.locator("#step").getByText(prf ? W.signedBoth : W.signedPasskey).waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok(await page.locator("#step").locator(".purser-note canvas").count() > 0, `${tag}: the payment note is drawn`);
   ok(await page.locator("#step").getByText(prf ? W.signedBoth : W.signedPasskey).isVisible(), `${tag}: signed ${prf ? "with both" : "with Face ID alone"}`);
-  await page.locator("#step").getByText(x("Paid in sandbox")).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-  ok(await page.locator("#step").getByText(x("Paid in sandbox")).first().isVisible(), `${tag}: the exact terms paid on the simulated bank`);
+  await page.locator("#step").getByText(W.paid).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  ok(await page.locator("#step").getByText(W.paid).first().isVisible(), `${tag}: the exact terms paid on the simulated bank`);
   ok(await step.getByText(W.refused).isVisible() && await paidCount() === 1, `${tag}: one cent more was refused, and the bank paid once`);
   await page.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await dutch("signing");

@@ -5,38 +5,38 @@
       "name": "approve",
       "path": "/approve/*",
       "served_by": "relay",
-      "sha256": "9cab7c4a7291863188184b7e2dfe20daa84fd593afe6b885fe3495146d9617d8",
-      "csp": "default-src 'none'; script-src 'sha256-IbSwTC0YN97WnyyytYAJgt/Gcc166ZWxVVtftnST3fA='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "5EE4-A3B3-AE42"
+      "sha256": "681b7519180426d94961b0a509d517650bf28bc14c870a21dd79a4a716f3990d",
+      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "A5C3-E656-F503"
     },
     {
       "name": "enrol",
       "path": "/enrol",
       "served_by": "relay",
-      "sha256": "f18566d444fe2af782135fda5f8e583cad09f11dde4d4ca6f8891bf0c571f483",
-      "csp": "default-src 'none'; script-src 'sha256-IbSwTC0YN97WnyyytYAJgt/Gcc166ZWxVVtftnST3fA='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "95CA-0576-4A7B"
+      "sha256": "b086ea50d584f75d0c98a68e2c336c0c4892e56793006ac82adf9cc237a001e9",
+      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "67D6-291F-7356"
     },
     {
       "name": "policy",
       "path": "/policy",
       "served_by": "relay",
-      "sha256": "edfd4afb3c517a9513540809341e9bba3397bafc166360e43564c54d7d0b006e",
-      "csp": "default-src 'none'; script-src 'sha256-IbSwTC0YN97WnyyytYAJgt/Gcc166ZWxVVtftnST3fA='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "52FF-8202-291B"
+      "sha256": "4485f38065b84064f70401a5be0f552dbf22c9453526011efac93117e9a5adab",
+      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "C57E-C085-EDE6"
     },
     {
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "706fd4e57fcdb226d77b78b05d9b42138d5d77ee2d132213d5226597b66438a0",
+      "sha256": "a619da043581e0c2fb7e20c7ea20a9d0c14383026552ebf4f3a0b1589e2ba597",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     },
     {
       "name": "cloud-approve",
       "path": "/approve/*",
       "served_by": "cloud",
-      "sha256": "e5a9d3c34d54688365c8116ddb43c20b1334a5162339f0cb2977e6fe0104cf2f",
+      "sha256": "9361859d36c36e982d56ece64db40730a583e4171c73ed4dddbac16685a45b16",
       "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]

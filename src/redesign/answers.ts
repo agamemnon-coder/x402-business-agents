@@ -87,7 +87,7 @@ export function answerPage(slug: string, text: (path: string) => string = repoTe
   const body = `<main class="sp sk an"><div class="wrap">
   ${hero}
   <article class="card an-doc"${nl ? ' lang="nl"' : ""}>${mdToHtml(a.body, answerDoc(slug), SITE_LINKS)}</article>
-  <section class="an-sec" aria-labelledby="an-more-h">${headHtml("More answers", "", "an-more-h")}${moreHtml(all, slug)}</section>
+  <section class="an-sec" aria-labelledby="an-more-h">${headHtml(nl ? "Meer antwoorden" : "More answers", "", "an-more-h")}${moreHtml(all, slug)}</section>
 </div></main>`;
   const html = page({ title: a.question, description: a.description, path: answerPath(slug), tab: null, css: ANSWERS_CSS, body, source: `Source: ${answerDoc(slug)}, rendered by src/redesign/answers.ts.`, real: REAL });
   return nl ? html.replace('<html lang="en"', '<html lang="nl"') : html;

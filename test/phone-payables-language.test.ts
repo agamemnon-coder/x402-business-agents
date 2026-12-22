@@ -43,7 +43,7 @@ describe("a payables payment on the phone", () => {
     expect(f.amount).toBe("€ 302,50");
     expect(f.first).toContainEqual(["Betaald van", "Northwind Outdoor B.V. (Airwallex, via Purser), acct_northwind"]);
     expect(f.first).toContainEqual(["Purser-vergoeding", "€ 1,51 (0,50%) naar acct_purser_platform, na de betaling"]);
-    expect(f.first).toContainEqual(["Totaal eraf", "€ 304,01: het bedrag en de vergoeding van Purser"]);
+    expect(f.first).toContainEqual(["Totaal afgeschreven", "€ 304,01: het bedrag en de vergoeding van Purser"]);
     expect(f.first).toContainEqual(["Reden", "Zakelijke of professionele diensten"]);
     expect(f.first).toContainEqual(["Op de factuur", "“Totaal te betalen € 302,50”"]);
     const all = [f.title, f.amount, ...f.first.flat(), ...f.details.flat(), ...f.warnings].join(" | ");

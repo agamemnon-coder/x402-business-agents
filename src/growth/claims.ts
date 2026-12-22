@@ -41,12 +41,12 @@ export const CLAIMS: readonly Claim[] = [
   {
     id: "duplicates", record: "docs/assurance.md", proof: "An invoice already paid is refused, however its number is written; a new IBAN is blocked until a person records",
     en: "Purser refuses an invoice that is already paid, and holds a changed bank account until a person has confirmed it.",
-    nl: "Purser weigert een factuur die al betaald is, en houdt een gewijzigd rekeningnummer vast totdat een mens het heeft bevestigd.",
+    nl: "Purser weigert een factuur die al betaald is, en betaalt niet op een gewijzigd rekeningnummer totdat iemand het heeft bevestigd.",
   },
   {
     id: "attacks", record: recordOf("attacks-stopped"), proof: "",
     en: `In Purser's own attack report, ${fact("attacks-stopped")} attacks on the payment path were stopped, on test money.`,
-    nl: `In het eigen aanvalsrapport van Purser zijn ${ofNl(fact("attacks-stopped"))} aanvallen op het betaalpad gestopt, met testgeld.`,
+    nl: `In het eigen aanvalsrapport van Purser zijn ${ofNl(fact("attacks-stopped"))} aanvallen op betalingen tegengehouden, met testgeld.`,
   },
   {
     id: "pilot", record: "cloud/src/pilotWindow.ts", proof: "PILOT_WINDOW = { days: 30, invoices: 100 }",

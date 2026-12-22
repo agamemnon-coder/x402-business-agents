@@ -93,7 +93,7 @@ const TOPICS: readonly Topic[] = [
   { id: "leave", at: SETTINGS,
     re: /\b(delete|erase|remove|close)\b.{0,25}\b(everything|all|my (data|account|company))\b|\b(leave|quit|cancel)\b.{0,15}\b(purser|the pilot|my account)\b|^\s*how (do|can) i (stop|quit|leave)\s*\??\s*$|\b(verwijder|verwijderen|wis|wissen|opzeggen|opheffen)\b|\bstop(pen)?\b.{0,12}\b(ermee|met purser|met de pilot)\b/i,
     en: "Go to the bottom of Settings: Close and offboard the company. You download your export first. Then every sign-in ends at once, and your data is deleted 30 days later. You never have to give a reason.",
-    nl: "Ga naar onderaan Instellingen: Het bedrijf sluiten en vertrekken. Je downloadt eerst je export. Daarna kan niemand meer inloggen, en 30 dagen later worden je gegevens verwijderd. Je hoeft nooit een reden te geven." },
+    nl: "Ga naar onderaan Instellingen: Purser-account sluiten. Je downloadt eerst je export. Daarna kan niemand meer inloggen, en 30 dagen later worden je gegevens verwijderd. Je hoeft nooit een reden te geven." },
   { id: "money", at: { en: "The pilot", nl: "De pilot", url: site("business") },
     re: /\b(real|actual) money\b|\b(echt|echte)\b.{0,12}\b(geld|betaald|betalingen?|betalen)\b/i,
     en: "No. Purser runs on test money only. A payment you sign goes to a test bank, so nothing leaves your real account and your supplier receives nothing. Keep paying your real invoices the way you do now.",
