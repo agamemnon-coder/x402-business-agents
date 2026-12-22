@@ -6,7 +6,7 @@
 
 **axe-core 4.14.1 on 21 pages, 42 page views: 0 serious, 0 critical, and 0 moderate or minor violations (local run, 30 Nov, after the fixes below).**
 
-[![accessibility](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/accessibility.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/accessibility.yml)&nbsp;[![axe-core: 0 serious, 0 critical (local run, 30 Nov)](https://img.shields.io/badge/axe--core-0_serious%2C_0_critical_%28local%2C_30_Nov%29-15803d?style=flat-square&labelColor=0b1730)](#the-result)
+[![accessibility](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/accessibility.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/accessibility.yml)&nbsp;[![axe-core: 0 serious, 0 critical (local run, 30 Nov)](https://img.shields.io/badge/axe--core-0_serious%2C_0_critical_%28local%2C_30_Nov%29-007f78?style=flat-square&labelColor=0b1c2c)](#the-result)
 
 [How it runs](#how-it-runs) · [The result](#the-result) · [What was fixed](#what-was-fixed-30-november) · [The first run](#the-first-run-before-the-fixes) · [Accessibility](../accessibility.md)
 

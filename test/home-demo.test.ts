@@ -181,8 +181,8 @@ describe("Home says only what a record shows", () => {
     expect(text).toContain(`${r.run} attacks.`); expect(text).toContain("No outside firm has tested Purser yet."); expect(r.run).toBeGreaterThan(0);
   });
   it("built on, each name with its record, and no name without one", () => {
-    const rows = builtOnRows(); expect(rows.map((x) => x.name)).toEqual(["Airwallex", "Alta", "Visa", "Claude"]);
-    for (const x of rows) { expect(text).toContain(x.what); expect(`${x.what} ${x.proof} ${x.award}`).not.toMatch(/partner|endors|certif/i); }
+    const rows = builtOnRows(); expect(rows.map((x) => x.name)).toEqual(["Airwallex", "Alta", "Visa", "T:0", "Claude"]);
+    for (const x of rows) { expect(text.replace(/T:\s*0\s*(?=[' ])/g, "T:0")).toContain(x.proof); expect(`${x.proof} ${x.award}`).not.toMatch(/partner|endors|certif/i); }
     expect(builtOnRows(undefined, null).map((x) => x.name)).not.toContain("Visa"); expect(vic3Run()).not.toBeNull();
   });
   it("makes no claim it would have to take back", () => { expect(text).not.toMatch(/quantum[- ]proof|EU[- ]only|\bcertified\b|unhackable|bank[- ]grade/i); expect(text).toMatch(/test money only/i); });
@@ -193,7 +193,7 @@ describe("Home says only what a record shows", () => {
 describe("Home as Markdown, for agents", () => {
   const md = (pages as unknown as { markdown: Record<string, string> }).markdown["/home"]!;
   it("is short, whole and says who can run the demo", () => {
-    expect(md.length).toBeLessThan(10_000); expect((md.match(/\*\*/g) ?? []).length % 2).toBe(0); expect(md).toContain("a person with a passkey"); expect(md).toMatch(/^# /m);
+    expect(md.length).toBeLessThan(13_500) /* 22 Dec 2026: 10,000 until the agents' work on one invoice and the connections joined Home */; expect((md.match(/\*\*/g) ?? []).length % 2).toBe(0); expect(md).toContain("a person with a passkey"); expect(md).toMatch(/^# /m);
   });
   it("names what it is built on and how each country is paid, in readable lines", () => {
     for (const x of builtOnRows()) expect(md).toContain(x.name); expect(md).toMatch(/\*\*Euros by SEPA\*\*: .*Austria/);

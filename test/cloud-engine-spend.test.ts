@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ensureSchema } from "../cloud/src/app.js";
 import Anthropic from "@anthropic-ai/sdk";
-import { claudeAccess } from "../cloud/src/engine/claudeAccess.js";
+import { BUSY_WAIT, claudeAccess } from "../cloud/src/engine/claudeAccess.js";
 import { d1Spend, expireStale } from "../cloud/src/engine/spend.js";
 import { openDb } from "../src/db/open.js";
 import { MODELS } from "../src/claude/reader.js";
@@ -212,5 +212,30 @@ describe("Claude for a company's engine in the Worker (cloud/src/engine/claudeAc
     expect(asked).toEqual([{ model: MODELS.classify, max_tokens: 4_000 }]);
     expect((db.prepare("SELECT event FROM audit_log ORDER BY seq").all() as { event: string }[]).map((r) => r.event)).toEqual(["claude.asking", "claude.read"]);
     expect(await a.status()).toEqual({ on: true, cap_micros: 400_000, spent_micros: (await scopes(sql))["co:t_try_1"] });
+  });
+
+  it("every turn taken (max_inflight): the action waits for its turn instead of going to code; no cap grows, and spare work does not wait", async () => {
+    const sql = await fresh();
+    const sw = { ...ON, max_inflight: 1, cap_company_micros: 10_000_000 };
+    let waits = 0, open: { settle(n: number): Promise<void> } | null = null;
+    const access = (sleep: (ms: number) => Promise<void>, switches = async (): Promise<Record<string, unknown>> => sw) => claudeAccess({ engineClaude: "on", key: KEY, sql, tenantId: "t_b", switches, sleep })!;
+    const hold = async () => { const r = await d1Spend(sql, sw, smoke("t_a")).reserve(); if (!r.ok) throw new Error(r.reason); open = r.reservation; };
+    await hold();
+    // Another company's action ends during the second wait: this one is then asked, once.
+    const got = await access(async (ms) => { expect(ms).toBe(BUSY_WAIT.ms); if (++waits === 2) await open!.settle(100); }).reserve({ task: "engine.upload:x" });
+    expect(got.ok).toBe(true);
+    expect(waits).toBe(2);
+    if (got.ok) await got.reservation.settle(100);
+    // Never free: refused as busy after BUSY_WAIT.tries waits (code reads, labelled), and nothing is reserved for it.
+    await hold(); waits = 0;
+    expect(await access(async () => { waits++; }).reserve({ task: "engine.upload:y" })).toEqual({ ok: false, reason: "busy" });
+    expect(waits).toBe(BUSY_WAIT.tries);
+    expect((await scopes(sql))["co:t_b"]).toBe(100);
+    // The Payer early (spare) never waits; Claude switched off while an action waits refuses at once.
+    waits = 0;
+    expect((await access(async () => { waits++; }).reserve({ spare: true })).ok).toBe(false);
+    expect(waits).toBe(0);
+    expect(await access(async () => { waits++; }, async () => (waits ? { ...sw, claude: "off" } : sw)).reserve()).toEqual({ ok: false, reason: "switch_off" });
+    expect(waits).toBe(1);
   });
 });

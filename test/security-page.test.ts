@@ -12,7 +12,7 @@ import { ARCH_BOUNDARIES, ARCH_LAYERS, archFiles, archHtml } from "../src/redesi
 import { evidenceItems, formalModel, itemHref, mutation, PRODUCT_LOCKFILES, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
 import { SECURITY_LOOK_CSS } from "../src/redesign/securityLook.js";
-import { COPPER, pqFacts } from "../src/redesign/securityHero.js";
+import { pqFacts } from "../src/redesign/securityHero.js";
 import { INVARIANTS, checkInvariants, hybridLayouts } from "../src/redesign/securityInvariants.js";
 import { ADVISORY_NEW, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
 import { countOf, esc } from "../src/redesign/ui.js";
@@ -269,7 +269,8 @@ describe("one example seal; the seven rules; what is still classical; the detail
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // The limits and the way to report are one press from the heading, and never folded.
-    for (const id of ["not-finished", "report"]) expect(main).toMatch(new RegExp(`<a class="btn[^"]*" href="#${id}">`));
+    // 22 Dec 2026: the main button shows how a payment is guarded; what is not finished stands beside it, never hidden.
+    expect(main).toContain('<a class="btn primary" href="#invariants">See the seven rules</a><a class="btn" href="#not-finished">What is not finished</a><a href="#report">Report a vulnerability</a>');
     const detail = main.slice(main.indexOf('id="detail"'), main.indexOf('id="limits"'));
     for (const id of ["s-notyet", "not-finished", "classical", "invariants", "report"]) expect({ id, folded: detail.includes(`id="${id}"`) }).toEqual({ id, folded: false });
   });
@@ -371,7 +372,6 @@ describe("/security's visuals: the files still served; the money path as seven l
   });
 
   it("uses the site's own colours: no orange and no green of its own", () => {
-    expect(COPPER).toEqual({ light: "#57627a", dark: "#8494b8" });
     expect(html).not.toMatch(/#e3a06a|#a0581f|52,211,153|14,159,110|#f5b544/);
   });
 });

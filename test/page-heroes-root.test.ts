@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
+import { C, pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { FACTS, INTENT_LINES, ROOT_PAGES, chipDate, rootSvgs } from "../scripts/page-heroes/root.js";
 import { TOUR_STOPS } from "../src/redesign/tour.js";
 
@@ -78,19 +78,19 @@ describe("the root group's page pictures", () => {
   });
 });
 
-// 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies): the README's pictures in Purser's colours,
-// navy with #6ea0ff, #a8c6ff and #5996f9; never green; red only for a refusal. These five, and the README's architecture
-// picture (scripts/docs-anim.ts, architecture-live) and its small demo, carry none of the greens the kits used before.
-const GREENS = /#(?:34d399|3ccf82|0b7d43|5ee0a0|14935a|0a7a46|10b981|047857|15803d|22c55e|16a34a|059669|6ee7b7|4ade80|86efac|a7f3d0|14b8a6|1a7f37|3fb950|dafbe1|12261b)\b|rgba\((?:60,207,130|11,125,67|52,211,153)/i;
-describe("Purser's colours, never green", () => {
-  it("the root group's pictures and the README's architecture picture use Purser's blues; red only where a refusal is drawn", () => {
+// 22 Dec 2026 (the owner: the README in the site's look): these five, the README's architecture picture
+// (scripts/docs-anim.ts, architecture-live) and its small demo in the site's ink and teal (the kit's C); none of the old
+// navy, blues or greens; red only for a refusal.
+const OLD_LOOK = /#(?:5996f9|6ea0ff|a8c6ff|2b5bd7|071433|34d399|3ccf82|0b7d43|5ee0a0|14935a|0a7a46|10b981|047857|15803d|22c55e|16a34a|059669|6ee7b7|4ade80|86efac|a7f3d0|1a7f37|3fb950)\b/i;
+describe("the site's colours, none of the old look", () => {
+  it("the root group's pictures, the README's architecture picture and the small demo use the kit's teal; red only where a refusal is drawn", () => {
     for (const [f, svg] of Object.entries(rootSvgs())) {
-      expect({ f, green: GREENS.exec(svg)?.[0] ?? null }).toEqual({ f, green: null });
-      expect({ f, blue: /#(?:5996f9|6ea0ff|a8c6ff)/i.test(svg) }).toEqual({ f, blue: true });
+      expect({ f, old: OLD_LOOK.exec(svg)?.[0] ?? null }).toEqual({ f, old: null });
+      expect({ f, teal: svg.includes(C[f.endsWith("-dark.svg") ? "dark" : "light"].ok) }).toEqual({ f, teal: true });
     }
-    for (const t of ["dark", "light"]) expect({ t, green: GREENS.exec(read(`docs/assets/anim/architecture-live-${t}.svg`))?.[0] ?? null }).toEqual({ t, green: null });
-    // The README's small demo and its step cards (scripts/readme-demo-svg.ts): paid in Purser's blues, refused in red.
-    for (const f of ["demo-light", "demo-dark", "demo-narrow-light", "demo-narrow-dark", "step-try", "step-proof"]) expect({ f, green: GREENS.exec(read(`docs/assets/readme/${f}.svg`))?.[0] ?? null }).toEqual({ f, green: null });
+    for (const t of ["dark", "light"]) expect({ t, old: OLD_LOOK.exec(read(`docs/assets/anim/architecture-live-${t}.svg`))?.[0] ?? null }).toEqual({ t, old: null });
+    // The README's small demo and its step cards (scripts/readme-demo-svg.ts): paid in teal, refused in red.
+    for (const f of ["demo-light", "demo-dark", "demo-narrow-light", "demo-narrow-dark", "step-try", "step-proof"]) expect({ f, old: OLD_LOOK.exec(read(`docs/assets/readme/${f}.svg`))?.[0] ?? null }).toEqual({ f, old: null });
     // Red (the kit's "bad") only for a refusal: JUDGES.md's "Change one cent: refused" and ROADMAP.md's "real customer
     // money only after the go-live list"; none in the pictures that draw no refusal.
     for (const t of ["dark", "light"] as const) for (const slug of ["governance", "airwallex"]) expect(rootSvgs()[`docs/assets/pages/${slug}-${t}.svg`]).not.toMatch(/fill="url\(#icr\)"/);

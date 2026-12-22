@@ -141,19 +141,21 @@ describe("/visa is one Visa Intelligent Commerce story; TAP openly outside the e
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/.exec(main)![0]).toBe(`<h1>${esc(VISA_H1)}</h1>`);
     // Review, 21 Nov: the heading leads with the track; the brief is cited for VIC, word for word as the matrix quotes it.
-    expect(VISA_H1).toBe("Visa track: agent card payments via Airwallex Airi (sandbox, test card)");
+    expect(VISA_H1).toBe("One card, for one purchase.");
+    // What ran, and where, still heads the first section under it.
+    expect(main).toContain("Agent card payments via Airwallex Airi (sandbox, test card)</h2>");
     expect(readFileSync(new URL(`../${VISA_BRIEF.doc}`, import.meta.url), "utf8")).toContain(`"Visa --> Trusted Access Protocol (TAP), ${VISA_BRIEF.quote} + Slack support"`);
     expect(main.replace(/&quot;/g, '"')).toContain(VISA_BRIEF_LINE);
     expect(`${VISA_H1} ${VISA_LEAD}`).not.toMatch(/TAP|sign/i);
     // The label beside it is the Airi run's, from its record: its date and "Airwallex sandbox · test card · test money".
     expect(visaRunLabel(airiRun()!)).toBe(`7 Nov · ${String(rec.label).split(", ").join(" · ")}`);
     expect(rec.started_at.slice(0, 10)).toBe("2026-11-07");
-    const head = main.slice(0, main.indexOf("</h1>"));
+    const first = main.slice(0, main.indexOf('id="visa-card-hero"')); // 22 Dec 2026: under the opening, above the first drawing
     // Since the review at 390 px (12 Nov) the latest live run leads, so the label beside the heading is its date, marked latest.
-    expect(text(head)).toContain(visaLatestLabel(airiRun()!, vic3Run()!.started_at));
+    expect(text(first)).toContain(visaLatestLabel(airiRun()!, vic3Run()!.started_at));
     expect(visaLatestLabel(airiRun()!, vic3Run()!.started_at)).toBe(`14 Nov (latest) · ${String(rec.label).split(", ").join(" · ")}`);
     // 14 Nov (owner's decision): Visa's name as text, no logo image (docs/evidence/logo-permissions.md).
-    expect(head).toContain('<span class="logo tname">Visa</span>');
+    expect(first).toContain('<span class="logo tname">Visa</span>');
     // The order: heading, the story, the basis, the drawing, the five facts, purchase B's table, the summary, the run,
     // the control test, the folded rows, and last the TAP fold.
     // Redesign, 13 Nov: the latest run's line, its flow, every purchase's outcome and the signed hash read back; the entry

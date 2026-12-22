@@ -5,14 +5,16 @@
 //   4. The note every approval leaves; after the demo, the visitor's own.
 //   5. The night band again: every attack of the red team's newest run, by name (./redTeamRecord.ts).
 //   6. The engraved globe: every country Purser has a payment rule for (../ui/engravedGlobe.ts, src/payouts/routes.ts).
-//   7. What it is built on: Airwallex, Alta, Visa and Claude, each with one line from its record (./builtOnRows.ts).
-//   8. Whose invoices they are, and who answers.
-//   9. The way on: the visitor's own invoices.
+//   7. One invoice of a recorded run, and what each agent did with it, to T:0 (./oneInvoice.ts).
+//   8. What it is built on: Airwallex, Alta, Visa and T:0, each a scene with one line from its record (./builtOnRows.ts,
+//      ../ui/railScenes.ts), and Claude; then all it connects to, each with how far it is (./connectionsPage.ts).
+//   9. Whose invoices they are, and who answers.
+//  10. The way on: the visitor's own invoices.
 // Each statement on the page is one the code or docs/privacy backs today (test/home-story.test.ts reads the sources).
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
-import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, CLOSING, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import type { Awx1Record } from "../awx/scenario.js";
 import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";
@@ -31,6 +33,9 @@ import { GLOBE_COPY, GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.j
 import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
 import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
 import { builtOnRows } from "./builtOnRows.js";
+import { CONNECTS_CSS, connectsHtml } from "./connectionsPage.js";
+import { ONE_INVOICE_CSS, oneInvoiceHtml } from "./oneInvoice.js";
+import { RAILS_CSS, T0_ZERO_CSS, railSceneHtml, railsTag, t0Name } from "../ui/railScenes.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { webMcpJs } from "./webMcp.js";
 
@@ -70,7 +75,8 @@ export function whyCompanyHtml(): string {
 export const homeHeadingHtml = (): string => `<h1>${esc(HERO)}</h1>`;
 /** The README's opening sentence (test/first-screen.test.ts holds the two equal). */
 export const HOME_SUB = IDEA;
-export const HOME_LEAD = "Purser reads your supplier invoices and pays the small ones. Anything bigger waits until you sign with Face ID.";
+/** Why, in two sentences, with both limits of the claim: above the limit, and the exact amount. */
+export const HOME_LEAD = "AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount with Face ID.";
 export const HOME_CTA = PILOT_LABEL;
 /** The award, as the committed record of Airwallex's announcement has it (./awards.ts): the count in words, the event's name. */
 const COUNT_WORDS = ["", "One award", "Two awards", "Three awards", "Four awards", "Five awards"];
@@ -95,12 +101,12 @@ export const HOME_COPY = {
     example: "An example, for the demo's invoice. Sign it at the top of this page and this note becomes yours.", yours: "This one is yours, drawn from the payment you just signed in the demo.",
     /** On the example note itself, where a signed one has its time. */ unsigned: "An example, not a signed payment", save: "Save as a picture", print: "Print it", proof: "Save its proof file" },
   data: { head: "Your invoices stay yours.", rows: [
-    { title: "Claude reads them, to find the supplier, amount and account", text: "That runs at Anthropic, in the United States. You can switch it off, and Purser reads without AI." },
+    { title: "Claude reads them, to find the supplier, amount and account", text: "At Anthropic, in the US: deleted within 30 days, with few exceptions. Switch it off, and Purser reads alone." },
     { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
     { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
   ], more: "What is kept, where, and for how long" },
   attacks: { lead: "Fake invoices, a swapped bank account, a stolen phone, a changed amount. We attack Purser ourselves and publish every try.", by: "in our own tests. No outside firm has tested Purser yet.", stopped: "Stopped.", list: "The seals, one for each attack" },
-  built: { head: "Built on names you know.", lead: "Everything here runs in a sandbox or on a test network." },
+  built: { head: "Built on names you know." },
   // 21 Dec (the owner): the company's legal form and number stand on /privacy only; no name takes their place here.
   who: { head: "A person answers.", person: "Ask us", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
 } as const;
@@ -136,14 +142,14 @@ export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
 <div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="1" aria-valuetext="${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}"></canvas><p id="h-att-name" aria-hidden="true">${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}</p></div></div>
 <details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li>${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
 }
-const builtHtml = (rows = builtOnRows()) => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}. ${esc(HOME_COPY.built.lead)}</p>
-<ul class="rail">${rows.map((x) => `<li><a href="${x.href}" data-rec="${esc(x.rec)}"><b>${esc(x.name)}</b><span><strong>${esc(x.what)}</strong> ${esc(x.proof)}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
+export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}.</p>
+<ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span>${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
 
 export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; }
 .hero-t { position: relative; z-index: 3; padding-top: 84px; }
-.hero-t h1 { font-size: min(82px, 5.7vw); line-height: .96; }
+.hero-t h1 { font-size: min(72px, 5vw); line-height: .98; text-wrap: balance; }
 .hero-t .l { font-size: 21px; line-height: 1.45; color: var(--muted); margin: 30px 0 34px; max-width: 21em; }
 .acts { display: flex; gap: 14px; flex-wrap: wrap; }
 .award { margin: 32px 0 0; font-size: 15px; color: var(--muted); text-wrap: balance; max-width: 24em; } .award a { text-underline-offset: 3px; }
@@ -172,10 +178,6 @@ export const HOME_CSS = `
 .att-all { position: relative; margin-top: -58px; } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
 .att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
 .night :focus-visible { outline-color: var(--on-night); }
-.rail { list-style: none; margin: 56px 0 0; padding: 0; border-top: 2px solid var(--text); }
-.rail a { display: grid; grid-template-columns: 3fr 6fr 2.4fr; gap: 32px; align-items: baseline; padding: 30px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
-.rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
-.rail span { color: var(--muted); font-size: 18px; line-height: 1.45; max-width: 33em; } .rail strong { color: var(--text); } .rail em { font-style: normal; font-weight: 640; text-align: right; }
 .lines { display: grid; grid-template-columns: 5fr 7fr; gap: 60px; position: relative; margin-top: 136px; padding-top: 104px; }
 .lines::before { content: ""; position: absolute; top: 0; left: var(--gut); right: var(--gut); border-top: 2px solid var(--text); }
 .lines + .lines { margin-top: 74px; } .lines:last-child { margin-bottom: 128px; }
@@ -184,7 +186,7 @@ export const HOME_CSS = `
 .lines a { color: var(--text); text-underline-offset: 3px; }
 @media (max-width: 1080px) {
   .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
-  .hero-t { padding-top: 22px; } .hero-t h1 { font-size: 54px; max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
+  .hero-t { padding-top: 22px; } .hero-t h1 { font-size: min(54px, 13.4vw); max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
   .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
   .hero .demo { width: 532px; margin: -2px calc((100% - 532px) / 2) 0; }
 }
@@ -193,10 +195,19 @@ export const HOME_CSS = `
   .part { padding-top: 76px; }
   .sum { grid-template-columns: 1fr; gap: 10px; margin-top: 28px; } .sum .ring { width: 78%; margin: 0 auto; } .sum .op { margin: 14px 0 0; }
   #note { padding-bottom: 76px; } .att { grid-template-columns: minmax(0, 1fr); gap: 40px; } .att p { font-size: 18px; margin-top: 16px; } .att .att-by { font-size: 16px; } .att #h-att-name { font-size: 17px; min-height: 76px; } .att-all { margin-top: 26px; } .att-all ol { columns: 1; }
-  .rail { margin-top: 32px; } .rail a { grid-template-columns: 1fr auto; gap: 10px 16px; padding: 24px 0; } .rail b { font-size: 30px; } .rail span { grid-column: 1 / 3; grid-row: 2; }
   .nt { grid-template-columns: 1fr; margin-bottom: 30px; } .nt-foot { margin-top: 22px; } .nt-foot p { flex-basis: 100%; }
   .lines { grid-template-columns: 1fr; gap: 28px; margin-top: 76px; padding-top: 56px; } .lines + .lines { margin-top: 26px; } .lines:last-child { margin-bottom: 60px; }
 }
+`;
+
+/** "Built on": each name under its scene, two by two; Claude, which keeps no record of a payment, as a line below them. */
+const RAIL_ROWS_CSS = `
+.rail { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 64px; }
+.rail a { display: block; padding: 0 0 28px; text-decoration: none; color: inherit; }
+.rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.rail a > span { display: block; max-width: 29em; margin-top: 10px; color: var(--muted); font-size: 18px; line-height: 1.45; } .rail em { display: block; font-style: normal; font-weight: 640; margin-top: 10px; }
+.rail .plain { grid-column: 1 / -1; border-top: 2px solid var(--text); } .rail .plain a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 64px; align-items: baseline; padding: 30px 0 0; }
+@media (max-width: 820px) { .rail { grid-template-columns: minmax(0, 1fr); margin-top: 20px; gap: 18px; } .rail b { font-size: 30px; } .rail .plain a { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; } }
 `;
 
 /** Home's seals and its note: the example's, then the visitor's own once the demo's payment is signed. */
@@ -283,7 +294,7 @@ export const HOME_FAQ: readonly (readonly [string, string])[] = [
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: HOME_LEAD, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
     // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
     // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
@@ -318,13 +329,15 @@ ${twoHtml()}
 ${noteHtml()}
 ${attacksHtml()}
 ${globeHtml()}
+${oneInvoiceHtml()}
 ${builtHtml()}
-${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
+${connectsHtml()}
+${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`, "docs/privacy/data-inventory.md")}
 ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}`, scripts: motionTag(), body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}`, scripts: `${motionTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

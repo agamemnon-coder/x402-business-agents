@@ -18,7 +18,8 @@ import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";
-import { HERO_ALT, heroLine } from "../scripts/readme-visuals.js";
+import { HERO_SAYS } from "../scripts/readme-hero.js";
+import { heroLine, readmeBlocks } from "../scripts/readme-visuals.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** Text as read: tags, Markdown emphasis and link targets gone, entities decoded, white space single. */
@@ -61,32 +62,31 @@ describe("the first screen (section D, 6 Nov)", () => {
   // the demo, Start a pilot); right under it the small demo (scripts/readme-demo-svg.ts, one recorded /try walk), then
   // "Why". What the first screen held until then (the second badge row, the three steps, the contents, the Purser
   // Security block, the sponsor tracks) is docs/readme-in-full.md, checked against its records in the test below.
-  // 13 Dec 2026, later (Max on that front page: "it still feels so simple and ugly ... really upgrade it"): the centred
-  // top is the hero banner (the mark, the title and README_WHAT, scripts/readme-visuals.ts), one row of badges and the
-  // three buttons (Try it live, Watch the demo, Start a pilot); then "Why". The small demo is under "How it works".
-  it("opens the README with the hero banner, one row of badges and three buttons: Try it live, the demo and a pilot (13 Dec 2026)", () => {
+  // 13 Dec 2026, later: the centred top is the hero, the badges and the buttons. 22 Dec 2026 (the owner: the README in the
+  // site's look): the hero says Home's headline and the line under it, then the three buttons, then one row of badges.
+  it("opens the README with the hero, three buttons (Try it live, the demo, a pilot) and one row of badges", () => {
     const lines = README.split("\n");
     expect(README.startsWith('<div align="center">\n')).toBe(true);
     const top = centredTop(lines);
     const hero = lineOf(lines, heroLine());
-    expect(HERO_ALT).toBe(`Purser · ${HERO} ${README_WHAT}`);
+    expect(HERO_SAYS.startsWith(`Purser. ${HERO} ${HOME_LEAD}`)).toBe(true);
     const ciRow = lineStarting(lines, "[![CI](");
-    const buttons = lineStarting(lines, '<a href="https://purseragent.com/try"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-try-dark.svg">');
-    expect([...lines[buttons]!.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1])).toEqual([`${SITE_URL}/try`, FILM_URL, DESIGN_PARTNER_URL]);
-    expect(inOrder([top.start, hero, ciRow, buttons, top.end])).toBe(true);
-    const known = new Set([hero, ciRow, buttons].map((i) => lines[i]!));
-    expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
+    const buttons = readmeBlocks().buttons!.split("\n").map((l) => lineOf(lines, l));
+    expect(buttons.map((i) => /<a href="([^"]+)">/.exec(lines[i]!)![1])).toEqual([`${SITE_URL}/try`, FILM_URL, DESIGN_PARTNER_URL]);
+    expect(inOrder([top.start, hero, ...buttons, ciRow, top.end])).toBe(true);
+    const known = new Set([hero, ciRow, ...buttons].map((i) => lines[i]!));
+    expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !/^<!-- \/?readme(?::[a-z]+)? -->$/.test(l) && !known.has(l))).toEqual([]);
     expect(lines[nextNonBlank(lines, top.end)]).toBe("## Why");
     expect(lineOf(lines, readmeDemoLine())).toBeGreaterThan(lines.indexOf("## How it works"));
-    // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
+    // "Alta (formerly Metal)" at the first mention of Alta (here, the award's).
     expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
     // The sentence every juror repeated opens "How it works".
     const howItWorks = lines.indexOf("## How it works");
     expect(lines.slice(howItWorks + 1, howItWorks + 4)).toEqual(["", DIFFERENTIATORS[0], ""]);
     // The sections, in this order; the three commands shown once, in their own section.
-    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What's inside", "## How it works", "## Proof", "## In the product", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What sets it apart", "## How it works", "## In the product", "## Proof", "## Built with", "## Security", "## Verify it yourself in 3 commands", "## What is not finished", "## Learn more"]);
     expect(README.split("npm run judge -- --check").length - 1).toBe(1);
-    expect(README).toContain("\n\nNo endorsement implied.\n\n"); // under the partners table
+    expect(README).toContain("No endorsement implied.\n\n"); // under what it is built with
     expect(README).not.toContain("Text names only");
     expect(README_WHAT).toBe("AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.");
     expect(TRY_IT).toBe("Try it in 2 minutes.");

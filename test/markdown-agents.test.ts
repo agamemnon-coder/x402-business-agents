@@ -89,7 +89,7 @@ describe("every public page's Markdown", () => {
       expect({ path, h1: (md.match(/^# /gm) ?? []).length }).toEqual({ path, h1: 1 });
     }
     // The page's own content is there: Home's heading, /nl's Dutch, /press's awards.
-    expect(pages.markdown!["/home"]).toContain("## AI pays your invoices. You hold the pen.");
+    expect(pages.markdown!["/home"]).toContain("## AI pays your invoices. Your Face ID signs the big ones.");
     expect(pages.markdown!["/nl"]).toContain("Alleen testgeld");
     expect(pages.markdown!["/press"]).toContain("Founder's Award");
     expect(pages.markdown!["/home"]).toContain("Test money only");

@@ -116,9 +116,17 @@ describe("/privacy", () => {
     expect(visibleWords(html)).toBeLessThanOrEqual(540);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
-    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary.
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(9);
+    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(10);
     expect(html).not.toMatch(/<details class="fold" open/);
+  });
+
+  // 22 Dec 2026: Anthropic deletes within 30 days, with exceptions; "never keeps" would not be true.
+  it("says how long Anthropic keeps what it receives, the exceptions with it, and never that it keeps nothing", () => {
+    expect(html).toMatch(/within 30 days/);
+    expect(html).toMatch(/up to two years/);
+    expect(html).toMatch(/no zero data retention agreement/);
+    expect(html).not.toMatch(/(?:Claude|Anthropic) (?:never|does not) (?:saves?|stores?|keeps?)/i);
   });
 });
 

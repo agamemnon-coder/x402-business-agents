@@ -325,14 +325,24 @@ describe("the acts", () => {
 });
 
 describe("no signature is taken on a payment held as a copy (409 copy_held)", () => {
-  it("the server refuses the approval before anything is stored; once the copy is rejected the bill can be signed", async () => {
-    const phone = new FakeAuthenticator();
-    let counter = 0;
+  const phone = new FakeAuthenticator();
+  let counter = 0;
+  type Filed = { id: string; terms_sha256: string; challenge: string };
+  const file = async (id: string) => { const r = await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: s1 }); expect(r.status, JSON.stringify(r.json)).toBe(200); return r.json.proposal as Filed; };
+  const sign = (p: Filed) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s1, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+  const copyHeld = async (p: Filed) => (await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: s1 })).json.proposal as { status: string; copy_held?: true };
+  /** The n-th supplier on file, with its own account: their bill with this number. */
+  const onFile = async (n: number, no: string, sub = 400, issued = "07-11-2026") => {
+    const s = ((await c.req("GET", "/v1/engine/suppliers", { key: s1 })).json.items as { name: string; iban: string; bic: string }[])[n]!;
+    return `${s.name}\nBTW-nummer: NL123456789B01\nFactuur\nFactuurnummer: ${no}\nFactuurdatum: ${issued}\nVervaldatum: 08-01-2027\nSubtotaal € ${sub},00\nBTW 21% € ${(sub * 21) / 100},00\nTotaal te betalen € ${sub + (sub * 21) / 100},00\nIBAN: ${s.iban}\nBIC: ${s.bic}\nBetalingskenmerk: ${no}`;
+  };
+  beforeAll(async () => {
     s1 = await signIn(c, "northwind", A.ownerPasskey); // a new approval key needs a session a few minutes old at most
     const st = await c.req("POST", "/v1/engine/passkey/start", { key: s1 });
     expect((await c.req("POST", "/v1/engine/passkey/finish", { key: s1, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
-    const file = async (id: string) => (await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: s1 })).json.proposal as { id: string; terms_sha256: string; challenge: string };
-    const sign = (p: { id: string; terms_sha256: string; challenge: string }) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s1, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+  });
+
+  it("the server refuses the approval before anything is stored; once the copy is rejected the bill can be signed", async () => {
     const real = await upload(EN), p = await file(real);
     const fake = await upload(EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001"));
     expect((await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: s1 })).json.proposal).toMatchObject({ status: "PENDING_APPROVAL", copy_held: true });
@@ -347,5 +357,67 @@ describe("no signature is taken on a payment held as a copy (409 copy_held)", ()
     expect((await act.confirm()).done).toBeTruthy();
     const now = (await item(real)).status, q = now === "waiting_cfo" ? p : await file(real);
     expect((await sign(q)).json.status).toBe("approved");
+  });
+
+  it("once both are released, the held bill can be signed (release, then sign)", async () => {
+    const [one, two] = [0, 1];
+    s1 = await signIn(c, "northwind", A.ownerPasskey);
+    const x = await upload(await onFile(one, "RS-7101")), p = await file(x);
+    const y = await upload(await onFile(two, "RS-7101"));
+    expect(await copyHeld(p)).toMatchObject({ status: "PENDING_APPROVAL", copy_held: true });
+    expect([(await sign(p)).json.code]).toEqual(["copy_held"]);
+    const act = page(s1, A.ownerPasskey).release(x, y);
+    await act.ask("called both suppliers on the numbers in our contracts");
+    expect((await act.confirm()).done).toBeTruthy();
+    const q = (await item(x)).status === "waiting_cfo" ? p : await file(x);
+    expect((await copyHeld(q)).copy_held).toBeUndefined();
+    expect((await sign(q)).json.status).toBe("approved");
+  });
+
+  it("a rejected invoice's own hold never reaches its supplier's bill sent again: that bill waits for a person first (X held against Y, X expired and rejected, Z sent, Z and Y released)", async () => {
+    // The copy-last review's item 1, through the routes. The hold on X (against Y) stays open when an owner rejects X:
+    // only the holds naming X end (src/ap/inbox.ts afterCloneRejected). It matches any payment that names X's number and
+    // supplier, so the review asked whether the same bill sent again as Z is held by it (copy_held) after Z and Y are
+    // released. It is not: Z is a copy of a rejected invoice, so the Checker sends it to a person (rejected_before,
+    // src/ap/checkerCore.ts) before anything can be filed, and no route clears that; Z is never filed, so the old hold
+    // never decides about it. What the old hold still refuses is a payment of X's own rejected bill; nothing shows it.
+    const [one, two] = [0, 1];
+    const db = ledgers.get(A.id)!;
+    s1 = await signIn(c, "northwind", A.ownerPasskey);
+    // X filed, then Y with the same number and total from another supplier: X's payment is held against Y.
+    const x = await upload(await onFile(one, "RS-7202", 500)), px = await file(x);
+    const y = await upload(await onFile(two, "RS-7202", 500));
+    expect(await copyHeld(px)).toMatchObject({ copy_held: true });
+    // X's request runs out; the engine follows it: back to a person, still held.
+    db.prepare("UPDATE proposals SET expires_at = ? WHERE proposal_id = ?").run(new Date(c.clock.now.getTime() - 60_000).toISOString(), px.id);
+    expect((await c.req("POST", "/v1/engine/sync", { key: s1 })).status).toBe(200);
+    expect((await item(x)).status).toBe("needs_review");
+    // An owner rejects X: the rejection's list is the whole truth (what it sets free), signed as shown.
+    const rej = page(s1, A.ownerPasskey).reject(x, [x, y]);
+    const h = (await rej.ask(REASON))!;
+    expect(h.frees).toEqual([y]);
+    expect((await rej.confirm()).done).toMatchObject({ invoice: { id: x, status: "rejected" } });
+    const open = () => db.prepare("SELECT invoice_id, other_invoice_id FROM ap_clone_holds WHERE released_at IS NULL AND invoice_id = ?").all(x);
+    expect(open()).toEqual([{ invoice_id: x, other_invoice_id: y }]); // the hold on X stays
+    // The supplier sends the bill again as Z; Z and Y are checked with both suppliers and released.
+    const z = await upload(await onFile(one, "RS-7202", 500, "09-11-2026")); // a new document: the date it was sent again
+    expect(z).not.toBe(x);
+    const rel = page(s1, A.ownerPasskey).release(z, y);
+    await rel.ask("called both suppliers on the numbers in our contracts");
+    expect((await rel.confirm()).done).toBeTruthy();
+    // No card shows X with Y or Z any more.
+    expect([await held(z), await held(y)]).toEqual([[], []]);
+    // Z waits for a person because X was rejected, before anything could be filed: never copy_held.
+    expect((await item(z)).status).toBe("needs_review");
+    const zFindings = (db.prepare("SELECT findings_json FROM ap_invoices WHERE id = ?").get(z) as { findings_json: string }).findings_json;
+    expect((JSON.parse(zFindings) as { code: string; of?: string }[]).filter((f) => f.code === "rejected_before")).toMatchObject([{ of: x }]);
+    const filedZ = await c.req("POST", `/v1/engine/invoices/${z}/pay`, { key: s1 });
+    expect(filedZ.status).toBe(409);
+    expect([filedZ.json.code, String(filedZ.json.error)]).toEqual(["conflict", expect.stringMatching(/is needs review, not ready to pay: .*was rejected by a person/)]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE json_extract(terms_json, '$.invoice_no') LIKE 'RS-7202%' AND status IN ('PENDING_APPROVAL', 'APPROVED')").get()).toEqual({ n: 0 });
+    // And the old hold on X holds Y no more: released, Y is ready (its payment is matched by its own number and supplier,
+    // never by X's), and nothing shows X.
+    expect((await item(y)).status).toBe("ready");
+    expect(open()).toEqual([{ invoice_id: x, other_invoice_id: y }]);
   });
 });

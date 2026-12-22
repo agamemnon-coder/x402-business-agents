@@ -274,9 +274,8 @@ ${buildCardsHtml()}
       outLink(repoHref(MCP_DOC), "The MCP reference: every tool, its annotations, the error codes, the safety model"),
     ])}
     ${foldHtml("Other connections", [
-      `Live: the MCP server, the read API and its OpenAPI (${code("/v1/openapi.read.json")}), signed webhooks for ${code("payment.paid")}, ${code("approval.needed")} and ${code("books.closed")}.`,
-      "Format exports, not live integrations: Xero, QuickBooks Online and Exact Online CSV, Slack and Teams messages, an ISO payment message.",
-      `From the runner: Moneybird's API (run once in a sandbox) and Exact Online's API (built, not tested live). ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
+      `<a href="connections">Every connection, and how far each one is</a>: books, your own bank, your own AI, mail and chat.`,
+      `The read API's OpenAPI is at ${code("/v1/openapi.read.json")}. Signed webhooks: ${code("payment.paid")}, ${code("approval.needed")} and ${code("books.closed")}. ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
       outLink(repoHref("docs/integrations/README.md"), "Connect Purser to anything: every connection, labelled, with a quickstart"),
     ])}</article>
   <article class="pc card fd wide" id="agent-api">${head("agent", "Outside-agent card API (local)")}

@@ -90,9 +90,9 @@ describe("/alta: the three facts", () => {
     expect(main).toMatch(new RegExp(`<img[^>]+logo-alta\\.svg[^>]*></span><span class="noend">${NO_ENDORSEMENT_ALTA}</span>`));
     // 21 Nov (the owner: "not so much text"): the facts are short tiles under the price-rise scene; their full text, and
     // the main run's count, in the fold right under it. "Alta (formerly Metal)" at the first mention in <main> (src/ui/
-    // formerly.ts): the line under the heading.
+    // formerly.ts): the line under the heading; since 22 Dec 2026 that is the opening's (src/redesign/partnerOpening.ts).
     expect(words).toMatch(/Refused on chain 19 Nov: 21 payments inside the agent's mandate, 1\.00 test USD in all\. Alta refused all 3 attempts outside it on chain/);
-    expect(words).toMatch(/Each agent's limit is a mandate on Alta \(formerly Metal\)\./);
+    expect(words).toMatch(/The limit is kept on Alta \(formerly Metal\), outside Purser[\s\S]*Each agent's limit is a mandate on Alta\./);
     expect(words.split("Alta (formerly Metal)")[0]).not.toMatch(/\bAlta\b/);
     expect(main.indexOf('id="alta-scene"')).toBeLessThan(main.indexOf(`id="${ALTA_FACTS_ID}"`));
     expect(main.indexOf(`id="${ALTA_FACTS_ID}-full"`)).toBeGreaterThan(main.indexOf('<details class="fold" id="alta-facts-more">'));

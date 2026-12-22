@@ -37,7 +37,7 @@ describe("/ for a guest", () => {
   // 21 Dec 2026 (the owner: "You hold the pen"): the heading, two plain sentences and the trial; the live demo beside them.
   // The three sentences stay in the README, the form and the deck. (The film keeps its own line, "You sign off.")
   it("says the owner's line as its heading, then what Purser does, and Home's description for a search result", () => {
-    expect(HERO).toBe("AI pays your invoices. You hold the pen.");
+    expect(HERO).toBe("AI pays your invoices. Your Face ID signs the big ones.");
     expect(homeHeadingHtml()).toBe(`<h1>${HERO}</h1>`);
     expect(textOutsideTags(homeHeadingHtml()).trim()).toBe(HERO);
     expect(pages.home).toContain(`${homeHeadingHtml()}\n<p class="l">${esc(HOME_LEAD)}</p>`);

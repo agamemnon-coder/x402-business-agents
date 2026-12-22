@@ -6,7 +6,7 @@
 
 **Whether Purser's model is a payment service, what changes when real money moves, which DNB and AFM licences a step would trigger, and what Purser already does about customers, payees and sanctions.**
 
-[![Money: test only](https://img.shields.io/badge/money-test_only-0ea5e9?style=flat-square&labelColor=1f2937)](#where-purser-stands-today)&nbsp;[![Licence: none held](https://img.shields.io/badge/licence-none_held-475569?style=flat-square&labelColor=1f2937)](#where-purser-stands-today)&nbsp;[![PIS or AIS: counsel open](https://img.shields.io/badge/PIS_or_AIS-counsel_open-f59e0b?style=flat-square&labelColor=1f2937)](#is-purser-cloud-a-payment-service)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)
+[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#where-purser-stands-today)&nbsp;[![Licence: none held](https://img.shields.io/badge/licence-none_held-46596a?style=flat-square&labelColor=0b1c2c)](#where-purser-stands-today)&nbsp;[![PIS or AIS: counsel open](https://img.shields.io/badge/PIS_or_AIS-counsel_open-46596a?style=flat-square&labelColor=0b1c2c)](#is-purser-cloud-a-payment-service)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Today](#where-purser-stands-today) · [PSD2](#is-purser-cloud-a-payment-service) · [PSD3 and the PSR](#psd3-and-the-payment-services-regulation) · [E-money](#e-money) · [Real money](#what-changes-when-real-money-moves) · [AML](#anti-money-laundering-wwft-and-the-amlr) · [Sanctions](#sanctions) · [MiCA](#mica-stablecoins-and-x402) · [Sources](#sources)
 

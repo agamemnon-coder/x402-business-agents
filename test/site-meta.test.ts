@@ -10,8 +10,8 @@ import { buildPages } from "../src/relay/assets.js";
 import { OG_DESCRIPTION, OG_IMAGE, OG_IMAGE_SIZE, OG_ALT, OG_TITLE, previewTags, withMeta } from "../src/ui/meta.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 import { consolePage } from "../cloud/src/console.js";
-import { SOCIAL_BUILT_ON } from "../src/visuals/svg.js";
-import { DIR, HERO_ALT, HERO_TITLE } from "../scripts/readme-visuals.js";
+import { SOCIAL_BUILT_ON, SOCIAL_SUB } from "../src/visuals/svg.js";
+import { DIR, HERO_ALT } from "../scripts/readme-visuals.js";
 /** Escapes every regular-expression metacharacter, backslash included. */
 const reEscape = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
@@ -39,7 +39,7 @@ describe("every page's head (Q5)", () => {
   // The owner, 13 Nov: the preview in a chat looked messy (a cropped image, a long description). Every page of the site
   // and Purser Cloud's shareable pages now say the same: one title, one short sentence, one clean image.
   it("is one clean preview on every page of the site and of Purser Cloud: the title, one short sentence, the 1200×630 image", () => {
-    expect(OG_TITLE).toBe("Purser · AI pays your invoices. You hold the pen. Built on Airwallex.");
+    expect(OG_TITLE).toBe("Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex.");
     expect(OG_DESCRIPTION.length).toBeLessThanOrEqual(110);
     expect(OG_DESCRIPTION.split(/[.!?](?:\s|$)/).filter(Boolean).length).toBeLessThanOrEqual(2);
     const n = "bm9uY2U=";
@@ -64,7 +64,7 @@ describe("every page's head (Q5)", () => {
   it("gives each main page its own preview, its og:url, and JSON-LD that claims nothing", () => {
     const n = "bm9uY2U=";
     const of = (h: string, re: RegExp) => re.exec(head(h))?.[1] ?? null;
-    const want: [string, string, string][] = [["home", "/home", "Purser · AI pays your invoices. You hold the pen. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
+    const want: [string, string, string][] = [["home", "/home", "Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
     for (const [key, path, title] of want) {
       const h = (pages as unknown as Record<string, string>)[key]!;
       expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://purseragent.com${path}` });
@@ -89,18 +89,18 @@ describe("every page's head (Q5)", () => {
     expect(previewTags()).toEqual([
       '<meta property="og:type" content="website">',
       '<meta property="og:site_name" content="Purser">',
-      '<meta property="og:title" content="Purser · AI pays your invoices. You hold the pen. Built on Airwallex.">',
+      '<meta property="og:title" content="Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex.">',
       '<meta property="og:description" content="Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.">',
       '<meta property="og:image" content="https://purseragent.com/assets/og-1221.png">',
       '<meta property="og:image:type" content="image/png">',
       '<meta property="og:image:width" content="1200">',
       '<meta property="og:image:height" content="630">',
-      '<meta property="og:image:alt" content="Purser. AI pays your invoices. You hold the pen. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
+      '<meta property="og:image:alt" content="Purser. AI pays your invoices. Your Face ID signs the big ones. AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount. Built on Airwallex. Test money only.">',
       '<meta name="twitter:card" content="summary_large_image">',
-      '<meta name="twitter:title" content="Purser · AI pays your invoices. You hold the pen. Built on Airwallex.">',
+      '<meta name="twitter:title" content="Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex.">',
       '<meta name="twitter:description" content="Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.">',
       '<meta name="twitter:image" content="https://purseragent.com/assets/og-1221.png">',
-      '<meta name="twitter:image:alt" content="Purser. AI pays your invoices. You hold the pen. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
+      '<meta name="twitter:image:alt" content="Purser. AI pays your invoices. Your Face ID signs the big ones. AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount. Built on Airwallex. Test money only.">',
     ]);
     expect(previewTags({ url: "https://purseragent.com/home" })).toContain('<meta property="og:url" content="https://purseragent.com/home">');
     for (const t of previewTags()) { const c = /content="([^"]*)"/.exec(t)![1]!; if (/\.png|assets\//.test(c)) expect({ t, absolute: c.startsWith("https://") }).toEqual({ t, absolute: true }); }
@@ -110,9 +110,9 @@ describe("every page's head (Q5)", () => {
     // What the card says, in the site's words: the one line large, the small line, the payment's path and the row.
     const svg = readFileSync(new URL("../docs/assets/social-preview.svg", import.meta.url), "utf8");
     // 21 Nov (Max: "the banner looks dated"): the new design's line, its small line, the badge and the quiet tag.
-    for (const words of ["Purser", "AI pays your invoices.", "You hold the pen.", "Agents pay suppliers within your rules.", "The CFO signs with Face ID.", "Built on", "Test money only"]) expect({ words, in: svg.includes(`>${words}<`) }).toEqual({ words, in: true });
+    for (const words of ["Purser", "AI pays your invoices.", "Your Face ID signs", "the big ones.", ...SOCIAL_SUB, "Built on", "Test money only"]) expect({ words, in: svg.includes(`>${words}<`) }).toEqual({ words, in: true });
     // The alt text says what the image says.
-    for (const words of ["AI pays your invoices. You hold the pen.", "Agents pay suppliers within your rules.", "The CFO signs with Face ID.", "Built on Airwallex.", "Test money only."]) expect(OG_ALT).toContain(words);
+    for (const words of ["AI pays your invoices. Your Face ID signs the big ones.", ...SOCIAL_SUB, "Built on Airwallex.", "Test money only."]) expect(OG_ALT).toContain(words);
     // 14 Nov (owner): "Built on" and the official Airwallex logo, the file's own bytes (no recolour, no crop), smaller
     // than Purser's 60 px mark; no other partner on the card.
     const logo = readFileSync(new URL(`../${SOCIAL_BUILT_ON.logo}`, import.meta.url)).toString("base64");
@@ -145,18 +145,17 @@ describe("every page's head (Q5)", () => {
 });
 
 describe("one tagline (Q8)", () => {
-  // 21 Dec 2026 (the owner's second design): the site and the README say "AI pays your invoices. You hold the pen."; what
+  // 21 Dec 2026 (the owner's second design): the site and the README say "AI pays your invoices. Your Face ID signs the big ones."; what
   // was handed in in November (the form, the deck, the film) keeps the title it was handed in under.
   it("is one line on the site and the README; the form, the deck and the film keep the title they were handed in under", () => {
-    expect(HERO).toBe("AI pays your invoices. You hold the pen.");
+    expect(HERO).toBe("AI pays your invoices. Your Face ID signs the big ones.");
     expect(SUBMITTED_TITLE).toBe("AI agents spend. You sign off.");
     expect(head(pages.home!)).toContain(`<meta property="og:title" content="Purser · ${HERO} Built on Airwallex.">`);
     // The README's title, under the Purser mark in the owner's centred top (13 Nov): the first heading.
     // 13 Dec 2026: the README's title is its hero banner (scripts/readme-visuals.ts): the alt text and the picture say it.
-    expect(HERO_TITLE).toBe(HERO);
     expect(read("README.md")).toContain(`alt="${HERO_ALT}"`);
-    expect(HERO_ALT.startsWith(`Purser · ${HERO} `)).toBe(true);
-    for (const t of ["dark", "light"]) expect(read(`${DIR}/hero-${t}.svg`)).toContain(`>${HERO}</text>`);
+    expect(HERO_ALT.startsWith(`Purser. ${HERO} `)).toBe(true);
+    for (const t of ["dark", "light"]) expect(read(`${DIR}/hero-wide-${t}.svg`)).toContain(`aria-label="${HERO_ALT}"`); // its words are outlines
     expect(read("docs/submission/README.md")).toMatch(new RegExp(`## Title\\n\\nPurser · ${reEscape(SUBMITTED_TITLE)}\\n`));
     expect(read("src/submission/deck.ts")).toContain("title: SUBMITTED_TITLE,");
     expect(pages.film).toContain(`"${SUBMITTED_TITLE}"`);

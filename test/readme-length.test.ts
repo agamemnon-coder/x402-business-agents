@@ -19,7 +19,9 @@ describe("the README, short (15 Nov)", () => {
 
   it("keeps the quick start, verify-it-yourself, Built with and what's live and what's simulated in the README itself", () => {
     for (const h of ["## Verify it yourself in 3 commands", "## Built with", "## What is not finished"]) expect(README).toContain(`\n${h}\n`);
-    expect(README).toContain("\n| Partner | What Purser uses | Live or simulated | Proof |\n");
+    // 22 Dec 2026: a list, one line each, what ran live and what was simulated beside the name; the runs one click away.
+    for (const n of ["Airwallex", "Alta", "Visa", "Claude", "T:0"]) expect(README).toMatch(new RegExp(`\\n- \\*\\*${n}\\*\\*[^:\\n(]*\\([^)]*live (?:calls|transactions)[^)]*\\): `));
+    expect(README).toContain("](docs/runs/README.md)");
     expect(README).toMatch(/\n> \*\*Test money only\.\*\* Live: [^\n]+ Simulated: [^\n]+\n/);
     expect(README).toContain("](docs/in-depth.md#whats-live-whats-simulated-run-by-run)");
     // "Try it in 2 minutes" and the judges' table are in the README in full, which the README links.

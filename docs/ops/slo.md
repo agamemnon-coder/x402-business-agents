@@ -6,7 +6,7 @@
 
 **Three objectives for Purser Cloud, their error budgets, and the external monitor that would measure them: configuration only, no account made.**
 
-[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-5996f9?style=flat-square&labelColor=1f2937)](#the-objectives)&nbsp;[![Monitor: built, not deployed](https://img.shields.io/badge/monitor-built%2C_not_deployed-f59e0b?style=flat-square&labelColor=1f2937)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-007f78?style=flat-square&labelColor=0b1c2c)](#the-objectives)&nbsp;[![Monitor: built, not deployed](https://img.shields.io/badge/monitor-built%2C_not_deployed-46596a?style=flat-square&labelColor=0b1c2c)](#the-monitor-that-runs-5-december)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
 
 [Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
 

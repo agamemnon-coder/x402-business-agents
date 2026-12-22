@@ -52,7 +52,7 @@ describe("/press", () => {
 
   it("the README says the same, with the record", () => {
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-    expect(readme).toContain("**3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta Award");
+    expect(readme).toContain("**3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta (formerly Metal) Award");
     expect(readme).toContain("(docs/evidence/airwallex-hackathon-2026.json)");
   });
 });

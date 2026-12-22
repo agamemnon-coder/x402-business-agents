@@ -6,7 +6,7 @@
 
 **A short agreement for a company that pilots Purser on test money: 30 days and up to 100 invoices, free, no warranty, a liability cap, confidentiality, the data processing agreement attached, AI output as advice, the company's CFO authorising every payment, and the payment provider's own terms for execution.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](#3-test-money-only)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-pilotovereenkomst-5996f9?style=flat-square&labelColor=1f2937)](pilotovereenkomst.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#3-test-money-only)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-pilotovereenkomst-007f78?style=flat-square&labelColor=0b1c2c)](pilotovereenkomst.md)
 
 </div>
 

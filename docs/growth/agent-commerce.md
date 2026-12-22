@@ -6,7 +6,7 @@
 
 **What Purser publishes for paying agents (x402 on the Alta testnet), what it does not (MPP, UCP, ACP, an AP2 card extension), and why. Test money only.**
 
-[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#x402-met)&nbsp;[![x402: testnet endpoint](https://img.shields.io/badge/x402-Alta_testnet-15803d?style=flat-square&labelColor=1f2937)](#x402-met)&nbsp;[![MPP, UCP, ACP, AP2: not claimed](https://img.shields.io/badge/MPP_%C2%B7_UCP_%C2%B7_ACP_%C2%B7_AP2-not_claimed-6b7280?style=flat-square&labelColor=1f2937)](#not-published-and-why)
+[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#x402-met)&nbsp;[![x402: testnet endpoint](https://img.shields.io/badge/x402-Alta_testnet-007f78?style=flat-square&labelColor=0b1c2c)](#x402-met)&nbsp;[![MPP, UCP, ACP, AP2: not claimed](https://img.shields.io/badge/MPP_%C2%B7_UCP_%C2%B7_ACP_%C2%B7_AP2-not_claimed-46596a?style=flat-square&labelColor=0b1c2c)](#not-published-and-why)
 
 [The scanner](#what-the-scanner-checks) · [x402](#x402-met) · [Not published](#not-published-and-why) · [AP2 and terms_sha256](#ap2-mandates-and-pursers-signed-exact-terms) · [Tests](#tests)
 
