@@ -90,6 +90,7 @@ describe("the line on Home", () => {
   it("comes after every group that is held or waits, and not while payments are stopped or the pilot is over", () => {
     const at = TODAY_JS.indexOf("newsLine(m)");
     for (const g of ["td-need", "td-open", "td-signed", "td-held", "td-ready", "td-file"]) expect(TODAY_JS.lastIndexOf(`'${g}'`), g).toBeLessThan(at);
+    expect(TODAY_JS.lastIndexOf("c.id='td-try'"), "td-try").toBeLessThan(at);
     expect(TODAY_JS).toContain("items.length&&!over&&!off?newsLine(m):null");
     expect(NEWS_JS).not.toMatch(/innerHTML|insertAdjacent|showModal|document\.cookie|role','alert/);
   });

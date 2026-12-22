@@ -150,7 +150,7 @@ const site = (p: string) => `${SITE_ORIGIN}${p}`;
 const HEADER = { en: header(null, TRY_HEADER_LINKS), nl: header(null, TRY_HEADER_LINKS, "nl") } as const;
 // The site's own footer too, its links absolute as the header's are (this page is also served on purser-try's address).
 const footerIn = (nl: boolean) => { const c = nl ? COPY_NL : COPY; return footer(nl ? "Wat deze pagina toont zijn de antwoorden van je eigen testomgeving." : "What this page shows are your own sandbox's answers.",
-  [c.lede, c.signLine, nl ? "De handtekening is echt: de passkey van je eigen apparaat zet hem. De bank die de testkopie betaalt is nagebootst." : "The signature is real: your device's own passkey makes it. The bank that pays the test copy is simulated."], [], "", c.sandbox).replace(/href="\//g, `href="${SITE_ORIGIN}/`); };
+  [c.lede, c.signLine, nl ? "De handtekening is echt: de passkey van je eigen apparaat zet hem. De bank die de testkopie betaalt is nagebootst." : "The signature is real: your device's own passkey makes it. The bank that pays the test copy is simulated."], [], "", c.sandbox, nl ? "nl" : "en").replace(/href="\//g, `href="${SITE_ORIGIN}/`); };
 const FOOTER = { en: footerIn(false), nl: footerIn(true) } as const;
 export type TrialLang = keyof typeof FOOTER;
 /** The page's other language, one tap away, at its top. */

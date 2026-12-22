@@ -19,6 +19,8 @@ export interface Confirmation extends ConfirmedLine {
   /** A batch's lines (empty for one payment). */
   lines: ConfirmedLine[];
   test_money: boolean;
+  /** A practice payment that goes out at once (./practiceNow.ts): the window it does not wait is said to be there. */
+  practice?: true;
 }
 
 const when = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
@@ -35,6 +37,7 @@ export function confirmationText(c: Confirmation, cancelHow: string): { subject:
   const subject = `${tag}You approved ${money(c.currency, c.amount)} to ${inert(c.payee, 80)} (${c.proposal_id})`;
   const runs = c.not_before
     ? `It runs at ${when(c.not_before)}, at the end of your cancel window (${c.minutes} minutes). To cancel it before then: ${cancelHow}.`
+    : c.practice ? `It goes out now: this is a practice invoice that Purser made, paid by the made-up bank inside Purser. Your own payments wait in your cancel window first.`
     : `It runs now: no cancel window is set (approval.cooldown_minutes in the CFO policy). If it has not run yet, to cancel it: ${cancelHow}.`;
   const text = [
     `${tag}Purser: a payment was approved (${inert(c.approver, 80)}). This is what was signed, as Purser holds it:`,

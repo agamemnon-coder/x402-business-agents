@@ -55,6 +55,7 @@ import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
 import { FIX_CSS, FIX_JS } from "./consoleFix.js";
 import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
 import { HELD_JS } from "./consoleHeld.js";
+import { SIGN_CARD_JS } from "./consoleSignCard.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
@@ -264,10 +265,8 @@ ul.legend li.zero { opacity: .55; }
 @media (max-width: 900px) { .ovtop { grid-template-columns: minmax(0, 1fr); } }
 .panel.due h2 { margin: 0 0 12px; }
 p.fine { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
-details.why-faceid { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
-details.why-faceid summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 500; }
-details.why-faceid summary .ic svg { width: 14px; height: 14px; }
-details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-faceid li { margin: 4px 0; line-height: 1.45; }
+details.about-sign > :is(p, ul) { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); } details.about-sign ul { padding-left: 18px; } details.about-sign li + li { margin-top: 4px; }
+details.about-sign h3 { margin: 18px 0 0; font-size: 15px; }
 .waits { margin-top: 18px; }
 .inbox { margin: 14px 0 0; }
 .mailpops { position: fixed; top: 76px; right: max(16px, env(safe-area-inset-right)); z-index: 60; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); }
@@ -339,7 +338,7 @@ button.linkish { border: 0; background: none; padding: 0; font: inherit; color: 
 .pay p { overflow-wrap: anywhere; }
 .pay dl.read { margin-top: 14px; }
 .pay .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.pay details { margin-top: 12px; }
+.pay details { margin-top: 12px; } .pay > details + [class^=note-], .pay > .acts + [role=status]:not(:empty) { margin-top: 14px; }
 .pay summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 .pay details dl.read { margin-top: 10px; }
 .stack > .work { margin-top: 0; }
@@ -1347,6 +1346,7 @@ async function approvalPasskey(add){
   return Object.assign({},r||{},{pq})}
 // What the person is told once their new approval key is in: at once, or after its cooling-off (a /try test company: none, labelled).
 const keyNote=(r)=>el('div','',[r&&r.cooling_until?note(t('cs.eng.cooling',{when:stamp(r.cooling_until)}),'warn'):r&&r.cooling_note?note(r.cooling_note,'warn'):note(t('cs.eng.set_up'),'ok'),
+  // A key without the second signature is said under "About this signature" (./consoleSignCard.ts).
   r&&r.pq&&r.pq.kind==='hybrid'?note(t('cs.pq.made_hybrid'),'ok'):null,pqOffer()].filter(Boolean));
 // The engine's own view of the invoice (o.inv, from GET /v1/engine/invoices) decides what the card offers; o.write: an owner;
 // o.moved(): the read model is read again. Nothing shows as done before its answer is in: the one button is off and says
@@ -1384,7 +1384,8 @@ function payCard(o){
   const signedBefore=async(p)=>{const q=p.batch?(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.batch))).proposal:p,ran=q.status!=='APPROVED';
     // A batch that ran and left this line unpaid: the line stands alone, is not run again by itself, and is cancelled here.
     return ran?{q:p,held:decidedCard(p,eng,decided(p))}:{q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
-  const noChannel=(p)=>p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
+  // The engine says it (src/policy/practiceNow.ts): this one goes out at once, so no word here about a wait it does not have.
+  const noChannel=(p)=>p.practice_now?note(t('cs.eng.practice_now'),'info'):p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   function proposal(p){
     o.strays.hidden=['PENDING_APPROVAL','APPROVED'].includes(p.status);
     if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,bankLine(p),print(p)]);
@@ -1401,17 +1402,14 @@ function payCard(o){
       try{await approve(p)}finally{if(z.dataset.state==='signing')z.to(was)}});
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     // Whatever a signer should know first stands above the button: what Purser warns about, a key that still cools off, the
-    // terms and the fold with the rest of them. What only explains comes after it, so the button is in the first screen.
+    // terms and the fold with the rest of them. What only explains is in one fold after it (./consoleSignCard.ts).
     // Held as a possible copy (./consoleHolds.ts): the engine takes no signature on it (409 copy_held), so nobody is asked.
     const held=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held));if(held)b.disabled=true;
     // This person signed already and a second one signs next (four eyes): nothing more to press here.
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
-    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),el('p','fine',t('cs.eng.signs')),
-      el('div','acts',[b,mine&&!held?trustedLink(p):null].filter(Boolean)),said,bankLine(p),o.ownerApproves?el('p','fine',t('cs.eng.owner_approves')):null,mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,
-      mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,whyFaceId(),print(p),held?null:signBar(p,b,!!mine)])}
-  // "Why Face ID?" (16 Dec 2026): a person who has never approved with a passkey can open, on the card itself, why this
-  // payment waits for them and what the signature covers; closed by default, so the terms stay first.
-  function whyFaceId(){const d=el('details','why-faceid',[el('summary','',[ic('info'),' ',t('cs.eng.why_h')]),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]);d.id='why-faceid';return d}
+    const needs=el('div','');
+    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),needs,
+      el('div','acts',[b]),said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)])}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
@@ -1422,6 +1420,9 @@ function payCard(o){
     const mine=myKey();
     const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
+    // When it goes out changed while this page stood open (./consoleSignCard.ts): the card says how it is now, and a new press signs.
+    const other=await timingChanged(p,async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal);
+    if(other){engineStale();eng=await engineStatus();proposal(other);said.replaceChildren(note(t('cs.eng.timing_changed'),'warn'));return}
     // SPC (cloud/src/consoleSpc.ts) and the post-quantum leg (./pqHybridUi.ts) exclude each other: SPC's payment dialog
     // returns no PRF output, which the worker leg needs. A key with a worker leg signs through WebAuthn with PRF; SPC
     // stays for keys without one; the security key as before.
@@ -1811,6 +1812,7 @@ async function sandboxView(){
   // The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten.
   const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});
   const seeLink=()=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href='#/invoices';return el('div','row2',[a])};
+  const firstLink=(id)=>{const a=el('a','btn primary',t('cs.sbx.first'));a.href='#/invoices/'+encodeURIComponent(id);a.id='sbx-first';const r=seeLink();r.prepend(a);return r};
   const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:mc('EUR',money.balance_cents),budget:mc('EUR',money.budget_cents)})):null;
   // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
   const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
@@ -1826,7 +1828,8 @@ async function sandboxView(){
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
       recount();
-      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
+      const first=await engineStatus().then((x)=>x&&x.practice_first,()=>null);
+      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
   // An invoice typed in: one line, a test IBAN from the list.
   const said=el('div','');said.setAttribute('role','status');
@@ -2819,7 +2822,7 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + KYB_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
@@ -2839,7 +2842,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + KYB_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

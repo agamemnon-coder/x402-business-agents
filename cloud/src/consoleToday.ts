@@ -18,6 +18,7 @@
 
 export const TODAY_WORDS = {
   en: {
+    try_h: "Start with this one", try_p: "A practice invoice, {amt}. Sign it with Face ID and see it paid.", try_b: "Open it",
     n0: "Nothing waits for you.", stopped: "Payments are stopped.", sign1: "One payment waits for you.", signn: "{n} payments wait for you.", heldh1: "One invoice is held.", heldhn: "{n} invoices are held.", ready1: "One invoice is ready to sign off.", readyn: "{n} invoices are ready to sign off.",
     words: ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"], s_alone1: "Purser paid one invoice by itself this week.", s_alone: "Purser paid {n} invoices by itself this week.", s_held1: "One is held.", s_held: "{n} are held.", s_ready1: "One is ready to send for signing.", s_ready: "{n} are ready to send for signing.", s_stop: "Nothing leaves until an owner starts it again.", sub: "{company}, {day}.",
     ask_ph: "Ask, or find an invoice", find_ph: "Find an invoice, a supplier or a page", ask_b: "Ask", find_b: "Find",
@@ -37,6 +38,7 @@ export const TODAY_WORDS = {
     w_sender: "The sender's e-mail could not be verified", w_country: "Purser can't pay this country yet", w_currency: "Purser can't pay this currency yet", w_missing: "Something is missing on the invoice", w_iban: "The bank account number is not valid", w_ref: "The payment reference does not add up", w_text: "Holds text meant to steer an AI", w_scan: "A picture: check every amount", w_unread: "Purser could not read this one", w_part: "Part of it can't be read: check it yourself", w_not: "This isn't an invoice to pay", w_credit: "A credit note: money you get back, nothing to pay", w_fixed: "A person changed what was read: compare it with the document", w_amount: "Much higher than this supplier's usual", w_person: "A person needs to look at it",
   },
   nl: {
+    try_h: "Begin met deze", try_p: "Een oefenfactuur, {amt}. Teken met Face ID en zie de betaling.", try_b: "Openen",
     n0: "Er wacht niets op jou.", stopped: "Betalingen staan stil.", sign1: "Eén betaling wacht op jou.", signn: "{n} betalingen wachten op jou.", heldh1: "Eén factuur wordt vastgehouden.", heldhn: "{n} facturen worden vastgehouden.", ready1: "Eén factuur is klaar om te laten tekenen.", readyn: "{n} facturen zijn klaar om te laten tekenen.",
     words: ["", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen"], s_alone1: "Purser betaalde deze week één factuur vanzelf.", s_alone: "Purser betaalde deze week {n} facturen vanzelf.", s_held1: "Eén wordt vastgehouden.", s_held: "{n} worden vastgehouden.", s_ready1: "Eén is klaar om te laten tekenen.", s_ready: "{n} zijn klaar om te laten tekenen.", s_stop: "Er gaat niets weg tot een eigenaar het weer aanzet.", sub: "{company}, {day}.",
     ask_ph: "Stel een vraag of zoek een factuur", find_ph: "Zoek een factuur, leverancier of pagina", ask_b: "Vraag", find_b: "Zoek",
@@ -130,17 +132,21 @@ function todayTop(m,items,H,o){
   // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
   // to sign first, then held, then ready to send.
   // Held after the decision: no alert channel could tell what was signed (the approver lets it go on the invoice's page), or the guard stopped it (an owner decides in the security centre).
+  // A pilot that saw no payment go out yet: the practice invoice its first signature pays at once, before the rest (GET /v1/engine practice_first).
+  const first=over||off||!Q.may?null:items.find((i)=>i.id===o.first&&['ready','waiting_cfo'].includes(i.status));
+  if(first){const a=el('a','btn primary',td('try_b'));a.href=at(first);a.setAttribute('aria-label',td('try_b')+': '+(first.vendor||first.id));
+    const c=el('div','card rows',[el('div','row-s',[tdMark('scan-face'),el('div','',[el('b','',String(first.vendor||first.id)),el('span','m',td('try_p',{amt:ma(first.currency,first.total)}))]),a])]);c.id='td-try';out.push(tdLab(td('try_h')),c)}
   const st=(i)=>((H&&H.stands)||{})[i.id],T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?nb(td('due',{day:dday(i.due_date)})):null].filter(Boolean).join(', ');
   const link=(k,cls,i)=>{const a=el('a','btn'+(cls?' '+cls:''),td(k));a.href=at(i);a.setAttribute('aria-label',td(k)+': '+(i.vendor||i.id));return a};
   const group=(id,h,list,max,f,row)=>{if(!list.length)return;const c=el('div','card rows',list.slice(0,max).map(row));c.id=id;out.push(tdLab(td(h),list.length>max?td('see_all',{n:list.length}):null,'#/invoices?f='+f),c)};
   const atWords=(i)=>td('at_'+st(i),{why:stoppedWhy(((H&&H.stopped_by)||{})[i.id])}),bad=(i)=>st(i)==='blocked'||st(i)==='unfinished';
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
   const need=(i,right)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)?atWords(i):due(i),amt:maI(i),mark:markOf(i),right});
-  group('td-need',Q.sign.some(st)?'need_h2':'need_h',Q.sign,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)));
+  group('td-need',Q.sign.some(st)?'need_h2':'need_h',Q.sign.filter((i)=>i!==first),6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?(()=>{const a=link('look','sign',i);a.href='#/security';return a})():link(st(i)?'look':'sign','sign',i)));
   group('td-open','open_h',Q.others,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))));
   group('td-signed','signed_h',wayRows(Q.out,(H&&H.stands)||{}),3,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}));
   group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}));
-  group('td-ready','ready_h',Q.ready,3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
+  group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
