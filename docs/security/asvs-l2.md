@@ -111,7 +111,7 @@ Also done earlier, without closing a requirement on its own: the platform admin 
 
 1. Make a platform admin key per person and allow it: `npm run cloud:admin-key -- --id <holder>-<quarter> --scopes tenants,recovery,read,try --days 30`, then `npx wrangler secret put ADMIN_KEYS -c cloud/wrangler.try.jsonc` (and `-c cloud/wrangler.jsonc` for the product cloud).
 2. Then retire the shared token: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c cloud/wrangler.try.jsonc` (and `-c cloud/wrangler.jsonc`).
-3. Apply the new D1 migrations before or with the deploy (the Worker also makes the tables on first use): `npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc` (and `purser-cloud -c cloud/wrangler.jsonc`), which adds `0006_security_log.sql`, `0007_export_links.sql`, `0008_storage_quota.sql` and `0011_sessions.sql`.
+3. The new D1 migrations go before the code: `npm run deploy` applies them on purser-try and purser-cloud and stops when one fails (the Worker makes a missing table on first use, but never changes one that exists). Among them `0006_security_log.sql`, `0007_export_links.sql`, `0008_storage_quota.sql` and `0011_sessions.sql`.
 4. Point an uptime monitor at `GET /v1/health` and the site's `/health`, alerting when `security.ok` is false (V8.1.4, V11.1.8 rely on someone being told).
 5. Add `change-ticket` to the `main` ruleset's required checks (V1.10.1), beside `threat-model` (V1.1.2).
 6. On the runner's machine: move its secrets into the keychain (`npm run secrets -- import .env`), keep the ledger on an encrypted volume, and set `PURSER_BACKUP_DIR` for the daily tested backups (V1.6.2, V6.1.1, Level 3 V8.1.5).
