@@ -45,6 +45,9 @@ try {
     page.on("request", (r) => { if (!r.url().startsWith("data:")) after.push(r.url()); });
     const tag = `${width}px`;
 
+    // The id and the scopes are under "Options", closed at first: a key can be made with what is filled in already.
+    ok(await page.isHidden("#k-id") && (await page.inputValue("#k-id")) !== "", `${tag}: the options start closed, with an id filled in`);
+    await page.click("details.opts:has(#k-id) > summary");
     // A bad id: refused with the shared function's words.
     await page.fill("#k-id", "Max!");
     await page.check("#k-scope-read");
