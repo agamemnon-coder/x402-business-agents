@@ -5,7 +5,7 @@
 // filtered or recoloured; Visa and T:0 are text (21 Nov: the other marks back); the band moves only with script and without a wish for less motion.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BAND, BAND_HUB, BAND_NOTE, LOGO_BAND_CSS, LOGO_BAND_JS, bandLogoFiles, logoBandHtml } from "../src/redesign/integrations.js";
+import { BAND, BAND_HUB, BAND_NOTE, LOGO_BAND_CSS, bandLogoFiles, logoBandHtml } from "../src/redesign/integrations.js";
 import { BRAND_LOGOS } from "../cloud/src/brandLogos.gen.js";
 import { connectionsCatalogue } from "../cloud/src/connections.js";
 import { homePage } from "../src/redesign/home.js";
@@ -57,22 +57,17 @@ describe("The integrations band", () => {
     for (const b of BAND.filter((x) => x.file)) expect(logoBandHtml()).toContain(b.wordmark ? `alt="${b.name}"` : `alt="" width="24" height="24" decoding="async"><span>${b.name}</span>`); // 30 Nov: alt="" beside the written name (axe)
   });
 
-  it("moves only with its script's copy and without a wish for less motion; the copy is hidden from screen readers", () => {
-    const [still, ...moving] = LOGO_BAND_CSS.split("@media (prefers-reduced-motion: no-preference)");
-    expect(moving).toHaveLength(1);
-    expect(still).not.toMatch(/animation:/);
-    expect(moving[0]).toContain(".lband.loop .lb-track { animation: lb-drift");
-    expect(LOGO_BAND_JS).toContain('matchMedia("(prefers-reduced-motion: reduce)").matches) return;');
-    expect(LOGO_BAND_JS).toContain('dup.setAttribute("aria-hidden", "true")');
+  // 21 Dec 2026 (the site's new look): the band stands still, one list and no script.
+  it("stands still: one list, no animation and no copy", () => {
+    expect(LOGO_BAND_CSS).not.toMatch(/animation|@keyframes|\.loop/);
     expect(logoBandHtml().match(/<ul class="lb-row">/g)).toHaveLength(1);
   });
 
   // 13 Dec 2026 (the owner: "after the globe, clean; remove the old stuff"): the band left Home; /docs keeps it.
-  it("is on /docs, with its script, and no longer on Home", () => {
+  it("is on /docs, and no longer on Home", () => {
     const docs = docsPage();
     expect(docs).toContain('<div class="lband" role="group"');
-    expect(docs).toContain("lb-drift");
-    expect(docs).toContain('dup.classList.add("lb-dup")');
+    expect(docs).not.toContain("lb-dup");
     expect(homePage()).not.toContain('<div class="lband"');
     expect(homePage()).not.toContain('<section class="e-band"');
   });

@@ -6,6 +6,7 @@
 // instance's own key, or none.
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tryRedirect } from "../src/lib/tryRedirect.js";
 import { sqlOver } from "../src/relay/local.js";
 import { viewKey } from "../src/relay/config.js";
 
@@ -160,14 +161,17 @@ describe("the Worker routes each outside path to its own instance", () => {
     expect(ns.calls).toEqual([]);
   });
 
-  it("hands /try to purser-try when the binding is there, as the request came; without it /try is not the engine's", async () => {
+  it("hands the full demo and its API to purser-try when the binding is there, as the request came; /try itself goes to the demo on Home", async () => {
     const seen: string[] = [];
     const TRY_ENGINE = { fetch: async (r: Request) => { seen.push(`${r.method} ${new URL(r.url).pathname}`); return new Response("engine"); } };
     const ns = namespace();
-    expect(await (await worker.fetch(go("/try"), env(ns, { TRY_ENGINE }))).text()).toBe("engine");
+    // 21 Dec 2026: the live demo is Home's first screen; /try goes there and never reaches the engine.
+    const old = await worker.fetch(go("/try?tour=1"), env(ns, { TRY_ENGINE }));
+    expect([old.status, old.headers.get("location")]).toEqual([302, tryRedirect("?tour=1")]);
+    expect(await (await worker.fetch(go("/try/full"), env(ns, { TRY_ENGINE }))).text()).toBe("engine");
     expect(await (await worker.fetch(go("/v1/try/start", { method: "POST" }), env(ns, { TRY_ENGINE }))).text()).toBe("engine");
-    expect(seen).toEqual(["GET /try", "POST /v1/try/start"]);
-    // Without the binding /try is a page of the site's own bundle, or, when it has none, not found.
+    expect(seen).toEqual(["GET /try/full", "POST /v1/try/start"]);
+    // Without the binding there is no engine: not found.
     expect((await worker.fetch(go("/v1/try/start", { method: "POST" }), env(ns))).status).toBe(404);
     expect(ns.calls).toEqual([]);
   });
@@ -254,19 +258,25 @@ describe("/status and /status.json", () => {
   });
 
   // 20 Dec 2026 (the owner): Cloudflare Web Analytics from WEB_ANALYTICS_TOKEN (worker/src/webAnalytics.ts, test/web-analytics.test.ts).
-  it("adds the Web Analytics beacon to a public page only with a well-formed WEB_ANALYTICS_TOKEN, /status included", async () => {
+  it("adds the Web Analytics beacon to a public page only with a well-formed WEB_ANALYTICS_TOKEN, /status included, and never to Home, where a person signs", async () => {
     const token = "ab".repeat(16); // a fake, low-entropy token built at run time, so no secret scanner reads it as a key
-    Object.assign(PAGES, { home: "<body><p>home</p></body>", status: "<body><p>status</p></body>", csp: { ...(PAGES.csp as object), home: "default-src 'none'; connect-src 'none'", status: "default-src 'none'; connect-src 'self'" } });
-    const on = await worker.fetch(go("/home"), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
-    expect(await on.text()).toBe(`<body><p>home</p><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script></body>`);
+    Object.assign(PAGES, { home: "<body><p>home</p></body>", docs: "<body><p>docs</p></body>", status: "<body><p>status</p></body>", csp: { ...(PAGES.csp as object), home: "default-src 'none'; connect-src 'none'", docs: "default-src 'none'; connect-src 'none'", status: "default-src 'none'; connect-src 'self'" } });
+    const on = await worker.fetch(go("/docs"), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
+    expect(await on.text()).toBe(`<body><p>docs</p><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script></body>`);
     expect(on.headers.get("content-security-policy")).toBe("default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src https://cloudflareinsights.com");
     const status = await worker.fetch(go("/status"), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
     expect(await status.text()).toContain("beacon.min.js");
     expect(status.headers.get("content-security-policy")).toBe("default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com");
     for (const over of [{}, { WEB_ANALYTICS_TOKEN: "" }, { WEB_ANALYTICS_TOKEN: `${token.slice(0, 30)}'>` }]) {
-      const off = await worker.fetch(go("/home"), env(namespace(), over));
-      expect(await off.text()).toBe("<body><p>home</p></body>");
+      const off = await worker.fetch(go("/docs"), env(namespace(), over));
+      expect(await off.text()).toBe("<body><p>docs</p></body>");
       expect(off.headers.get("content-security-policy")).toBe("default-src 'none'; connect-src 'none'");
+    }
+    // 21 Dec 2026: Home holds the signing demo, so no script of another host, token or not.
+    for (const p of ["/", "/home"]) {
+      const h = await worker.fetch(go(p), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
+      expect(await h.text(), p).toBe("<body><p>home</p></body>");
+      expect(h.headers.get("content-security-policy"), p).toBe("default-src 'none'; connect-src 'none'");
     }
     // The CFO's dashboard (/ with a query) and the 404 are never counted.
     for (const p of ["/?dashboard", "/no-such-page"]) expect(await (await worker.fetch(go(p), env(namespace(), { WEB_ANALYTICS_TOKEN: token }))).text(), p).not.toContain("cloudflareinsights");

@@ -354,7 +354,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   // red-team record holds (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests that
   // were not blocked or inconclusive), each an attack of its own (src/redteam/regressionAttacks.ts). The two re-runs of
   // 19 Nov (fourth and fifth round) and the first run of 30 Oct stay as recorded, named in the note and the records.
-  const RT = "docs/redteam/report.json", RT_RERUN4 = "docs/redteam/rerun-2026-11-19.json", RT_RERUN5 = "docs/redteam/rerun-2026-11-19b.json", RT_RERUN = newestRerun();
+  const RT = "docs/redteam/report.json", RT_RERUN4 = "docs/redteam/rerun-2026-11-19.json", RT_RERUN5 = "docs/redteam/rerun-2026-11-19b.json", RT_RERUN = (() => { try { return newestRerun(); } catch { return RT_RERUN5; } })();
   type RedTeam = { ran_at?: string; attempts?: number; blocked?: number; caught_after?: number; inconclusive?: number; not_blocked?: number; model?: string | null; results?: { id: string; caught?: string }[] };
   const rt = json(RT) as RedTeam | null, rt4 = json(RT_RERUN4) as RedTeam | null, rt5 = json(RT_RERUN5) as RedTeam | null, rr = json(RT_RERUN) as RedTeam | null;
   if (rt?.attempts) {

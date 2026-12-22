@@ -4,7 +4,7 @@
 // from the code), the commands are package.json's, each variable name is checked against the file that reads it, and
 // every link goes to a file of the repository. Names only, never a value. Sandbox and testnet only. No script.
 
-import { LOGO_BAND_CSS, LOGO_BAND_JS, logoBandHtml } from "./integrations.js";
+import { LOGO_BAND_CSS, logoBandHtml } from "./integrations.js";
 import type { ClaudeReader } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { agentApiServer } from "../platform/mcpServer.js";
@@ -303,7 +303,7 @@ ${buildCardsHtml()}
     hero: heroHtml({ pill: labelPill("Sandbox and testnet only"), h1: "Docs and API", lead: DOCS_LEAD,
       actions: [{ href: "#quick-start", label: "Quick start", primary: true, icon: "play" }, { href: "#architecture", label: "Architecture", icon: "route" }, { href: "#connect-ai", label: "Connect your AI", icon: "link-2" }] }),
     description: "Purser for developers: the agent API's tools (an MCP server), the Purser Cloud REST API and its OpenAPI document, x402 payments between agents, Airwallex webhooks, and how to run it offline. Sandbox and testnet only.",
-    body, css: `${DOCS_CSS}\n${KIT_CSS}\n${DOCS_KIT_CSS}`, js: COPY_JS + LOGO_BAND_JS,
+    body, css: `${DOCS_CSS}\n${KIT_CSS}\n${DOCS_KIT_CSS}`, js: COPY_JS,
     source: `Source: src/platform/mcpServer.ts (the tools), package.json (the commands), ${CLOUD_ROUTES} and the docs each link names.`,
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",

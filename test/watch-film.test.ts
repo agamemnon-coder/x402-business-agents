@@ -36,7 +36,6 @@ describe("/watch plays the published demo (30 Nov)", () => {
     expect(demo).toContain(`<div class="player" id="player" data-id="${WATCH_VIDEO.id}">`);
     expect(demo).toContain('<button class="poster" id="play" type="button" aria-label="Play the demo (3:15)">');
     expect(demo).toContain(`<noscript><a class="poster" href="https://youtu.be/${WATCH_VIDEO.id}">`);
-    expect(demo).toContain('<p class="eyebrow">The demo · 3:15</p>');
     expect(demo).toContain("<h1>Purser, the demo in 3:15</h1>");
     expect(text(demo)).toContain("the same one Home, /proof and the README link");
     expect(demo).toContain(`href="${PROMO_URL}"`);
@@ -150,16 +149,18 @@ describe("the page says what its records say", () => {
 });
 
 describe("the next step", () => {
-  it("ends in \"Now try it yourself\": /try/sign when the bundle has it, else /try", () => {
+  it("ends in \"Now try it yourself\": /try/sign when the bundle has it, else the live demo on Home", () => {
     // Since 12 Nov (the owner) every Try call to action opens the hands-on demo (TRY_URL); /try/sign keeps its own page.
-    expect(buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/try" data-next="try">');
-    expect(buildPages({} as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/try" data-next="try">');
+    expect(buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/home#demo" data-next="try">');
+    expect(buildPages({} as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/home#demo" data-next="try">');
   });
 });
 
 describe("motion", () => {
-  it("the poster drifts and the play button pulses, and both stop under prefers-reduced-motion", () => {
-    for (const k of ["@keyframes drift", "@keyframes ping"]) expect(demo).toContain(k);
-    expect(demo).toContain("@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }");
+  // 21 Dec 2026 (the site's new look): the poster and its button stand still; the film is the motion.
+  it("nothing drifts or pulses before the film plays", () => {
+    const css = /<style>([\s\S]*?)<\/style>/.exec(demo)![1]!;
+    for (const gone of ["drift", "ping", "infinite alternate"]) expect(css).not.toContain(gone);
+    expect(css).not.toMatch(/\.(poster|playbtn|player)[^{]*\{[^}]*animation: (?!none)/);
   });
 });

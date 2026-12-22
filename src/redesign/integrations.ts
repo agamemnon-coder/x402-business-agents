@@ -76,7 +76,7 @@ export function logoBandHtml(o: { note?: boolean; label?: string } = {}): string
 }
 
 export const LOGO_BAND_CSS = `
-/* The integrations band: white tiles in both themes (each mark as on file), drifting on a loop. */
+/* The integrations band: white tiles in both themes (each mark as on file), one still list, wrapped and centred. */
 .lband { margin: 0; min-width: 0; max-width: 100%; }
 .lband .lb-h { margin: 0 0 14px; text-align: center; font-size: 14px; font-weight: 600; color: var(--faint); }
 .lb-view { position: relative; overflow: hidden; }
@@ -89,21 +89,7 @@ export const LOGO_BAND_CSS = `
 .lb-note { margin: 16px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
 .lb-note a { color: var(--text); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .lb-note a:hover { text-decoration: underline; }
-/* As served: one still list, wrapped and centred. With the script's copy (and no wish for less motion) it drifts. */
-.lband:not(.loop) .lb-view { -webkit-mask-image: none; mask-image: none; }
-.lband:not(.loop) .lb-track { width: auto; } .lband:not(.loop) .lb-row { flex-wrap: wrap; justify-content: center; row-gap: 10px; }
+.lb-track { width: auto; } .lb-row { flex-wrap: wrap; justify-content: center; row-gap: 10px; }
 
 @media (max-width: 640px) { .lb-i { height: 44px; padding: 0 14px; font-size: 14px; border-radius: 12px; } .lb-i img { height: 19px; } .lb-i.wm img { height: 17px; } .lb-row { gap: 10px; } }
 `;
-
-/** The band's loop: a second copy of the list, hidden from screen readers and with empty alts, only without a wish for less motion. */
-export const LOGO_BAND_JS = `
-(function () {
-  if (!window.matchMedia || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  [].forEach.call(document.querySelectorAll(".lband"), function (band) {
-    var row = band.querySelector(".lb-row"); if (!row) return;
-    var dup = row.cloneNode(true); dup.classList.add("lb-dup"); dup.setAttribute("aria-hidden", "true");
-    [].forEach.call(dup.querySelectorAll("img"), function (i) { i.alt = ""; });
-    row.parentNode.appendChild(dup); band.classList.add("loop");
-  });
-})();`;

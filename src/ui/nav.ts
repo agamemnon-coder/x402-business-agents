@@ -32,7 +32,7 @@ const MARK = '<span class="mark"><svg viewBox="0 0 24 24" width="16" height="16"
 export const TOP_CSS = `header.top { position: relative; z-index: 50; display: flex; align-items: center; flex-wrap: nowrap; gap: 12px 28px; min-height: 72px; height: auto; padding: 0 max(32px, calc((100% - 1200px) / 2 + 32px)) !important; background: var(--bg, var(--surface, #fff)); border: 0; }
 header.top .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 650 21px/1 "Mona Sans", Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--text, #17181b); text-decoration: none; white-space: nowrap; }
 header.top .brand .mark { width: 30px; height: 30px; border-radius: 9px; background: var(--text, #17181b); color: var(--bg, #fff); display: inline-grid; place-items: center; flex: none; }
-header.top .brand .mark svg { width: 20px; height: 20px; }
+header.top .brand .mark svg { width: 16px; height: 16px; }
 @media (max-width: 860px) { header.top { min-height: 64px; padding: 0 18px !important; gap: 8px 12px; } }
 @media (max-width: 560px) { header.top button.real { min-height: 44px; } header.top .pnav-pilot { display: none; } header.top > :last-child { margin-left: auto; } }`;
 

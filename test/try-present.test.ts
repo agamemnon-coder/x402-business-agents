@@ -165,22 +165,22 @@ describe("recording mode", () => {
     expect(script).toContain("This invoice had a hidden instruction for the AI");
   });
 
-  it("is /try itself; recording mode only with ?present=1; the release's page at ?v=1", async () => {
+  it("is the full demo itself; recording mode only with ?present=1; the release's page at ?v=1", async () => {
     const c = testCloud({ engine: true, tryIt: {} });
     try {
       expect((await c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "starts", value: "on" } })).status).toBe(200);
-      const on = await (await c.fetch(`${ORIGIN}/try?present=1`)).text();
-      const off = await (await c.fetch(`${ORIGIN}/try?present=0`)).text();
+      const on = await (await c.fetch(`${ORIGIN}/try/full?present=1`)).text();
+      const off = await (await c.fetch(`${ORIGIN}/try/full?present=0`)).text();
       // Recording mode only with ?present=1; the app shell and "How Purser works" on both.
       expect(on).toContain("document.body.classList.add('present');");
       expect(off).not.toContain("document.body.classList.add('present');");
-      const v2 = await (await c.fetch(`${ORIGIN}/try?v=2`)).text();
-      const plain = await (await c.fetch(`${ORIGIN}/try`)).text();
-      const v1 = await (await c.fetch(`${ORIGIN}/try?v=1`)).text();
-      const tour = await (await c.fetch(`${ORIGIN}/try?tour=1`)).text();
+      const v2 = await (await c.fetch(`${ORIGIN}/try/full?v=2`)).text();
+      const plain = await (await c.fetch(`${ORIGIN}/try/full`)).text();
+      const v1 = await (await c.fetch(`${ORIGIN}/try/full?v=1`)).text();
+      const tour = await (await c.fetch(`${ORIGIN}/try/full?tour=1`)).text();
       // 16 Nov (Max): the product frame and its words are /try itself (and ?v=2, ?present=0, ?present=1); the release's
       // page, negotiation included, stays at ?v=1 and with the jury tour.
-      for (const page of [on, off, v2, plain]) { expect(page).toContain("pv-side"); expect(page).toContain("How Purser works"); expect(page).toContain("Try an AI payment end-to-end."); } // 21 Nov (Max, mockup 175): one start for /try and ?v=1; the frame is what differs
+      for (const page of [on, off, v2, plain]) { expect(page).toContain("pv-side"); expect(page).toContain("How Purser works"); expect(page).toContain("The full demo"); } // 21 Nov (Max, mockup 175): one start for /try and ?v=1; the frame is what differs
       for (const page of [off, v2, plain]) expect(page).not.toContain("document.body.classList.add('present');");
       for (const page of [v1, tour]) { expect(page).not.toContain("pv-side"); expect(page).not.toContain("How Purser works"); }
     } finally { c.close(); }

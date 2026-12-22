@@ -1,6 +1,7 @@
 import { withSeo } from "../src/redesign/seoHead.js";
 import { SEO_PAGES } from "../src/lib/seo.js";
 import { altaLabel } from "../src/ui/formerly.js";
+import { TRY_FULL_PATH } from "../src/lib/tryRedirect.js";
 // /runs and /agents/<id> (competitor gap list, 10 Nov): every live run in one list with its ids, checks and records,
 // and one page per Kit 11 agent, every figure read from the records. docs/runs/README.md is the same list, generated.
 import { countOf } from "../src/redesign/ui.js";
@@ -177,7 +178,11 @@ describe("/runs", () => {
         }
         const u = new URL(href, "https://kit11.example/runs");
         expect(u.origin, href).toBe("https://kit11.example");
-        expect(get(u.pathname + u.search)?.status, href).toBe(200);
+        if (u.pathname === TRY_FULL_PATH) continue; // 21 Dec 2026: Purser Cloud's page, passed on by the site's Worker
+        const res = get(u.pathname + u.search);
+        // 21 Dec 2026: the header's button is /pilot, which the site answers or sends to /business's form.
+        if (u.pathname === "/pilot" && res?.status === 301) { expect(res.headers.get("location")).toMatch(/^(https:\/\/[^/]+)?\/business#pilot$/); continue; }
+        expect(res?.status, href).toBe(200);
       }
     };
     check(pages.runs!);

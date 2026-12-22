@@ -32,6 +32,7 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(MENU_CSS)).toBe(snap.menuCssSha256);
     // 21 Dec 2026 (the owner's second design): every hash taken afresh, on the new header, menu, tokens and footer. A change
     // of any of them renews the fixture with its reason here; the reasons of November and December are in git.
+    // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
   });
 });

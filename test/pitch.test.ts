@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import jsQRModule from "jsqr";
 import { describe, expect, it } from "vitest";
-import { DIFFERENTIATORS, IDEA, PROOF_SENTENCES } from "../src/config/brand.js";
+import { DIFFERENTIATORS, HERO, IDEA, PROOF_SENTENCES } from "../src/config/brand.js";
 import { faceIdDecisions, loadRecord, payments, split, stopStory, stopsLine, timings } from "../src/redesign/run.js";
 import { CORE_LINE, METAL_LINE, QR_URL, REFUSAL_LINE, RULE_LINE, T0_SHORT, T0_STATUS, TWO_LOCKS_LINE, deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
@@ -357,10 +357,12 @@ describe("the QR code to /try/sign", () => {
 });
 
 describe("the hook (Max, 5 November): \"So who signs off?\"", () => {
-  it("says the same hook everywhere, and nowhere the old pen", () => {
+  it("says the same hook everywhere, and the pen only in the site's one headline", () => {
     const film = ["src/film/premiere.ts", "src/film/premiere.html", "src/film/premiereScript.ts", "src/film/film.html", "src/film/script.ts", "docs/video/narrator-script.md", "docs/video/script.md", "docs/video/subtitles-v5.srt"].map(read).join("\n");
     for (const [name, text] of [...Object.entries(SOURCES), ["film", film], ["live", read("src/live/timeline.ts")]] as const) {
-      expect({ name, pen: /holds? the pen|keeps the pen/i.test(text) }).toEqual({ name, pen: false });
+      // 21 Dec 2026 (the owner): "AI pays your invoices. You hold the pen." is the site's headline (HERO, one constant); the
+      // deck, the film and the pitch keep the words they were given with.
+      expect({ name, pen: /holds? the pen|keeps the pen/i.test(text.replaceAll(HERO, "")) }).toEqual({ name, pen: false });
     }
     // The site's wording since the jury review of 7 Nov (#21); the film keeps its own ("can now").
     expect(TEXT.deck).toContain("AI agents are starting to spend money. So who signs off?");

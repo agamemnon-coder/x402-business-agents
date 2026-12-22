@@ -9,20 +9,20 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("legible small print", () => {
-  it("/proof: each stage's line is near body contrast and 14.5 px", () => {
+  it("/proof: each stage's line is near body contrast and at least 14 px", () => {
     const css = /<style>([\s\S]*?)<\/style>/.exec(proofPage())![1]!;
     const rule = /\.ps-line \{([^}]*)\}/.exec(css)![1]!;
-    expect(rule).toMatch(/font-size: 14\.5px/);
+    expect(Number(/font-size: ([\d.]+)px/.exec(rule)![1])).toBeGreaterThanOrEqual(14); // 21 Dec 2026: the site's sizes are whole; nothing under 14 px
     expect(rule).toMatch(/color: color-mix\(in srgb, var\(--text\) 8\d%, var\(--bg\)\)/);
   });
 
-  it("/ask: the disclaimer under the box is 13 px in --muted, never --faint", () => {
+  it("/ask: the disclaimer under the box is at least 14 px in --muted, never --faint", () => {
     const src = read("cloud/src/ask/page.ts");
     const foots = [...src.matchAll(/\.foot\{([^}]*)\}/g)].map((m) => m[1]!);
     expect(foots.length).toBeGreaterThan(0);
     for (const f of foots) {
-      expect(f).toContain("color:var(--muted)");
-      expect(Number(/font-size:([\d.]+)px/.exec(f)![1])).toBeGreaterThanOrEqual(13);
+      expect(f).toMatch(/color:\s*var\(--muted\)/);
+      expect(Number(/font-size:\s*([\d.]+)px/.exec(f)![1])).toBeGreaterThanOrEqual(14);
     }
   });
 
