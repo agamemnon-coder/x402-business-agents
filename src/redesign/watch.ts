@@ -26,17 +26,17 @@ const CSS = `/* The way on from the replay: try it yourself. */
 .seg button { border: 0; background: none; font: 600 16px/1 var(--font); color: var(--muted); padding: 11px 14px; border-radius: 999px; cursor: pointer; min-width: 44px; }
 .seg button.on { background: var(--surface); color: var(--text); }
 .progress { position: relative; height: 6px; border-radius: 6px; background: var(--sunken); margin-top: 14px; }
-.progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--muted); width: 0; transition: width .4s; }
+.progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--muted); width: 100%; transform: scaleX(0); transform-origin: 0 50%; transition: transform var(--dur-2) var(--ease); }
 .progress em { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text); opacity: .5; }
 .count { font-size: 16px; color: var(--faint); font-variant-numeric: tabular-nums; margin-left: auto; }
 .logp { padding: 6px 0; max-height: 700px; overflow: auto; }
 /* Every step, with its tools and ids, is a fold: closed until asked for. */
 .logp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 18px; color: var(--faint); border-radius: var(--r); }
 .logp > summary::-webkit-details-marker { display: none; }
-.logp > summary .i { transition: transform .2s; } .logp[open] > summary .i { transform: rotate(180deg); }
+.logp > summary .i { transition: transform var(--dur) var(--ease); } .logp[open] > summary .i { transform: rotate(180deg); }
 .logp h2 { font-size: 16px; font-weight: 600; color: var(--faint); }
 ol.log { list-style: none; margin: 0; padding: 0 10px 10px; display: grid; gap: 4px; }
-ol.log li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 10px 8px; border-radius: 14px; animation: in .35s ease-out; }
+ol.log li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 10px 8px; border-radius: 14px; animation: in var(--dur-2) var(--ease); }
 ol.log li:first-child { background: var(--sunken); }
 @keyframes in { from { opacity: 0; transform: translateY(-6px); } }
 ol.log .av { width: 36px; height: 36px; font-size: 14px; }
@@ -183,7 +183,7 @@ const JS = `
   }
   function sceneOf(k) { var s = 0; SC.forEach(function (x) { if (k >= x.start) s = x.n; }); return s; }
   function mark() {
-    bar.style.width = (i / ev.length * 100) + "%";
+    bar.style.transform = "scaleX(" + (i / ev.length * 100) / 100 + ")";
     count.textContent = "step " + i + " of " + ev.length;
     var s = sceneOf(Math.max(0, i - 1));
     document.querySelectorAll("#chapters button").forEach(function (b) { b.classList.toggle("on", +b.getAttribute("data-n") === s); });

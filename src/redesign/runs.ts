@@ -928,7 +928,7 @@ ${FILTER_CSS}
 .runsp .cp:hover { color: var(--text); } .runsp .cp.ok { color: var(--ok); }
 .runsp summary { list-style: none; cursor: pointer; } .runsp summary::-webkit-details-marker { display: none; }
 .runsp summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
-.runsp summary .i { flex: none; transition: transform .15s; } .runsp details[open] > summary .i { transform: rotate(180deg); }
+.runsp summary .i { flex: none; transition: transform var(--dur) var(--ease); } .runsp details[open] > summary .i { transform: rotate(180deg); }
 .runsp details.more > summary { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 2px; min-height: 44px; padding-left: 10px; color: var(--muted); font: 600 14px/1.2 var(--font); white-space: nowrap; }
 .runsp .fold { font-size: 14px; line-height: 1.5; padding: 0 0 10px; }
 .runsp .fold p { margin: 4px 0; } .runsp .q { color: var(--muted); font-size: 14px; }

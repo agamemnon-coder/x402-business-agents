@@ -126,7 +126,7 @@ ${HEADER_CSS}
 .st-world .tag { flex: none; }
 .st-world .txt { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-top: 2px; }
 .st-agents { grid-area: agents; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.ag { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 10px 4px; border-radius: 16px; transition: background .3s, transform .3s; }
+.ag { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 10px 4px; border-radius: 16px; transition: background var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
 .ag .nm { font-weight: 600; font-size: 16px; line-height: 1.2; }
 .ag.on { background: var(--sunken); transform: translateY(-2px); }
 /* The agents not speaking step back: the avatar fades, the words turn grey but stay readable (contrast 4.5:1 or more). */
@@ -134,7 +134,7 @@ ${HEADER_CSS}
 .stage.focus .ag:not(.on) .nm { color: var(--muted); }
 .stage.focus .ag:not(.on) .model { color: var(--muted); background: var(--sunken); }
 .st-bubble { grid-area: bubble; position: relative; min-height: 104px; background: var(--sunken); border-radius: 16px; padding: 12px 14px; font-size: 16px; line-height: 1.45; --cx: 50%; }
-.st-bubble::before { content: ""; position: absolute; top: -8px; left: calc(var(--cx) - 8px); border: 8px solid transparent; border-top: 0; border-bottom-color: var(--sunken); transition: left .35s, opacity .2s; }
+.st-bubble::before { content: ""; position: absolute; top: -8px; left: -8px; width: 100%; height: 8px; background: var(--sunken); clip-path: polygon(8px 0, 16px 100%, 0 100%); transform: translateX(var(--cx)); transition: transform var(--dur-2) var(--ease), opacity var(--dur) var(--ease); }
 .st-bubble.noone::before { opacity: 0; }
 .st-bubble .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .st-bubble .say { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -165,7 +165,7 @@ ${HEADER_CSS}
 .coin.bad { background: var(--bad) !important; color: var(--on-bad) !important; }
 .lane.past .coin.bad { background: var(--bad-soft) !important; color: var(--bad) !important; }
 .coin.ghost { background: var(--surface) !important; color: var(--muted) !important; }
-.wall { position: absolute; top: -5px; bottom: -5px; left: 58%; width: 5px; border-radius: 4px; background: var(--bad); opacity: 0; transition: opacity .2s; }
+.wall { position: absolute; top: -5px; bottom: -5px; left: 58%; width: 5px; border-radius: 4px; background: var(--bad); opacity: 0; transition: opacity var(--dur) var(--ease); }
 .wall.on { opacity: 1; }
 /* One pill style everywhere: rounded, 14 px, a soft ground and its own colour. */
 .pill, .model, .tool, .verdict, .tag, .sig { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 var(--font); padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
@@ -178,9 +178,9 @@ ${HEADER_CSS}
 a.verdict:hover { text-decoration: underline; }
 .st-world.shield .tag { background: var(--ok-soft); color: var(--ok); }
 /* The CFO's phone: a light frame that lights only for its own step. */
-.st-phone { grid-area: phone; align-self: end; justify-self: end; width: 128px; min-height: 212px; border-radius: 26px; border: 2px solid var(--border); background: var(--surface); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 20px 8px 12px; transition: border-color .3s, background .3s; }
+.st-phone { grid-area: phone; align-self: end; justify-self: end; width: 128px; min-height: 212px; border-radius: 26px; border: 2px solid var(--border); background: var(--surface); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 20px 8px 12px; transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease); }
 .st-phone::before { content: ""; position: absolute; top: 8px; width: 30px; height: 5px; border-radius: 5px; background: var(--border); }
-.st-phone .fid { color: var(--faint); transition: color .3s; }
+.st-phone .fid { color: var(--faint); transition: color var(--dur-2) var(--ease); }
 .st-phone b { font-size: 16px; line-height: 1.2; }
 .st-phone small { font-size: 14px; color: var(--muted); line-height: 1.25; }
 .st-phone .sig { display: none; background: var(--accent-soft); color: var(--accent); white-space: normal; text-align: center; justify-content: center; }
@@ -200,7 +200,7 @@ a.verdict:hover { text-decoration: underline; }
   .lane .verdict { order: 4; margin-left: 0; max-width: 100%; white-space: normal; overflow: visible; }
 }
 /* Number tile. */
-.tile { display: flex; flex-direction: column; gap: 4px; padding: 22px; text-decoration: none; transition: transform .2s, border-color .2s; }
+.tile { display: flex; flex-direction: column; gap: 4px; padding: 22px; text-decoration: none; transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .tile:hover { border-color: var(--accent); }
 .tile .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .tile .l { color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.3; }

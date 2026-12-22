@@ -40,7 +40,7 @@ export const PREMIUM_TOKENS = String.raw`:root {
   --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
   --r-sm:12px; --r:18px; --r-lg:18px; --gut:18px;
   --s1:8px; --s2:16px; --s3:24px; --s4:40px; --s5:64px; --s6:96px;
-  --ease:ease-out; --dur:.16s;
+  --ease:cubic-bezier(.2,.7,.2,1); --ease-2:cubic-bezier(.45,0,.2,1); --dur:.16s; --dur-2:.36s; --dur-3:.7s;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {${DARK}

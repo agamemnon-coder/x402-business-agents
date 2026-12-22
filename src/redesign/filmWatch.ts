@@ -35,7 +35,7 @@ button.poster, a.poster { cursor: pointer; }
 .poster::after { content: ""; position: absolute; inset: 0; background: none; }
 
 .poster .over { position: absolute; z-index: 1; right: clamp(12px, 3vw, 36px); bottom: clamp(12px, 3vw, 32px); }
-.pb { position: absolute; z-index: 1; left: 50%; top: 50%; width: clamp(64px, 9vw, 104px); height: clamp(64px, 9vw, 104px); transform: translate(-50%, -50%); border-radius: 50%; background: #eef1f6; color: #0a0c11; display: grid; place-items: center; transition: transform .25s ease; }
+.pb { position: absolute; z-index: 1; left: 50%; top: 50%; width: clamp(64px, 9vw, 104px); height: clamp(64px, 9vw, 104px); transform: translate(-50%, -50%); border-radius: 50%; background: #eef1f6; color: #0a0c11; display: grid; place-items: center; transition: transform var(--dur) var(--ease); }
 .pb .i { width: 40%; height: 40%; margin-left: 6%; }
 .pb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(238,241,246,.6); }
 
@@ -44,7 +44,7 @@ ul.labels { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 26px; mar
 ul.labels li { font: 600 14px/1 var(--font); color: var(--night-soft); }
 /* The runs behind it, each with its record. */
 ul.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
-ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color .2s ease, transform .2s ease; }
+ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--track); }
 ul.runs .rl { display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--font); }
 ul.runs .rl .i { color: var(--ok); }

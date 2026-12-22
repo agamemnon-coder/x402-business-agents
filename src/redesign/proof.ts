@@ -82,7 +82,7 @@ details.deep section.band { padding: 8px 0 20px; border-top: 0; } details.deep s
 .split { margin: 0 0 14px; font-size: 24px; font-weight: 600; max-width: 46em; }
 .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 900px) { .nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.num { padding: 14px 16px; text-decoration: none; display: flex; flex-direction: column; gap: 2px; transition: border-color .2s; }
+.num { padding: 14px 16px; text-decoration: none; display: flex; flex-direction: column; gap: 2px; transition: border-color var(--dur) var(--ease); }
 .num:hover { border-color: var(--track); }
 .num .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .num .l { font-size: 16px; font-weight: 600; color: var(--muted); line-height: 1.3; }
@@ -446,10 +446,10 @@ export function stopBreakdown(st: StopStory): { value: number; label: string }[]
 const POLISH = `
 .runline .pill.run { background: color-mix(in srgb, var(--awx) 12%, var(--surface)); color: var(--text); border: 1px solid color-mix(in srgb, var(--awx) 40%, var(--border)); font-weight: 600; }
 .runline .pill.run .i { color: var(--awx); }
-.nums .num { position: relative; overflow: hidden; border-radius: 18px; background: var(--card); transition: border-color .2s ease-out, transform .2s ease-out; }
+.nums .num { position: relative; overflow: hidden; border-radius: 18px; background: var(--card); transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .nums .num::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--text); opacity: .7; }
 .nums .num.claude::before { background: var(--claude); } .nums .num.code::before { background: var(--metal); } .nums .num.awx::before { background: var(--awx); } .nums .num.stop::before { background: var(--bad); }
-.partners .pcard { transition: border-color .2s ease-out, transform .2s ease-out; }
+.partners .pcard { transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .partners .pcard:hover { border-color: var(--track); }
 .facts .fact { border: 1px solid var(--border); }
 details.deep > summary { padding: 0 4px; border-radius: 12px; }

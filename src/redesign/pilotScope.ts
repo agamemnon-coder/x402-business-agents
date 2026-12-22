@@ -155,7 +155,7 @@ ul.ps-sc li{display: flex;align-items: center;gap: 12px;padding: 14px 16px;borde
 .ps label{display: grid;gap: 6px;font-size: 14px;color: var(--muted);min-width: 0;}
 .ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width: 100%;box-sizing: border-box;min-width: 0;background: var(--sunken);border: 1px solid var(--border);border-radius: 10px;color: var(--text);padding: 10px 12px;font: inherit;font-size: 14px;}
 .ps input:focus,.ps select:focus,.ps textarea:focus{outline: none;border-color: color-mix(in srgb,var(--accent,var(--muted)) 60%,transparent);}
-.ps .ps-c{display: grid;grid-template-columns: 18px 1fr;gap: 12px;align-items: center;padding: 10px 12px;border: 1px solid var(--border);border-radius: 10px;color: var(--text);font-size: 14px;cursor: pointer;transition: border-color .15s,background .15s;}
+.ps .ps-c{display: grid;grid-template-columns: 18px 1fr;gap: 12px;align-items: center;padding: 10px 12px;border: 1px solid var(--border);border-radius: 10px;color: var(--text);font-size: 14px;cursor: pointer;transition: border-color var(--dur) var(--ease),background var(--dur) var(--ease);}
 .ps .ps-c:hover{border-color: color-mix(in srgb,var(--accent,var(--muted)) 35%,var(--border));}
 .ps .ps-c:has(input:checked){border-color: color-mix(in srgb,var(--accent,var(--muted)) 55%,transparent);background: color-mix(in srgb,var(--accent,var(--muted)) 8%,transparent);}
 .ps .ps-c input{width: 16px;height: 16px;margin: 0;accent-color: var(--accent,#3fd0bf);}

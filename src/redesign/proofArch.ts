@@ -102,7 +102,7 @@ main.proofp { padding-top: 0; }
 ul.pstats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 ul.pstats a { display: flex; align-items: center; gap: 16px; min-height: 44px; height: 100%; padding: 18px 20px; border: 1px solid var(--glass-line, var(--border)); border-radius: 18px;
   background: var(--card);
-  color: inherit; text-decoration: none; transition: border-color .2s, transform .2s; }
+  color: inherit; text-decoration: none; transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 ul.pstats a:hover, ul.pstats a:focus-visible { border-color: var(--track); }
 .pst-ic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--accent-soft); color: var(--text); }
 .pst-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

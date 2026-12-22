@@ -257,7 +257,7 @@ details.fa-more[open] { padding-bottom: 18px; }
 .fa-q { border-top: 1px solid var(--line); } .fa-q:first-child { border-top: 0; }
 .fa-q summary { cursor: pointer; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; color: var(--text); list-style: none; }
 .fa-q summary::-webkit-details-marker { display: none; }
-.fa-q summary svg { flex: none; color: var(--muted); transition: transform .2s; } .fa-q[open] summary svg { transform: rotate(180deg); }
+.fa-q summary svg { flex: none; color: var(--muted); transition: transform var(--dur) var(--ease); } .fa-q[open] summary svg { transform: rotate(180deg); }
 .fa-q p { margin: 0 0 14px; color: var(--muted); line-height: 1.6; max-width: 62em; }`;
   const jsonLd = [
     organizationLd(site),
