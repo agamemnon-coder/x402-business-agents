@@ -13,15 +13,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { FakePayeeNames, type PayeeNameVerifier } from "../src/airwallex/payeeName.js";
+import { useDocStore } from "../src/ap/docStore.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
-import { askPayeeBankAgain, runVop, vopBeforePaying, vopHold, vopProviderFromNames, vopRefusal, VOP_KEY, VOP_NOT_POSSIBLE_KEY, type VopProvider } from "../src/policy/vop.js";
+import { askPayeeBankAgain, runVop, vopBeforePaying, vopFromAirwallex, vopHold, vopProviderFromNames, vopRefusal, VOP_KEY, VOP_NOT_POSSIBLE_KEY, type VopProvider } from "../src/policy/vop.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -369,6 +372,74 @@ describe("\"allow\" passes only the bank's real \"cannot verify\" (seventh revie
     set(db, VOP_NOT_POSSIBLE_KEY, "hold", T0);
     const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string };
     expect(vopHold(db, p, at(3))).toMatch(/verification check not possible/);
+  });
+});
+
+describe("eighth review: odd rows and answers", () => {
+  const filedFirst = (db: DB) => {
+    const id = nextProposalId(db);
+    const terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "900.00", currency: "EUR", vendor: VENDOR, beneficiary_name: VENDOR, beneficiary_id: "ben_btx" } as Terms;
+    createProposal(db, { terms, createdBy: "treasury" }, at(1));
+    return { id, row: db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string } };
+  };
+  const insert = (db: DB, r: { id: string; result: string; reason: string | null; provider?: string; min: number }) => {
+    db.exec("CREATE TABLE IF NOT EXISTS vop_checks (check_id TEXT PRIMARY KEY, vendor TEXT NOT NULL, account_sha256 TEXT NOT NULL, account_last4 TEXT NOT NULL, result TEXT NOT NULL, matched_name TEXT, reason TEXT, provider TEXT NOT NULL, provider_ref TEXT NOT NULL, checked_by TEXT NOT NULL, checked_at TEXT NOT NULL)");
+    db.prepare("INSERT INTO vop_checks (check_id, vendor, account_sha256, account_last4, result, matched_name, reason, provider, provider_ref, checked_by, checked_at) VALUES (?, ?, ?, '0101', ?, NULL, ?, ?, 'r', 'treasury', ?)")
+      .run(r.id, VENDOR, ibanSha(IBAN), r.result, r.reason, r.provider ?? "airwallex", at(r.min).toISOString());
+  };
+
+  it("1: a no match with an odd reason is never taken for a row where the bank was not asked: the guard refuses it", () => {
+    for (const reason of ["EXTERNAL_SERVICE_UNAVAILABLE", "BANK_NOT_ASKED"]) {
+      const db = ledger();
+      const id = signedPayment(db);
+      insert(db, { id: "V-0001", result: "no_match", reason, min: 2 });
+      expect(() => beginExecution(db, id, () => {}, at(3)), reason).toThrow(/answered no match \(V-0001/);
+    }
+  });
+
+  it("2: \"cannot verify\" only from the answer's own code, never against a name result", async () => {
+    expect(vopFromAirwallex({ code: "VERIFIED", match: "CANNOT_VERIFY", resolvedName: null, resolvedBank: null }, "r")).toMatchObject({ result: "not_possible" });
+    expect(vopFromAirwallex({ code: "VERIFIED", match: "CANNOT_VERIFY", resolvedName: null, resolvedBank: null }, "r").reason).not.toBe("CANNOT_VERIFY");
+    expect(vopFromAirwallex({ code: "CANNOT_VERIFY", match: "NOT_MATCHED", resolvedName: null, resolvedBank: null }, "r")).toMatchObject({ result: "no_match" });
+    expect(vopFromAirwallex({ code: "CANNOT_VERIFY", match: "FULL_MATCH", resolvedName: null, resolvedBank: null }, "r").reason).not.toBe("CANNOT_VERIFY");
+    // Both hold under "allow".
+    for (const c of [{ code: "VERIFIED", match: "CANNOT_VERIFY" }, { code: "CANNOT_VERIFY", match: "NOT_MATCHED" }]) {
+      const db = ledger();
+      set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+      const { id, row: p } = filedFirst(db);
+      await vopBeforePaying(db, vopProviderFromNames({ source: "airwallex", verifyAccount: async () => ({ ...c, resolvedName: null, resolvedBank: null }) }), { proposalId: id, iban: IBAN }, "treasury", at(2));
+      expect(vopHold(db, p, at(3)), `${c.code} ${c.match}`).toMatch(/Verification of Payee/);
+    }
+  });
+
+  it("3: old rows under \"allow\" (reason null, or VERIFIED) are held", () => {
+    for (const reason of [null, "VERIFIED"]) {
+      const db = ledger();
+      set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+      const { row: p } = filedFirst(db);
+      insert(db, { id: "V-0001", result: "not_possible", reason, min: 2 });
+      expect(vopHold(db, p, at(3)), String(reason)).toMatch(/no usable answer from the payee's bank/);
+    }
+  });
+
+  it("4: EXTERNAL_SERVICE_UNAVAILABLE is said as the payee's bank service not answering: try again later", async () => {
+    const db = ledger();
+    const { id, row: p } = filedFirst(db);
+    await vopBeforePaying(db, vopProviderFromNames({ source: "airwallex", verifyAccount: async () => ({ code: "EXTERNAL_SERVICE_UNAVAILABLE", match: null, resolvedName: null, resolvedBank: null }) }), { proposalId: id, iban: IBAN }, "treasury", at(2));
+    expect(vopHold(db, p, at(3))).toMatch(/the payee's bank service did not answer \(V-0001\): try again later/);
+  });
+
+  it("4: the ask-again route says the payee's bank service did not answer, try again later; nothing changed", async () => {
+    const db = openDb(":memory:");
+    useDocStore(db, { put: (sha) => `mem:${sha}`, get: () => Buffer.alloc(0) });
+    const bank = standInBank({ load: () => null, save: () => {} });
+    const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "x.invalid", origin: "https://x.invalid" }, company: { name: "Ask Co", lang: "en" }, vault: null, feed: null,
+      payeeVerifier: () => ({ source: "airwallex", verifyAccount: async () => ({ code: "EXTERNAL_SERVICE_UNAVAILABLE", match: null, resolvedName: null, resolvedBank: null }) }) });
+    await host.seed();
+    const ben = db.prepare("SELECT beneficiary_id FROM beneficiaries WHERE name = 'Bergtex Textil GmbH' AND status = 'ACTIVE'").get() as { beneficiary_id: string };
+    const r = await host.askPayeeBank({ person: "Test Owner", beneficiary_id: ben.beneficiary_id, iban: "DE89 3704 0044 0532 0130 00" });
+    expect(r).toMatchObject({ ok: false });
+    expect(r.ok ? "" : r.reason).toMatch(/the payee's bank service did not answer \(V-\d+\): try again later; nothing changed/);
   });
 });
 
