@@ -44,8 +44,12 @@ import { keptByHold, wipeTryCompany } from "./sweep.js";
 import { centsToAmount, PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS, pilotFiveOf, type PilotFiveRow } from "./pilotFiveCompany.js";
 
 export const PILOT_FIVE_SWITCH = "pilot_five";
-/** Starts (and resumes) per keyed address an hour, per person a UTC day, and for everyone a UTC day. */
-export const PILOT_FIVE_STARTS = { per_address_hour: 10, per_person_day: 5, per_day: 500 } as const;
+/**
+ * New trials per keyed address an hour, per person a UTC day, and for everyone a UTC day. Continuing one's own trial makes
+ * nothing, so it has a wider count of its own (22 Dec 2026: signing in five times locked a person out of a trial still
+ * running). asks_address_hour: every call of the start route, whatever it answers.
+ */
+export const PILOT_FIVE_STARTS = { per_address_hour: 10, per_person_day: 5, per_day: 500, resumes_person_day: 40, asks_address_hour: 60 } as const;
 /** A report's link ends with its trial: the trial's own end (7 days), or sooner when the visitor deletes it. */
 export const PILOT_FIVE_REPORT_DAYS = PILOT_FIVE_DAYS;
 /** The test copy's amount range: the compose path's (src/engine/tryWorld.ts checkCompose). */
@@ -187,11 +191,10 @@ export async function startPilotFive(a: {
   // Per keyed address first: every attempt counts, a good ticket or not (the address itself is never stored).
   const addr = await addressKey(sql, a.ip, now);
   const hour = Math.floor(now.getTime() / 3_600_000) * 3_600, day = Math.floor(now.getTime() / DAY_MS) * 86_400;
-  if ((await bump(sql, `pilot5-addr:${addr}`, hour, 1)) > PILOT_FIVE_STARTS.per_address_hour) throw new TryRefused(429, "limit", "Enough trials were started from this network in the last hour. Please try again in an hour.");
+  if ((await bump(sql, `pilot5-asks:${addr}`, hour, 1)) > PILOT_FIVE_STARTS.asks_address_hour) throw new TryRefused(429, "limit", "Too many tries from this network in the last hour. Please try again in an hour.");
   const t = await openPilotTicket(a.config.pilotTicketKey, body.ticket, now.getTime());
   if (!t) throw new TryRefused(401, "ticket", "Your sign-in has expired or couldn't be read. Please sign in again.");
   if (t.t !== undefined && !(typeof body.terms_accepted === "string" && sameString(body.terms_accepted, t.t))) throw new TryRefused(400, "terms", "Please accept the terms of the trial first.");
-  if ((await bump(sql, `pilot5-id:${t.idh}`, day, 1)) > PILOT_FIVE_STARTS.per_person_day) throw new TryRefused(429, "limit", "You started enough trials today. Please try again tomorrow.");
   // A ticket opens one start or one resume: its nonce is spent on the first that gets this far (money-path review, L1).
   const spend = async () => {
     if ((await bump(sql, `pilot5-ticket:${t.n}`, Math.floor(t.exp / 1000), 1)) > 1) throw new TryRefused(401, "ticket_used", "This sign-in was used already. Please sign in again.");
@@ -199,7 +202,9 @@ export async function startPilotFive(a: {
   const running = await runningFor(sql, t.idh, now);
   const visitorToken = randomToken(32);
   if (running) {
+    // The page asks first and offers to continue: that question counts as no start.
     if (!body.resume) throw new TryRefused(409, "pilot_exists", `You already have a trial running until ${running.expires_at.slice(0, 10)}. Continue it, or delete it first.`);
+    if ((await bump(sql, `pilot5-resume:${t.idh}`, day, 1)) > PILOT_FIVE_STARTS.resumes_person_day) throw new TryRefused(429, "limit", "You signed in to this trial very often today. Please try again tomorrow. It's still there.");
     // A trial that is not a sandbox (a start interrupted before its mode was written) is never continued: closed now,
     // so the sweep erases it and the person can start again (money-path review, M2).
     if (!(await companyMode(sql, running.tenant_id))?.sandbox) {
@@ -224,6 +229,8 @@ export async function startPilotFive(a: {
   if (!Number.isSafeInteger(body.limit_cents) || body.limit_cents < L.min_cents || body.limit_cents > L.max_cents || body.limit_cents % 100 !== 0) {
     throw new TryRefused(400, "limit_cents", `Pick a limit from ${euro(L.min_cents)} to ${euro(L.max_cents)}.`);
   }
+  if ((await bump(sql, `pilot5-addr:${addr}`, hour, 1)) > PILOT_FIVE_STARTS.per_address_hour) throw new TryRefused(429, "limit", "Enough trials were started from this network in the last hour. Please try again in an hour.");
+  if ((await bump(sql, `pilot5-id:${t.idh}`, day, 1)) > PILOT_FIVE_STARTS.per_person_day) throw new TryRefused(429, "limit", "You started enough trials today. Please try again tomorrow.");
   if ((await bump(sql, "pilot5-day", day, 1)) > PILOT_FIVE_STARTS.per_day) throw new TryRefused(429, "limit", "Today's trials are all taken. Please try again tomorrow.");
   await spend();
 
@@ -273,8 +280,10 @@ export interface PilotFiveInvoice {
 /**
  * signatures: what the signed payment carried, "passkey_and_pq" (Face ID and a post-quantum key, ML-DSA-87) or
  * "passkey" (Face ID alone: this device's passkey gives no PRF, so no post-quantum key could be bound); null unsigned.
+ * approved_by: "you" (the visitor's passkey signed these terms), "limit" (Purser's code approved it within the limit), null
+ * while nobody has. alone: paid, and approved within the limit.
  */
-export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null; account_ending: string | null; invoice_no: string }
+export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; approved_by: "you" | "limit" | null; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null; account_ending: string | null; invoice_no: string }
 export interface PilotFiveState {
   company: string; created_at: string; expires_at: string; limit: { currency: "EUR"; amount: string; cents: number };
   reader: { mode: "claude" | "parser"; used: number; allowance: number };
@@ -329,9 +338,10 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
     if (!s) continue;
     const pid = s.proposal?.id ?? null;
     const t = pid ? await engine.terms(pid) : null;
-    standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved, account_ending: s.account_ending ?? null, invoice_no: s.invoice_no,
+    const approvedBy = t?.approved ? (s.proposal?.signed_note ? "you" as const : "limit" as const) : null;
+    standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved, approved_by: approvedBy, account_ending: s.account_ending ?? null, invoice_no: s.invoice_no,
       one_cent: events.find((e) => e.proposal_id === pid && e.kind === "one_cent") ?? null, paid: events.find((e) => e.proposal_id === pid && e.kind === "paid") ?? null,
-      alone: s.status === "paid" && !events.some((e) => e.proposal_id === pid && e.kind === "paid"),
+      alone: s.status === "paid" && approvedBy === "limit",
       signatures: ((p) => (p ? (pid && pqSigned.has(pid) ? "passkey_and_pq" : "passkey") : null))(events.find((e) => e.proposal_id === pid && e.kind === "paid")) });
   }
   const invoices = own.map((inv, i): PilotFiveInvoice => {
@@ -372,7 +382,9 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
   if (links.some((l) => l.standin_id === originalId)) throw new TryRefused(409, "standin_of_standin", "That one is already a test copy.");
   const done = links.find((l) => l.original_id === originalId);
   if (done) {
-    const s = await engine.invoice(done.standin_id);
+    let s = await engine.invoice(done.standin_id);
+    // A payment that waited past its time is let go first, so the same copy can be filed and signed again.
+    if (s?.status === "waiting_cfo") { await engine.sync(); s = await engine.invoice(done.standin_id); }
     if (s) return { standin: s, original_id: originalId, due_date_moved: false, again: true };
   }
   const inv = await engine.invoice(originalId);
@@ -439,7 +451,8 @@ export type ReportBody = z.infer<typeof ReportBody>;
 
 /** The report a share link shows: labels for invoices, codes' words, no supplier, number, IBAN, file or e-mail. */
 export function reportOf(st: PilotFiveState, now: Date): ReportBody {
-  const signedSt = st.standins.find((s) => s.paid || s.approved) ?? null;
+  // Only a copy the visitor signed: one the agent paid alone, within the limit, carries no signature.
+  const signedSt = st.standins.find((s) => s.paid) ?? st.standins.find((s) => s.approved_by === "you") ?? null;
   const orig = signedSt ? st.invoices.find((i) => i.id === signedSt.original_id) : null;
   const fp = signedSt?.paid?.signed_sha256 ?? signedSt?.one_cent?.signed_sha256 ?? null;
   return {

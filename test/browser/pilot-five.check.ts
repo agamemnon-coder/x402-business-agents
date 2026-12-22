@@ -3,7 +3,8 @@
 // report, on the real cloud with a real engine in this process (test money on the stand-in bank, no network beyond
 // localhost). Two visitors: at 1440 px with a passkey that has a PRF (Face ID and a post-quantum key, ML-DSA-87, in the
 // console's own worker), and at 390 px with one that has none (Face ID alone, labelled). Each drops three PDFs of its
-// own (a real account above the limit, a known supplier under it, a changed bank account), signs a test copy, sees
+// own (a real account above the limit, a known supplier under it, a changed bank account), asks for a test copy twice with
+// a reload in between, signs it (the second visitor loses the connection right after and finishes after a reload), sees
 // one cent changed refused, shares the report, opens the link in a fresh context, and deletes the trial.
 // npx tsx test/browser/pilot-five.check.ts [screenshot dir]
 import { createHash } from "node:crypto";
@@ -105,7 +106,8 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(shots, `${name}${SUFFIX}.png`), fullPage: true });
 };
 
-async function walk(width: number, prf: boolean): Promise<void> {
+/** lost: the connection goes right after the signature, before the payment is answered. */
+async function walk(width: number, prf: boolean, lost: boolean): Promise<void> {
   const tag = width >= 1000 ? "1440" : "390";
   const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: SCHEME, ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
@@ -118,6 +120,13 @@ async function walk(width: number, prf: boolean): Promise<void> {
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, ...(prf ? { hasPrf: true } : {}) } });
   // Nothing leaves this machine: any request to another host is refused.
   await ctx.route((u) => !u.toString().startsWith(ORIGIN), (route) => route.abort());
+
+  /** The trial as its own server tells it, read with the page's session. */
+  const trial = () => page.evaluate(async () => {
+    const token = Object.values(sessionStorage).map((v) => { try { return (JSON.parse(v as string) as { session?: string }).session; } catch { return undefined; } }).find((x) => x);
+    return await (await fetch("/v1/pilot/state", { headers: { authorization: `Bearer ${token}` } })).json() as { standins: { status: string }[] };
+  });
+  const copyCount = async () => (await trial()).standins.length, paidCount = async () => (await trial()).standins.filter((s) => s.status === "paid").length;
 
   // 1. Sign in.
   await page.goto(`${ORIGIN}/pilot`);
@@ -152,12 +161,39 @@ async function walk(width: number, prf: boolean): Promise<void> {
 
   // 4. Sign one: the test copy, Face ID (and the post-quantum key where the passkey has a PRF), one cent changed.
   await page.getByRole("heading", { name: COPY.signHead }).waitFor();
-  const frame = page.locator(".card .row").filter({ hasText: "2,904.00" }).first();
-  await frame.getByRole("button", { name: COPY.pick }).click();
+  const step = page.locator("#step");
+  const pick = () => page.locator(".card .row").filter({ hasText: "2,904.00" }).first().getByRole("button", { name: COPY.pick }).click();
+  const copyWaits = (word: string) => page.getByRole("button", { name: word }).waitFor({ timeout: 30_000 });
+  // The copy is asked for twice, with a reload in between: each time the same one waits, and nothing says it is signed or paid.
+  await pick();
+  await copyWaits(COPY.setUp);
+  await page.reload();
+  await copyWaits(COPY.setUp);
+  ok(await page.getByRole("heading", { name: COPY.signHead }).isVisible(), `${tag}: a reload before the signature comes back to the copy that waits`);
+  await pick();
+  await copyWaits(COPY.setUp);
+  const before = await step.innerText();
+  ok(await copyCount() === 1 && await page.getByRole("button", { name: COPY.setUp }).count() === 1, `${tag}: asked for twice, the test copy is made once`);
+  ok(![COPY.paid, COPY.signedLine, COPY.refused].some((w) => before.includes(w)), `${tag}: before the signature the page says neither signed, refused nor paid`);
   await page.getByRole("button", { name: COPY.setUp }).click();
-  await page.getByRole("button", { name: COPY.sign }).waitFor({ timeout: 30_000 });
-  ok(await page.locator("#step").getByText(prf ? COPY.pqMade : COPY.pqNone).isVisible(), `${tag}: the device's key is said: ${prf ? "Face ID and a post-quantum key" : "Face ID alone"}`);
-  await page.getByRole("button", { name: COPY.sign }).click();
+  await copyWaits(COPY.sign);
+  ok(await step.getByText(prf ? COPY.pqMade : COPY.pqNone).isVisible(), `${tag}: the device's key is said: ${prf ? "Face ID and a post-quantum key" : "Face ID alone"}`);
+  if (lost) {
+    // The connection goes right after the signature: both payment calls get no answer. The page says it does not know, and
+    // after a reload one more Face ID over the same terms finishes the payment.
+    await page.route("**/v1/engine/proposals/*/pay", (route) => route.abort());
+    await page.getByRole("button", { name: COPY.sign }).click();
+    await step.getByText(COPY.payUnknown).waitFor({ timeout: 30_000 });
+    const said = await step.innerText();
+    ok(said.includes(COPY.oneUnknown) && !said.includes(COPY.refused) && !said.includes(COPY.paid), `${tag}: no answer from the payment: the page says neither refused nor paid`);
+    await shot(page, `pilot-4-no-answer-${tag}`);
+    await page.unroute("**/v1/engine/proposals/*/pay");
+    await page.reload();
+    await copyWaits(COPY.finish);
+    ok(await step.getByText(COPY.signedBefore).isVisible() && await page.getByRole("button", { name: COPY.sign }).count() === 0, `${tag}: a reload after the signature: signed, not paid, and one button to finish`);
+    await shot(page, `pilot-4-finish-${tag}`);
+    await page.getByRole("button", { name: COPY.finish }).click();
+  } else await page.getByRole("button", { name: COPY.sign }).click();
   await page.locator("#step").getByText(COPY.refused).waitFor({ timeout: 30_000 });
   // The words follow what the engine recorded for this payment (both signatures, or the passkey's alone), once it is paid.
   await page.locator("#step").getByText(prf ? COPY.signedBoth : COPY.signedPasskey).waitFor({ timeout: 30_000 }).catch(() => undefined);
@@ -165,9 +201,14 @@ async function walk(width: number, prf: boolean): Promise<void> {
   ok(await page.locator("#step").getByText(prf ? COPY.signedBoth : COPY.signedPasskey).isVisible(), `${tag}: signed ${prf ? "with both" : "with Face ID alone"}`);
   await page.locator("#step").getByText("Paid in sandbox").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok(await page.locator("#step").getByText("Paid in sandbox").first().isVisible(), `${tag}: the exact terms paid on the simulated bank`);
+  ok(await step.getByText(COPY.refused).isVisible() && await paidCount() === 1, `${tag}: one cent more was refused, and the bank paid once`);
   await page.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(page, `pilot-4-sign-${tag}`);
-  await page.getByRole("button", { name: COPY.toReport }).click();
+  // The button goes to the report, and so does a reload after the payment: never the signing again.
+  if (lost) await page.reload();
+  else await page.getByRole("button", { name: COPY.toReport }).click();
+  await page.getByRole("heading", { name: COPY.reportHead }).waitFor({ timeout: 30_000 });
+  ok(await copyCount() === 1 && await paidCount() === 1, `${tag}: after the payment the report opens, and nothing is paid again`);
 
   // 5. Report, its link, print, book, delete.
   await page.getByRole("heading", { name: COPY.reportHead }).waitFor();
@@ -199,9 +240,9 @@ async function walk(width: number, prf: boolean): Promise<void> {
 }
 
 try {
-  await walk(1440, true);
+  await walk(1440, true, false);
   who = "bram@veldhoven.example";
-  await walk(390, false);
+  await walk(390, false, true);
 } catch (e) {
   failed++;
   console.log(`FAIL  ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
