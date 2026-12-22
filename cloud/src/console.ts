@@ -2373,14 +2373,7 @@ function platformView(){
       // The list, drawn again after a company is made (16 Dec 2026: it still said "No companies yet"); made is what the
       // new-company card says then (the invite link), kept as it was.
       // 18 Dec 2026: a pilot's window (30 days, 100 own invoices) and, once it ends or nears it, the owner extends it
-      // (POST /v1/admin/tenants/{id}/pilot/window, 30 more days and 100 more invoices) with the same passkey step-up.
-      const pilotCell=(c)=>{const P=c.pilot;const w=el('span','sub pfpilot',[t(P.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(P.ends_at).slice(0,10),u:P.used,l:P.invoice_limit})]);
-        const x=el('button','btn sm',t('cs.pf.pilot_extend'));x.type='button';
-        x.onclick=async()=>{x.disabled=true;try{const body={days:30,invoices:100};let {r,j}=await adminCall('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',body);
-          if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',body))}
-          if(!r.ok)throw new Error(j.error||r.statusText);w.replaceChildren(t('cs.pf.pilot_runs',{end:String(j.window.ends_at).slice(0,10),u:j.window.used,l:j.window.invoice_limit}))}
-          catch(e){w.replaceChildren(note(e.message,'bad'))}finally{x.disabled=false}};
-        return el('span','pfpilot-w',[w,x])};
+      // (POST /v1/admin/tenants/{id}/pilot/window, 30 more days and 100 more invoices) with a reason: opsPilot (./consolePilotOps.ts).
       // One platform action, with this admin's passkey step-up when the API asks for it; its answer, or its words as an error.
       const opsCall=async(path,body)=>{let {r,j}=await adminCall(path,body);
         if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall(path,body))}
@@ -2394,7 +2387,7 @@ function platformView(){
       const mainCur=Object.entries(tt.payouts||{}).sort((x,y)=>toCents(y[1])-toCents(x[1]))[0];const maxP=mainCur?Math.max(...cs.map(c=>toCents((c.payouts.totals||{})[mainCur[0]]))):0;
       const tbl=el('table','table pft',[el('thead','',[el('tr','',[el('th','',t('cs.pf.company')),el('th','',t('cs.pf.account')),el('th','',t('cs.pf.payouts')),el('th','r',t('cs.pf.fees')),el('th','',t('cs.pf.last_push'))])])]);const tb=el('tbody','');
       for(const c of cs){const aw=c.airwallex;const pc=mainCur?toCents((c.payouts.totals||{})[mainCur[0]]):0;
-        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?pilotCell(c):null])]),
+        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?opsPilot(c,opsCall):null])]),
           el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':['refused','closed'].includes(aw.status)?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
           lab(el('td','pay',[el('span','pv',[el('b','num',sum(c.payouts.totals)||'–'),el('span','sub',[t('cs.pf.paid',{n:c.payouts.count}),c.waiting?' · '+t('cs.pf.waiting',{n:c.waiting}):''])]),mainCur?meter(pc,maxP):null]),t('cs.pf.payouts')),
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]));
