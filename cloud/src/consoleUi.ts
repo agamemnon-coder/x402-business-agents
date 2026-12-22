@@ -353,15 +353,19 @@ async function invoiceView(id){
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);
-  const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);
+  const besides=!!ways&&waysFixed(mine.hold);
+  const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);doc.id='as-received';
   // The payment card where the person acts, or the proof once paid, first; then the checks, the entries it produced; the
   // panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
   // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
   // one fold at the end.
-  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,{may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}}),copyCard(mine),stuck,pay,proof,whyEl,eng?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  // What was read wrong (./consoleFix.ts): a card here while it is held, one quiet line under the invoice otherwise.
+  const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
+  // What a person changed is compared with the document: the card that asks for it stands beside the page as it came in.
+  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
-  const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
-  view().replaceChildren(...[back,kept,top,trail,noteAt,ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
+  const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
+  view().replaceChildren(...[back,kept,top,trail,noteAt,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
   readJournal();drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));
@@ -588,6 +592,7 @@ ol.trail li.done + li.done::before, ol.trail li.done + li.now::before, ol.trail 
   table.jt tr.ln td[data-l]:not(:empty)::before { content: attr(data-l) ' '; color: var(--faint); font-size: 11.5px; font-weight: 600; }
 }
 .split.inv > .docs { display: grid; gap: 16px; min-width: 0; }
+.split.inv > .docs > .docv:not(:last-child) { position: static; }
 @media (max-width: 980px) { .split.inv > .stack.later { order: 0; } }
 .tfacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0 6px; }
 .tfact { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; gap: 3px; align-content: start; }

@@ -33,8 +33,11 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
   "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", CHECKER_HOLD, "ai_unavailable", "ai_reading_refused",
   // 22 Dec 2026: a payment reference that fails its own check, and what may be a BIC beside the IBAN on file. The BIC of
-  // plainly another bank is possible_fraud, a block. "corrected" is not here: a person's own correction waits for its release.
+  // plainly another bank is possible_fraud, a block.
   "bic_unclear", "reference_wrong",
+  // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
+  // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
+  "corrected",
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

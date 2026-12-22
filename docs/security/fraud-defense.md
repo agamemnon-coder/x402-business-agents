@@ -510,16 +510,30 @@ the confirmation and again when it is used; the page works the hash out from the
   level review. It never clears:
   - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank
     code for a supplier not on file: the call-back;
-  - what a person corrected or typed themselves (`corrected`): it waits for its own release, which is not built yet;
   - another supplier's invoice with the same number and total: section 6;
   - an earlier invoice with the same number, written differently (the rule of `clearPossibleDuplicate`), a duplicate, or
     a document that cannot be paid as it is: only "Do not pay this";
   - an amount over the company's cap for one payment (`over_cap`), or anything while payments are stopped (`stopped`);
   - an invoice whose payment went out before.
+- What a person corrected or typed (`corrected`, [correct.ts](../../src/ap/correct.ts)) can be cleared like this. The page
+  shows each field as it was read and as it is now beside the document, read out of the very words the passkey signs; an
+  account is shown by its last four characters, and the signed content holds it whole. Another correction ends the
+  clearing, also one that puts the same value back, and so does one character changed after the reasons were shown. The
+  payment then always takes the CFO's signature: its terms name the corrected fields (`document_corrected`), and code
+  refuses to approve or pay such terms alone, whichever agent, task mandate or batch brings them (`correctedStop`).
+- A typed account that was blocked stays blocked while it is the one to be paid, whatever supplier's name is typed above
+  it, also on a photo nobody could read or where no account was read. Typing the account on file ends it. The first
+  account a document asked for keeps its own hold whatever is typed.
+- Whether an invoice can be corrected, and what makes it so again, is one answer of the server (`correctionState`): a signed
+  payment that has not left is cancelled first, a new supplier before the CFO is rejected first. A payment that still
+  waits for its signature has no such step: rejecting it closes the invoice.
+- An invoice already before the CFO when the one it was compared with is corrected stays as it is being signed. When that
+  request ends without a payment, it is checked again before it can be ready.
 - A sandbox company's invoice with a real bank account stays blocked whatever is cleared. Until 22 December a second check
   of such an invoice dropped that block; it is now carried over every check.
 
-Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts), the refusals first.
+Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts) and
+[clear-corrected.test.ts](../../test/clear-corrected.test.ts), the refusals first.
 
 ## What is not done
 

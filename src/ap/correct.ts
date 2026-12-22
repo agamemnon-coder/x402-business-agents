@@ -8,7 +8,8 @@
 //   - Every check runs again on the new values (src/ap/inbox.ts recheck). A correction clears no hold by itself: the
 //     invoice waits for a person (finding "corrected"), what the values first read were held for as a copy, a refused
 //     invoice or another account is still held whichever field was corrected, and another account is a changed account
-//     (withCorrection below). What people said or began on the old values ends with them: their word that it is no copy,
+//     (withCorrection below). An owner's passkey over exactly those fields ends that hold (src/lib/holdClear.ts), and the
+//     payment then always takes the CFO's own signature. What people said or began on the old values ends with them: their word that it is no copy,
 //     and a new supplier asked for with the old name or account. One already before the CFO is decided there first.
 //
 // This file: the refusals, the record, and what the checks add for a corrected invoice.
@@ -16,6 +17,7 @@ import { ibanSha } from "../agents/invoice.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { pastExpiry } from "../policy/approvals.js";
+import { signedBatchOf } from "../policy/cooldown.js";
 import { sameName } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
 import { CorrectionSchema, type CorrectionFields } from "../lib/correctionFields.js";
@@ -113,17 +115,39 @@ const OVER = new Set(["REJECTED", "EXPIRED", "SUPERSEDED"]);
 /** A new supplier from this invoice that the CFO is deciding on, approved, or that may still run on what was signed. */
 const ADDING = "SELECT a.add_id, p.status, p.expires_at FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'FAILED')";
 
-/** Why this invoice cannot be corrected (any more), in words; null: it can. */
-export function correctionRefused(db: DB, inv: ApInvoiceRow, now: Date): string | null {
-  if (inv.status === "waiting_cfo") return `${inv.id} waits for a signature: what is being signed is never changed; the CFO rejects it first`;
-  if (inv.status === "paid" || inv.status === "rejected") return `${inv.id} is ${inv.status}: it is closed`;
-  if (!["invoice", "credit_note", "reminder", "unread"].includes(inv.doc_kind)) return `${inv.id} is no invoice or credit note, so there is nothing of it to correct`;
+/** What a person does first, where that makes it correctable again: cancel a signed payment that has not left, or reject a new supplier. */
+export type CorrectFirst = "cancel_payment" | "reject_supplier";
+
+/**
+ * Whether this invoice can be corrected: why not, in words (null: it can), and what makes it possible, if anything does.
+ * A payment that still waits for its signature has no such step: rejecting it closes the invoice (src/ap/pay.ts syncPayments).
+ */
+export function correctionState(db: DB, inv: ApInvoiceRow, now: Date): { why: string | null; first: CorrectFirst | null } {
+  const no = (why: string, first: CorrectFirst | null = null) => ({ why, first });
+  if (inv.status === "waiting_cfo") return cancellable(db, inv)
+    ? no(`${inv.id} is signed and waits to be sent: cancel the payment first`, "cancel_payment")
+    : no(`${inv.id} waits for a signature or for the bank: what is signed is never changed, and rejecting it closes this invoice`);
+  if (inv.status === "paid" || inv.status === "rejected") return no(`${inv.id} is ${inv.status}: it is closed`);
+  if (!["invoice", "credit_note", "reminder", "unread"].includes(inv.doc_kind)) return no(`${inv.id} is no invoice or credit note, so there is nothing of it to correct`);
   const p = inv.proposal_id ? (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined) : undefined;
-  if (p && !OVER.has(p.status)) return ["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) ? `a payment of ${inv.id} was sent: what it was paid on is never changed` : `${inv.id} is filed for payment: what is being signed is never changed`;
+  if (p && !OVER.has(p.status)) return no(["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) ? `a payment of ${inv.id} was sent: what it was paid on is never changed` : `${inv.id} is filed for payment: what is being signed is never changed`);
   // One whose time ran out unsigned can never be signed any more, also before the engine marked it so.
   const add = (db.prepare(ADDING).all(inv.id) as { add_id: string; status: string; expires_at: string }[]).find((x) => x.status !== "PENDING_APPROVAL" || !pastExpiry(db, x, now));
-  if (add) return add.status === "PENDING_APPROVAL" ? `the new supplier of ${inv.id} (${add.add_id}) waits for a signature with the name and account as they were read; the CFO rejects it first` : `the new supplier of ${inv.id} (${add.add_id}) was approved with the name and account as they were read, so they are not changed here`;
-  return null;
+  if (add) return add.status === "PENDING_APPROVAL" ? no(`the new supplier of ${inv.id} (${add.add_id}) waits for a signature with the name and account as they were read; the CFO rejects it first`, "reject_supplier") : no(`the new supplier of ${inv.id} (${add.add_id}) was approved with the name and account as they were read, so they are not changed here`);
+  return { why: null, first: null };
+}
+
+/** Why this invoice cannot be corrected (any more), in words; null: it can. */
+export const correctionRefused = (db: DB, inv: ApInvoiceRow, now: Date): string | null => correctionState(db, inv, now).why;
+
+/** Signed, and nothing of it sent or running, alone or in its batch: it can still be cancelled (src/policy/approvals.ts cancelApproved). */
+function cancellable(db: DB, inv: ApInvoiceRow): boolean {
+  const at = (id: string) => (db.prepare("SELECT status, json_extract(terms_json, '$.transfer_request_id') AS request_id FROM proposals WHERE proposal_id = ?").get(id) as { status: string; request_id: string | null } | undefined);
+  const p = inv.proposal_id ? at(inv.proposal_id) : undefined;
+  if (p?.status !== "APPROVED") return false;
+  if (p.request_id && db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(p.request_id)) return false;
+  const batch = signedBatchOf(db, inv.proposal_id!);
+  return !batch || ["APPROVED", "FAILED"].includes(at(batch)?.status ?? "");
 }
 
 /**
@@ -168,6 +192,8 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
       const ended = endClearance(db, o, `${id}, the invoice it was compared with, was corrected`, now);
       // Ready on that word, it is held from this moment: nothing of it is paid before the checks have looked again.
       if (o.status === "ready" || (ended && (o.status === "needs_vendor" || o.status === "needs_review"))) setStatus(db, other, "needs_review", "system", { findings: ended ?? o.findings, reason: `${id}, the invoice it was compared with, was corrected: checked again` }, now);
+      // Before the CFO, what is being signed stays as it is; what held it is a hold again, for when that request ends unsigned.
+      else if (ended && o.status === "waiting_cfo") db.prepare("UPDATE ap_invoices SET findings_json = ? WHERE id = ?").run(JSON.stringify(ended), other);
     }
     // A new supplier asked for with what was read and not filed yet is asked for again: it is never filed with the old name or account.
     for (const add of db.prepare("SELECT add_id, vendor, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED')").all(id) as { add_id: string; vendor: string; status: string }[]) {
@@ -186,12 +212,18 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
 const flat = (k: Kept) => ({ ...k.reading, doc_kind: k.kind, credits_no: k.credits_no });
 const unflat = (json: string): Kept => { const { doc_kind, credits_no, typed: _typed, ...reading } = JSON.parse(json) as ApReading & { doc_kind: string; credits_no: string | null; typed?: unknown }; return { kind: doc_kind, reading: reading as ApReading, credits_no }; };
 
+/** The corrected invoice this one was compared with, when a person's word on the pair ended with that correction; null: none. */
+export const comparedWithCorrected = (db: DB, id: string): string | null =>
+  (db.prepare("SELECT a.subject AS id FROM audit_log a, json_each(a.payload_json, '$.clearances_ended') j WHERE a.event = 'ap.corrected' AND j.value = ? ORDER BY a.seq DESC LIMIT 1").get(id) as { id: string } | undefined)?.id ?? null;
+
 /** An invoice's corrections, read together: what was read first, which fields people changed, and who when. */
 export interface Correction {
   n: number;
   /** What was read before anybody corrected it. */
   first: Kept;
   now: Kept;
+  /** As it stood after each correction but the last one. */
+  between: Kept[];
   /** The document could not be read: a person typed it. */
   unread: boolean;
   changed: CorrectedField[];
@@ -209,7 +241,7 @@ function together(rows: Stored[]): Correction {
   const all = rows.map((r) => ({ ...r, changed: JSON.parse(r.changed_json) as CorrectedField[] }));
   const first = unflat(rows[0]!.before_json);
   return {
-    n: rows.length, first, now: unflat(rows.at(-1)!.after_json), unread: first.kind === "unread", changed: ORDER.filter((k) => all.some((r) => r.changed.includes(k))),
+    n: rows.length, first, now: unflat(rows.at(-1)!.after_json), between: rows.slice(0, -1).map((r) => unflat(r.after_json)), unread: first.kind === "unread", changed: ORDER.filter((k) => all.some((r) => r.changed.includes(k))),
     times: rows.map((r) => ({ by: r.by_person, at: r.at })), typedReference: all.filter((r) => r.changed.includes("reference")).slice(-1).some((r) => typedIn(r).includes("reference")), identityAt: all.filter((r) => r.changed.some((k) => IDENTITY.includes(k))).at(-1)?.at ?? null,
   };
 }
@@ -258,6 +290,20 @@ const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "ne
 const ACCOUNT_SIGNALS = new Set(["bank_details_changed", "account_name_mismatch"]);
 const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals?.some((s) => ACCOUNT_SIGNALS.has(s.code))) || (f.code === "bank_details_changed" && f.level === "review");
 
+/** The account a payment on this reading would go to. */
+const paidTo = (r: ApReading): string => payableAccount(r) || r.iban || r.account_number;
+
+/**
+ * The earlier versions a person made of it that asked for the very account it asks for now, where that account was typed
+ * and not read from the document: what the checks said of the account then is not over because the name above it, or
+ * another field, was typed again (withCorrection, `typed`). Each supplier and account once.
+ */
+export function typedWithThisAccount(c: Correction): ApReading[] {
+  const account = paidTo(c.now.reading);
+  if (!account || account === paidTo(c.first.reading)) return [];
+  return [...new Map(c.between.map((k) => k.reading).filter((r) => paidTo(r) === account).map((r) => [JSON.stringify([r.vendor, r.bic]), r])).values()];
+}
+
 /**
  * What the checks add to a corrected invoice's own findings. `before`: code's checks on the values first read (none for
  * a document nobody could read). A copy stays a copy under another number: with the same total as the invoice it was
@@ -265,11 +311,13 @@ const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals
  * that supplier has it on file, by the supplier's own approval and call-back. And an account that was wrong for the
  * supplier first read stays wrong whichever field was corrected: another supplier's name over it is what a fraud would
  * type. Only a name that was wrong may end, since its account is then compared with the file under the right name.
+ * `typed`: code's checks on what people made of it earlier with the account it has now (typedWithThisAccount): a typed
+ * account that was blocked stays blocked while it is the one to be paid; typing the account on file ends it.
  *
  * Not done yet: a first-read copy names the invoice it is of (`of`), not always the pair a person can clear (`twin_of`);
  * the words an agent held it for before the correction are in the audit log only.
  */
-export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, findings: readonly Finding[], before: readonly Finding[]): Finding[] {
+export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, findings: readonly Finding[], before: readonly Finding[], typed: readonly Finding[] = []): Finding[] {
   const out = [...findings];
   const has = (f: Finding) => out.some((x) => x.code === f.code && (x.of ?? x.twin_of) === (f.of ?? f.twin_of));
   for (const f of before) {
@@ -282,11 +330,16 @@ export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, finding
   }
   // Told once where the corrected values say the very same.
   for (const f of before) if (aboutAccount(f) && !out.some((x) => x.code === f.code && x.detail === f.detail)) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
+  const account = payableAccount(inv.reading), sha = account ? ibanSha(account) : null;
+  const onFile = !!sha && suppliersOnFile(db).some((s) => s.iban_sha256 === sha && sameName(s.name, inv.vendor));
+  for (const f of typed) {
+    // A name typed wrong over the supplier's own account on file was only a wrong name.
+    if (!aboutAccount(f) && (onFile || (f.code !== "possible_fraud" && f.code !== "payee_blocked"))) continue;
+    if (!out.some((x) => x.code === f.code && x.level === f.level)) out.push({ ...f, detail: `as a person typed it before, with this account: ${f.detail}` });
+  }
   if (c.changed.includes("iban")) {
     // The account the document itself asks for is still in the document: what was wrong with it is not over because another was typed.
     for (const f of before) if (f.code === "possible_fraud" && !out.some((x) => x.code === "possible_fraud")) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
-    const account = payableAccount(inv.reading), sha = account ? ibanSha(account) : null;
-    const onFile = !!sha && suppliersOnFile(db).some((s) => s.iban_sha256 === sha && sameName(s.name, inv.vendor));
     const had = c.first.reading.iban || c.first.reading.account_number;
     out.push({ code: "bank_details_changed", level: onFile ? "warn" : "wait", detail: `a person typed the account ending ${inv.reading.iban.slice(-4)}${had ? ` over the one read, ending ${had.slice(-4)}` : ", where none was read"}${onFile ? "; it is this supplier's account on file" : ": a changed account. A person calls the supplier back on a number already on file, and the CFO approves the account, before anything is paid"}` });
   }

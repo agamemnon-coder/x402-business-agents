@@ -5554,7 +5554,7 @@ paths:
       operationId: correctInvoice
       tags:
         - Engine (payments)
-      summary: "Correct what was read from an invoice, or type what could not be read (a session only; the ap scope: an owner or the AP clerk; never a key, an agent or a model): any of { vendor, invoice_no, issue_date, due_date (YYYY-MM-DD), currency, subtotal, tax, total, iban, bic, credit_note: true, credits_invoice_no }, each as text; what is left out stays as it was read. What was read is kept beside it with who and when, every check runs again, and the invoice is held for a person; another account counts as a changed account. Answers { invoice }. 409 when it waits for a signature, was paid, rejected or sent for payment, or when a value is not one."
+      summary: "Correct what was read from an invoice, or type what could not be read (a session only; the ap scope: an owner or the AP clerk; never a key, an agent or a model): any of { vendor, invoice_no, issue_date, due_date (YYYY-MM-DD), currency, subtotal, tax, total, iban, bic, reference, credit_note: true, credits_invoice_no }, each as text; what is left out stays as it was read. What was read is kept beside it with who and when, every check runs again, and the invoice is held until an owner carries on over exactly those fields with their passkey (/hold-cleared); its payment then always takes the CFO's own signature. Another account counts as a changed account. Answers { invoice }. 409 when it waits for a signature, was paid, rejected or sent for payment, or when a value is not one."
       parameters:
         - name: id
           in: path

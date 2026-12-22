@@ -157,7 +157,7 @@ describe("\"I checked it, carry on\", refused", { timeout: 60_000 }, () => {
     for (const [bad, next] of [
       [f("bank_details_changed"), "callback"], [f("possible_fraud", { level: "block" }), "callback"], [f("possible_duplicate", { of: "AP-1", other_supplier: true, twin_of: "AP-1" }), "compare"],
       [f("possible_duplicate", { of: "AP-1" }), "reject"], [f("duplicate", { level: "block" }), "reject"], [f("sender_unverified", { level: "block" }), "reject"], [f("sender_unverified", { level: "severe" }), "reject"],
-      [f("missing_fields"), "reject"], [f("corrected"), "reject"], [f("credit_note"), "reject"], [f("canary", { level: "block" }), "reject"], [f("a_code_of_tomorrow"), "reject"],
+      [f("missing_fields"), "reject"], [f("credit_note"), "reject"], [f("canary", { level: "block" }), "reject"], [f("a_code_of_tomorrow"), "reject"],
     ] as [HeldFinding, string][]) for (const all of [[bad], [f("read_from_scan"), bad], [bad, f("pressure_language")]]) expect(holdWays(all), bad.code).toMatchObject({ clear: false, next, because: bad.code });
     // A change of bank announced by a supplier not on file: there is no account to hold it against.
     expect(holdWays([f("bank_change_language"), f("new_supplier", { level: "wait" })])).toMatchObject({ clear: false, next: "callback" });

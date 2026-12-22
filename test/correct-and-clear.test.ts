@@ -16,7 +16,7 @@ import { DocUnopenable, LEDGER_SEALED, useLedgerSeal } from "../src/db/ledgerSea
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
-import { CLEARABLE_HOLDS, CLEARED_FINDING, holdWays, type HeldFinding } from "../src/lib/holdClear.js";
+import { CLEARED_FINDING, holdWays, type HeldFinding } from "../src/lib/holdClear.js";
 import { setOwnAccount } from "../src/payouts/ownBank.js";
 import { CFO_FINDINGS } from "../src/policy/simulate.js";
 import { describeTerms } from "../src/approve/client.js";
@@ -122,14 +122,13 @@ describe("a correction ends what a person said about the invoice as it was", { t
     expect(e.db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ?").all(b.id)).toEqual([{ twin_id: a.id }]);
   });
 
-  it("a corrected invoice cannot be cleared with a passkey, with every other reason clearable", async () => {
+  it("a corrected invoice is cleared with every reason beside it, or not at all", async () => {
     const e = await engine();
     await e.upload(EN);
     const b = await e.upload(TWIN(EN));
     await e.fix(b.id, { due_date: "2026-11-30" });
-    expect(CLEARABLE_HOLDS.has("corrected")).toBe(false);
-    await expect(e.clear(b.id)).rejects.toThrow(/cannot be answered by looking at it \(corrected\)/);
-    expect(row(e.db, b.id).status).toBe("needs_review");
+    expect(holdAsked(row(e.db, b.id)).reasons.map((r) => r.code).sort()).toEqual(["corrected", "possible_duplicate"]);
+    expect((await e.clear(b.id)).invoice.status).toBe("ready");
   });
 });
 
@@ -157,7 +156,6 @@ describe("what a person can clear now is never paid alone", { timeout: 60_000 },
     expect(holdWays([f("bic_unclear"), f("new_supplier", "wait")])).toMatchObject({ clear: false, next: "callback", because: "bic_unclear" });
     expect(holdWays([f("bic_unclear"), f("bank_details_changed")])).toMatchObject({ clear: false, next: "callback", because: "bank_details_changed" });
     expect(holdWays([f("bic_unclear", "block")])).toMatchObject({ clear: false });
-    expect(holdWays([f("reference_wrong"), f("corrected")])).toMatchObject({ clear: false, because: "corrected" });
   });
 
   it("code asks for the CFO for each of them; a scan says it is one first; the simulation counts the same", () => {

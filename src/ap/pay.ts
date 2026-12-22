@@ -37,7 +37,9 @@ import { writeReviewNote } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanView } from "./detail.js";
-import { correctionOf, correctionView } from "./correct.js";
+import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
+import { asHeld } from "./holdClearance.js";
+import { CHECKER_HOLD } from "../lib/holdClear.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -431,6 +433,16 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
       const held = openCloneHolds(db, inv.id)[0];
+      // 22 Dec 2026 (src/ap/correct.ts): the invoice it was compared with was corrected meanwhile, and what a person said of
+      // the pair ended with that: checked again before it can be ready. An agent's own hold stays, as code does not find it again.
+      const other = held ? null : comparedWithCorrected(db, inv.id);
+      if (other) {
+        const back = setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: asHeld(inv.findings), reason: `${inv.proposal_id} ${p.status.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
+        clearStaleNote(db, inv.id);
+        const [next] = back.findings.some((f) => f.code === CHECKER_HOLD && f.level === "review") ? [back] : await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
+        changed.push(next ?? back);
+        continue;
+      }
       changed.push(held
         ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
         : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it can be filed again` }, now));
