@@ -1950,7 +1950,8 @@ async function chatCard(){
       const val=el('input','field');val.id='chat-'+p;val.type='url';val.maxLength=500;val.autocomplete='off';val.placeholder=t('cs.chat.ph.'+p);
       const save=btn(h?t('cs.chat.replace'):t('cs.chat.save'),'primary','scan-face');
       save.onclick=async()=>{if(!val.value.trim())return;save.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'POST',body:{url:val.value.trim()}});out.replaceChildren(note(t('cs.chat.saved'),'ok'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
-      const line=[el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),' ',el('b','',t('cs.chat.name.'+p)),h?el('span','mono',' · '+h.host):null];
+      // 22 Dec 2026: the name first, then its state ("Slack: not set").
+      const line=[el('b','',t('cs.chat.name.'+p)+':'),' ',el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),h?el('span','mono',' · '+h.host):null];
       const acts=[];
       if(h){const test=btn(t('cs.chat.test'),'','zap');test.onclick=async()=>{test.disabled=true;try{const o=await api('/v1/chat-hooks/'+p+'/test',{method:'POST'});out.replaceChildren(note(o.delivered?t('cs.chat.test_ok'):t('cs.chat.test_failed',{status:o.status}),o.delivered?'ok':'bad'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{test.disabled=false}};
         const rm=btn(t('cs.remove'),'danger','x');rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};acts.push(test,rm)}
@@ -2182,8 +2183,13 @@ async function settingsView(q){
 // connecting: your AI (MCP), the signed webhook, Slack and Teams, approval alerts, accounts by OAuth (when the cloud
 // offers them), Moneybird on the runner, and the company's own Airwallex account (when the cloud offers it).
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
-const jump=(id)=>{const n=document.getElementById(id);if(n&&!n.hidden){n.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600);return true}return false};
-async function connectionsView(q){
+// 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
+// (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it.
+const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx'];
+async function connectionsView(q,one){
+  const at0=q&&q.get&&q.get('at');
+  if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}
+  if(one&&!CX_FORMS.includes(one))one=null;
   title(t('cs.nav.connections'));
   const m=await me();
   const owner=m.scopes.includes('admin');const session=m.kind==='session';
@@ -2192,13 +2198,14 @@ async function connectionsView(q){
   const offers=(p)=>!!(offered.switched_on&&(offered.connections||[]).find((x)=>x.provider===p&&x.offered));
   const awx=el('div','card panel');awx.id='awx';awx.hidden=true;
   const ints=el('div','card panel');ints.id='integrations';const conn=el('div','card panel');conn.id='connect';conn.hidden=true;
-  const claude=await claudeCard(m,owner);
-  const hook=owner&&session?await webhookCard():null;
-  const alerts=owner&&session?await alertsCard():null;
-  const chat=owner&&session?await chatCard():null;
+  const may=owner&&session;
+  const claude=one==='claude'?await claudeCard(m,owner):null;
+  const hook=one==='webhook'&&may?await webhookCard():null;
+  const alerts=one==='alerts'&&may?await alertsCard():null;
+  const chat=one==='chat'&&may?await chatCard():null;
   // A card's button: only where this console really does it, for someone who may.
   const go=(label,icon,fn,cls)=>{const b=btn(label,cls||'',icon);b.onclick=fn;return b};
-  const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{if(!jump(id))location.hash='#/settings?at='+id});
+  const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id});
   const nav=(hash,label)=>{const a=el('a','btn',[label,' ',ic('arrow-right')]);a.href=hash;return a};
   const csv=(f,k,label)=>go(label,'download',async(e)=>{const b=e.currentTarget;b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(x){if(!(x instanceof Expired))b.after(note(x.message,'bad'))}finally{b.disabled=false}});
   const copyText=(text,label)=>go(label,'copy',async(e)=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){}});
@@ -2209,25 +2216,32 @@ async function connectionsView(q){
     mcp:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),claude:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),'awx-codemode':()=>to('claude'),
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
-    webhook:()=>hook?to('webhook'):null,
+    webhook:()=>may?to('webhook'):null,
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
-    'slack-teams':()=>chat?to('chat'):null,alerts:()=>alerts?to('alerts'):null,
+    'slack-teams':()=>may?to('chat'):null,alerts:()=>may?to('alerts'):null,
     inbox:()=>m.inbox?copyText(m.inbox,t('cs.cx.copy_inbox')):null,
     'sign-in':()=>session&&!m.demo&&mine&&mine.items.some((x)=>/^sign_in_/.test(x.id)&&x.status!=='not_available')?to('identities',t('cs.cx.link_account')):null,
     export:()=>owner&&session?to('data',t('cs.cx.download')):null,
   };
+  // One form, in its own view.
+  if(one){
+    const back=el('a','cx-back',[ic('arrow-left'),' ',t('cs.cx.back')]);back.href='#/connections';
+    const card={claude,webhook:hook,chat,alerts,connect:conn,integrations:owner?ints:null,awx:owner?awx:null}[one];
+    if(!card){view().replaceChildren(back,note(t('cs.cxp.setup_sub_reader',{name:m.tenant.name})));return}
+    view().replaceChildren(back,card);
+    try{if(one==='connect')await drawConn();if(one==='integrations')await drawInts();if(one==='awx')await drawAwx()}catch(e){if(e instanceof Expired)throw e;card.hidden=false;card.replaceChildren(note(e.message,'bad'))}
+    if(card.hidden){card.hidden=false;card.replaceChildren(el('h2','',t('cs.nav.connections')),note(t('cs.cx.here.not_available')))}
+    return;
+  }
   const cat=await api('/v1/connections');await connState().catch((e)=>{if(e instanceof Expired)throw e});
+  // Which bank this company's payments really run on (the footer says the same): the engine's own test bank, the
+  // Airwallex sandbox beside it while its Airwallex actions are on, or, without the engine, the Airwallex sandbox.
+  let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}
   const grid=el('div','card panel connections');grid.id='connections';
-  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
-  // A row of the groups, each a jump to its heading (a long page on a phone).
-  const heads=[...grid.querySelectorAll('h2.sub-h')];heads.forEach((h,k)=>{h.id='cx-g'+k});
-  const jumps=el('div','cx-jump',heads.map((h)=>{const b=el('button','',[h.firstChild.textContent,el('span','num',(h.querySelector('.cx-n')||{}).textContent||'')]);b.type='button';b.onclick=()=>h.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});return b}));
-  const links=grid.querySelector('.cx-links');if(links)links.after(jumps);
-  const setupHead=el('div','cx-setup-h',[el('h2','',t('cs.cxp.setup')),el('p','sub',owner?t('cs.cxp.setup_sub'):t('cs.cxp.setup_sub_reader',{name:m.tenant.name}))]);
-  view().replaceChildren(...[head(t('cs.nav.connections'),t('cs.cxp.lede')),grid,setupHead,claude,hook,chat,alerts,conn,owner?ints:null,awx].filter(Boolean));
-  if(owner)await Promise.all([drawAwx().catch(e=>{if(!(e instanceof Expired)){awx.hidden=false;awx.replaceChildren(note(e.message,'bad'))}}),drawInts().catch(e=>{if(!(e instanceof Expired))ints.replaceChildren(el('h2','',t('cs.int.title')),note(e.message,'bad'))}),drawConn().catch(e=>{if(!(e instanceof Expired)){conn.hidden=false;conn.replaceChildren(note(e.message,'bad'))}})]);
+  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
+  view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);
   scrollToAt(q);
   // Accounts the company already has, connected by OAuth (docs/real-customers.md): only when the cloud offers it. The
   // owner signs in at Airwallex or Moneybird and agrees there; Purser keeps the tokens sealed and never shows them.
@@ -2464,8 +2478,8 @@ async function route(){
     // Back from Airwallex's or Moneybird's consent screen (GET /v1/connect/{provider}/callback put the code here, in the
     // fragment, which no server sees): the signed-in owner who started it finishes the connection.
     if(path==='/connect'){const p=q.get('provider');if(!['airwallex','moneybird','xero','quickbooks','exact'].includes(p))return go('#/connections');
-      if(q.get('error')||!q.get('code')){connNote=[t('cs.conn.declined'),'bad'];return go('#/connections')}
-      history.replaceState(null,'','#/connections');
+      if(q.get('error')||!q.get('code')){connNote=[t('cs.conn.declined'),'bad'];return go('#/connections/connect')}
+      history.replaceState(null,'','#/connections/connect');
       try{await api('/v1/connect/'+p+'/finish',{method:'POST',body:Object.assign({code:q.get('code'),state:q.get('state')},q.get('realm_id')?{realm_id:q.get('realm_id')}:{})});connNote=[t('cs.conn.done'),'ok']}catch(e){if(e instanceof Expired)return;connNote=[e.message,'bad']}
       return route()}
     // Jury review, 13 Nov: a skeleton of the page while it loads, not a blank "Loading …" (still said to a screen reader).
@@ -2474,6 +2488,8 @@ async function route(){
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
+    const cxf=/^\/connections\/([a-z]{2,20})$/.exec(path);
+    if(cxf){await connectionsView(q,cxf[1]);shell();return}
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
     const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
