@@ -170,7 +170,8 @@ const small = matchMedia("(max-width: 900px)"), night = matchMedia("(prefers-col
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
 const saver = !!(navigator.connection && navigator.connection.saveData);
 let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, gone = false, id = 0, t = 0, last = 0, shown = -1, img = null, ext = null, look = 0;
-let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1); const judge = frameJudge(ratio), STEP = ${GLOBE_STEP};
+let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1); const judge = frameJudge(ratio), STEP = ${GLOBE_STEP}; let end = (D.T.length - .12) * STEP;
+const rested = (on) => { paused = on; stop.textContent = on ? D.play : D.pause; };
 const place = () => (small.matches ? { cx: .5, cy: .5, r: .46 } : { cx: .69, cy: .5, r: .45 });
 const quiet = () => calm.matches || saver || weak;
 /** What stands in the section: the still picture with nothing to pause and no country named, or the drawing. Never a canvas that lost its memory: a browser shows that as a white field. */
@@ -183,12 +184,14 @@ const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still,
 const step = (at) => {
   id = 0; if (!frame || paused || held || !seen || document.hidden) return;
   const ms = last ? at - last : 16, was = Math.floor(t / STEP); t += Math.min(ms, 250) / 1000;
+  // One round of the countries, then it rests on the last one, its line drawn, until someone asks for another.
+  if (t >= end) { t = end; end += D.T.length * STEP; last = 0; paint(false); rested(true); return; }
   // Another sharpness only between two countries, never while it turns. Too slow for either: one still frame, as for less motion.
   if (judge.ratio() !== ratio) { if (Math.floor(t / STEP) !== was) ratio = judge.ratio(); } else if (last && judge.see(ms) === "stop") { weak = true; go(); return; }
   last = at; paint(false);
   id = requestAnimationFrame(step);
 };
-const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };
+const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (paused) { paint(false); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };
 const begin = async () => {
   if (frame || asking || dead || resting) return; asking = true;
   try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (!dead && !resting) frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
@@ -203,7 +206,7 @@ const again = () => { if (img) picture(); else if (frame && !id) paint(quiet());
 night.addEventListener("change", again); addEventListener("resize", again); new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 // On paper: the frame it stands on, drawn in the same moment the page is taken.
 addEventListener("beforeprint", () => { if (frame) paint(quiet()); });
-stop.addEventListener("click", () => { paused = !paused; stop.textContent = paused ? D.play : D.pause; if (!paused) go(); });
+stop.addEventListener("click", () => { rested(!paused); if (!paused) go(); });
 now.hidden = quiet();
 /** Gives the drawing's memory back. Its canvas goes out of sight first. */
 const free = () => { halt(); const g = frame && cv.getContext("webgl2"); frame = null; cv.hidden = over.hidden = true; ext = g && g.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); };

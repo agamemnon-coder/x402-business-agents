@@ -285,7 +285,9 @@ const PurserMotion = (() => {
   // ---- The note ----
 
   const paper = (el, stop) => {
-    const kit = PurserSeal.kit, eye = [0, 0], it = { el, rank: 1 }; let cv = null, shade = null, N = null, f = null, key = "", roll = 0, lift = 0, time = 0, paused = false, stir = 0;
+    const kit = PurserSeal.kit, eye = [0, 0], it = { el, rank: 1 }; let cv = null, shade = null, N = null, f = null, key = "", roll = 0, lift = 0, time = 0, paused = false, stir = 0, life = 5, pace = 1, label = false;
+    /** Pause while it moves, Play once it lies still. */
+    const tell = () => { const on = paused || life <= 0; if (on !== label) { label = on; stop.textContent = on ? stop.dataset.play : stop.dataset.pause; } };
     const press = async () => { const k = f && JSON.stringify(f) + kit.inks().dark; if (!N || !f || k === key) return; key = k; await kit.fontsReady(); if (!N || key !== k) return; const p = kit.plates(f, Math.max(1.4, Math.min(2.56, el.clientWidth * ratio / 1200 * 1.25)), kit.inks()); if (p) { N.art(p); it.ready = true; } it.loop.go(); };
     const told = (next) => { f = { ...next }; press(); it.loop.go(); };
     it.ready = false;
@@ -300,13 +302,15 @@ const PurserMotion = (() => {
       // As far past the paper's edges as the page has room: never wider than the window.
       const room = Math.max(0, Math.min(w * .1, el.getBoundingClientRect().left)), tall = h * .3, W = w * (room < w * .08 ? .95 : 1); Object.assign(cv.style, { left: -room + "px", top: -tall + "px", width: w + 2 * room + "px", height: h + 2 * tall + "px" });
       if (roll < 1 && (it.share || 0) >= .35) roll = Math.min(1, roll + dt / 1.3);
-      const held = paused && roll >= 1; if (!held) { time += dt; stir = Math.max(0, stir - dt / 1.6); lift += ((roll >= 1 ? .5 + .5 * Math.min(1, stir) : 0) - lift) * (1 - Math.exp(-dt * 2.2)); follow(eye, pointer.x, pointer.y, dt * .5); }
+      const held = paused && roll >= 1; if (!held) {
+        // It moves for five seconds after it has unrolled, then the air goes still; the pointer stirs it for a moment.
+        if (roll >= 1) life = Math.max(0, life - dt); pace += ((life > 0 || stir > 0 ? 1 : 0) - pace) * (1 - Math.exp(-dt * 1.6)); time += dt * pace; stir = Math.max(0, stir - dt / 1.6); lift += ((roll >= 1 ? .5 + .5 * Math.min(1, stir) : 0) - lift) * (1 - Math.exp(-dt * 2.2)); follow(eye, pointer.x, pointer.y, dt * .5); }
       const small = W < w ? .5 : 1, r = io(roll);
       N.draw({ x: room + w / 2, y: tall + h / 2 - 8 * lift, width: W, time, roll: r, amp: lift, shift: time * .03, turn: [(-.05 * Math.cos(time * .9) + eye[1] * .10) * lift * 2 * small, (.09 * Math.sin(time * .8) + eye[0] * .16) * lift * 2 * small, .012 * Math.sin(time * .7) * lift * 2] });
-      shade.style.transform = "scaleX(" + Math.min(1, r * 1.02).toFixed(3) + ")"; shade.style.opacity = r.toFixed(3); return !held && (roll < 1 ? (it.share || 0) >= .35 : true);
+      shade.style.transform = "scaleX(" + Math.min(1, r * 1.02).toFixed(3) + ")"; shade.style.opacity = r.toFixed(3); tell(); return !held && (roll < 1 ? (it.share || 0) >= .35 : life > 0 || stir > 0 || pace > .01);
     };
     it.print = (on) => { cv.hidden = shade.hidden = on; el.classList.toggle("p-live", !on); PurserSeal.at(el).live(on ? null : told); };
-    it.nudge = () => { stir = 1; }; stop.addEventListener("click", () => { paused = !paused; stop.textContent = paused ? stop.dataset.play : stop.dataset.pause; it.loop.go(); }); return add(it);
+    it.nudge = () => { if (paused || roll < 1) return; stir = 1; it.loop.go(); }; stop.addEventListener("click", () => { if (paused || life <= 0) { paused = false; life = 5; } else paused = true; tell(); it.loop.go(); }); return add(it);
   };
 
   // ---- From the seal to the globe, once ----
