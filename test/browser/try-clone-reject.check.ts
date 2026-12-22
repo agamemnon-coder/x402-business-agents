@@ -4,7 +4,8 @@
 // number and total come in; on the held one, Reject answers passkey_needed: the page shows the words first (what the
 // rejection sets free) and a second button, "Confirm with Face ID", that opens the prompt on its own tap and sends the
 // demo passkey's signature over that one rejection's challenge. With no passkey yet, it offers to create one first, on
-// its own tap. No terminal code is ever shown, and no console error.
+// its own tap. While the confirmation shows, Reject (and clear) work again, and a cancelled prompt says so once (the
+// eighth review's item 5). No terminal code is ever shown, and no console error.
 // npx tsx test/browser/try-clone-reject.check.ts [screenshot dir]
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -60,11 +61,13 @@ async function visitor() {
   page.on("pageerror", (e) => errors.push(String(e)));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  // The visitor cancels the prompt: the device's user verification fails while this is false.
+  const verified = (on: boolean) => cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: on });
   await page.goto(`${ORIGIN}/try?v=1`);
   await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
-  return { ctx, page };
+  return { ctx, page, verified };
 }
 
 /** Two suppliers' invoices with the same number and total, written in the visitor's company; then its work screen shows the last. */
@@ -82,7 +85,7 @@ async function twoCopies(page: Awaited<ReturnType<typeof visitor>>["page"], no: 
 try {
   // 1. A company with its demo passkey (made on a first payment): the words first, then "Confirm with Face ID".
   {
-    const { ctx, page } = await visitor();
+    const { ctx, page, verified } = await visitor();
     await page.locator(".samples .btn:not(.skel)").first().waitFor();
     await page.getByRole("button", { name: "A supplier's invoice", exact: true }).click();
     await page.getByRole("button", { name: "File this invoice" }).click();
@@ -98,6 +101,21 @@ try {
     let text = await page.locator("main").innerText();
     ok(/Another invoice has the same number and total\. Rejecting AP-\d+ lets AP-\d+ be paid/.test(text), "1: the words come first, naming what the rejection sets free");
     ok(!text.includes(WORK.rejected), "1: nothing is rejected before the second tap");
+    // The eighth review's item 5: while the confirmation shows, the visitor can change their mind, and a prompt
+    // cancelled twice says so once.
+    ok(await page.getByRole("button", { name: WORK.reject }).isEnabled(), "1: while the confirmation shows, Reject works again");
+    await verified(false);
+    for (let i = 0; i < 2; i++) {
+      await confirm.click();
+      await page.getByText(WORK.confirmCancelled).first().waitFor({ timeout: 30_000 });
+      await page.locator("button:not([disabled])", { hasText: WORK.confirmReject }).waitFor({ timeout: 30_000 });
+    }
+    ok((await page.getByText(WORK.confirmCancelled).count()) === 1, "1: a prompt cancelled twice adds its line once");
+    ok((await page.locator("main").innerText()).includes(WORK.confirmCancelled) && !(await page.locator("main").innerText()).includes(WORK.rejected), "1: cancelled: nothing is rejected");
+    await verified(true);
+    await page.getByRole("button", { name: WORK.reject }).click();
+    await confirm.waitFor({ timeout: 30_000 });
+    ok((await page.getByText(WORK.confirmCancelled).count()) === 0 && (await page.getByRole("button", { name: WORK.confirmReject }).count()) === 1, "1: Reject pressed again asks afresh: one confirmation, no old line");
     await confirm.click();
     await page.getByText(WORK.rejected).waitFor({ timeout: 30_000 });
     text = await page.locator("main").innerText();

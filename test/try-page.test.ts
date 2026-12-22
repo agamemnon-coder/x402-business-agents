@@ -638,6 +638,11 @@ describe("signing and paying, in the page's own script", () => {
     // (registrationOf(made) twice: the approval's own new passkey, and round 7's made from the work screen.)
     expect(sends.sort()).toEqual(["cred", "credential", "registrationOf(made)", "registrationOf(made)", "signed"].sort()); // credential: payBody's own, with the kept one
     expect(script).toMatch(/'\/reject',\{credential:cred\}/);
+    // The eighth review's item 5 (test/browser/try-clone-reject.check.ts drives it): Reject and clear work again while the
+    // confirmation shows, and a cancelled prompt's line is added once.
+    expect(script).toContain("said.append(el('div','acts',[make||confirm]));busy(false);");
+    expect(script).toContain("const saidCancelled=()=>{if(!cancelled){cancelled=note(C.work.confirmCancelled);said.append(cancelled)}};");
+    expect(script.match(/said\.append\(note\(C\.work\.confirmCancelled\)\)/g)).toBeNull();
     expect(script).toMatch(/'\/approve',\{terms_sha256:[^,]+,credential:signed\}/);
   });
 
