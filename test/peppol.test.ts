@@ -207,7 +207,7 @@ describe("the payables inbox takes a Peppol invoice in", () => {
     expect(doc).toMatchObject({ mime: "application/xml", path: join(dir, "docs", `${doc.sha256}.xml`) });
     expect(readFileSync(doc.path, "utf8")).toBe(INVOICE);
     expect(JSON.parse(doc.meta_json)).toMatchObject({ format: "peppol-ubl" });
-    expect(totalLine((await documentText(readFileSync(doc.path))).text)).toBe("Total due EUR 797.30");
+    expect(totalLine((await documentText(readFileSync(doc.path), {})).text)).toBe("Total due EUR 797.30");
   });
 
   it("holds an invoice whose totals break a rule for a person, with the rule named, and keeps it held when checked again", async () => {

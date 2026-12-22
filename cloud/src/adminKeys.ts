@@ -180,7 +180,10 @@ export async function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | und
     if (notInferred) logEvent("error", "admin_keys_removal_not_inferred", { keys: notInferred, why, note: "keys seen before and not listed now are not marked removed: set ADMIN_KEYS complete, with serial:<n> raised" }, now);
     return removed;
   };
+  // A removal is for good, and requests overlap: a slower one that read the table before a key was marked never takes
+  // back what another has seen meanwhile. What is kept is the union, read again after the wait.
   const removed = await observe();
+  for (const [sha, at] of observed.get(sql)?.removed ?? []) if (!removed.has(sha)) removed.set(sha, at);
   observed.set(sql, { value, removed });
   return removed;
 }

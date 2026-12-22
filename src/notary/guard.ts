@@ -101,8 +101,10 @@ export interface NotarySetting {
   keyLog: NotaryKeyLog | null;
   /** The verified versions before the one in force: each one's hash and the owner notaries it pinned (none when it does not stand). */
   earlier: { sha256: string; notaries: NotaryPolicyDoc["quorum"]["notaries"] }[];
-  /** Every partner a verified version named, the since revoked ones too (none when it does not stand). */
+  /** Every partner entry a verified version named, the since revoked ones too (none when it does not stand). */
   pastPartners: PartnerEntry[];
+  /** Every partner band a verified version's tiers gave (none when it does not stand). */
+  pastBands: string[];
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -137,8 +139,8 @@ export function notaryRequirement(db: DB): NotarySetting | null {
 }
 
 function settingOf(c: ReturnType<typeof verifyChain>, urls: Record<string, string>): NotarySetting {
-  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason, partners: [], keyLog: null, earlier: [], pastPartners: [] };
-  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null, partners: c.partners, keyLog: notaryKeyLog(c.genesis, c.keyEvents), earlier: c.earlier, pastPartners: c.pastPartners };
+  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason, partners: [], keyLog: null, earlier: [], pastPartners: [], pastBands: [] };
+  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null, partners: c.partners, keyLog: notaryKeyLog(c.genesis, c.keyEvents), earlier: c.earlier, pastPartners: c.pastPartners, pastBands: c.pastBands };
 }
 
 /** Why the policy in force does not stand at `now`, or null: its chain verifies from the genesis pin, and it counts by now. */
@@ -403,7 +405,7 @@ function partnerRefusal(db: DB, s: NotarySetting, proposalId: string, terms: { a
   const need = partnerNeed(s, terms);
   if (!need) return null;
   const stored = storedPartnerCosignatures(db, proposalId, sha, rid);
-  const { operators, problem, forged } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now, s.pastPartners);
+  const { operators, problem, forged } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now, { entries: s.pastPartners, bands: s.pastBands });
   if (operators.size >= Number(need.tier.k)) return null;
   const did = operators.size === 0 ? "none did" : `only ${[...operators].sort().join(" and ")} did`;
   const reason = `${proposalId}: above the partner threshold (${need.band}), ${need.tier.k} distinct partner operator${need.tier.k === "1" ? "" : "s"} of ${need.tier.from.join(", ")} must also co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}; ${PARTNER_LIVENESS}`;

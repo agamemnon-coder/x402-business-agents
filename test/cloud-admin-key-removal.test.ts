@@ -52,6 +52,26 @@ describe("admin key removal: only the newest complete configuration removes", ()
     expect(await t.ask(`serial:2 ${t.b.entry}`, t.a.key)).toMatchObject({ ok: false, status: 401 });
   });
 
+  it("REFUSES a removed key that is still listed, also after a slower request that read the database before the removal", async () => {
+    const t = await setup(), config = `serial:1 ${t.a.entry} ${t.b.entry}`;
+    await t.observe(config);
+    // The slow request reads which keys were removed (none yet), and its answer is held back.
+    let read!: () => void, release!: () => void;
+    const hasRead = new Promise<void>((r) => { read = r; }), held = new Promise<void>((r) => { release = r; });
+    const all = t.sql.all.bind(t.sql);
+    const spy = vi.spyOn(t.sql, "all").mockImplementationOnce((async (q: string, p?: never) => { const rows = await all(q, p); read(); await held; return rows; }) as never);
+    const slow = t.observe(config);
+    await hasRead;
+    // Meanwhile another isolate, with serial 2, removes A; this isolate still lists it, and a second request sees the removal.
+    await t.sql.run("UPDATE admin_keys_seen SET removed_at = ? WHERE sha256 = ?", [NOW.toISOString(), t.a.entry.match(/[0-9a-f]{64}/)![0]]);
+    expect((await t.observe(config)).size).toBe(1);
+    release();
+    expect((await slow).size, "the slow request knows it too").toBe(1);
+    expect(spy).toHaveBeenCalled();
+    expect(await t.ask(config, t.a.key)).toMatchObject({ ok: false, status: 401, why: expect.stringMatching(/was removed from ADMIN_KEYS/) as string });
+    expect((await t.ask(config, t.b.key)).ok).toBe(true);
+  });
+
   it("REFUSES to remove a key whose entry was skipped as malformed (a typo in the secret)", async () => {
     const t = await setup();
     await t.observe(`serial:1 ${t.a.entry} ${t.b.entry}`);
