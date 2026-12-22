@@ -302,10 +302,15 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     }
     if (!(e instanceof AirwallexAmbiguous) && !DUPLICATE.has(codeOf(e))) throw e; // the row stays SUBMITTING: a re-run looks it up first
     // A lost answer, or Airwallex saying it has this request_id already: the transfer it holds is resolved, never a second.
-    const found = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
+    const leftOpen = (reason: string) => audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, reason });
+    let found: Transfer | undefined;
+    try { found = await rail.findTransferByRequestIdStrict(t.transfer_request_id); } catch (unread) {
+      leftOpen(`${DUPLICATE.has(codeOf(e)) ? "Airwallex answered that this request_id was used" : "Airwallex's answer was lost"}, and what it holds could not be read; nothing is sent again, a re-run looks it up first`);
+      throw unread;
+    }
     if (found && !isThis(found, t)) throw notThis(found, e);
     if (!found || (!(e instanceof AirwallexAmbiguous) && (found.status === "FAILED" || found.status === "CANCELLED"))) {
-      audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, reason: found ? `Airwallex holds it as ${found.status}` : "no transfer is found under the request_id yet; a re-run looks it up first" });
+      leftOpen(found ? `Airwallex holds it as ${found.status}` : "no transfer is found under the request_id yet; a re-run looks it up first");
       throw e;
     }
     return adopt(found);

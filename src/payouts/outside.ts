@@ -14,7 +14,7 @@
 // the host that holds the rail holds the register. A host without one, the runner on a company's own machine, has the
 // ledger alone: docs/ops/backup-and-restore.md says so.
 import type { DB } from "../db/open.js";
-import { recordBlocked } from "../policy/blocked.js";
+import { recordBlocked, recordLookupClear } from "../policy/blocked.js";
 import { laterAttemptIds } from "./requestId.js";
 
 /** A file made for the company's own bank, as kept outside the ledger. No account number, no amount. */
@@ -111,8 +111,10 @@ export async function ownBankRefusal(outside: OutsidePayouts | null, a: { reques
  * under its request id, or an unanswered read, stops it. The approval stays as it was, shown as blocked with the reason.
  */
 export async function refuseIfFiled(db: DB, outside: OutsidePayouts | null, proposalId: string): Promise<void> {
+  if (!outside) return;
   const why = await filedLineRefusal(db, outside, proposalId);
-  if (!why) return;
+  // Asked and answered: no file. Whether Airwallex holds a payment was not asked here, so that finding is not ended.
+  if (!why) { recordLookupClear(db, proposalId, ["filed_at_own_bank"]); return; }
   recordBlocked(db, proposalId, why.words, new Date(), why.check);
   throw new Error(why.words);
 }

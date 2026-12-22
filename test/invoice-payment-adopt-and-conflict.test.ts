@@ -150,6 +150,22 @@ describe("a lost answer, and a re-run, that find someone else's transfer", () =>
     expect(payout(db).transfer_id).toBe(awx.transfers[0]!.id);
   });
 
+  it("a lost answer, and the first look-up after it fails: nothing is sent again, and the record says it was left open and for how much", async () => {
+    const awx = new FakeAirwallex();
+    awx.loseNextTransferAnswer = true;
+    const { db, id, requestId, amount } = await approved(awx), real = awx.findTransferByRequestIdStrict.bind(awx), creates = () => awx.calls.filter((c) => c === "createTransfer").length;
+    let down = true;
+    awx.findTransferByRequestIdStrict = async (rid) => { if (creates() && down) throw new Error("the read timed out"); return real(rid); };
+    await expect(executeInvoicePayment(db, awx, awx, id, undefined, FAST)).rejects.toThrow("the read timed out");
+    expect(creates()).toBe(1);
+    expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
+    expect(events(db, "transfer.left_open")).toEqual([expect.objectContaining({ request_id: requestId, amount: `EUR ${amount}`, transfer_id: null, reason: expect.stringMatching(/answer was lost, and what it holds could not be read/) as string })]);
+    down = false;
+    await executeInvoicePayment(db, awx, awx, id, undefined, FAST);
+    expect(creates()).toBe(1);
+    expect(payout(db).transfer_id).toBe(awx.transfers[0]!.id);
+  });
+
   it("the same after a lost answer and one resend: the record says it was left open, and there is no third create", async () => {
     const awx = new FakeAirwallex();
     awx.loseNextTransferAnswer = true;
