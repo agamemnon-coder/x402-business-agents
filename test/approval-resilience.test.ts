@@ -24,7 +24,7 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
-import { recordBlocked } from "../src/policy/blocked.js";
+import { CANNOT_RUN_AS_SIGNED, recordBlocked } from "../src/policy/blocked.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
@@ -312,6 +312,31 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
     // And an approval by code that has no record of the limit behind it pays nothing.
     expect((await host.retry(p.id)).settled?.error).toMatch(/execution_refused_unsigned/);
     expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+  });
+
+  it("a look-up that gives no answer takes back nothing these terms cannot get past, also when a passing refusal came between", async () => {
+    const silent = "the look-up gave no answer", at = new Date();
+    for (const check of CANNOT_RUN_AS_SIGNED) for (const between of [false, true]) {
+      const c = company(), p = await waitingForCfo(c), { host } = await neverBegan(c, p);
+      const again = () => host.proposal(p.id)!.again, rows = () => count(c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'execution.blocked'");
+      recordBlocked(c.db, p.id, "what was found", at, check);
+      if (between) { recordBlocked(c.db, p.id, "the payee check is too old", at); expect(again(), check).toMatchObject({ state: "stopped", check: "other" }); }
+      recordBlocked(c.db, p.id, silent, at, "payment_unchecked");
+      expect(again(), `${check}, ${between}`).toMatchObject({ state: "dead", check, why: "what was found" });
+      // Silent once more: nothing more to write.
+      const n = rows();
+      expect(n).toBe(between ? 3 : 1);
+      recordBlocked(c.db, p.id, silent, at, "payment_unchecked");
+      expect(rows()).toBe(n);
+    }
+  });
+
+  it("another payment found stays the last word over a later quote that ended; with nothing found before, no answer is only stopped", async () => {
+    const at = new Date();
+    const run = async (...checks: string[]) => { const c = company(), p = await waitingForCfo(c), { host } = await neverBegan(c, p); for (const k of checks) recordBlocked(c.db, p.id, `${k}, in words`, at, k); return host.proposal(p.id)!.again; };
+    expect(await run("already_paid", "quote", "payment_unchecked")).toMatchObject({ state: "dead", check: "already_paid" });
+    expect(await run("ledger_tampered", "quote", "payment_unchecked")).toMatchObject({ state: "dead", check: "ledger_tampered" });
+    expect(await run("eur_floor", "payment_unchecked")).toMatchObject({ state: "stopped", check: "payment_unchecked" });
   });
 
   it("another payment of the invoice exists, or a possible tamper: dead before its time, after it, and once marked expired; never payable again", async () => {

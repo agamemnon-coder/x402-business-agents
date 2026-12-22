@@ -77,26 +77,35 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
     db.transaction(() => {
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
       if (p?.status !== "APPROVED") return;
-      const last = lastBlock(db, proposalId);
+      const before = blocksOf(db, proposalId), last = before.at(-1);
       // The same words AND the same check: not written again. Another check (an old co-signature, then a forgery with the
       // same words) is written, so /health shows the newest check (sentinel-notary).
       const code = check ?? blockedCheck(reason);
       if (last?.reason === reason.slice(0, 400) && last.check === code) return;
-      // A look-up that gave no answer takes nothing back: once another payment was found, or a tamper, that stays the last word.
-      if (code === "payment_unchecked" && last && NEVER_ANEW.has(last.check)) return;
-      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: code, terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
+      // A look-up that gave no answer takes nothing back. What these terms were once refused for and cannot get past stays
+      // the last word, another payment or a tamper before the rest; when a passing refusal was written after it, it is
+      // written again, so every reader of the last row (the payment's page, /health, the portal's lists) says it.
+      const stands = code === "payment_unchecked" ? before.findLast((b) => NEVER_ANEW.has(b.check)) ?? before.findLast((b) => CANNOT_RUN_AS_SIGNED.has(b.check)) : undefined;
+      if (stands && stands === last) return;
+      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: stands?.reason ?? reason.slice(0, 400), check: stands?.check ?? code, ...(stands ? { first_found: stands.ts, look_up: reason.slice(0, 400) } : {}), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {
     // The refusal stands whatever happens here; a ledger that cannot be written is its own alarm.
   }
 }
 
-export function lastBlock(db: DB, proposalId: string): { ts: string; reason: string; check: string } | null {
+interface Block { ts: string; reason: string; check: string }
+/** Every refusal recorded for a proposal, oldest first. */
+function blocksOf(db: DB, proposalId: string): Block[] {
   const rows = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq").all(BLOCKED_EVENT, proposalId) as { ts: string; payload_json: string }[];
-  const r = rows.at(-1);
-  if (!r) return null;
-  const p = JSON.parse(r.payload_json) as { reason?: unknown; check?: unknown };
-  return { ts: r.ts, reason: String(p.reason ?? ""), check: String(p.check ?? "other") };
+  return rows.map((r) => {
+    const p = JSON.parse(r.payload_json) as { reason?: unknown; check?: unknown };
+    return { ts: r.ts, reason: String(p.reason ?? ""), check: String(p.check ?? "other") };
+  });
+}
+
+export function lastBlock(db: DB, proposalId: string): Block | null {
+  return blocksOf(db, proposalId).at(-1) ?? null;
 }
 
 export interface Blocked {
