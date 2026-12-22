@@ -107,6 +107,11 @@ Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recover
 | Purser Cloud's D1 (purser-cloud and purser-try, a job each) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
 | D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>` and `--keys-file <new file>`: `tenant_deks`, `sealed_files` and `engine_file_keys` are copied there first and put back after; delete the file once the restore is checked) | Cloudflare's Time Travel window |
 
+**How long.** The nightly job writes a new copy every night. That is a sealed off-site copy of everything in the database,
+people who were erased since included. Purser's code never deletes it: the store takes PUT and GET only. So the store the owner picks
+needs its own rule that deletes a copy after 30 days, set **before** the job is switched on
+([owner-checklist.md](../privacy/owner-checklist.md), item 21). The job does not check that rule.
+
 Each backup is checked before it is sealed (integrity, every table's rows, every hash chain), sealed with X-Wing to the
 owner's recipient key with its facts in a sealed manifest, pushed, and read back. The owner's secret key alone opens it:
 `npm run backup:offsite -- restore --kind ledger|d1 --name <backup> --key <owner.key> --scratch <new file>` refuses a

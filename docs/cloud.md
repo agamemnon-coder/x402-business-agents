@@ -16,8 +16,8 @@
 
 One place for everything a company's finance runs on: supplier invoices and their documents, suppliers, payments, the
 ledger, its reports and the audit log. The company's apps, its accountant and its ERP read it through one JSON API, so
-nobody exports a CSV. Design: [the spec](archive/superpowers/specs/2026-11-08-backend-design.md). **Purser Cloud runs publicly as a test preview at
-purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it. Not ready for real money: test money only.** What is missing
+nobody exports a CSV. Design: [the spec](archive/superpowers/specs/2026-11-08-backend-design.md). **Purser Cloud runs at
+app.purseragent.com for pilots, on test money, with no real-money rail. Its public demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet. Not ready for real money: test money only.** What is missing
 before real money: [go-live.md](go-live.md).
 
 ## How it fits
@@ -364,7 +364,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/users/{id}/enrolment` | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |
 | `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer, clerk); they then enrol a passkey with an enrolment an owner starts. |
 | `POST /v1/users/{id}/profile` | admin | Correct a person's display name or e-mail address (GDPR Art. 16, 21 Dec 2026): `{ display_name?, email? }` (`email: null` clears it); answers which fields changed. A signed-in owner whose passkey was checked in the last five minutes, never a key: the e-mail address is where security notices go, and every owner is told (`person.contact_corrected`). Never an erased person, never under a legal hold. A supplier's bank details only by the payee-change procedure. |
-| `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (bookkeeping records are kept for 7 years). |
+| `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive). |
 | `GET /v1/export/csv/{format}/{kind}` | read | Supplier invoices (`bills`: `xero`, `quickbooks`, `exact`) or ledger journals (`journals`: `xero`, `exact`) as CSV in that product's import columns; `from` and `to` narrow it. A format export, not a live integration ([connections.md](connections.md)). |
 | `GET /v1/export` | admin | Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read. |
 | `POST /v1/export/staged` | admin | Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: `manifest_link` (a bare URL and the `x-purser-export-link` header to send, for a program) or `manifest_url` (the same signature in the query, for a browser). Needs admin and read. |
@@ -703,7 +703,7 @@ at once all read the final total and every one was refused; it now counts and re
   keys they made. Since 30 November it also deletes, in the same write, the person's session rows and every e-mail alert
   target that is their own address, and its record counts both. A staged export still open holds the person's data as it was, so the erasure ends it in the same
   write (its links stop working, its parts leave the store, and the owners see `export.ended_by_erasure`); an export
-  being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The bookkeeping records stay: Dutch law keeps them for seven years (Article 52 AWR).
+  being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive.
 - **A person's own copy and corrections** (21 Dec 2026, GDPR Arts. 15, 16 and 20): `GET /v1/me/data` gives the
   signed-in person their own data as a JSON download, from this company only; `POST /v1/me/name` corrects their own name;
   an owner corrects a person's name or e-mail with `POST /v1/users/{id}/profile`. None of them touches an erased person
@@ -1000,7 +1000,7 @@ What the code does not do yet, and must be in place before a company's real data
 > **Not ready for real money.** Purser Cloud is a test preview on test money; what is missing before real money is in
 > [go-live.md](go-live.md).
 
-- No production deployment: Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key), and no customer uses it.
+- No real money: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its public demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
   The automated tests run through the Worker's own handler over SQLite and a folder (`test/cloud-*.test.ts`) and on
   local D1 (`npm run test:d1`); none runs against a deployed copy.
 - The ERP connectors (`src/erp`, [erp.md](erp.md)) run on the company's runner, not in the cloud; the cloud only shows
