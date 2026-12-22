@@ -126,3 +126,12 @@ describe("the company's own bank, and its own AI", () => {
     expect(connectGroups().find((g) => g.id === "ai")!.items.map((c) => c.id)).not.toContain("agent-api");
   });
 });
+
+describe("the offline copy of the site", () => {
+  it("serves /connections, which Home links to, and checks it with the other pages", async () => {
+    const { CHECK_PATHS, startJudge } = await import("../src/cli/judge.js");
+    expect(CHECK_PATHS).toContain("/connections");
+    const judge = await startJudge(0);
+    try { const r = await fetch(`${judge.url}/connections`); expect(r.status).toBe(200); expect(await r.text()).toContain("Your own bank"); } finally { judge.server.close(); }
+  }, 60_000);
+});
