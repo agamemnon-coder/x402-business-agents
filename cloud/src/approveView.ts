@@ -141,10 +141,12 @@ function avModel(t,lang){
   for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);a.spoken=avSpoken(a.currency,a.value,lang);
     if(!avCurrencyOk(a.currency))blocked.push('currency_form');else if(!avAmountOk(a.value))blocked.push('amount_form')}
   let payee=null;const pk=['beneficiary_name','payee','vendor'].find((k)=>s(k)!==null);
-  if(pk){const f=avFlags(t[pk]);payee={path:pk,text:t[pk],visible:avVisible(t[pk]),flags:f};
+  // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
+  const cr=t.kind==='bank_file_payment'&&t.creditor&&typeof t.creditor.name==='string'&&typeof t.creditor.iban_last4==='string'?t.creditor:null;
+  if(cr||pk){const name=cr?cr.name:t[pk],f=avFlags(name);payee={path:cr?'creditor.name':pk,text:name,visible:avVisible(name),flags:f};
     if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
-  const account=s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
+  const account=cr?{...avAccount('iban_last4',cr.iban_last4),path:'creditor.iban_last4'}:s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
   const lines=Array.isArray(t.lines)?t.lines.length:0;
   // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
   // first is named before signing.

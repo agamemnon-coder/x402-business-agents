@@ -11,6 +11,8 @@
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
 
+import { RECON_OUTCOMES } from "../payouts/statementRecon.js";
+
 export interface EngineEvent {
   seq: number;
   ts: string;
@@ -238,6 +240,14 @@ const EVENTS: Record<string, Pick> = {
   "transfer.row_conflict": NONE,
   "transfer.follow_failed": NONE,
   "transfer.found_after_close": NONE,
+  // A file for the company's own bank (src/payouts/bankFile.ts) and what its statement said of it (statementRecon.ts):
+  // which payment, and the bank's booking day. Never an account, a remittance text or an amount.
+  "bank_file.account_set": NONE,
+  "bank_file.submitting": copy("proposal_id"),
+  "bank_file.filed": copy("proposal_id"),
+  ...Object.fromEntries(RECON_OUTCOMES.map((o) => [`bank_statement.${o}`, copy("proposal_id", "booking_date")])),
+  "bank_statement.imported": copy("lines"),
+  "bank_statement.refused": NONE,
   "platform_fee.taken": (p) => money(p.amount),
   "platform_fee.not_taken": NONE,
   "platform_fee.open": NONE,

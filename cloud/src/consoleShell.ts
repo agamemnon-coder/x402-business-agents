@@ -230,7 +230,7 @@ function payFlow(items,booked,dups,cur0){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+toCents(i.total);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};
   const is=(ss)=>items.filter((i)=>ss.includes(i.status));
-  const known=['waiting_cfo','paid','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
+  const known=['waiting_cfo','bank_file','paid','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
   const paid=is(['paid']),nb=paid.filter((i)=>booked[i.id]&&booked[i.id].length).length;
   const stage=(k,icon,label,xs,href,extra)=>{const a=el('a','pf-st pf-'+k+(xs.length?'':' zero'),[el('span','pf-dot',ic(icon)),el('b','pf-n num',String(xs.length)),el('span','pf-l',label),el('span','pf-a num',xs.length?sum(xs):'—'),extra||null]);a.href=href;return el('li','',a)};
   const ol=el('ol','pflow',[stage('in','inbox',sw('fl_received'),items,'#/invoices'),stage('rv','triangle-alert',sw('fl_review'),review,'#/invoices?f=act'),

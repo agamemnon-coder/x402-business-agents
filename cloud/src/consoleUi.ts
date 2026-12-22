@@ -249,8 +249,8 @@ function trailOf(i,entries){
   return [
     ['file-text',t('cs.inv.step.read'),'done',readIsAi(i.read_by)?t('cs.inv.by_claude'):t('cs.inv.by_code')],
     ['shield-check',t('cs.inv.step.checked'),stop?'stop':s==='needs_review'||s==='needs_vendor'?'now':'done',stop?statusWords(s,i.status_words):fs.length?t('cs.inv.findings',{n:fs.length}):t('cs.all_passed')],
-    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid',s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'?(i.proposal_id||t('cs.inv.signed')):''],
-    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,false),i.paid_at?day(i.paid_at):''],
+    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid'||!!i.own_bank,s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'||i.own_bank?(i.proposal_id||t('cs.inv.signed')):''],
+    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,!!i.own_bank),i.paid_at?day(i.paid_at):i.own_bank?obState(i.own_bank):''],
     ['receipt',t('cs.inv.step.booked'),st(!!i.paid_at&&settled,false),settled&&i.paid_at?t('cs.inv.entries',{n}):accrued?t('cs.inv.accrued'):'']]}
 function trailBar(i,entries){
   const ol=el('ol','trail',trailOf(i,entries).map(([icon,label,state,sub])=>{const li=el('li',state,[el('span','tdot',ic(state==='done'?'check':state==='stop'?'octagon-x':icon)),el('b','',label),sub?el('span','sub',sub):null]);if(state==='now')li.setAttribute('aria-current','step');return li}));

@@ -71,6 +71,11 @@ const EVENT_WORDS: Record<string, string> = {
   "proposal.within_limit": "Within the CFO's limit, Purser's code approved the exact terms for the agent to pay alone",
   "proposal.executing": "The signed payment started",
   "proposal.executed": "The signed payment was made",
+  "bank_file.account_set": "An owner set the company's own bank account",
+  "bank_file.submitting": "A test file for the company's own bank was started",
+  "bank_file.filed": "The test file for the company's own bank was made; not paid yet",
+  "bank_statement.booked": "The bank's statement says it was booked",
+  "bank_statement.imported": "A bank statement was read",
   "fx.converted": "Currency was converted on the simulated bank",
   "transfer.created": "A transfer was created on the simulated bank",
   "transfer.status": "A transfer's status changed",
@@ -86,7 +91,7 @@ const EVENT_WORDS: Record<string, string> = {
 };
 export const eventWords = (r: AuditRow): string => {
   const p = payload(r);
-  const base = r.event === "ap.received" && p.read_again === true ? "An invoice not read before was read and checked" : EVENT_WORDS[r.event] ?? r.event.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const base = r.event === "ap.received" && p.read_again === true ? "An invoice not read before was read and checked" : r.event === "proposal.executed" && p.status === "FILED" ? "The signed payment became a file for the company's own bank; not paid yet" : EVENT_WORDS[r.event] ?? r.event.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
   const to = typeof p.to === "string" ? p.to : typeof p.status === "string" && /^(ap\.received|transfer\.status)$/.test(r.event) ? p.status : "";
   return to && /^[a-z_A-Z]{1,24}$/.test(to) ? `${base}: ${to.replace(/_/g, " ").toLowerCase()}` : base;
 };

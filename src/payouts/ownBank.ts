@@ -20,6 +20,7 @@ import type { FraudFinding } from "../policy/fraud.js";
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
 import { isTestIban, plainIban } from "../config/testIbans.js";
 import { ibanValid } from "../lib/iban.js";
+import type { OwnBankStateName } from "../lib/ownBankWords.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
@@ -137,7 +138,6 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
 }
 
 /** What Purser knows of a filed bank file. `filed`: written and handed out, not paid. */
-export type OwnBankStateName = "filed" | "pending" | "booked" | "returned" | "check";
 export interface OwnBankState {
   state: OwnBankStateName;
   filed_at: string;

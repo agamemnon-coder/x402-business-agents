@@ -71,10 +71,11 @@ const bankOf=(v,id)=>{const r=v&&(v.invoices||[]).find((x)=>x.invoice_id===id);r
 /** Where the money is now, in one sentence. p: the engine's payment request, when there is one. */
 function payState(i,p,twin,bank){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status);
   if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
+  if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
   if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
 function detailTop(i,p,twin,bank){
-  const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status);
+  const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!(i.own_bank&&i.own_bank.state==='booked');
   const h=el('h1','',pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
   return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin,bank)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
@@ -103,10 +104,13 @@ function happenedOf(i,evs,x){
         else if(f.status==='rejected'){if(!evs.some((y)=>pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),true)}
         else add(at,pmw('st',{status:statusWords(f.status,'')}))}
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
+    // The company's own bank (src/payouts/ownBank.ts): the file, and what the bank's statement said of it.
+    else if(pid.has(f.proposal_id)&&/^bank_(?:file|statement)\./.test(e.event)){const k=String(e.event).split('.')[1];
+      if(k==='filed')add(at,obw('h_made'),obw('h_made_s'));else if(e.event.startsWith('bank_statement.'))add(at,['booked','pending','returned'].includes(k)?obState({state:k,on:f.booking_date}):obw('h_check'),OB_W.en['f_'+k]?obw('f_'+k):'',!['booked','pending'].includes(k))}
     else if(pid.has(e.subject)){const k=String(e.event).replace('proposal.','');
       if(k==='created')asked(at);else if(k==='within_limit')add(at,pmw('alone'));else if(k==='approved'&&f.method==='passkey')signed(at);
       else if(k==='rejected')add(at,pmw('no'),pmw('no_s'),true);else if(k==='cancelled')add(at,pmw('cancel'));else if(k==='expired')add(at,pmw('expired'));else if(k==='needs_reapproval')add(at,pmw('again'));
-      else if(k==='executed'){if(f.status==='PAID'){paid=true;add(at,pmw('p',{where:ppWhere(x&&x.bank)}))}else if(['FAILED','CANCELLED'].includes(f.status))add(at,pmw('fail'),'',true);else add(at,pmw('p_sent'))}}}
+      else if(k==='executed'&&f.status!=='FILED'){if(f.status==='PAID'){paid=true;add(at,pmw('p',{where:ppWhere(x&&x.bank)}))}else if(['FAILED','CANCELLED'].includes(f.status))add(at,pmw('fail'),'',true);else add(at,pmw('p_sent'))}}}
   return out}
 function happenedCard(rows){
   const D=(r)=>day(String(r.at||'').slice(0,10)),days=new Set(rows.map(D)),timed=rows.some((r)=>String(r.at).length>10);let was='';
