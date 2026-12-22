@@ -16,7 +16,7 @@ export const TODAY_CSS = `
 .td-later { border-color: transparent; color: var(--gm); padding: 0 12px; }
 .td-item h2:focus { outline: none; }
 .td-none { padding: 40px 20px; display: grid; gap: 8px; } .td-none h2 { margin: 0; font-size: 28px; letter-spacing: -.025em; line-height: 1.15; } .td-none p { color: var(--gm); font-size: 17px; }
-.td-more { margin-top: 28px; } .td-more > details + details { border-top: 1px solid var(--gl); } .td-more summary { padding: 6px 20px; min-height: 56px !important; } .td-more .gw-row { padding: 14px 20px; }
+.td-more { margin-top: 28px; } .gw.gw .td-more details[open] > summary { margin-bottom: 0; } .td-more > details + details { border-top: 1px solid var(--gl); } .td-more summary { padding: 6px 20px; min-height: 56px !important; } .td-more .gw-row { padding: 14px 20px; }
 .td-more .gw-sub { display: block; margin-top: 2px; } .td-more h3 { padding: 18px 20px 6px; color: var(--gm); font-size: 14px; }
 .td-more .gw-b { min-height: 44px; font-size: 15px; } .td-bad { color: var(--gw); } .td-list { list-style: none; margin: 0; padding: 0; } .td-look { padding: 14px 20px 20px; border-top: 1px solid var(--gl); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .gw p.td-open { margin: 0 0 18px; color: var(--gm); font-size: 17px; line-height: 1.45; }

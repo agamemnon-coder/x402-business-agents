@@ -25,7 +25,7 @@ pie showData
   "Secret" : 31
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 401 tables, each named once; Restricted 222, Internal 134, Secret 31; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 401 tables, each named once; Restricted 229, Internal 141, Secret 31; none Public.</sub>
 
 ### Secret
 
