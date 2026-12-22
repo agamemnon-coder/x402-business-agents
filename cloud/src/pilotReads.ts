@@ -4,13 +4,18 @@
 // migrations 0028_pilot_program.sql and 0042_pilot_end.sql), every query with the company's id (invariant 4).
 //
 //   counted      an invoice read is the engine's upload action (src/engine/host.ts withClaude, task
-//                "engine.upload:<16 hex of the document>", or "engine.practice:<...>" for a generated one). Its row is claimed before Claude is asked, in one INSERT that
-//                also checks the count is under 100 (atomic: two reads racing cannot both take the 100th), and given
-//                back when Claude was not asked after all (the caps refused, or the action made no call: the same file
-//                again). It counts once Claude's calls for it cost something.
-//   after 100    Claude is not asked again for the company: claude.capped with reason pilot_allowance, and the engine
-//                files the invoice with its parser and its checks, exactly as without Claude: never dropped, never paid
-//                without the normal checks (and above the limit, never without the CFO's passkey over the exact terms).
+//                "engine.upload:<16 hex of the document>", or "engine.practice:<...>" for a generated one). Its row is
+//                claimed before Claude is asked, in one INSERT that also checks the count is under 100 (atomic: two
+//                reads racing cannot both take the 100th), and given back when Claude was not asked after all (the caps
+//                refused, the reservation failed, the company chose to read without AI meanwhile, or the action made no
+//                call: the same file again). It counts once Claude's calls for it cost something.
+//   not counted  an invoice Purser wrote itself ("engine.compose:<...>": the trial's test copy) and an action on an
+//                invoice already filed (a payment proposed, a duplicate cleared): Claude is asked, under the money caps.
+//   without AI   a company that chose to read without AI (company_claude) is asked for nothing: the choice is read
+//                before the reservation, before every try while it waits for a turn, and once more when it is granted.
+//   after 100    Claude reads no further invoice of the company, and once one was refused for it proposes nothing
+//                either: claude.capped with reason pilot_allowance, and the engine files the invoice with its parser
+//                and its checks, exactly as without Claude: never dropped, never paid without the normal checks (and above the limit, never without the CFO's passkey over the exact terms).
 //                The document is marked here (reader 'parser', the reason in words) and on the pilot page.
 //   Claude on    a pilot company's Claude needs only the deployment's ENGINE_CLAUDE=on and its key: it runs in its own
 //                pool ("pilot") under its own caps (pilotSwitches), not the hands-on demo's switches, which are off until
@@ -137,20 +142,30 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       if (!allowance) return access.reserve(opts);
       const read = READ_TASK.exec(opts?.task ?? ""), doc = read?.[2] ?? null, practice = read?.[1] === "practice";
       // The company said no (companyClaudeOff): Claude is not asked for anything, and a new invoice is marked as the parser's.
-      if (await companyClaudeOff(sql, tenantId)) {
+      const companyOff = async (): Promise<{ ok: false; reason: "company_off" }> => {
         if (doc) await markParser(sql, tenantId, doc, now(), COMPANY_OFF, practice);
         return { ok: false, reason: "company_off" };
-      }
+      };
+      if (await companyClaudeOff(sql, tenantId)) return companyOff();
+      // 22 Dec 2026 (money-path review): the choice can be made while the action waits for its turn, so it is asked again
+      // before every try (`stop`) and once more when the turn is granted: the turn is then given back unused, and nothing
+      // is sent. A turn that cannot be given back is closed by the spend's own expiry; it is never used.
+      const ask = async (): ReturnType<ClaudeAccess["reserve"]> => {
+        const got = await access.reserve({ ...opts, stop: async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null) });
+        if (!got.ok || !(await companyClaudeOff(sql, tenantId))) return got;
+        try { await got.reservation.settle(0); } catch { /* expired by spend.ts expireStale */ }
+        return { ok: false, reason: "company_off" };
+      };
       // 22 Dec 2026 (AI first, the owner: "the purser code is just a fallback"): an invoice Purser wrote itself (the
       // compose path: the trial's test copy) goes to Claude as any other. It is never counted, so it uses up none of the
       // company's own reads (21 Dec 2026); the money caps bound it.
-      if (/^engine\.compose:/.test(opts?.task ?? "")) return access.reserve(opts);
+      if (/^engine\.compose:/.test(opts?.task ?? "")) return ask();
       if (!doc) {
         // Not a read of a new invoice (a payment proposed, a duplicate cleared, the Payer early): never counted. No more
         // of Claude once a document was refused for the used allowance; until then the invoices Claude read, the last one
         // included, keep the Payer (22 Dec 2026), under the money caps.
         if ((await claudeReadsUsed(sql, tenantId)) >= allowance.limit && (await refusedForAllowance(sql, tenantId, allowance.usedWords))) return { ok: false, reason: "pilot_allowance" };
-        return access.reserve(opts);
+        return ask();
       }
       const claim = await claimRead(sql, tenantId, doc, now(), allowance.limit, practice);
       if (claim === "used") {
@@ -158,10 +173,17 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
         await markParser(sql, tenantId, doc, now(), all ? allowance.usedWords : PRACTICE_USED, practice);
         return { ok: false, reason: "pilot_allowance" };
       }
-      const got = await access.reserve(opts);
+      let got: Awaited<ReturnType<typeof ask>>;
+      try {
+        got = await ask();
+      } catch (e) {
+        // Not reserved, so not read: the claim is given back, and the caller sees what failed.
+        if (claim === "claimed") await giveBack(sql, tenantId, doc).catch(() => undefined);
+        throw e;
+      }
       if (!got.ok) {
         if (claim === "claimed") await giveBack(sql, tenantId, doc);
-        return got;
+        return got.reason === "company_off" ? companyOff() : got;
       }
       if (claim === "again") return got;
       const started = now().getTime();

@@ -51,6 +51,7 @@ export const smokePool = async (): Promise<{ pool: string; address: string | nul
  * 22 Dec 2026 (AI first): how long an action a person waits on waits for its turn when the most actions allowed at once
  * (max_inflight, across every company) are already asking Claude. Before, one such moment sent the invoice to Purser's
  * code. No cap is raised: the same reservation is tried again, and after the last try code reads, labelled "busy".
+ * Each try asks the platform's switches and the caller's `stop` (the company's own choice) again.
  */
 export const BUSY_WAIT = { tries: 5, ms: 800 } as const;
 
@@ -80,7 +81,10 @@ export function claudeAccess(o: {
     reserve: async (opts) => {
       if (!client) return { ok: false, reason: "no_key" };
       for (let n = 0; ; n++) {
-        // The switches are read again on each try: a cap reached or Claude switched off while waiting refuses at once.
+        // The switches are read again on each try, and so is the company's own choice (`stop`): a cap reached, Claude
+        // switched off or "read without AI" chosen while waiting refuses at once.
+        const stopped = (await opts?.stop?.()) ?? null;
+        if (stopped) return { ok: false, reason: stopped };
         const got = await (await spend()).reserve(opts);
         if (got.ok || got.reason !== "busy" || opts?.spare || n >= BUSY_WAIT.tries) return got;
         await sleep(BUSY_WAIT.ms);

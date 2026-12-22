@@ -43,8 +43,10 @@ export interface ClaudeAccess {
    * `spare`: work no one waits on yet (the Payer, early), reserved only with room to spare under every cap (cloud/src/engine/spend.ts).
    * `task`: what the action is, as its claude.capped row names it ("engine.upload:<16 hex of the document>" for an
    * invoice read); a pilot's allowance counts the reads by it (cloud/src/pilotReads.ts).
+   * `stop`: asked again before every try while the action waits for a turn: a reason ends the wait, nothing reserved
+   * (the company chose to read without AI meanwhile).
    */
-  reserve(opts?: { spare?: boolean; task?: string }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
+  reserve(opts?: { spare?: boolean; task?: string; stop?: () => Promise<CappedReason | null> }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
   reader(db: DB, budget: Budget): Asker;
   /**
    * Task A6: the Anthropic client the payables agents (the Checker, the Coder, the Payer) use within the same action,
