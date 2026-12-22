@@ -70,6 +70,7 @@ export const RESUME_BACKOFF_MAX_MS = 3_600_000;
 export const RECONCILE_MS = 3_600_000;
 /** do_state: when the reconciliation is due (ms since the epoch); absent while nothing is open at Airwallex. */
 const RECONCILE_KEY = "reconcile_at";
+const WIPING = "this company's engine is being wiped: nothing more is taken in";
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
@@ -108,7 +109,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       // A closed company's engine does nothing but drop its keys and wipe, also one that was loaded before the close.
       if (this.env?.DB) await refuseWhenClosed(d1Sql(this.env.DB), tenantId, method);
       // Asked last, with no wait between it and the call being counted as running: a wipe that starts meanwhile is seen.
-      if (this.wiping) throw new Error("this company's engine is being wiped: nothing more is taken in");
+      if (this.wiping) throw new Error(WIPING);
       const run = this.open(tenantId).then(async (h) => {
         // Open item A: an action that may pay is watched; if the object dies before it answers, the alarm resumes it.
         const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
@@ -368,6 +369,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
 
   /** The engine, loaded and opened on first use; a start that failed is not kept, so the next call tries again. */
   private open(tenantId: string): Promise<EngineHandle> {
+    // Also for the alarm, which does not come through call(): a wipe forgets the engine before its storage is gone.
+    if (this.wiping) return Promise.reject(new Error(WIPING));
     if (!this.host) {
       const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
         // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.

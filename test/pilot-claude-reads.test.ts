@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ensureSchema } from "../cloud/src/app.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { d1Sql, type Sql } from "../cloud/src/store.js";
-import { ALLOWANCE_USED, claimRead, claudeReadsUsed, claudeReadsView, PILOT_CLAUDE_CAPS, PILOT_CLAUDE_READS, pilotSwitches, withPilotAllowance } from "../cloud/src/pilotReads.js";
+import { ALLOWANCE_USED, claimRead, claudeReadsUsed, claudeReadsView, OWN_RESERVED, PILOT_CLAUDE_CAPS, PILOT_CLAUDE_READS, pilotSwitches, PRACTICE_USED, withPilotAllowance } from "../cloud/src/pilotReads.js";
 import type { ClaudeAccess, Reservation } from "../src/engine/budget.js";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
@@ -17,6 +17,8 @@ import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
 import { isTestIban } from "../src/config/testIbans.js";
+import { sha256 } from "../src/vault/sink.js";
+import { generateBatch } from "../src/sandbox/generator.js";
 
 const NOW = new Date("2026-12-12T10:00:00Z");
 const doc = (i: number) => i.toString(16).padStart(16, "0");
@@ -126,6 +128,19 @@ describe("Claude's pilot allowance of 100 reads", () => {
     expect(s.calls.settled).toEqual([0, 1_000, 1_000]);
   });
 
+  it("practice reads its share and no more, an invoice Purser wrote itself reads none, and the company's own go on", async () => {
+    const sql = await fresh(), s = stand(), a = withPilotAllowance(s.access, sql, "t_pilot_a", () => NOW), share = PILOT_CLAUDE_READS - OWN_RESERVED;
+    const as = async (kind: string, i: number) => { const got = await a.reserve({ task: `engine.${kind}:${doc(i)}` }); if (got.ok) await got.reservation.settle(1_000); return got; };
+    for (let i = 0; i < share; i++) expect((await as("practice", i)).ok, `practice ${i + 1}`).toBe(true);
+    expect(await as("practice", 500)).toEqual({ ok: false, reason: "pilot_allowance" });
+    expect(await as("compose", 501)).toEqual({ ok: false, reason: "pilot_allowance" });
+    expect(s.calls.reserve).toBe(share);
+    // Marked as practice, with practice's own words: the company's own reads are not used up.
+    expect(await sql.first("SELECT reader, reason, practice FROM claude_reads WHERE tenant_id = 't_pilot_a' AND doc = ?", [doc(500)])).toEqual({ reader: "parser", reason: PRACTICE_USED, practice: 1 });
+    expect((await as("upload", 600)).ok).toBe(true);
+    expect((await claudeReadsView(sql, "t_pilot_a"))).toMatchObject({ used: share + 1, practice: { used: share, at_most: share } });
+  });
+
   it("takes the 100th once when two reads race for it", async () => {
     const sql = await fresh();
     for (let i = 0; i < 99; i++) expect(await claimRead(sql, "t_pilot_a", doc(i), NOW)).toBe("claimed");
@@ -157,6 +172,27 @@ describe("the 101st invoice at the engine", () => {
     return { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
   }
   const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", spend: async () => {}, release: async () => {} };
+
+  it("names a practice invoice's reads as practice and any other's as the company's own; a document that is not the one written down is not filed", async () => {
+    const db = openDb(":memory:"), tasks: string[] = [];
+    useDocStore(db, memoryDocs());
+    const rail = new RoutedRail(new FakeAirwallex() as unknown as Rails3, new FakeAirwallex() as unknown as Rails3, memoryActStore(), openGuard);
+    const host = new EngineHost({
+      db, reader: parserOnly, rails: { rail, sim: rail, get batches() { return rail.batches; } } as never,
+      payeeVerifier: () => new ActVerifier(Object.assign(new FakePayeeNames(), { confirmAll: true }), openGuard, () => undefined), sandbox: { ibanAllowed: isTestIban },
+      rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Pilot Co", lang: "en" }, vault: null, feed: null, samples: SAMPLES,
+      claude: { ...stand().access, reserve: async (o) => { tasks.push((o?.task ?? "").split(":")[0]!); return { ok: false, reason: "switch_off" }; } },
+    });
+    await host.seed();
+    const [practice, own] = generateBatch({ seed: "reads", pack: "month_end", n: 2, today: "2026-12-12" }).map((i) => ({ ...i, email: null }));
+    expect((await host.fileSandbox(practice!, undefined, undefined, true)).invoice).toBeTruthy();
+    expect(tasks).toEqual(["engine.practice"]);
+    const { sha256: sha } = await host.sandboxDocument(own!);
+    await expect(host.fileSandbox(own!, undefined, sha256("another document"))).rejects.toThrow(/nothing was filed/);
+    expect(await host.sandboxDocument(own!)).toMatchObject({ filed: false, invoice: null });
+    expect((await host.fileSandbox(own!, undefined, sha)).invoice).toBeTruthy();
+    expect(tasks).toEqual(["engine.practice", "engine.upload"]);
+  });
 
   it("is filed and checked by the parser, with claude.capped pilot_allowance; Claude is not asked and nothing is paid", async () => {
     const sql = await fresh();

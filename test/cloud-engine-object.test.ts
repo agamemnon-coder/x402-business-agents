@@ -150,6 +150,31 @@ describe("a company's engine object", () => {
     host.gate = null;
   });
 
+  it("an alarm that comes while a wipe is under way opens no engine: nothing is made again of what the wipe takes away", async () => {
+    const { storage: s, db } = storage();
+    Object.assign(s, { setAlarm: async () => {} });
+    const o = await object(s) as TestObject & { alarm(): Promise<void> };
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    // The hourly reconciliation is due, and the storage's deletion is slow: the engine is forgotten, its rows still there.
+    db.prepare("INSERT INTO do_state (key, value) VALUES ('reconcile_at', '1')").run();
+    db.exec("CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL) WITHOUT ROWID");
+    db.prepare("INSERT INTO do_resume (key, due) VALUES ('start', 1)").run();
+    const drop = s.deleteAll;
+    let deleting = () => {}, go = () => {};
+    const reached = new Promise<void>((r) => { deleting = r; }), slow = new Promise<void>((r) => { go = r; });
+    s.deleteAll = async () => { deleting(); await slow; await drop(); };
+    host.opened = [];
+    const wiping = o.call(A, "wipe", []);
+    await reached;
+    await o.alarm();
+    expect(host.opened).toEqual([]);
+    go();
+    expect(await wiping).toEqual({ ok: true, value: undefined });
+    // The alarm after it finds nothing of the company.
+    await o.alarm();
+    expect(host.opened).toEqual([]);
+  });
+
   it("wipes after the calls that are still running, forgets the engine and whose it was, and starts anew", async () => {
     const { storage: s, db } = storage();
     const o = await object(s);
