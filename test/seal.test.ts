@@ -42,6 +42,26 @@ describe("the seal is drawn from the payment's hash and nothing else", () => {
   });
 });
 
+describe("the empty rings of a payment nobody signed", () => {
+  const blanks = (R: number, lines = 108) => {
+    const src = /const strokeBlanks = (.*);$/m.exec(SEAL_JS)![1]!, at = /const BLANK = (\[[^\]]*\]);/.exec(SEAL_JS)![1]!, drawn: number[] = [];
+    const g = { save() {}, restore() {}, beginPath() {}, stroke() {}, lineWidth: 0, arc: (_x: number, _y: number, r: number) => { drawn.push(r); } };
+    (new Function("BLANK", "TAU", `return ${src}`) as (b: number[], t: number) => (...a: unknown[]) => void)(JSON.parse(at.replace(/(\[|,\s*)\./g, "$10.")) as number[], Math.PI * 2)(g, lines, 0, 0, R, {});
+    return { drawn, width: g.lineWidth };
+  };
+  it("on Home's size and above: one for every four lines of the seal, from .43 to .985 of its radius, 0.9 wide", () => {
+    expect(S.rings(S.bytes(NOTE.sha)!, "ab").reduce((n, r) => n + r.lines, 0)).toBe(108);
+    for (const R of [125, 156, 240, 420]) {
+      const b = blanks(R);
+      expect(b.drawn).toEqual(Array.from({ length: 27 }, (_, k) => R * (.43 + (.985 - .43) * k / 26)));
+      expect(b.width).toBe(.9);
+    }
+  });
+  it("a small one, as beside a payment in the portal, carries only as many as stay 2.6 px apart", () => {
+    for (const R of [28, 40, 60, 100]) { const { drawn } = blanks(R); expect(drawn.length).toBeGreaterThanOrEqual(4); expect(drawn[1]! - drawn[0]!).toBeGreaterThanOrEqual(2.6); }
+  });
+});
+
 describe("the note", () => {
   const svg = S.noteSvg(NOTE), text = [...svg.matchAll(/<text(?! font-size="8\.2")[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]!.replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n))));
   it("says the amount, the payee, the invoice, four digits of the account, the signatures, the time and the fingerprint", () => {

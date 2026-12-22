@@ -25,6 +25,7 @@
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
+import { KEY_STEP_JS } from "./keyStep.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 
 /** The proposal id in an approval screen's path, or null for any other path. */
@@ -236,7 +237,7 @@ async function start(){
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
   for(const w of p.warnings||[])kids.push(note(w,'warn'));
-  if(p.second_key)kids.push(note(p.second_key.message,'warn'));
+  const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
@@ -251,7 +252,7 @@ async function start(){
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
   else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
   else{
-    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
+    const keyNext=keyStep(p,ids)==='mine';
     const words=keyNext?t('av.touch_key'):m.amounts.length===1&&m.amounts[0].display?t('av.approve',{amount:m.amounts[0].display}):t('av.approve_plain');
     const b=btn(words,'primary');b.id='av-approve';
     // The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered).
@@ -335,7 +336,7 @@ const WORDS = (lang: "en" | "nl") =>
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

@@ -271,7 +271,10 @@ export interface ProposalView {
    * A high-risk payment (src/policy/secondKey.ts), while it waits: why, what the page says, which security keys may sign
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
-  second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean } };
+  second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean };
+    /** Each person with a key in: their passkey's credential id (null while only their security key is), and whether their security key is. Absent when nobody has. */
+    people?: { passkey: string | null; security_key: boolean }[];
+    /** The sentence for a person with neither key in; there only when somebody else has one in. */ message_new?: string };
   /** The approval keys that signed these terms while another person's signature is still needed (four eyes); absent when none did. */
   cosigned_by?: string[];
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
@@ -953,10 +956,14 @@ export class EngineHost {
     if (reasons.length) {
       ensureSecondKeyTables(this.deps.db);
       // Only factors whose key is still active count, as decide() counts them (factorsOf).
-      const rows = this.deps.db.prepare(`SELECT f.factor FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR}`).all(p.proposal_id, p.terms_sha256) as { factor: string }[];
+      const rows = this.deps.db.prepare(`SELECT f.factor, f.person, f.credential_id FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR}`).all(p.proposal_id, p.terms_sha256) as { factor: string; person: string; credential_id: string }[];
       const signed = { passkey: rows.some((r) => r.factor === "passkey"), security_key: rows.some((r) => r.factor === "security_key") };
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
-      second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed };
+      second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed,
+        ...(rows.length ? { people: [...new Set(rows.map((r) => r.person))].map((who) => {
+          const theirs = rows.filter((r) => r.person === who);
+          return { passkey: theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key: theirs.some((r) => r.factor === "security_key") };
+        }), message_new: secondKeyMessage(reasons, { passkey: false, securityKey: false }) } : {}) };
     }
     const signed = signedNote(this.deps.db, id);
     const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;

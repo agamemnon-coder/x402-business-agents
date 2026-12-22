@@ -1344,7 +1344,7 @@ function payCard(o){
   // The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
   // phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last.
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const fs=p.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(p.second_key.message,'warn'):null,factsDl(fs.slice(0,4)),
+  const terms=(p)=>{const fs=p.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
@@ -1355,8 +1355,8 @@ function payCard(o){
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,awxBankNote(i.id),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),awxBankNote(i.id),print(p)]);return}
     const mine=myKey();
-    // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in: the security key is next.
-    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
+    // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in, and is this person's: their security key is next.
+    const keyNext=keyStep(p,myIds())==='mine';
     const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'sign','key-round'):btn(t('cs.eng.approve'),'sign','scan-face')):btn(t('cs.eng.setup'),'sign','key-round');
     if(mine)act(b,async()=>{const z=sealOf(p),was=z.dataset.state;z.to('signing');
       // Only a prompt or a request that failed before anything was stored leaves it signing: then it stands as it stood.
@@ -1380,7 +1380,7 @@ function payCard(o){
   async function approve(p){
     let c;
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
-    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
+    const keyNext=keyStep(p,myIds())==='mine';
     const mine=myKey();
     const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
@@ -1404,7 +1404,7 @@ function payCard(o){
       draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
     const r=x.answer;
     // One key of a high-risk payment: the page says why and asks for the other one.
-    if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
+    if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));sealOf(q.proposal).to(sealStateOf(q.proposal,myIds()));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
     // The first of two people: their signature is stored, and the card says who is next, not that it was refused.
     if(st==='cosigned'){proposal(Object.assign({},p,{cosigned_by:(p.cosigned_by||[]).concat(c.id)}));said.replaceChildren(note(r.message,'info'));return}
     // The engine's own words, for a refusal as for an approval.

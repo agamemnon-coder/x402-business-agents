@@ -9,6 +9,8 @@
 //   refused. A refusal is drawn broken only when there is another fingerprint to show; without one it stays faint, so a
 //   refused payment never looks signed. The words beside it always say the state.
 
+import { KEY_STEP_JS } from "./keyStep.js";
+
 export const PAYMENT_WORDS = {
   en: {
     to: "{amount} to {payee}", credit: "Credit note of {amount} from {payee}", inv: "Invoice {no}", all: "All invoices",
@@ -28,7 +30,7 @@ export const PAYMENT_WORDS = {
     w_repl: "The first transfer failed at the bank ({why}). It was sent once more, on the same signed terms.", w_rec: "The record, in full", w_sent: "sent, waiting for the bank", w_failed: "the bank did not pay it", w_stopped: "refused by Purser",
     pf_paid: "{money} on {date}, {where}.", pf_state: "The bank says: {status}.", pf_bank: "on the stand-in bank, test money", pf_awx: "in the Airwallex sandbox, test money", pf_test: "test money",
     seal_ask: "Not signed yet", seal_signing: "Signing", seal_signed: "Signed", seal_refused: "Not signed. Nothing was sent.",
-    seal_cosigned: "Signed by you. A second person signs next.", seal_second: "One person signed. A second person signs next.", seal_key: "Face ID is in. Your security key signs next.", seal_unknown: "We do not know yet whether it is signed.",
+    seal_cosigned: "Signed by you. A second person signs next.", seal_second: "One person signed. A second person signs next.", seal_key: "Face ID is in. Your security key signs next.", seal_other_key: "Someone else's Face ID is in. Their security key signs next.", seal_unknown: "We do not know yet whether it is signed.",
     keys_both: "You sign with Face ID and your post-quantum key (ML-DSA-87) together.", keys_some: "You sign with Face ID, together with the post-quantum key on {n} of your {m} passkeys.", keys_one: "You sign with Face ID. Your post-quantum key is not on.",
     keys_need: "Your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_on: "Turn it on", bar_set: "Set up", bar_read: "Read and sign",
   },
@@ -50,7 +52,7 @@ export const PAYMENT_WORDS = {
     w_repl: "De eerste overboeking mislukte bij de bank ({why}). Hij is één keer opnieuw verzonden, op dezelfde getekende voorwaarden.", w_rec: "Het hele record", w_sent: "verzonden, wacht op de bank", w_failed: "de bank betaalde hem niet", w_stopped: "geweigerd door Purser",
     pf_paid: "{money} op {date}, {where}.", pf_state: "De bank zegt: {status}.", pf_bank: "bij de nagebootste bank, testgeld", pf_awx: "in de Airwallex-sandbox, testgeld", pf_test: "testgeld",
     seal_ask: "Nog niet getekend", seal_signing: "Bezig met tekenen", seal_signed: "Getekend", seal_refused: "Niet getekend. Er is niets verzonden.",
-    seal_cosigned: "Door jou getekend. Een tweede persoon tekent hierna.", seal_second: "Een persoon tekende. Een tweede persoon tekent hierna.", seal_key: "Face ID is binnen. Je beveiligingssleutel tekent hierna.", seal_unknown: "We weten nog niet of hij getekend is.",
+    seal_cosigned: "Door jou getekend. Een tweede persoon tekent hierna.", seal_second: "Een persoon tekende. Een tweede persoon tekent hierna.", seal_key: "Face ID is binnen. Je beveiligingssleutel tekent hierna.", seal_other_key: "De Face ID van iemand anders is binnen. Hun beveiligingssleutel tekent hierna.", seal_unknown: "We weten nog niet of hij getekend is.",
     keys_both: "Je tekent met Face ID en je post-kwantumsleutel (ML-DSA-87) samen.", keys_some: "Je tekent met Face ID, samen met de post-kwantumsleutel op {n} van je {m} passkeys.", keys_one: "Je tekent met Face ID. Je post-kwantumsleutel staat niet aan.",
     keys_need: "Je bedrijf vraagt om Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_on: "Zet hem aan", bar_set: "Instellen", bar_read: "Lees en teken",
   },
@@ -58,7 +60,7 @@ export const PAYMENT_WORDS = {
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
-export const PAYMENT_JS = String.raw`
+export const PAYMENT_JS = KEY_STEP_JS + String.raw`
 // --- A payment's page (cloud/src/consolePayment.ts) -------------------------------------------------------------------
 const PP_W=` + json(PAYMENT_WORDS) + String.raw`;
 const pmw=(k,v)=>{let s=PP_W[NL?'nl':'en'][k]??PP_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
@@ -129,8 +131,8 @@ function whyOf(r){const f=r.funding,cv=f.conversion,rl=r.rail,ru=r.rule,a=r.appr
 /** Every event of the engine, a page at a time; null without an engine, and on an answer that failed. */
 async function allEvents(){const out=[];let after=0;try{for(let n=0;n<50;n++){const r=await api('/v1/engine/events?after='+after+'&limit=200',{bg:true});out.push(...(r.items||[]));const next=Number(r.next)||0;if((r.items||[]).length<200||next<=after)break;after=next}return out}catch(e){if(e instanceof Expired)throw e;return null}}
 /** Where the signatures of a waiting payment stand, from the engine's own record of it. ids: this person's approval keys. Pure. */
-function sealStateOf(p,ids){const by=p&&p.cosigned_by||[],k=p&&p.second_key&&p.second_key.signed;
-  if(by.some((id)=>(ids||[]).includes(id)))return 'cosigned';if(k&&k.passkey&&!k.security_key)return 'key';return by.length?'second':'ask'}
+function sealStateOf(p,ids){const by=p&&p.cosigned_by||[],k=keyStep(p,ids);
+  if(by.some((id)=>(ids||[]).includes(id)))return 'cosigned';if(k==='mine')return 'key';return by.length?'second':k==='other'?'other_key':'ask'}
 /** What the seal says after an approval was sent (sendApproval's result, ./approvalAnswer.ts). 'refused' only when Purser
  *  refused it or it came too late; a signature that is stored, or may be, is never called missing. Pure. */
 function sealAfter(x,p,ids){const r=x.answer;
@@ -138,7 +140,7 @@ function sealAfter(x,p,ids){const r=x.answer;
   if(['approved','executing','paid','failed'].includes(x.state))return 'signed';
   const now=sealStateOf(x.proposal,ids);return ['cosigned','key'].includes(now)?now:'unknown'}
 /** The seal of a payment that waits for a signature. to(state, asked): ask, signing, signed, refused, or one of the
- *  states between (cosigned, second, key, unknown: drawn as not complete); the words follow. */
+ *  states between (cosigned, second, key, other_key, unknown: drawn as not complete); the words follow. */
 function paySeal(sha,keys){const art=el('div','ps-art'),say=el('b','ps-say','');art.setAttribute('aria-hidden','true');let h=null,sigs='passkey';
   const box=el('div','ps',[art,el('div','ps-w',[say,keys].filter(Boolean))]);box.id='pay-seal';
   box.to=(state,asked,signatures)=>{if(signatures)sigs=signatures;box.dataset.state=state;say.textContent=pmw('seal_'+state);

@@ -12,7 +12,7 @@ import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string; second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean } } }
+interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string; second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean }; people?: { passkey: string | null; security_key: boolean }[] } }
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 let c: TestCloud, A: TestTenant, counter = 0;
 const phone = new FakeAuthenticator("platform");
@@ -63,6 +63,8 @@ describe("a second key for high-risk payments, in Purser Cloud's engine", () => 
     expect(first.json).toMatchObject({ status: "second_key", message: "High-risk: amount at or above EUR 1000.00. Touch your security key.", settled: null });
     expect((await proposal(p.id)).status).toBe("PENDING_APPROVAL");
     expect((await proposal(p.id)).second_key!.signed).toEqual({ passkey: true, security_key: false });
+    // Whose it is, by the passkey itself: the pages say "your security key" to that person only (cloud/src/consolePayment.ts keyStep).
+    expect((await proposal(p.id)).second_key!.people).toEqual([{ passkey: phone.credentialId, security_key: false }]);
     const second = await approve(p, yubi);
     expect(second.json).toMatchObject({ status: "approved" });
     expect(["EXECUTED", "EXECUTING"]).toContain((await proposal(p.id)).status);

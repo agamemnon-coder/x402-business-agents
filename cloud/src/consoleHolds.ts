@@ -28,7 +28,7 @@ export const HOLD_WORDS = {
     next: "Continue", back: "Go back", cancel: "Cancel", e_short: "Write a little more.", e_iban: "Type the whole account number.",
     go_reject: "Reject with Face ID", go_release: "Release with Face ID", go_ask_bank: "Ask with Face ID", yours: "You wrote", yours_iban: "The account you typed",
     frees_1: "This sets free 1 held invoice", frees_n: "This sets free {n} held invoices", frees_0: "This sets no held invoice free.",
-    e_statement: "The server asked to confirm something else than what you chose. Nothing was signed.", e_unseen: "This would also set free {ids}, which is not on this page. Nothing was signed. Reload the page and compare it first.", e_off: "This cannot be decided here yet. The invoice stays held, and nothing is paid.", e_start: "The server did not answer. Nothing was decided.",
+    e_statement: "The server asked to confirm something else than what you chose. Nothing was signed.", e_unseen: "This would also set free {ids}, which is not on this page. Nothing was signed. Reload the page and compare it first.", e_unseen_there: "This would also set free {ids}, which has the same number and total as {id} but is not on this page. Nothing was signed. Decide it on the page of {id}: every invoice it sets free is there.", open: "Open {id}", pair: "You record that these two are both real", e_off: "This cannot be decided here yet. The invoice stays held, and nothing is paid.", e_start: "The server did not answer. Nothing was decided.",
     cancelled: "Face ID was cancelled. Nothing was sent.", unchanged: "Nothing changed.",
     lost: "The answer did not arrive, so it is not known whether this went through.", lost_unread: "It could not be read again either. Reload this page before you try once more.",
     now: "{id} now reads: {status}.", still: "{id} is still held with {other}.", freed: "{id} is no longer held with {other}.",
@@ -47,7 +47,7 @@ export const HOLD_WORDS = {
     next: "Verder", back: "Terug", cancel: "Annuleren", e_short: "Schrijf iets meer.", e_iban: "Typ het hele rekeningnummer.",
     go_reject: "Wijs af met Face ID", go_release: "Geef vrij met Face ID", go_ask_bank: "Vraag met Face ID", yours: "Je schreef", yours_iban: "De rekening die je typte",
     frees_1: "Dit geeft 1 aangehouden factuur vrij", frees_n: "Dit geeft {n} aangehouden facturen vrij", frees_0: "Dit geeft geen aangehouden factuur vrij.",
-    e_statement: "De server vroeg iets anders te bevestigen dan je koos. Er is niets getekend.", e_unseen: "Dit zou ook {ids} vrijgeven, en die staat niet op deze pagina. Er is niets getekend. Laad de pagina opnieuw en vergelijk hem eerst.", e_off: "Dit kan hier nog niet beslist worden. De factuur blijft aangehouden en er wordt niets betaald.", e_start: "De server antwoordde niet. Er is niets beslist.",
+    e_statement: "De server vroeg iets anders te bevestigen dan je koos. Er is niets getekend.", e_unseen: "Dit zou ook {ids} vrijgeven, en die staat niet op deze pagina. Er is niets getekend. Laad de pagina opnieuw en vergelijk hem eerst.", e_unseen_there: "Dit zou ook {ids} vrijgeven. Die heeft hetzelfde nummer en totaal als {id}, maar staat niet op deze pagina. Er is niets getekend. Beslis het op de pagina van {id}: daar staat elke factuur die vrijkomt.", open: "Open {id}", pair: "Je legt vast dat deze twee allebei echt zijn", e_off: "Dit kan hier nog niet beslist worden. De factuur blijft aangehouden en er wordt niets betaald.", e_start: "De server antwoordde niet. Er is niets beslist.",
     cancelled: "Face ID is geannuleerd. Er is niets verstuurd.", unchanged: "Er is niets veranderd.",
     lost: "Het antwoord kwam niet aan, dus het is niet bekend of dit is doorgegaan.", lost_unread: "Opnieuw lezen lukte ook niet. Laad deze pagina opnieuw voordat je het nog eens probeert.",
     now: "{id} staat nu op: {status}.", still: "{id} wordt nog steeds aangehouden met {other}.", freed: "{id} wordt niet meer aangehouden met {other}.",
@@ -72,17 +72,19 @@ async function holdStatement(s){const text=s.action==='ask_bank'?s.text.replace(
 const holdChallenge=(sha,nonce)=>hoSha(HO_TAG,Uint8Array.of(1),Uint8Array.from(sha.match(/../g),(h)=>parseInt(h,16)),fromB64u(nonce));
 /** The first step: the server's one confirmation for this act, its words, and what it is bound to. A rejection is bound
  *  to the invoices it sets free, as the server read them: the list answered here is split from the very text signed, and
- *  each of them must be one the person can see (a.shown). */
+ *  each of them must be one the person can see (a.shown). For a release the two invoices are the act's own (pair), which
+ *  is what is signed; the server's words are not. */
 async function holdAsk(a,text){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const reject=a.action==='reject',c=await api('/v1/engine/hold-actions/challenge',{method:'POST',body:Object.assign({action:a.action,target:a.target,text},a.other?{other:a.other}:{})}),company=(await me()).tenant.id;
   const bound=reject?(Array.isArray(c.frees)?c.frees.join(','):'?'):a.other,sha=await holdStatement({action:a.action,company,target:a.target,other:bound,text});
   if(sha!==c.statement_sha256)throw new Error(how('e_statement'));
   const frees=reject?(bound?bound.split(','):[]):null,unseen=(frees||[]).filter((id)=>!(a.shown||[]).includes(id));
-  if(unseen.length)throw new Error(how('e_unseen',{ids:unseen.join(', ')}));
-  return {id:c.challenge_id,sha,nonce:c.nonce,text,says:String((c.says&&c.says[NL?'nl':'en'])||''),frees}}
+  // The other invoice's own page shows every copy of it; this page's own list is only as old as the page.
+  if(unseen.length)throw a.here&&a.here!==a.target?Object.assign(new Error(how('e_unseen_there',{ids:unseen.join(', '),id:a.target})),{open:a.target}):new Error(how('e_unseen',{ids:unseen.join(', ')}));
+  return {id:c.challenge_id,sha,nonce:c.nonce,text,says:String((c.says&&c.says[NL?'nl':'en'])||''),frees,pair:a.action==='release_copy'?[a.target,a.other]:null}}
 /**
- * One act from its words to its answer, without a screen. a: action, target, other, shown (the invoices the person sees),
+ * One act from its words to its answer, without a screen. a: action, target, other, here (the invoice whose page it is), shown (the invoices the person sees),
  * path (the act's own route), body(text), read() (what the engine has now: a string that changes when the act went
  * through; throws when it cannot be read), live() (whether the person is still on this act). ask(text) is the first step
  * and answers what to show; confirm() asks for the passkey and sends; drop() is the change of mind: it ends an open
@@ -126,7 +128,7 @@ function holdForm(){
       on.onclick=async()=>{if(!enough()){err.replaceChildren(note(how(iban?'e_iban':'e_short'),'bad'));short=true;i.focus();return}
         on.disabled=i.disabled=true;err.replaceChildren();
         try{const h=await mine.ask(i.value.trim());if(h&&act===mine)second(h)}
-        catch(e){if(!(e instanceof Expired)&&act===mine){on.disabled=i.disabled=false;err.replaceChildren(note(words(e),'bad'))}}};
+        catch(e){if(!(e instanceof Expired)&&act===mine){on.disabled=i.disabled=false;const to=e.open?el('a','btn',how('open',{id:e.open})):null;if(to)to.href='#/invoices/'+encodeURIComponent(e.open);err.replaceChildren(...[note(words(e),'bad'),to].filter(Boolean))}}};
       box.replaceChildren(...[el('h3','',a.title),el('p','fine',a.words),S&&S.via?el('p','fine',how('via')):null,fld(a.label,i),el('div','acts',[on,no]),err].filter(Boolean));box.dataset.step='1';box.hidden=false;if(!why)i.focus()};
     const second=(h)=>{const go=btn(how('go_'+a.kind),'sign','scan-face'),no=btn(how('back')),err=said(),hd=el('h3','',a.title);hd.tabIndex=-1;no.onclick=()=>{if(mine.sent())return;mine.drop();first(h.text)};
       go.onclick=async()=>{go.disabled=true;err.replaceChildren();let r;
@@ -137,7 +139,7 @@ function holdForm(){
         const x=r.lost?{text:how('lost')+' '+(r.now===null?how('lost_unread'):a.now(r.now)),tone:'warn'}:a.done(r.done);
         shut();if(r.lost&&r.now===null){box.replaceChildren(said(note(x.text,x.tone)));box.hidden=false;return}
         hoKeep(x.text,x.tone);await a.moved()};
-      const list=!h.frees?null:h.frees.length?el('div','ho-frees',[el('b','',how(h.frees.length===1?'frees_1':'frees_n',{n:h.frees.length})),el('ul','',h.frees.map((id)=>{const l=el('li','',a.list(id));l.dataset.id=id;return l}))]):el('p','ho-frees',how('frees_0'));
+      const ids=h.pair||h.frees,list=!ids?null:ids.length?el('div','ho-frees',[el('b','',how(h.pair?'pair':ids.length===1?'frees_1':'frees_n',{n:ids.length})),el('ul','',ids.map((id)=>{const l=el('li','',a.list(id));l.dataset.id=id;return l}))]):el('p','ho-frees',how('frees_0'));
       box.replaceChildren(...[hd,el('p','ho-says',h.says),list,el('p','fine',[how(a.kind==='ask_bank'?'yours_iban':'yours')+': ',el('span','ho-mine',h.text)]),el('div','acts',[go,no]),err].filter(Boolean));box.dataset.step='2';hd.focus()};
     first('')};
   return {box,open,shut}}
@@ -150,7 +152,7 @@ function holdsCard(same,o){
   const list=(id)=>{const s=all.find((x)=>x.id===id);return s?[el('b','',s.vendor||t('unknown_supplier')),', ',el('span','num',ma(s.currency,s.total)||'–'),', ',id]:id};
   const at=(id)=>'/v1/engine/invoices/'+encodeURIComponent(id);
   const reject=(s)=>{const b=btn(how('reject'),'danger');b.dataset.act='reject';b.dataset.id=s.id;
-    b.onclick=()=>form.open(b,{kind:'reject',action:'reject',target:s.id,shown,path:at(s.id)+'/rejection',body:(reason)=>({reason}),read:()=>now(s.id),title:how('reject')+': '+(s.vendor||s.id),words:how('reject_s'),label:how('reject_f',{name:s.vendor||s.id}),min:3,list,
+    b.onclick=()=>form.open(b,{kind:'reject',action:'reject',target:s.id,here:all[0].id,shown,path:at(s.id)+'/rejection',body:(reason)=>({reason}),read:()=>now(s.id),title:how('reject')+': '+(s.vendor||s.id),words:how('reject_s'),label:how('reject_f',{name:s.vendor||s.id}),min:3,list,
       now:(x)=>how('now',{id:s.id,status:JSON.parse(x)[0]}),done:()=>({text:how('d_reject',{id:s.id}),tone:'ok'}),moved:o.moved});return b};
   const release=(x,y)=>{const b=btn(how('release'));b.dataset.act='release';b.dataset.id=y.id;
     b.onclick=()=>form.open(b,{kind:'release',action:'release_copy',target:x.id,other:y.id,path:at(x.id)+'/release-copy',body:(note)=>({other:y.id,note}),read:()=>now(x.id),title:how('release'),words:how('release_s'),label:how('release_f'),min:10,list,
@@ -185,7 +187,7 @@ export const HOLDS_CSS = `
 .holds { padding: 20px 22px; margin: 0 0 20px; } .holds h2 { margin: 0 0 6px; } .signed-in #view .holds p.lead { max-width: 100ch; margin: 0; } .holds .scroll { margin: 0; } .ho-t { width: 100%; border-collapse: collapse; margin: 10px 0 0; table-layout: fixed; }
 .ho-t :is(th, td) { padding: 6px 12px 6px 0 !important; text-align: left; vertical-align: top; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ho-t thead :is(th, td) { border-top: 0; } .ho-t tr > :first-child { width: 112px; color: var(--muted); }
 .ho-warn { color: var(--warn); font-weight: 600; } .ho-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; } .ho-acts p { margin: 0; } .ho-both { padding-top: 12px; border-top: 1px solid var(--border); }
-.ho-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); max-width: 560px; } .ho-form[hidden] { display: none; } .ho-form .field { width: 100%; } .ho-form .acts { margin-top: 12px; } .ho-form h3 { margin: 0 0 6px; outline: 0; } .ho-says { margin: 0 0 12px; } .ho-err { margin-top: 12px; } .ho-err:empty { display: none; }
+.ho-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); max-width: 560px; } .ho-form[hidden] { display: none; } .ho-form .field { width: 100%; } .ho-form .acts { margin-top: 12px; } .ho-form h3 { margin: 0 0 6px; outline: 0; } .ho-says { margin: 0 0 12px; } .ho-err { margin-top: 12px; } .ho-err:empty { display: none; } .ho-err .btn { margin-top: 10px; }
 .ho-frees { margin: 0 0 12px; } .ho-frees ul { list-style: none; margin: 6px 0 0; padding: 0; } .ho-frees li { padding: 7px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ho-frees li:last-child { border-bottom: 1px solid var(--border); } .ho-mine { color: var(--text); overflow-wrap: anywhere; } .ho-bank { display: block; margin-top: 2px; } .ho-said { margin: 0 0 16px; outline: 0; } #payee-bank > .acts { margin-top: 14px; }
 @media (max-width: 760px) { .holds { padding: 16px; } .ho-t tr > :first-child { width: 76px; } .ho-t :is(th, td) { padding-right: 8px; } .ho-acts .btn { width: 100%; height: auto !important; min-height: 44px !important; padding: 8px 10px !important; white-space: normal !important; } }
 `;

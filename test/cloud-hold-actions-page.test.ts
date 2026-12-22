@@ -18,7 +18,7 @@ import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, cloudAssertion, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
-type Held = { id: string; sha: string; says: string; frees: string[] | null; text: string };
+type Held = { id: string; sha: string; says: string; frees: string[] | null; pair: string[] | null; text: string };
 type Out = { done?: Record<string, unknown>; stopped?: string; refused?: boolean; error?: Error & { status?: number }; same?: boolean; lost?: boolean; now?: string | null };
 interface Act { ask(text: string): Promise<Held | null>; confirm(): Promise<Out>; drop(): void }
 type Req = { path: string; method: string; body?: Record<string, unknown> };
@@ -60,7 +60,7 @@ function page(key: string, who: Signer, o: { prompt?: (sign: () => object, signa
   const read = (id: string) => async () => { const i = ((await api("/v1/engine/invoices")).items as Item[]).find((x) => x.id === id)!; return JSON.stringify([i.status, (i.same_invoice?.others ?? []).map((x) => x.id)]); };
   return {
     asked: () => asked, acts: () => sent.filter((r) => r.method === "POST" && !r.path.endsWith("/challenge")),
-    reject: (id: string, shown: string[], live?: () => boolean) => holdAct({ action: "reject", target: id, shown, path: `/v1/engine/invoices/${id}/rejection`, body: (reason: string) => ({ reason }), read: read(id), ...(live ? { live } : {}) }),
+    reject: (id: string, shown: string[], live?: () => boolean, here = id) => holdAct({ action: "reject", target: id, here, shown, path: `/v1/engine/invoices/${id}/rejection`, body: (reason: string) => ({ reason }), read: read(id), ...(live ? { live } : {}) }),
     release: (id: string, other: string) => holdAct({ action: "release_copy", target: id, other, path: `/v1/engine/invoices/${id}/release-copy`, body: (note: string) => ({ other, note }), read: read(id) }),
     bank: (id: string) => holdAct({ action: "ask_bank", target: id, path: `/v1/engine/payees/${id}/ask-bank`, body: (iban: string) => ({ iban }), read: async () => JSON.stringify(((await api("/v1/engine/payees")).items as { beneficiary_id: string }[]).find((x) => x.beneficiary_id === id)) }),
   };
@@ -112,9 +112,30 @@ describe("what stops an act, with nothing changed", () => {
 
   it("a rejection that would set free an invoice the page does not show is never signed", async () => {
     const p = page(s1, A.ownerPasskey);
-    await expect(p.reject(copy, [copy]).ask(REASON)).rejects.toThrow(genuine);
+    // The page's own invoice: what is missing came in since, and reloading shows it.
+    await expect(p.reject(copy, [copy]).ask(REASON)).rejects.toMatchObject({ message: HOLD_WORDS.en.e_unseen.replace("{ids}", genuine) });
     expect([p.asked(), p.acts()]).toEqual([0, []]);
     await untouched();
+  });
+
+  it("a rejection that also sets free a copy of the other invoice only: the page leads to the invoice whose page shows them all", async () => {
+    const third = await upload(bill("Duinzicht Handel B.V.", `ZV-${5000 + n}`, "NL75 RABO 0123 4567 89"));
+    const pair = page(s1, A.ownerPasskey).release(genuine, third);
+    await pair.ask("called both suppliers on our own numbers");
+    expect((await pair.confirm()).done).toBeTruthy();
+    // The genuine invoice's page shows the copy alone; the copy's own page shows both.
+    expect(await held(genuine)).toEqual([copy]);
+    expect((await held(copy)).sort()).toEqual([genuine, third].sort());
+    const p = page(s1, A.ownerPasskey), e = await p.reject(copy, [genuine, copy], undefined, genuine).ask(REASON).then(() => null, (x: Error & { open?: string }) => x);
+    expect(e!.message).toContain(third);
+    expect(e!.message).not.toMatch(/reload/i);
+    expect(e!.open).toBe(copy);
+    expect([p.asked(), p.acts()]).toEqual([0, []]);
+    // There, everything it sets free is on the page, and it can be decided.
+    const there = p.reject(copy, [copy, ...(await held(copy))], undefined, copy);
+    expect([...(await there.ask(REASON))!.frees!].sort()).toEqual([genuine, third].sort());
+    expect((await there.confirm()).done).toBeTruthy();
+    later(6); // the confirmations asked for here run out
   });
 
   it("a cancelled prompt sends nothing, and the same confirmation can be tapped again", async () => {
@@ -228,6 +249,15 @@ describe("an answer that was lost", () => {
   });
 });
 
+describe("a release's second step", () => {
+  it("shows the two invoices the page itself signs for, whatever the server's sentence names", async () => {
+    const act = page(s1, A.ownerPasskey, { answer: async (r, real) => (r.path.endsWith("/challenge") ? { ...(await real()), says: { en: "You record that AP-1 and AP-2 are both genuine.", nl: "" } } : real()) }).release(copy, genuine);
+    expect((await act.ask("called both suppliers on our own numbers"))!.pair).toEqual([copy, genuine]);
+    act.drop();
+    await untouched();
+  });
+});
+
 describe("the acts", () => {
   it("rejects the copy: the engine's words and the exact list first, one passkey, one request; the other one is set free", async () => {
     const p = page(s1, A.ownerPasskey), act = p.reject(copy, [genuine, copy]);
@@ -245,6 +275,8 @@ describe("the acts", () => {
     const act = page(s1, A.ownerPasskey).release(copy, genuine);
     const h = (await act.ask("called both suppliers on our own numbers"))!;
     expect(h.says).toContain(copy); expect(h.says).toContain(genuine);
+    // The server's words are not part of what is signed: the page shows the two invoices from its own act as well.
+    expect([h.pair, h.frees]).toEqual([[copy, genuine], null]);
     expect((await act.confirm()).done).toBeTruthy();
     expect([await held(genuine), await held(copy)]).toEqual([[], []]);
   });
@@ -266,7 +298,7 @@ describe("the acts", () => {
     await other.ask("NL02 ABNA 0123 4567 89");
     expect(await other.confirm()).toMatchObject({ refused: true });
     // Bravo's list is its own.
-    expect((await payees(B.session)).items.every((x) => x.not_asked === null)).toBe(true);
+    expect((await payees(await signIn(c, "bravo", B.ownerPasskey))).items.every((x) => x.not_asked === null)).toBe(true);
   });
   it("never asks for the five-minute step-up, which would cover any act in its window, and touches no payment route", () => {
     expect(HOLDS_JS).not.toMatch(/stepUp|step-up'|\/approve|\/pay'/);

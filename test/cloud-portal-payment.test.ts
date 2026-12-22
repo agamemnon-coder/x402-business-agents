@@ -44,11 +44,11 @@ describe("which keys sign, in the engine's own state", () => {
 
 describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
   const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${TODAY_JS};${PAYMENT_JS}`;
-  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean } } };
-  const { sealAfter, sealStateOf, sendApproval } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval})`, { ...en }) as {
-    sealAfter(x: object, p: P, ids: string[]): string; sealStateOf(p: P, ids: string[]): string; sendApproval(a: object): Promise<object>;
+  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; people?: { passkey: string | null; security_key: boolean }[] } };
+  const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords})`, { ...en }) as {
+    sealAfter(x: object, p: P, ids: string[]): string; sealStateOf(p: P, ids: string[]): string; keyStep(p: P, ids: string[]): string; keyWords(p: P, ids: string[]): string; sendApproval(a: object): Promise<object>;
   };
-  const waits: P = { status: "PENDING_APPROVAL" }, mine = ["k1", "k2"], factor = (passkey: boolean, security_key: boolean) => ({ second_key: { signed: { passkey, security_key } } });
+  const waits: P = { status: "PENDING_APPROVAL" }, mine = ["k1", "k2"], factor = (passkey: string | null, security_key: boolean) => ({ second_key: { signed: { passkey: !!passkey, security_key }, ...(passkey || security_key ? { people: [{ passkey, security_key }] } : {}) } });
   const lost = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
   const said = async (send: () => Promise<object>, read: () => Promise<P>, p: P = waits) => sealAfter(await sendApproval({ send, read, wait: async () => undefined, quiet: () => false, checking: () => undefined }), p, mine);
   const answers = (status: string) => async () => ({ status, message: "" });
@@ -70,15 +70,34 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
   });
   it("Face ID is in and the security key signs next", async () => {
     expect(await said(answers("second_key"), async () => waits)).toBe("key");
-    expect(sealStateOf({ ...waits, ...factor(true, false) }, mine)).toBe("key");
-    expect(sealStateOf({ ...waits, ...factor(false, false) }, mine)).toBe("ask");
+    expect(sealStateOf({ ...waits, ...factor("k1", false) }, mine)).toBe("key");
+    expect(sealStateOf({ ...waits, ...factor(null, false) }, mine)).toBe("ask");
+  });
+  it("a colleague's Face ID is never called this person's: their own Face ID is asked, and 'your security key' is not said", async () => {
+    const theirs = { ...waits, ...factor("someone else's", false) };
+    expect(sealStateOf(theirs, mine)).toBe("other_key");
+    expect(keyStep(theirs, mine)).toBe("other");
+    expect(keyStep({ ...waits, ...factor("k2", false) }, mine)).toBe("mine");
+    for (const p of [waits, { ...waits, ...factor("k1", true) }, { ...waits, ...factor(null, true) }]) expect(keyStep(p, mine)).toBe("");
+    // Mine is in, and a colleague's too: mine is the one this person goes on with.
+    expect(keyStep({ ...waits, second_key: { signed: { passkey: true, security_key: false }, people: [{ passkey: "x", security_key: false }, { passkey: "k1", security_key: false }] } }, mine)).toBe("mine");
+    // A colleague has both keys in, this person only Face ID: their own security key is still asked.
+    expect(keyStep({ ...waits, second_key: { signed: { passkey: true, security_key: true }, people: [{ passkey: "x", security_key: true }, { passkey: "k1", security_key: false }] } }, mine)).toBe("mine");
+    // A lost answer of this person's is not settled by a colleague's key.
+    expect(await said(async () => { throw lost; }, async () => theirs)).toBe("unknown");
+    expect([PAYMENT_WORDS.en.seal_other_key, PAYMENT_WORDS.nl.seal_other_key].join(" ")).not.toMatch(/your|\bje\b|jouw/i);
+    expect(PAYMENT_WORDS.en.seal_key).toMatch(/Your security key/);
+    // The line above the button is the engine's to its signer; to anyone else it says what the payment needs.
+    const q = { ...theirs, second_key: { ...theirs.second_key, message: "High-risk: a. Touch your security key.", message_new: "High-risk: a. It needs your Face ID and your security key." } };
+    expect(keyWords(q, mine)).toBe(q.second_key.message_new);
+    expect(keyWords(q, ["someone else's"])).toBe(q.second_key.message);
   });
   it("an answer that was lost: what the engine has now when that settles it, else that we do not know yet", async () => {
     const fails = async () => { throw lost; };
     expect(await said(fails, async () => { throw lost; })).toBe("unknown");
     expect(await said(fails, async () => waits)).toBe("unknown");
     expect(await said(fails, async () => ({ ...waits, cosigned_by: ["k1"] }))).toBe("cosigned");
-    expect(await said(fails, async () => ({ ...waits, ...factor(true, false) }))).toBe("key");
+    expect(await said(fails, async () => ({ ...waits, ...factor("k1", false) }))).toBe("key");
     for (const status of ["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]) expect(await said(fails, async () => ({ status })), status).toBe("signed");
     // Closed since: the card is drawn again with those words and no seal; nothing says this person's signature was refused.
     for (const status of ["EXPIRED", "REJECTED", "CANCELLED"]) expect(await said(fails, async () => ({ status })), status).toBe("unknown");
