@@ -5,7 +5,7 @@
 // fee reserve at its cap) were not all pinned. Breaks if the lock lets two payout steps overlap or stops after a failed
 // one, if a hold can be negative, counts after its release or in another currency or for the payment being judged, if
 // Purser's fee on a payout not yet at Airwallex stops counting, or if a floor boundary moves by a cent.
-import { linkSync, mkdtempSync, rmSync } from "node:fs";
+import { linkSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -73,14 +73,33 @@ describe("the payout lock (exclusive)", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
-  // A hard link has a real path of its own: only the device and inode say that it is the same file (src/db/fileId.ts).
-  it("a hard link to the ledger file is the same ledger: one queue", async () => {
+  // Two names of one file have two write-ahead files: what one handle writes, the other cannot read, or overwrites.
+  it("a ledger file with a second name (a hard link) is not opened, by either name, whether it is open already or not", () => {
     const dir = mkdtempSync(join(tmpdir(), "purser-lock-"));
     try {
-      openDb(join(dir, "l.db")).close();
+      const path = join(dir, "l.db"), link = join(dir, "link.db");
+      const one = openDb(path);
+      holdPayout(one, "P-0001", "rq-1", "EUR", 12_000);
+      linkSync(path, link);
+      const why = /has 2 names \(hard links\).*remove the other name.*nothing was opened/;
+      expect(() => openDb(link)).toThrow(why);
+      one.close();
+      expect(() => openDb(path)).toThrow(why);
+      expect(() => openDb(link)).toThrow(why);
+      expect(readdirSync(dir).sort()).toEqual(["l.db", "link.db"]);
+      rmSync(link);
+      const again = openDb(path);
+      expect(heldPayoutCents(again, "EUR")).toBe(12_000);
+      again.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("a symbolic link to the ledger file is the same ledger: one queue", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-lock-"));
+    try {
       const one = openDb(join(dir, "l.db"));
-      linkSync(join(dir, "l.db"), join(dir, "link.db"));
-      const two = openDb(join(dir, "link.db"));
+      symlinkSync(join(dir, "l.db"), join(dir, "sym.db"));
+      const two = openDb(join(dir, "sym.db"));
       expect(await waits(one, two)).toBe(true);
       one.close(); two.close();
     } finally { rmSync(dir, { recursive: true, force: true }); }

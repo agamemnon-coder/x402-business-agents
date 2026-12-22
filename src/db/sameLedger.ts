@@ -1,5 +1,7 @@
-// Which ledger a database handle belongs to. Two handles on one file (by any path to it, a hard link too), or on one
-// Durable Object's storage, are one ledger; every other handle (in memory) is its own. What is kept per ledger in this
+// Which ledger a database handle belongs to. Two handles on one file (by another spelling of its path, a symbolic link or
+// a second mount), or on one Durable Object's storage, are one ledger; every other handle (in memory) is its own. A
+// file with a second name (a hard link) is never opened: sharing this key would order its payments, but each name has a
+// write-ahead file of its own, so one handle would not see what the other wrote (src/db/fileId.ts oneNameOnly). What is kept per ledger in this
 // process, such as the payout lock (src/policy/payoutLock.ts), is kept under this key. Nothing here imports from Node:
 // the Worker carries it.
 
