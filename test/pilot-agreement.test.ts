@@ -470,9 +470,9 @@ describe("no way around the check", () => {
       // The page's own functions over what /v1/me said, on a stand-in for its elements (text only).
       const page = (nl: boolean, ME: unknown) => {
         const flat = (k: unknown): string => (k == null || k === false ? "" : Array.isArray(k) ? k.map(flat).join("") : String(k));
-        const el = (_t: string, cls: string, kids?: unknown) => { const e = { parts: [flat(kids)], style: {}, setAttribute: () => undefined, append: (...k: unknown[]) => { e.parts.push(flat(k)); }, toString: () => `[${cls}]${e.parts.join("")}` }; return e; };
+        const el = (_t: string, cls: string, kids?: unknown) => { const parts = [flat(kids)]; return { style: {}, setAttribute: () => undefined, append: (...k: unknown[]) => { parts.push(flat(k)); }, toString: () => `[${cls}]${parts.join("")}` }; };
         const env: Record<string, unknown> = { NL: nl, ME, L: {}, el, ic: () => "", note: (w: string, tone: string) => `[${tone}]${w}`, t: (k: string) => (MESSAGES[nl ? "nl" : "en"] as Record<string, string>)[k], dday: String, vxw: (w: Record<string, Record<string, string>>, k: string) => w[nl ? "nl" : "en"]![k] };
-        return new Function(...Object.keys(env), `${AGREEMENT_JS}\n${PILOT_JS}\nreturn { agMail, ppWindow };`)(...Object.values(env)) as { agMail: (m: unknown) => object; ppWindow: (w: unknown) => object };
+        return new Function(...Object.keys(env), `${AGREEMENT_JS}\n${PILOT_JS}\nreturn { agMail, ppWindow };`)(...Object.values(env)) as { agMail: (m: unknown) => { toString(): string }; ppWindow: (w: unknown) => { toString(): string } };
       };
       const W = { started_at: "2026-12-01T00:00:00Z", ends_at: "2026-12-31T00:00:00Z", days_left: 20, used: 0, invoice_limit: 100, ended: null };
       for (const [nl, says, never] of [[false, /takes no invoices yet: mail to it goes back to the sender\. Purser first records your signed agreement/, "Suppliers mail invoices to"], [true, /neemt nog geen facturen aan: mail gaat terug naar de afzender\. Purser legt eerst je getekende overeenkomst vast/, "Leveranciers mailen facturen naar"]] as const) {

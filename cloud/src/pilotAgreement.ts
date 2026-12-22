@@ -128,7 +128,7 @@ export type TransferRows = ReadonlyMap<string, TransferRow | undefined>;
 const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; transfer?: TransferRow }[]).map((p) => [p.id, p.transfer]));
 
 /** What stands in the way of a company's own invoices, or "open": for its own pages (GET /v1/me, the pilot's steps). */
-export type OwnInvoices = "open" | "agreement_missing" | "transfer_record_missing";
+type OwnInvoices = "open" | "agreement_missing" | "transfer_record_missing";
 
 interface GateState { state: OwnInvoices; provider?: TouchingService; gaps?: string[]; old: { provider: TouchingService; checked: string }[] }
 
