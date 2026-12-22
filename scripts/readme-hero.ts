@@ -14,7 +14,7 @@ import { DEMO_COPY, DEMO_LIMIT, SIGNED, euros } from "../src/redesign/homeDemo.j
 import { line, width, type Cut } from "./mona.js";
 import { C, FEATHER, esc } from "./page-kit.js";
 import { demoFigures, DEMO_RECORD } from "./readme-demo-svg.js";
-import { GRID, SEAL, SECTORS, blankRings, inks, sectorInk, sectorPaths, type Theme } from "./seal-svg.js";
+import { GRID, SEAL, SECTORS, blankRings, sectorInk, sectorPaths, type Theme } from "./seal-svg.js";
 
 export type Layout = "wide" | "narrow";
 /** The most a hero file may weigh. */
@@ -60,7 +60,7 @@ export const HERO_SAYS = `Purser. ${HERO} ${HOME_LEAD} Beside it, moving: a paym
 
 /** The hero, one theme and one layout; still: the signed seal alone, for a reader who asks for less motion. */
 export function heroSvg(theme: Theme, layout: Layout, still = false): string {
-  const c = C[theme], I = inks(theme), h = heroHashes(), wide = layout === "wide", dark = theme === "dark";
+  const c = C[theme], h = heroHashes(), wide = layout === "wide", dark = theme === "dark";
   const W = wide ? 1280 : 760, H = wide ? 606 : 1440, R = wide ? 226 : 270, cx = wide ? 976 : W / 2, cy = wide ? 280 : 990;
   const half = SECTORS / 2, wait = DEMO_COPY.idle.map((l) => l.replace("{limit}", `€${DEMO_LIMIT.start}`)), signedSay = ["Signed with your passkey."], refusedSay = DEMO_COPY.refusedSay.map((l) => l.replace("{amount}", euros(SIGNED.cents)));
 

@@ -135,7 +135,7 @@ export function outline(svg: string): string {
   const body = svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (_, raw: string, inner: string) => {
     const a = attrsOf(` ${raw}`), size = Number(a["font-size"] ?? 14), spaced = Number(a["letter-spacing"] ?? 0) > 0;
     const parts = inner.split(/(<tspan\b[^>]*>[\s\S]*?<\/tspan>)/).filter(Boolean).map((p) => {
-      const t = /^<tspan\b([^>]*)>([\s\S]*)<\/tspan>$/.exec(p), b = { ...a, dx: "0", ...(t ? attrsOf(` ${t[1]}`) : {}) }, said = decode(t ? t[2]! : p);
+      const t = /^<tspan\b([^>]*)>([\s\S]*)<\/tspan>$/.exec(p), b: Record<string, string | undefined> = { ...a, dx: "0", ...(t ? attrsOf(` ${t[1]}`) : {}) }, said = decode(t ? t[2]! : p);
       const sz = Number(b["font-size"] ?? size), wt = Number(b["font-weight"] ?? 400), code = /monospace/.test(b["font-family"] ?? "") || /\bm\b/.test(b.class ?? "");
       const cut: Cut = sz >= 21 && wt >= 700 ? "display" : code ? (wt >= 800 ? "strong" : "text") : wt >= 560 ? "strong" : "text";
       return { text: spaced ? calm(said) : said, size: sz, cut, fill: b.fill ?? "#000", dx: Number(b.dx ?? 0) };

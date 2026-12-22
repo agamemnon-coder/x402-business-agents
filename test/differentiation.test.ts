@@ -4,7 +4,7 @@
 // surface drops a sentence, changes a word, puts something before it, or when the record no longer holds the 24.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, README_WHAT, HERO, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
+import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, HERO, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
 import { HOME_LEAD, HOME_REAL, homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { agentRun, loadRecord, split, stopStory, stopsLine } from "../src/redesign/run.js";
