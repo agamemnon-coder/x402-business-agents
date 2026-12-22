@@ -87,7 +87,7 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
 export const tlsHostWords = (f: Pick<PqFacts, "tlsHosts" | "tlsOf" | "tlsNames">): string =>
   `${countOf(f.tlsHosts, f.tlsOf, true)} ${f.tlsNames.every((h) => h.endsWith(".workers.dev")) ? "workers.dev" : "measured"} hosts`;
 /** What is not measured, for the sentence after it; "" once the table has a passing row for the site's own domain. */
-export const tlsNotMeasured = (f: Pick<PqFacts, "tlsNames">): string => (f.tlsNames.includes("purseragent.com") ? "" : "purseragent.com is not measured yet");
+export const tlsNotMeasured = (f: Pick<PqFacts, "tlsNames">): string => (f.tlsNames.some((h) => h === "purseragent.com") ? "" : "purseragent.com is not measured yet");
 
 /** The four layers the picture names, top to bottom, each a short title and one line of what holds it. */
 export interface Layer { key: string; title: string; line: string; tone: "classical" | "pq" | "record" }

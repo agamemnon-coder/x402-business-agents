@@ -39,4 +39,4 @@ for (const { state, keys, theme, small, file } of PLATE_STILLS) {
 }
 await browser.close();
 const path = at("src/ui/assetVersions.ts");
-writeFileSync(path, Object.entries(versions).reduce((t, [f, v]) => t.replace(new RegExp(`("${f.replace(/\./g, "\\.")}": ")[0-9a-f]*(")`), `$1${v}$2`), readFileSync(path, "utf8")));
+writeFileSync(path, Object.entries(versions).reduce((t, [f, v]) => t.replace(new RegExp(`("${f.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}": ")[0-9a-f]*(")`), `$1${v}$2`), readFileSync(path, "utf8")));

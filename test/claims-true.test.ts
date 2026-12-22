@@ -28,7 +28,7 @@ import { CLOUD_RUNS_LINE, LOGIN_URL } from "../src/ui/more.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const flat = (s: string) => s.replace(/\*\*/g, "").replace(/\s+/g, " ");
-const text = (html: string) => flat(html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"'));
+const text = (html: string) => flat(html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script\s*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&(?:#39|amp|quot);/g, (e) => ({ "&#39;": "'", "&amp;": "&" })[e] ?? '"'));
 /** The files a visitor, a buyer or an agent reads, dated records and the archive left out: what they say is of their day. */
 const PUBLIC = execFileSync("git", ["ls-files", "docs", "src/redesign", "src/lib", "src/ui/i18n.ts", "src/compliance", "src/cli/readmeDraft.ts", "llms.txt", "README.md", "cloud/src", "openapi"], { encoding: "utf8", cwd: new URL("..", import.meta.url) })
   .split("\n").filter((f) => /\.(md|ts|txt|json|ya?ml)$/.test(f) && existsSync(new URL(`../${f}`, import.meta.url)) && !/^docs\/(archive|runs|evidence|releases|decisions\.md)/.test(f));
