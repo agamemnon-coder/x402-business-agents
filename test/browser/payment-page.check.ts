@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { setFreeze } from "../../cloud/src/platformFreeze.js";
+import type { DB } from "../../src/db/open.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { ORIGIN as TEST_ORIGIN, RP, testCloud } from "../support/cloud.js";
@@ -19,7 +20,8 @@ if (shots) mkdirSync(shots, { recursive: true });
 let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 
-const c = testCloud({ engine: true });
+let ledger!: DB;
+const c = testCloud({ engine: true, onLedger: (_, db) => { ledger = db; } });
 c.clock.now = new Date();
 const t = await c.tenant("veldhoven-bikes", { pilot: true });
 const key = t.session;
@@ -34,8 +36,14 @@ await c.req("POST", "/v1/engine/passkey/finish", { key, body: { code: start.json
 type Item = { id: string; status: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; due_date: string };
 const items = async () => (await c.req("GET", "/v1/engine/invoices", { key })).json.items as Item[];
 const ready = (await items()).filter((i) => i.status === "ready");
-const [waits, twin] = ready as [Item, Item];
-for (const i of [waits, twin]) await c.req("POST", `/v1/engine/invoices/${i.id}/pay`, { key, body: {} });
+const [waits, twin, two] = ready as [Item, Item, Item];
+for (const i of [waits, twin, two]) await c.req("POST", `/v1/engine/invoices/${i.id}/pay`, { key, body: {} });
+// Four eyes: this person signed the third one already, and a second person still has to.
+ledger.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '1.00', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(new Date().toISOString());
+const both = ((await c.req("GET", "/v1/engine/invoices", { key })).json.items as (Item & { proposal?: { id: string; terms_sha256: string; challenge: string } })[]).find((i) => i.id === two.id)!.proposal!;
+const first = await c.req("POST", `/v1/engine/proposals/${both.id}/approve`, { key, body: { terms_sha256: both.terms_sha256, credential: phone.sign({ challenge: both.challenge, origin: TEST_ORIGIN, rpId: RP, counter: 1 }) } });
+if (first.json.status !== "cosigned") throw new Error(JSON.stringify(first.json));
+ledger.prepare("DELETE FROM settings WHERE key = 'approval.four_eyes_eur'").run();
 const nl = (n: number) => n.toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), dmy = (s: string) => s.split("-").reverse().join("-");
 const total = Number(twin.total), net = Math.round((total / 1.21) * 100) / 100;
 const text = bill("Kustwerk Logistiek B.V.", twin.invoice_no, "NL02 ABNA 0123 4567 89").replace("07-12-2026", dmy(twin.issue_date)).replace("08-01-2027", dmy(twin.due_date)).replace("400,00", nl(net)).replace("84,00", nl(total - net)).replace("Totaal te betalen € 484,00", `Totaal te betalen € ${nl(total)}`);
@@ -94,6 +102,10 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   }
   await narrow("the payment page");
   await shot("waiting");
+
+  await go(two.id);
+  ok((await p.getAttribute("#pay-seal", "data-state")) === "cosigned" && /Signed by you\. A second person signs next\./.test((await p.textContent("#pay-seal")) ?? "") && await p.locator("#pay .btn.sign, .signbar").count() === 0, `${at}: signed by this person, waiting for a second one: the seal says so and offers no second signature`);
+  await shot("cosigned");
 
   // The copy: this supplier's invoice waits for a signature, and another supplier's has the same number and total.
   await go(twin.id);

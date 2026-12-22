@@ -1087,6 +1087,7 @@ async function guestPass() {
     // On a phone the filters are folded behind one button, which says how many are on.
     const filters = p.locator(await p.evaluate(() => innerWidth <= 760) ? "main .il-more" : "main .chip[aria-pressed=true]");
     await filters.waitFor({ timeout: 20_000 });
+    await filters.filter({ hasText: /Waits for Face ID|\b1\b/ }).waitFor({ timeout: 5_000 }).catch(() => undefined); // the button is drawn a moment before its count
     ok(/#\/invoices\?f=waiting_cfo$/.test(p.url()) && /Waits for Face ID|\b1\b/.test((await filters.textContent()) ?? ""), `${tag}: a deep link (#/invoices?f=waiting_cfo) still opens the invoices that wait for Face ID`);
     await p.goto(`${ORIGIN}/#/overview`);
     await p.waitForSelector(".td-h", { timeout: 20_000 });
