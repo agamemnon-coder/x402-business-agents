@@ -141,14 +141,14 @@ describe("the deploy's targets (--only)", () => {
   it("purser-cloud: its D1 migrations are applied before the deploy; kit11, which has no D1, gets none (test/deploy-migrations.test.ts)", () => {
     const cloud = TARGETS.find((t) => t.name === "purser-cloud")!;
     const steps = deploySteps(cloud, "/b", ["--var", "GIT_SHA:0123456789ab"], undefined, "node");
-    expect(steps.map((x) => x.args.slice(1, 4).join(" "))).toEqual(["d1 migrations apply", "deploy /b/purser-cloud/worker/entry.js --no-bundle"]);
-    expect(steps[0]!.args).toEqual(expect.arrayContaining(["purser-cloud", "--remote", "-c", "cloud/wrangler.jsonc"]));
-    expect(steps[1]!.args).toEqual(expect.arrayContaining(["--assets", "/b/purser-cloud/assets", "-c", "cloud/wrangler.jsonc"]));
+    expect(steps.map((x) => x.args.slice(1, 4).join(" "))).toEqual(["d1 time-travel info", "d1 migrations apply", "deploy /b/purser-cloud/worker/entry.js --no-bundle"]);
+    expect(steps[1]!.args).toEqual(expect.arrayContaining(["purser-cloud", "--remote", "-c", "cloud/wrangler.jsonc"]));
+    expect(steps[2]!.args).toEqual(expect.arrayContaining(["--assets", "/b/purser-cloud/assets", "-c", "cloud/wrangler.jsonc"]));
     const kit = TARGETS.find((t) => t.name === "kit11")!;
     expect(deploySteps(kit, "/b", [], "relay-token", "node").some((x) => x.args.includes("migrations"))).toBe(false);
   });
-  it("deploys both by default, one with --only, and refuses a name it does not know", () => {
-    expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11", "purser-cloud"]);
+  it("deploys purser-try and kit11 by default, one with --only, and refuses a name it does not know", () => {
+    expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11"]);
     expect(selectTargets(["--only", "purser-cloud"]).map((t) => t.name)).toEqual(["purser-cloud"]);
     expect(selectTargets(["--only", "kit11"]).map((t) => t.name)).toEqual(["kit11"]);
     expect(selectTargets(["--only=purser-try", "--check-only"]).map((t) => t.name)).toEqual(["purser-try"]);
@@ -180,7 +180,7 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
 
   it("deploys the bundle's script with --no-bundle and the commit stamp; kit11's relay token goes on stdin only", () => {
     const stamp = stampArgs(SHA, new Date("2026-11-30T10:00:00Z"));
-    expect(deploySteps(tryT, "/b", stamp, undefined, node).slice(1)).toEqual([
+    expect(deploySteps(tryT, "/b", stamp, undefined, node).slice(2)).toEqual([
       { cmd: node, args: [WRANGLER, "deploy", "/b/purser-try/worker/entry.js", "--no-bundle", "--assets", "/b/purser-try/assets", "-c", "cloud/wrangler.try.jsonc", ...stamp] },
     ]);
     const token = "r".repeat(64);

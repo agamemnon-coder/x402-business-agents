@@ -56,6 +56,10 @@ The stop is a row in the engine's audit log, so a restart keeps it. It is also w
 back when an engine opens on a ledger restored to before the stop (`cloud/src/engine/stopsKept.ts`). If D1 cannot be read,
 the engine does not open. If D1 cannot be written, the stop stands all the same and is written after the next action.
 
+**It does not survive a return to a version from before 22 December**: that version does not know this stop, and sends an
+approved payment whose waiting time ends. `npm run deploy` never goes back to one. If a person must, the CFO signs the
+emergency stop in each stopped company first ([runbook.md](../runbook.md#deploy-added-20-november), step 3).
+
 ## The accepted risk
 
 **A stolen session can stop a company's payments. It can never start them.** That costs time, not money. Every owner is
