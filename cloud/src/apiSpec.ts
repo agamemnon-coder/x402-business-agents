@@ -177,6 +177,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/invoices/{id}/callback-confirmed": "confirmSupplierCallback",
   // The out-of-band call-back of a new or changed payee account, signed with the person's passkey (X-PLAN-062).
   "POST /v1/engine/supplier-contacts": "addSupplierContact",
+  "POST /v1/engine/callbacks/accounts/{id}/phone": "addFoundSupplierPhone",
   "GET /v1/engine/callbacks": "listCallbacks",
   "POST /v1/engine/callbacks/open": "openCallbackTask",
   "GET /v1/engine/callbacks/{id}/statement": "getCallbackStatement",

@@ -5306,7 +5306,7 @@ paths:
       operationId: addSupplierContact
       tags:
         - Engine (payments)
-      summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address)."
+      summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries, and only a phone number confirms: an e-mail address may bring a no. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address)."
       requestBody:
         required: true
         content:
@@ -5662,7 +5662,7 @@ paths:
       operationId: listCallbacks
       tags:
         - Engine (payments)
-      summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only."
+      summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no call open or confirmed: the phone number to call, or how a person finds one; by_email when an e-mail confirmed it before, which no longer counts), done (the latest recorded), contacts (the master data) }. Reads only."
       security:
         - bearer:
             - read
@@ -5685,7 +5685,7 @@ paths:
       operationId: openCallbackTask
       tags:
         - Engine (payments)
-      summary: "Open a call-back task for a new or changed account (a signed-in owner, CFO or AP clerk; never a key): { account (its id in waiting, C-…), contact_id? }. Its contact is one from the master data as it stood before the change, the one named or the oldest that qualifies; a contact added after the change, taken from the change's own document or printed in it is refused with the reason. Answers 201 { task }; it changes nothing else. 404 for an unknown account; 409 with the reason when no task is opened."
+      summary: "Open a call-back task for a new or changed account (a signed-in owner, CFO or AP clerk; never a key): { account (its id in waiting, C-…), contact_id? }. Its contact is one from the master data as it stood before the change, the one named, else the oldest phone number that qualifies; a contact added after the change, taken from the change's own document or printed in it or in its mail is refused with the reason. Answers 201 { task }; it changes nothing else. 404 for an unknown account; 409 with the reason when no task is opened."
       requestBody:
         required: true
         content:
@@ -5719,12 +5719,62 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/callbacks/accounts/{id}/phone":
+    post:
+      operationId: addFoundSupplierPhone
+      tags:
+        - Engine (payments)
+      summary: "Put a phone number on file that a person found themselves, for a new or changed account whose supplier has none from before the change (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { value (the number), where (where it was found: an old contract, an earlier paid invoice, the company register) }. The account's check starts again from there, so the call may be made on this number; it confirms nothing by itself. Answers 201 { contact }; every owner is told. 404 for an unknown account; 409 with the reason when a number from before the change is there to call, when the bill or its mail prints this one, or when the supplier denied the account."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                value:
+                  type: string
+                  minLength: 6
+                  maxLength: 40
+                where:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+              required:
+                - value
+                - where
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/callbacks/{id}/statement":
     get:
       operationId: getCallbackStatement
       tags:
         - Engine (payments)
-      summary: "The statement to sign for one open task's outcome, now (a signed-in owner, CFO or AP clerk; never a key): ?outcome= one of the fixed codes. Answers { task, outcome, recorded_at, statement (canonical: the task, the supplier, the account's SHA-256, the contact's SHA-256, the code, the time), outcome_sha256, challenge (base64url SHA-256(\"purser/callback/v1\" || outcome_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 when the person holds no approval key past its cooling-off; 404 for no task; 409 when it is closed."
+      summary: "The statement to sign for one open task's outcome, now (a signed-in owner, CFO or AP clerk; never a key): ?outcome= one of the fixed codes (for an e-mail address any but CONFIRMED_ON_KNOWN_CONTACT: only a phone call confirms, 403). Answers { task, outcome, recorded_at, statement (canonical: the task, the supplier, the account's SHA-256, the contact's SHA-256, the code, the time), outcome_sha256, challenge (base64url SHA-256(\"purser/callback/v1\" || outcome_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 when the person holds no approval key past its cooling-off; 404 for no task; 409 when it is closed."
       parameters:
         - name: id
           in: path
@@ -5753,7 +5803,7 @@ paths:
       operationId: recordCallbackOutcome
       tags:
         - Engine (payments)
-      summary: "Record a call-back's outcome with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. The engine verifies the assertion over the statement it recomputes, with a key of this person past its cooling-off, never twice. Answers { task, lifted, approves: false }: CONFIRMED_ON_KNOWN_CONTACT lets the account's payments run under every other rule (lifted); NO_ANSWER leaves the task open; any other code closes it, and a denial holds the account whatever the policy says. Every owner is told. 403 refused with the reason; 404 for no task; 409 when it is closed."
+      summary: "Record a call-back's outcome with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. The engine verifies the assertion over the statement it recomputes, with a key of this person past its cooling-off, never twice. Answers { task, lifted, approves: false }: CONFIRMED_ON_KNOWN_CONTACT, on a phone number only, lets the account's payments run under every other rule (lifted); NO_ANSWER leaves the task open; any other code closes it, and a denial holds the account whatever the policy says. Every owner is told. 403 refused with the reason; 404 for no task; 409 when it is closed."
       parameters:
         - name: id
           in: path

@@ -377,6 +377,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     callbacks: async () => host.callbacks(),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
+    callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),

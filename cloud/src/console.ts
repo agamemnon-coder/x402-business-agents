@@ -1540,18 +1540,29 @@ async function callbacksView(_q,flash){
   const fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad')};
   // Waiting: the accounts a change made with no call-back open or confirmed; the contact a call-back would use.
   const waiting=el('section','card panel',[el('h2','',t('cs.cb.waiting_h'))]);
+  // No number from before the change: an owner puts one on file that they found themselves, with where. The engine
+  // refuses one the bill or its mail prints.
+  const owner=scopes.includes('admin')&&m.kind==='session';
+  const found=(w)=>{if(!owner)return el('p','sub',t('cs.cb.find_owner'));
+    const value=el('input','field');value.type='tel';value.maxLength=40;value.autocomplete='off';const where=el('input','field');where.maxLength=120;where.autocomplete='off';
+    const put=btn(t('cs.cb.found_add'),'primary','check');
+    put.onclick=async()=>{put.disabled=true;
+      try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:{value:value.value.trim(),where:where.value.trim()}});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
+      catch(e){put.disabled=false;fail(e)}};
+    return el('div','',[el('div','form2',[fld(t('cs.cb.found_value'),value),fld(t('cs.cb.found_where'),where)]),el('div','row2',[put])])};
   if(!q.waiting.length)waiting.append(el('p','sub',t('cs.cb.waiting_none')));
   for(const w of q.waiting){
     const start=btn(t('cs.cb.start'),'primary','arrow-right');start.disabled=!w.contact;
     start.onclick=async()=>{start.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){start.disabled=false;fail(e)}};
     waiting.append(el('div','cbrow',[el('h3','',w.vendor),dl([[t('cs.cb.account'),w.account,'mono'],[t('cs.cb.change'),(w.reason==='new_payee'?t('cs.cb.reason_new_payee'):t('cs.cb.reason_account_change'))+' · '+w.change_ref],[t('cs.cb.requested'),cbWhen(w.requested_at)]]),
-      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.contact?cbContact(w.contact):note(w.no_contact,'warn'),el('div','row2',[start])]))}
+      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.by_email?note(t('cs.cb.by_email'),'warn'):null,
+      el('p','',[el('b','',t('cs.cb.call_them'))]),...(w.contact?[cbContact(w.contact),el('div','row2',[start])]:w.denied?[]:[note(t('cs.cb.find'),'warn'),found(w)])]))}
   // Open: the call to make, then the outcome, recorded with Face ID over the statement the engine hands out.
   const tasks=el('section','card panel',[el('h2','',t('cs.cb.tasks_h'))]);
   if(!q.tasks.length)tasks.append(el('p','sub',t('cs.cb.tasks_none')));
   for(const k of q.tasks){
     const fs=el('fieldset','cbout',[el('legend','',t('cs.cb.outcome'))]);const name='cb-'+k.task_id;
-    for(const code of q.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
+    for(const code of k.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
     const rec=btn(t('cs.cb.record'),'primary','scan-face');
     rec.onclick=async()=>{const pick=fs.querySelector('input:checked');if(!pick){fs.querySelector('input').focus();return}
       rec.disabled=true;
@@ -1560,14 +1571,14 @@ async function callbacksView(_q,flash){
         const r=await engineCall('/v1/engine/callbacks/'+encodeURIComponent(k.task_id)+'/outcome',{method:'POST',body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}});
         engineStale();return callbacksView(null,[r.lifted?t('cs.cb.lifted'):t('cs.cb.recorded',{outcome:tk('cs.cb.o.'+st.outcome,st.outcome)}),r.lifted?'ok':'info'])}
       catch(e){rec.disabled=false;fail(e)}};
-    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),cbContact(k.contact),fs,el('div','row2',[rec])]))}
+    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),k.contact&&k.contact.kind==='email'?note(t('cs.cb.email_only'),'warn'):null,cbContact(k.contact),fs,el('div','row2',[rec])]))}
   // Recorded: the latest outcomes, who and when.
   const done=q.done.length?el('section','card panel',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
   // The master data: what is on file, and (an owner) a contact added from the company's own records.
-  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede'))]);
+  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede')),el('p','sub',t('cs.cb.need_phone'))]);
   if(!q.contacts.length)contacts.append(el('p','sub',t('cs.cb.contacts_none')));
   else contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
-  if(scopes.includes('admin')&&m.kind==='session'){
+  if(owner){
     const vendor=el('input','field');vendor.maxLength=200;vendor.autocomplete='off';
     const kind=el('select','field');for(const [v,k] of [['phone','cs.cb.kind_phone'],['email','cs.cb.kind_email']]){const o=el('option','',t(k));o.value=v;kind.append(o)}
     const value=el('input','field');value.maxLength=200;value.autocomplete='off';

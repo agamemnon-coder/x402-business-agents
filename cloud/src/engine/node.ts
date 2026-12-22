@@ -283,6 +283,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       importBankStatement: async (xml, by) => (await host()).importBankStatement(xml, by),
       callbacks: async () => (await host()).callbacks(),
       callbackContactAdd: async (a) => (await host()).callbackContactAdd(a),
+      callbackPhoneFound: async (a) => (await host()).callbackPhoneFound(a),
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),
       callbackRecord: async (a) => (await host()).callbackRecord(a),

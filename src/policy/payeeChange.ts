@@ -17,6 +17,7 @@ import { beginExecution, createProposal, finishExecution, nextProposalId, type P
 import { canaryIn, documentOf, tripCanary } from "./canary.js";
 import { startCooling } from "./payeeCooling.js";
 import { deniedChangeRefusal, verificationRefusal } from "./changeVerification.js";
+import { printedWith } from "./printedContacts.js";
 import { freshCheck, nameCheckGate, payeeCheckOn, runNameCheck, type NameCheckRow, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 
 /** A payee change waits an hour for the CFO, like a mandate change. */
@@ -101,7 +102,7 @@ export function recordVerification(db: DB, id: string, v: { by: string; how: str
   const r = row(db, id);
   if (r.status !== "REQUESTED") throw new Error(`${id} is ${r.status.toLowerCase()}, not waiting for verification`);
   // Round 7: the number the person called is not one the change itself brought (src/policy/changeVerification.ts).
-  const own = verificationRefusal(db, v.how, { source: r.source, vendor: r.vendor, requestedAt: r.created_at });
+  const own = verificationRefusal(db, v.how, { source: r.source, vendor: r.vendor, requestedAt: r.created_at, printed: printedWith(db, { source: r.source, vendor: r.vendor, accountSha256: ibanSha(r.new_iban) }).map((p) => p.digits).join(" ") });
   if (own) {
     audit(db, "system", "payee.change_verification_refused", id, { vendor: r.vendor, why: own.slice(0, 300) }, now);
     throw new Error(`${own}; nothing was recorded`);

@@ -111,8 +111,8 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
-import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
@@ -1195,8 +1195,21 @@ export class EngineHost {
       const { db } = this.deps;
       try {
         const c = addSupplierContact(db, { vendor: a.vendor, kind: a.kind, value: a.value, source: a.source, sourceRef: a.source_ref ?? null }, "human", this.now(), a.by);
-        return { ok: true as const, contact: { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status } };
+        return { ok: true as const, contact: contactView(c) };
       } catch (e) { return { ok: false as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** A phone number a signed-in person found themselves for an account whose supplier has none from before the change (addFoundPhone). */
+  callbackPhoneFound(a: { by: string; account: string; value: string; where: string }): Promise<{ ok: true; contact: ContactView } | { ok: false; code: "not_found" | "conflict"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const row = accountById(db, a.account);
+      if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
+      try {
+        const c = addFoundPhone(db, changeOfAccount(db, row), { value: a.value, where: a.where }, "human", this.now(), a.by);
+        return { ok: true as const, contact: contactView(c) };
+      } catch (e) { return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) }; }
     });
   }
 
@@ -1207,9 +1220,9 @@ export class EngineHost {
       const row = accountById(db, a.account);
       if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
       ensureCallbackTables(db);
-      // One open task per account; and none while a CONFIRMED one still stands. One that no longer verifies (its key
+      // One open call per account (a question by e-mail stands in no call's way: only a call confirms); and none while a CONFIRMED one still stands. One that no longer verifies (its key
       // revoked, its person erased) does not: the account needs a new call-back, so one may be opened.
-      const open = db.prepare("SELECT task_id FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status = 'OPEN' ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string } | undefined;
+      const open = db.prepare("SELECT task_id FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status = 'OPEN' AND contact_id NOT IN (SELECT contact_id FROM supplier_contacts WHERE kind = 'email') ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string } | undefined;
       if (open) return { ok: false as const, code: "conflict" as const, reason: `${open.task_id} is already open for this account` };
       const confirmed = standingConfirmation(db, row.vendor, row.account_sha256);
       if ("task" in confirmed) return { ok: false as const, code: "conflict" as const, reason: `${confirmed.task.task_id} is already confirmed for this account` };
@@ -1234,7 +1247,8 @@ export class EngineHost {
       const now = this.now();
       const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
       if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call-back is recorded with your own passkey" };
-      const s = statementToSign(db, a.task_id, a.outcome as CallbackOutcome, now);
+      let s: ReturnType<typeof statementToSign>;
+      try { s = statementToSign(db, a.task_id, a.outcome as CallbackOutcome, now); } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
       return { ok: true as const, task, outcome: a.outcome, recorded_at: s.statement.recorded_at!, statement: s.statement, outcome_sha256: s.outcome_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
     });
   }
@@ -1778,6 +1792,9 @@ export class EngineHost {
       // so no signature is taken or stored either, whichever page asks. An owner decides on the two invoices first.
       const copy = cloneHoldRefusal(db, a.proposal_id);
       if (copy) return { status: "refused", code: "copy_held", settled: null, message: `${cloneHoldWarnings(db, a.proposal_id)[0] ?? `${copy}.`} Nothing was signed: an owner first rejects the copy, or releases both.` };
+      // A bill its supplier collects itself: the guard would refuse the payment (src/policy/debitHold.ts), so no signature either.
+      const collected = directDebitRefusal(db, a.proposal_id);
+      if (collected) return { status: "refused", code: "supplier_collects", settled: null, message: `${collected}. Nothing was signed.` };
       // A key in its cooling-off (added by replacement, endorsement or co-signature, or after a recovery) approves
       // nothing yet. Only a signature that verifies is written to the audit log: anyone may send a key's id.
       const keyId = credentialIdOf(a.credential);
@@ -1792,9 +1809,6 @@ export class EngineHost {
         }
         if (verified) audit(db, "system", "passkey.cooling_off_refused", a.proposal_id, { credential: keyId.slice(0, 8), how: cooling.how, until: cooling.until }, now);
         return { status: "refused", code: "cooling_off", cooling_until: cooling.until, settled: null,
-      // A bill its supplier collects itself: the guard would refuse the payment (src/policy/debitHold.ts), so no signature either.
-      const collected = directDebitRefusal(db, a.proposal_id);
-      if (collected) return { status: "refused", code: "supplier_collects", settled: null, message: `${collected}. Nothing was signed.` };
           message: `This approval key was added on ${cooling.since.slice(0, 16).replace("T", " ")} UTC (${HOW_WORDS[cooling.how]}) and is in its cooling-off until ${cooling.until.slice(0, 16).replace("T", " ")} UTC: a new or recovered key may not approve before then, so every owner can stop it. Nothing was paid.` };
       }
       // 4 Dec (src/passkey/pqLeg.ts): once the company bound a post-quantum leg, the approval needs both signatures over

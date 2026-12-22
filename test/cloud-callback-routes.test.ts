@@ -196,6 +196,8 @@ describe("the routes' fixed lists are the library's", () => {
     expect([...CALLBACK_CONTACT_SOURCES]).toEqual([...CONTACT_SOURCES]);
     expect([...CALLBACK_OUTCOME_CODES]).toEqual([...CALLBACK_OUTCOMES]);
     expect(ASSERTION_ROUTES.has("POST /v1/engine/supplier-contacts") && SESSION_ONLY_ROUTES.has("POST /v1/engine/supplier-contacts")).toBe(true);
+    const found = "POST /v1/engine/callbacks/accounts/{id}/phone";
+    expect(ASSERTION_ROUTES.has(found) && SESSION_ONLY_ROUTES.has(found)).toBe(true);
   });
 });
 
@@ -527,6 +529,41 @@ describe("retry of a supplier payment never sends twice, and never runs what is 
   });
 });
 
+// 22 Dec 2026: a supplier with no phone number from before the change is held until an owner puts one they found on file.
+describe("a phone number a person found themselves, for a supplier with none from before the change", () => {
+  const body = { value: "+31 20 555 0133", where: "the company register" };
+  const found = async (session: string, account: string, b: Record<string, unknown> = body, step = true) =>
+    c.req("POST", `/v1/engine/callbacks/accounts/${account}/phone`, { key: session, ...(step ? { headers: await stepUpHeaders(c, session, A.ownerPasskey) } : {}), body: b });
+
+  it("is refused for a key, a clerk, an owner without a fresh passkey, another company, and beside a known number; then it is the one to call", async () => {
+    const kade = (await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")!;
+    expect(kade).toMatchObject({ contact: null, no_contact: expect.stringMatching(/never from this invoice or its e-mail/) as unknown });
+    expect((await found(A.key, kade.account_id, body, false)).status).toBe(403);
+    expect((await found(clerk.session, kade.account_id, body, false)).status).toBe(403);
+    expect((await found(s1, kade.account_id, body, false)).json.code).toBe("step_up_required");
+    expect((await c.req("POST", `/v1/engine/callbacks/accounts/${kade.account_id}/phone`, { key: B.session, headers: await stepUpHeaders(c, B.session, B.ownerPasskey), body })).status).toBe(404);
+    expect((await found(s1, kade.account_id, { value: body.value })).status).toBe(400);
+    const duinzand = ledgers.get(A.id)!.prepare("SELECT cooling_id FROM payee_cooling WHERE vendor = 'Duinzand Handel B.V.'").get() as { cooling_id: string };
+    const known = await found(s1, duinzand.cooling_id);
+    expect([known.status, known.json.error]).toEqual([409, expect.stringMatching(/from before the change: call that one$/)]);
+    const ok = await found(s1, kade.account_id);
+    expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+    expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: { value: body.value }, no_contact: null });
+    await confirmCallback("Kade Koffie B.V.");
+  });
+
+  it("an e-mail address gets no statement for a yes", async () => {
+    await later(1);
+    const r = await c.req("POST", "/v1/engine/supplier-contacts", { key: s1, headers: await stepUpHeaders(c, s1, A.ownerPasskey), body: { vendor: "Mail Alleen B.V.", kind: "email", value: "post@mailalleen.example", source: "contract" } });
+    const k = (r.json.contact as { contact_id: string }).contact_id;
+    const kade = ledgers.get(A.id)!.prepare("SELECT * FROM payee_cooling WHERE vendor = 'Kade Koffie B.V.'").get() as { account_sha256: string };
+    ledgers.get(A.id)!.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES ('CB-0900', 'Mail Alleen B.V.', ?, '4321', 'N-0900', ?, ?, 'human', ?, 'OPEN')").run(kade.account_sha256, c.clock.now.toISOString(), k, c.clock.now.toISOString());
+    const yes = await statement(s2, "CB-0900", "CONFIRMED_ON_KNOWN_CONTACT");
+    expect([yes.status, yes.json.error]).toEqual([403, expect.stringMatching(/phone number/)]);
+    expect((await statement(s2, "CB-0900", "DENIED_BY_SUPPLIER")).status).toBe(200);
+  });
+});
+
 // Review of 5a5ae14d (item 5): a CONFIRMED call-back whose key was revoked since (its person erased) no longer stands; the
 // account is listed as waiting again and a new task can be opened, rather than stuck behind a confirmation that is void.
 describe("a confirmation that no longer verifies does not keep the account from a new call-back", () => {
@@ -561,7 +598,7 @@ describe("the console's Call-backs page (cloud/src/console.ts callbacksView)", (
     expect(view).toContain("navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required'");
     expect(view).toContain("body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}");
     // The outcomes are radio buttons of the fixed codes the engine lists; no text box goes with an outcome.
-    expect(view).toContain("for(const code of q.outcomes)");
+    expect(view).toContain("for(const code of k.outcomes)");
     expect(view).not.toMatch(/textarea|innerHTML/);
     // The contact to call is written as text (and a tel: link of its digits only).
     expect(html).toContain("a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'')");
