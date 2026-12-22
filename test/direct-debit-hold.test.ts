@@ -11,6 +11,8 @@ import { ingestDocument, ingestEmail, recheck, releaseFlaggedWords, type InboxDe
 import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, type Finding } from "../src/ap/store.js";
+import { mailText, parseEml } from "../src/ap/eml.js";
+import { attachedDebit, directDebitClaim } from "../src/policy/directDebit.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
@@ -230,5 +232,146 @@ describe("a person's release", () => {
     expect((await release(id)).status).toBe("ready");
     await mail(pdf, NOTICE);
     expect(apInvoice(db, id)!.status).toBe("needs_review");
+  });
+});
+
+/** A mail with another subject and message id: what a second notice is. */
+const mailAs = async (pdf: Buffer, body: string, o: { id?: string; subject?: string } = {}) => {
+  const eml = emlWith(pdf, "bergtex.pdf", body).toString("latin1").replace("Subject: Invoice", `Subject: ${o.subject ?? "Invoice"}${o.id ? `\r\nMessage-ID: <${o.id}@supplier.example>` : ""}`);
+  const [out] = await ingestEmail(db, deps, Buffer.from(eml, "latin1"), { sender_auth: "pass" });
+  return out!;
+};
+const notices = () => (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.direct_debit_notice'").get() as { n: number }).n;
+
+describe("what only looks like a notice (the review of 22 Dec, 6)", () => {
+  it.each(['Invoice "collects_ 2026', 'Invoice "collects_mail" "direct_debit"'])("a mail whose subject is %s holds nothing", async (subject) => {
+    const out = await mailAs(await pdfOf(EN), "Please find our invoice attached.", { subject });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    expect(out.invoice.status).toBe("ready");
+    const p = await file(out.invoice.id);
+    approve(p);
+    await executeInvoicePayment(db, awx, awx, p, () => now);
+    expect(awx.transfers).toHaveLength(1);
+  });
+
+  it("a document's record that cannot be read holds it, and says that", async () => {
+    const id = await add(await pdfOf(EN));
+    const p = await file(id);
+    approve(p);
+    db.prepare("UPDATE ap_documents SET meta_json = '{\"collects_' ").run();
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(/cannot be read/);
+  });
+});
+
+describe("a notice that comes after a person's release (the review of 22 Dec, 8)", () => {
+  it("a second mail notice, after the first was released: held again, and nothing is paid until a person looks again", async () => {
+    const pdf = await pdfOf(EN);
+    const first = await mailAs(pdf, NOTICE, { id: "one" });
+    if (first.kind !== "invoice") throw new Error(first.kind);
+    const id = first.invoice.id;
+    expect((await release(id)).status).toBe("ready");
+    const p = await file(id);
+    approve(p);
+    await mailAs(pdf, NOTICE.replace("16 November", "20 November"), { id: "two" });
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    expect(debit(id)).toMatchObject({ level: "review", detail: expect.stringContaining("20 November") as unknown });
+    await release(id);
+    await syncPayments(db, { now: () => now });
+    const again = await file(id);
+    approve(again);
+    beginExecution(db, again, () => {}, now);
+    expect(status(again)).toBe("EXECUTING");
+  });
+
+  it("the bill's own words were released, then the mail says it: held again", async () => {
+    const pdf = await pdfOf(DEBIT);
+    const id = await add(pdf);
+    expect((await release(id)).status).toBe("ready");
+    const p = await file(id);
+    approve(p);
+    await mailAs(pdf, NOTICE, { id: "late" });
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+  });
+
+  it("the very same message read twice is one notice: a release stands", async () => {
+    const pdf = await pdfOf(EN);
+    const first = await mailAs(pdf, NOTICE, { id: "one" });
+    if (first.kind !== "invoice") throw new Error(first.kind);
+    await release(first.invoice.id);
+    await mailAs(pdf, NOTICE, { id: "one" });
+    expect(notices()).toBe(1);
+    expect(apInvoice(db, first.invoice.id)!.status).toBe("ready");
+    // A connected mailbox gives every message again on every look.
+    const at = () => deliverToInbox(db, deps, [{ provider: "gmail", ref: "m9", filename: "bergtex.pdf", mime: "application/pdf", bytes: pdf, meta: { from: "accounts@supplier.example", subject: "Invoice" }, said: NOTICE }]);
+    await at();
+    expect(apInvoice(db, first.invoice.id)!.status).toBe("needs_review");
+    await release(first.invoice.id);
+    await at();
+    expect(apInvoice(db, first.invoice.id)!.status).toBe("ready");
+  });
+});
+
+describe("a payment that names the same bill in another way (the review of 22 Dec, small 1 and 2)", () => {
+  const order = (o: Record<string, unknown>) => {
+    const id = nextProposalId(db);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), invoice_no: "BTX-2026-21", vendor: "Bergtex Textil GmbH", amount: "1850.00", currency: "EUR", creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" }, ...o } as unknown as Terms, createdBy: "treasury" }, now);
+    approve(id);
+    return id;
+  };
+  it.each([["other punctuation", { invoice_no: "BTX 2026 21" }], ["the inbox's own form", { invoice_no: "BTX/2026/21 · Bergtex Textil GmbH" }], ["the agreed invoice of a negotiation", { invoice_no: "BTX-2026-21-0a1b2c3d", negotiation: { original_invoice_no: "BTX-2026-21" } }]])("%s: held too", async (_, terms) => {
+    await add(await pdfOf(DEBIT));
+    const p = order(terms);
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+  });
+  it("another number, or another supplier's same number, is not", async () => {
+    await add(await pdfOf(DEBIT));
+    const other = order({ invoice_no: "BTX-2026-22" }), theirs = order({ vendor: "Someone Else B.V.", creditor: { name: "Someone Else B.V.", iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" } });
+    for (const p of [other, theirs]) expect(() => beginExecution(db, p, () => {}, now)).not.toThrow(SAYS);
+  });
+});
+
+describe("a first of two signatures from before the notice (the review of 22 Dec, small 4)", () => {
+  it("does not count after the release: the payment is signed again from the start", async () => {
+    const pdf = await pdfOf(EN);
+    const id = await add(pdf);
+    const p = await file(id);
+    db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) SELECT proposal_id, 'cred-1', 'first', 'first', terms_sha256, 'x', ? FROM proposals WHERE proposal_id = ?").run(now.toISOString(), p);
+    await mail(pdf, NOTICE);
+    await release(id);
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+    // Without any signature the filed payment stands: the CFO has not signed anything yet.
+    const second = await pdfOf(EN.replaceAll("BTX-2026-21", "BTX-2026-22").replace("1,554.62", "1,000.00").replace("295.38", "190.00").replace("1,850.00", "1,190.00"));
+    const other = await add(second, "second.pdf");
+    const q = await file(other);
+    await mail(second, NOTICE);
+    await release(other);
+    expect(status(q)).toBe("PENDING_APPROVAL");
+  });
+});
+
+describe("a mail from a stranger costs no time (the review of 22 Dec, 7)", () => {
+  const took = (html: string) => { const from = performance.now(); const said = mailText([{ mime: "text/html", text: html }]); return { ms: performance.now() - from, said }; };
+  it.each([["<style ", 57_000], ["<script ", 50_000], ["<head ", 66_000], ["<", 400_000], ["<!--", 100_000], ["</p", 130_000], ["<style></styl", 30_000], ["&#", 200_000]])("%j, unclosed, %i times", (piece, n) => {
+    expect(took(piece.repeat(n)).ms).toBeLessThan(1500);
+  });
+  it("nor many HTML parts in one mail", () => {
+    const part = "--b\r\nContent-Type: text/html\r\n\r\n" + "<style ".repeat(30_000) + "\r\n";
+    const raw = Buffer.from(`From: a@b.example\r\nContent-Type: multipart/mixed; boundary="b"\r\n\r\n${part.repeat(60)}--b--`);
+    const from = performance.now();
+    parseEml(raw);
+    expect(performance.now() - from).toBeLessThan(3000);
+  });
+  it("and what a person sees is still read", () => {
+    expect(took("<head><style>p{color:red}</style><title>x</title></head><p>Het bedrag wordt</p><script>if (a<b) c()</script><div>automatisch ge&iuml;ncasseerd.</div><!-- <p>hidden --><td>3 < 4 &#x20AC;&#8364;</td>").said.replace(/\s+/g, " ")).toMatch(/Het bedrag wordt automatisch geïncasseerd\. 3 < 4 €€/);
+    expect(took("<p>before</p><style>never closed, so a browser shows nothing after it").said).toContain("before");
+    expect(directDebitClaim(took(`${"<style></style>".repeat(2000)}<p>This amount will be collected by direct debit on 16 November.</p>`).said)).toMatch(/direct debit/);
+  });
+});
+
+describe("an e-invoice in another encoding beside the PDF (the review of 22 Dec, small 7)", () => {
+  const xml = "<Invoice><cbc:PaymentMeansCode>59</cbc:PaymentMeansCode></Invoice>";
+  const le = Buffer.from(xml, "utf16le"), be = Buffer.from(le).swap16();
+  it.each([["UTF-16 LE with its mark", Buffer.concat([Buffer.from([0xff, 0xfe]), le])], ["UTF-16 BE with its mark", Buffer.concat([Buffer.from([0xfe, 0xff]), be])], ["UTF-16 LE", le], ["UTF-16 BE", be], ["UTF-8 with its mark", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(xml)])]])("%s", (_, bytes) => {
+    expect(attachedDebit([{ bytes }])).toMatch(/code 59/);
   });
 });

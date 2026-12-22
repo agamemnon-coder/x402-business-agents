@@ -38,32 +38,75 @@ function decode(body: Buffer, encoding: string): Buffer {
 
 /** The most of a mail's own words that is read. */
 const MAX_MAIL_TEXT = 100_000;
+/** The most HTML of one mail that is looked through for its words (styles and pictures' markup included), and the most text parts. */
+const MAX_MAIL_HTML = 4_000_000;
+const MAX_TEXT_PARTS = 100;
 
 /** HTML as the words a person sees, a line per block: tags, styles and scripts out, the common entities read. */
 function htmlText(html: string): string {
-  return html.slice(0, 4 * MAX_MAIL_TEXT).replace(/<(style|script|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/td)\b[^>]*>/gi, "\n").replace(/<[^>]{0,2000}>/g, " ")
-    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(nbsp|amp|lt|gt|quot|apos|euro|shy|[a-z]{1,2}(?:uml|acute|grave|circ|cedil|tilde)|szlig));/gi, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+  return withoutTags(html)
+    .replace(/&(?:#0*(\d{1,7});?|#x0*([0-9a-f]{1,6});?|(nbsp|amp|lt|gt|quot|apos|euro|shy|[a-z]{1,2}(?:uml|acute|grave|circ|cedil|tilde)|szlig);)/gi, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
       if (name) return NAMED[name.toLowerCase()] ?? accented(name) ?? whole;
       const cp = dec ? Number(dec) : parseInt(hex!, 16);
       return cp > 31 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : " ";
     }).replace(/[ \t]+/g, " ");
 }
+/**
+ * The text between the tags, in one pass from left to right (22 Dec 2026: a stranger's mail of unclosed "<style " took a
+ * pattern 18 seconds). Each kind of end is looked for once from any place, and never again once there is none left. Where
+ * a tag, a comment or a style never ends, what follows stays text: more words can only hold a bill, never release one.
+ */
+function withoutTags(html: string): string {
+  const out: string[] = [], seen = new Map<RegExp, number>();
+  const next = (what: RegExp, from: number): number => {
+    const known = seen.get(what);
+    if (known !== undefined && (known < 0 || known >= from)) return known;
+    what.lastIndex = from;
+    const at = what.exec(html)?.index ?? -1;
+    seen.set(what, at);
+    return at;
+  };
+  for (let i = 0; i < html.length;) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) { out.push(html.slice(i)); break; }
+    out.push(html.slice(i, lt));
+    const comment = html.startsWith("<!--", lt) ? next(ENDS.comment, lt + 2) : -1;
+    if (comment >= 0) { out.push(" "); i = html.indexOf(">", comment) + 1; continue; }
+    // "3 < 4": a "<" opens a tag only before a letter, "/", "!" or "?".
+    const gt = /[a-z/!?]/i.test(html[lt + 1] ?? "") ? next(ENDS.tag, lt + 1) : -1;
+    if (gt < 0) { out.push("<"); i = lt + 1; continue; }
+    const name = /^<(\/?[a-z][a-z0-9]{0,9})(?![a-z0-9])/i.exec(html.slice(lt, lt + 12))?.[1]?.toLowerCase() ?? "";
+    out.push(BLOCK_ENDS.has(name) ? "\n" : " ");
+    const close = name === "style" ? next(ENDS.style, gt) : name === "script" ? next(ENDS.script, gt) : -1;
+    i = close >= 0 ? close : gt + 1;
+  }
+  return out.join("");
+}
+const ENDS = { tag: />/g, comment: /--!?>/g, style: /<\/style[\s/>]/gi, script: /<\/script[\s/>]/gi };
+const BLOCK_ENDS = new Set(["br", "/p", "/div", "/tr", "/li", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6", "/td"]);
 const NAMED: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", euro: "\u20ac", shy: "", szlig: "\u00df" };
 const MARKS: Record<string, string> = { uml: "\u0308", acute: "\u0301", grave: "\u0300", circ: "\u0302", cedil: "\u0327", tilde: "\u0303" };
 const accented = (name: string): string | null => { const m = /^([a-z])(uml|acute|grave|circ|cedil|tilde)$/i.exec(name); return m ? `${m[1]}${MARKS[m[2]!.toLowerCase()]}`.normalize("NFC") : null; };
 
 /** A message's text and HTML parts as the words a person reads (a mailbox's own reader hands them over decoded). */
-export const mailText = (parts: readonly { mime: string; text: string }[]): string => parts.map((p) => (/^text\/html/i.test(p.mime) ? htmlText(p.text) : p.text).slice(0, MAX_MAIL_TEXT)).join("\n\n").slice(0, 2 * MAX_MAIL_TEXT);
+export function mailText(parts: readonly { mime: string; text: string }[], budget = { html: MAX_MAIL_HTML }): string {
+  return parts.slice(0, MAX_TEXT_PARTS).map((p) => {
+    if (!/^text\/html/i.test(p.mime)) return p.text.slice(0, MAX_MAIL_TEXT);
+    const html = p.text.slice(0, budget.html);
+    budget.html -= html.length;
+    return htmlText(html).slice(0, MAX_MAIL_TEXT);
+  }).join("\n\n").slice(0, 2 * MAX_MAIL_TEXT);
+}
 
 /** A text part's words in the character set it names; UTF-8 when it names none the runtime knows. */
-function words(part: Part, type: string): string {
+function words(part: Part, type: string, budget: { html: number }): string {
   const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
   let text: string;
   try { text = new TextDecoder(param(type, "charset") || "utf-8").decode(bytes); } catch { text = new TextDecoder("utf-8").decode(bytes); }
-  return mailText([{ mime: type, text }]);
+  return mailText([{ mime: type, text }], budget);
 }
 
-function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], depth = 0): void {
+function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], budget: { html: number }, depth = 0): void {
   if (depth > 8) return;
   const type = part.headers.get("content-type") ?? "text/plain";
   const mime = type.split(";")[0]!.trim().toLowerCase();
@@ -74,7 +117,7 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
     const pieces = text.split(new RegExp(`\\r?\\n?--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*\\r?\\n?`));
     for (const piece of pieces.slice(1)) {
       if (!piece.trim()) continue;
-      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, depth + 1);
+      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, budget, depth + 1);
     }
     return;
   }
@@ -89,7 +132,7 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   }
   // The mail's own words. A text file attached to it is no part of what it says.
   if ((mime === "text/plain" || mime === "text/html") && !filename && !(part.headers.get("content-disposition") ?? "").trim().toLowerCase().startsWith("attachment")) {
-    if (said.reduce((n, x) => n + x.length, 0) < MAX_MAIL_TEXT) said.push(words(part, type).slice(0, MAX_MAIL_TEXT));
+    if (said.length < MAX_TEXT_PARTS && budget.html > 0 && said.reduce((n, x) => n + x.length, 0) < MAX_MAIL_TEXT) said.push(words(part, type, budget).slice(0, MAX_MAIL_TEXT));
     return;
   }
   // A photo of an invoice attached as a file. Not an inline picture (a logo in the signature: shown in the body, or it
@@ -111,7 +154,7 @@ export function parseEml(raw: Buffer): ParsedEml {
   const attachments: EmlAttachment[] = [];
   const said: string[] = [];
   const xml: ParsedEml["xml"] = [];
-  walk(top, attachments, said, xml);
+  walk(top, attachments, said, xml, { html: MAX_MAIL_HTML });
   const h = (k: string) => top.headers.get(k) ?? "";
   return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml };
 }

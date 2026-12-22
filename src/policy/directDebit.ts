@@ -233,11 +233,15 @@ export function einvoiceDebit(xml: string): string | null {
   return null;
 }
 
+/** An XML file's encoding from its first bytes: UTF-16 by its mark or by "<" in two bytes, else UTF-8 (what XML is without a mark). */
+const encodingOf = (b: Uint8Array): string => ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0x3c && b[1] === 0) ? "utf-16le" : (b[0] === 0xfe && b[1] === 0xff) || (b[0] === 0 && b[1] === 0x3c) ? "utf-16be" : "utf-8");
+
 /** The same for the files of one mail: suppliers send the e-invoice beside the PDF, and the PDF is what Purser files. */
 export function attachedDebit(files: readonly { bytes: Uint8Array }[]): string | null {
   for (const f of files) {
-    if (!/^(?:\uFEFF|\s)*</.test(new TextDecoder().decode(f.bytes.subarray(0, 64)))) continue;
-    const says = einvoiceDebit(new TextDecoder().decode(f.bytes));
+    const decoder = new TextDecoder(encodingOf(f.bytes));
+    if (!/^(?:\uFEFF|\s)*</.test(decoder.decode(f.bytes.subarray(0, 64)))) continue;
+    const says = einvoiceDebit(decoder.decode(f.bytes));
     if (says) return says;
   }
   return null;

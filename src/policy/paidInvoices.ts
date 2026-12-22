@@ -3,12 +3,16 @@
 // signed terms, since a bank file payment is filed from the ledger and never linked to the inbox's invoice.
 
 import type { DB } from "../db/open.js";
+import { ledgerParts, sameInvoiceNo } from "../lib/invoiceKey.js";
 import { batchLinesOf } from "./batchLines.js";
 
 export interface PaidInvoices {
   /** The proposal and, of a batch, each line's proposal. */
   ids: ReadonlySet<string>;
-  /** Whether the terms name this invoice: the number as the inbox files it ("BTX-2026-21 · Bergtex Textil GmbH") or bare. */
+  /**
+   * Whether the terms name this supplier's invoice: its number however punctuated ("BTX 2026 21"), bare or as the inbox
+   * files it ("BTX-2026-21 · Bergtex Textil GmbH"), or as the bill a negotiation's agreed invoice stands for.
+   */
   names(invoiceNo: string | null, vendor: string | null): boolean;
 }
 
@@ -32,8 +36,9 @@ export function paidInvoices(db: DB, proposalId: string): PaidInvoices {
     ids,
     names: (invoiceNo, vendor) => named.some((t) => {
       const payee = t.vendor ?? (t.creditor as { name?: unknown } | undefined)?.name ?? t.beneficiary_name;
-      const no = typeof t.invoice_no === "string" ? t.invoice_no : "";
-      return same(payee, vendor) && !!invoiceNo && (same(no, invoiceNo) || same(no, `${invoiceNo.trim()} · ${(vendor ?? "").trim()}`));
+      if (!invoiceNo || !same(payee, vendor)) return false;
+      return [t.invoice_no, (t.negotiation as { original_invoice_no?: unknown } | null | undefined)?.original_invoice_no]
+        .some((no) => typeof no === "string" && no !== "" && (sameInvoiceNo(no, invoiceNo) || sameInvoiceNo(ledgerParts(no).no, invoiceNo)));
     }),
   };
 }

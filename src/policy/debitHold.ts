@@ -8,9 +8,14 @@
 //     a payment filed from the ledger (a bank file, a line of a batch) never names the inbox's invoice. So the execution
 //     guard (src/policy/approvals.ts beginExecution) and code's approval within the limit ask here, for every payment.
 //
-// Only a person takes it off, with a reason (src/ap/inbox.ts releaseFlaggedWords), and only a release that names
-// direct_debit counts: one given earlier for other words does not. Nothing here pays, approves or rejects anything.
+// Only a person takes it off, with a reason (src/ap/inbox.ts releaseFlaggedWords, releaseDirectDebit), and only a release
+// that names direct_debit counts: one given earlier for other words does not. Nor does one given before a notice came:
+// each mail or e-invoice that says it is an audit row of its own (ap.direct_debit_notice), and a release covers the ones
+// before it in that chain. The same message read again (a mailbox gives it on every look) is not a new notice. Nothing
+// here pays, approves or rejects anything.
 
+import { createHash } from "node:crypto";
+import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { paidInvoices, type PaidInvoices } from "./paidInvoices.js";
 import { DIRECT_DEBIT_SAYS, type Collects } from "./directDebit.js";
@@ -20,48 +25,76 @@ const META = { mail: "collects_mail", einvoice: "collects_code" } as const;
 /** The same as a new document's record starts with it. */
 export const collectsMeta = (all: readonly Collects[]): Record<string, string> => Object.fromEntries(all.map((c) => [META[c.from], c.says.slice(0, 200)]));
 
-/** Keeps with a filed document that its mail, or its e-invoice code, says the supplier collects. True when that is new. */
-export function noteCollects(db: DB, docSha: string, c: Collects): boolean {
+/** Keeps what says the supplier collects with a filed document: the words found last (`later`), or only where there are none. True when that changed. */
+export function keepCollects(db: DB, docSha: string, c: Collects, later = false): boolean {
   const row = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined;
   if (!row) return false;
   let meta: Record<string, unknown>;
   try { meta = JSON.parse(row.meta_json || "{}") as Record<string, unknown>; } catch { meta = {}; }
-  if (typeof meta[META[c.from]] === "string") return false;
-  meta[META[c.from]] = c.says.slice(0, 200);
+  const says = c.says.slice(0, 200), had = meta[META[c.from]];
+  if (had === says || (typeof had === "string" && !later)) return false;
+  meta[META[c.from]] = says;
   db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify(meta), docSha);
   return true;
 }
 
+/**
+ * Records that a mail, or the e-invoice in it, says the supplier collects this document's bill. `message`: the mail's own
+ * id, or its words where it has none. True for a notice not seen before, which ends every release given until now; false
+ * for the same words of the same message again.
+ */
+export function noteCollects(db: DB, docSha: string, c: Collects, message: string, now: Date): boolean {
+  const notice = createHash("sha256").update(JSON.stringify([c.from, message, c.says])).digest("hex");
+  return db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'ap.direct_debit_notice' AND subject = ? AND json_extract(payload_json, '$.notice') = ?").get(docSha, notice)) return false;
+    audit(db, "system", "ap.direct_debit_notice", docSha, { from: c.from, notice }, now);
+    keepCollects(db, docSha, c, true);
+    return true;
+  })();
+}
+
+/** The place of this invoice's latest notice in the audit log, 0 when none came (the bill's own words, or its own code). */
+export const latestNotice = (db: DB, invoiceId: string): number =>
+  (db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log WHERE event = 'ap.direct_debit_notice' AND subject = (SELECT doc_sha256 FROM ap_invoices WHERE id = ?)").get(invoiceId) as { n: number }).n;
+
+const UNREADABLE = "what is kept with it cannot be read, so whether its supplier collects it is not known";
 const collectsIn = (metaJson: string | null | undefined): Collects | null => {
   let meta: Record<string, unknown>;
-  try { meta = JSON.parse(metaJson || "{}") as Record<string, unknown>; } catch { return null; }
+  try { meta = JSON.parse(metaJson || "{}") as Record<string, unknown>; } catch { return { from: "mail", says: UNREADABLE }; }
   for (const from of ["einvoice", "mail"] as const) { const says = meta[META[from]]; if (typeof says === "string" && says) return { from, says }; }
   return null;
 };
 
-/** What is kept with a document that says the supplier collects, or null. */
+/** What is kept with a document that says the supplier collects, or null. A record that cannot be read counts as one that says so. */
 export function collectsOf(db: DB, docSha: string): Collects | null {
   const row = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined;
   return collectsIn(row?.meta_json);
 }
 
-/** The latest release by a person that names direct_debit, or null. */
+/** The latest release by a person that names direct_debit and came after the latest notice of its mail or e-invoice, or null. */
 export function debitRelease(db: DB, invoiceId: string): { by: string; note: string; at: string } | null {
-  const row = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' AND EXISTS (SELECT 1 FROM json_each(payload_json, '$.findings') WHERE value = 'direct_debit') ORDER BY seq DESC LIMIT 1").get(invoiceId) as { ts: string; payload_json: string } | undefined;
+  const row = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' AND EXISTS (SELECT 1 FROM json_each(payload_json, '$.findings') WHERE value = 'direct_debit') AND seq > ? ORDER BY seq DESC LIMIT 1").get(invoiceId, latestNotice(db, invoiceId)) as { ts: string; payload_json: string } | undefined;
   if (!row) return null;
   const p = JSON.parse(row.payload_json) as { by?: unknown; note?: unknown };
   return typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: row.ts } : null;
 }
 
-interface Held { id: string; status: string; invoice_no: string | null; vendor: string | null; linked: string | null }
+interface Held { id: string; status: string; invoice_no: string | null; vendor: string | null; linked: string | null; unreadable: boolean }
+
+const isFinding = (findingsJson: string | null): boolean => { try { return (JSON.parse(findingsJson || "[]") as { code?: unknown }[]).some((f) => f.code === "direct_debit"); } catch { return true; } };
 
 /** The bills known to be collected by their supplier that no person released. */
 function heldBills(db: DB): Held[] {
   // A ledger without an inbox (a runner that only pays) has no bills to hold.
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_invoices'").get()) return [];
-  const rows = db.prepare(`SELECT a.id, a.status, a.invoice_no, a.vendor, a.proposal_id AS linked FROM ap_invoices a LEFT JOIN ap_documents d ON d.sha256 = a.doc_sha256
-    WHERE instr(a.findings_json, '"direct_debit"') > 0 OR instr(d.meta_json, '"collects_') > 0 ORDER BY a.id`).all() as Held[];
-  return rows.filter((r) => !debitRelease(db, r.id));
+  // The two searches only narrow the rows down: what a mail's subject says stands in the same record, so each is read.
+  const rows = db.prepare(`SELECT a.id, a.status, a.invoice_no, a.vendor, a.proposal_id AS linked, a.findings_json AS findings, d.meta_json AS meta FROM ap_invoices a LEFT JOIN ap_documents d ON d.sha256 = a.doc_sha256
+    WHERE instr(a.findings_json, 'direct_debit') > 0 OR json_valid(a.findings_json) = 0 OR instr(d.meta_json, 'collects_') > 0 OR json_valid(d.meta_json) = 0 ORDER BY a.id`)
+    .all() as (Omit<Held, "unreadable"> & { findings: string | null; meta: string | null })[];
+  return rows.flatMap(({ findings, meta, ...r }) => {
+    const kept = collectsIn(meta);
+    return (kept || isFinding(findings)) && !debitRelease(db, r.id) ? [{ ...r, unreadable: kept?.says === UNREADABLE }] : [];
+  });
 }
 
 /** Whether this inbox invoice is one its supplier collects, with no person's release. */
@@ -85,6 +118,7 @@ export function directDebitRefusal(db: DB, proposalId: string): string | null {
   let h: Held | undefined;
   // Fail closed: records that are there but cannot be read refuse, they never let a payment through.
   try { h = heldOf(db, proposalId)[0]; } catch (e) { return `whether the supplier collects this bill itself cannot be read (${(e as Error).message.slice(0, 120)}); nothing is paid until a person looks`; }
+  if (h?.unreadable) return `invoice ${h.id}: ${UNREADABLE}. Nothing is paid, signed or not, until a person looks and releases it with a reason`;
   return h ? `${DIRECT_DEBIT_SAYS} Invoice ${h.id} says so. Nothing is paid, signed or not, until a person releases it with a reason` : null;
 }
 

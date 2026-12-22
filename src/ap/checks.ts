@@ -152,9 +152,9 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   };
 }
 
-/** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. */
+/** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. One that names only the supplier's collection says nothing of other words (debitRelease reads that one). */
 export function releasedWords(db: DB, id: string): { by: string; note: string; at: string } | null {
-  const row = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' ORDER BY seq DESC LIMIT 1").get(id) as { ts: string; payload_json: string } | undefined;
+  const row = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' AND NOT (json_array_length(payload_json, '$.findings') = 1 AND json_extract(payload_json, '$.findings[0]') = 'direct_debit') ORDER BY seq DESC LIMIT 1").get(id) as { ts: string; payload_json: string } | undefined;
   if (!row) return null;
   const p = JSON.parse(row.payload_json) as { by?: unknown; note?: unknown };
   return typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: row.ts } : null;
