@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sessionToken } from "../cloud/src/auth.js";
+import { workerdPeople } from "./support/workerdPeople.js";
 import type { AutopilotRun } from "../cloud/src/edge/autopilot.js";
 import type { DayCounts } from "../cloud/src/edge/stats.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -47,8 +47,8 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
   let workerd: Workerd | undefined;
   let session: string;
 
-  const req = async (method: string, path: string, o: { key?: string; body?: unknown } = {}): Promise<Answer> => {
-    const headers: Record<string, string> = {};
+  const req = async (method: string, path: string, o: { key?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Answer> => {
+    const headers: Record<string, string> = { ...(o.headers ?? {}) };
     if (o.key) headers.authorization = `Bearer ${o.key}`;
     if (o.body !== undefined) headers["content-type"] = "application/json";
     const res = await workerd!.fetch(`${ORIGIN}${path}`, { method, headers, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) });
@@ -57,6 +57,7 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
     try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* not JSON */ }
     return { status: res.status, json };
   };
+  const people = workerdPeople(req);
   const today = async (): Promise<DayCounts> => ((await req("GET", "/v1/stats?days=1")).json.days as DayCounts[])[0]!;
 
   beforeAll(async () => {
@@ -75,13 +76,14 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
       // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
       // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256 },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256, ADMIN_KEYS: await people.adminKeys },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, testScheduled: true, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
     const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: "northwind", name: "northwind test company", owner: { display_name: "Owner" } } });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
-    session = await sessionToken(SESSION_SECRET, { tenantId: (r.json.tenant as { id: string }).id, userId: (r.json.owner as { id: string }).id, role: "owner", gen: 0 }, new Date());
+    session = await people.owner("northwind", (r.json.owner as { id: string }).id, r.json.api_key as string);
+    await people.agreement((r.json.tenant as { id: string }).id);
   }, 240_000);
 
   afterAll(async () => {

@@ -520,7 +520,10 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(mergeStep.run).toContain("npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts");
     expect(mergeStep.run).not.toContain("WITH_COVERAGE");
     const t = jobs.test!;
-    expect(t.needs).toEqual(["static", "test-shard", "test-extra"]);
+    expect(t.needs).toEqual(["static", "test-shard", "test-extra", "test-d1"]);
+    // The cloud's tests on D1, in three parts since 22 Dec: together the whole list, each part run.
+    expect(jobs["test-d1"]!.strategy!.matrix).toEqual({ shard: [1, 2, 3] });
+    expect(jobs["test-d1"]!.steps!.at(-1)!.run).toBe('npm run test:d1 -- --shard="$SHARD/3"');
     expect(t.if).toBe("${{ !cancelled() }}");
     const last = t.steps!.at(-1)!;
     expect(last.if).toBe("always()");

@@ -226,17 +226,43 @@ jobs:
       - name: Hostile-model eval of the payables agents (the line /claude shows)
         run: npm run -s ap-hostile-eval
       - run: npm run relay:pages
+  # The cloud's tests on local D1, in three parts side by side (22 December: one runner no longer finished them in its
+  # 30 minutes; the tests are the same, none left out).
+  test-d1:
+    name: test-d1 (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run relay:pages
       - run: npm ci
         working-directory: worker
       # The cloud's tests again, on local D1 (workerd's D1, through the wrangler pinned in worker/) instead of
       # better-sqlite3: the concurrency guards rely on D1's batch semantics (test/support/d1.ts).
-      - name: Cloud tests on local D1
-        run: npm run test:d1
+      - name: Cloud tests on local D1, part ${{ matrix.shard }} of 3
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: npm run test:d1 -- --shard="$SHARD/3"
   # The required check: the shards' reports merged into one (the run's summary, and the coverage per area with its
-  # floors), and a failure unless static, every shard and test-extra passed. It runs whatever they did (unless
+  # floors), and a failure unless static, every shard, test-extra and test-d1 passed. It runs whatever they did (unless
   # the run was cancelled), so a failed part always shows here as a failed test.
   test:
-    needs: [static, test-shard, test-extra]
+    needs: [static, test-shard, test-extra, test-d1]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20

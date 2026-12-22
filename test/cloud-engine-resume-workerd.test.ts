@@ -19,7 +19,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sessionToken } from "../cloud/src/auth.js";
+import { workerdPeople } from "./support/workerdPeople.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -65,8 +65,8 @@ if (D1) describe("the engine's resume in a real Durable Object (local workerd, c
   let dir: string;
   let workerd: Workerd | undefined;
 
-  const req = async (method: string, path: string, o: { key?: string; body?: unknown; text?: string } = {}): Promise<Answer> => {
-    const headers: Record<string, string> = {};
+  const req = async (method: string, path: string, o: { key?: string; body?: unknown; headers?: Record<string, string>; text?: string } = {}): Promise<Answer> => {
+    const headers: Record<string, string> = { ...(o.headers ?? {}) };
     if (o.key) headers.authorization = `Bearer ${o.key}`;
     if (o.body !== undefined) headers["content-type"] = "application/json";
     const res = await workerd!.fetch(`${ORIGIN}${path}`, { method, headers, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : o.text !== undefined ? { body: o.text } : {}) });
@@ -75,12 +75,14 @@ if (D1) describe("the engine's resume in a real Durable Object (local workerd, c
     try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* not JSON */ }
     return { status: res.status, json };
   };
+  const people = workerdPeople(req);
   const state = async (c: Company) => (await req("GET", `/__test/${c.id}/state`)).json as unknown as State;
   const company = async (slug: string): Promise<Company> => {
     const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
     if (r.status !== 201) throw new Error(`company ${slug}: ${r.status} ${JSON.stringify(r.json)}`);
     const id = (r.json.tenant as { id: string }).id, owner = (r.json.owner as { id: string }).id;
-    const c: Company = { id, owner, session: await sessionToken(SESSION_SECRET, { tenantId: id, userId: owner, role: "owner", gen: 0 }, new Date()), phone: new FakeAuthenticator(), counter: 0 };
+    await people.agreement(id);
+    const c: Company = { id, owner, session: await people.owner(slug, owner, r.json.api_key as string), phone: new FakeAuthenticator(), counter: 0 };
     expect((await req("POST", "/v1/company", { key: c.session, body: { language: "en" } })).status).toBe(200);
     const start = await req("POST", "/v1/engine/passkey/start", { key: c.session });
     expect(start.status, JSON.stringify(start.json)).toBe(200);
@@ -121,7 +123,7 @@ if (D1) describe("the engine's resume in a real Durable Object (local workerd, c
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000002" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, SESSION_SECRET, ADMIN_TOKEN_SHA256 },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", PURSER_CLOUD_CHECKPOINT_KEY: WORKERD_CHECKPOINT_SECRET, SESSION_SECRET, ADMIN_TOKEN_SHA256, ADMIN_KEYS: await people.adminKeys },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
