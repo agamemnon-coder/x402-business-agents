@@ -128,7 +128,8 @@ describe("where Purser Cloud runs (finding 12)", () => {
     expect(statusFile().live.map((l) => l.url)).toContain(LOGIN_URL);
     expect(statusFile().built_not_live).toEqual(["a live bank rail with real money"]);
     for (const f of ["vendor-questionnaire.md", "ai-technical-documentation.md", "templates/dpa.md"]) expect(flat(read(`docs/compliance/${f}`)), f).toMatch(/runs at app\.purseragent\.com for pilots, on test money, with no real-money rail/);
-    expect(saying(/private (console )?preview|configured, not live|private \(behind an access key\)|hosted preview behind an access key|product console is a private preview/)).toEqual([]);
+    // docs/claims.md keeps what the console said until 12 November, as a quotation.
+    expect(saying(/private console preview|(?<!the console read "a )private preview|configured, not live|private \(behind an access key\)|hosted preview behind an access key|product console is a private preview/)).toEqual([]);
   });
 });
 
