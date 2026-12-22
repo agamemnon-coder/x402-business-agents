@@ -82,9 +82,9 @@ describe("the route table", () => {
       "GET /v1/engine/payees read",
       "POST /v1/engine/payees/{id}/ask-bank admin",
       "GET /v1/engine/callbacks read",
+      "POST /v1/engine/callbacks/open read",
       // 22 Dec: a phone number an owner found themselves, for a supplier with none from before the change.
       "POST /v1/engine/callbacks/accounts/{id}/phone admin",
-      "POST /v1/engine/callbacks/open read",
       "GET /v1/engine/callbacks/{id}/statement read",
       "POST /v1/engine/callbacks/{id}/outcome read",
       "GET /v1/engine/invoices read",
