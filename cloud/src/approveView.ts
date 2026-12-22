@@ -266,9 +266,11 @@ async function start(){
         const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
-        act.replaceChildren(note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
+        const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,held=!!(now&&now.cancel_window&&(now.cancel_window.held||[]).some((h)=>h.proposal_id===PID));
+        act.replaceChildren(held?note(t(now.alert_channels?'cs.eng.held_failed':'cs.eng.held'),'warn'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
+    if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
     act.append(b,el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));

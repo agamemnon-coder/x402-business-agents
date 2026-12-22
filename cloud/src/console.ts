@@ -1353,8 +1353,26 @@ function payCard(o){
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
   const cancelBtn=(p)=>{const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/cancel',{method:'POST'});draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
+  // A signed payment whose confirmation reached no alert channel is held (src/policy/cooldown.ts): said here before the
+  // signature and after it. Letting it go is the engine's own release (POST .../release: the signed-in approver, every
+  // check asked again, every owner told). Two steps: what was signed is shown again first, and the second button wakes a
+  // moment later, so a double tap on Approve lets nothing go.
+  const windowOf=()=>(eng&&eng.cancel_window)||{},of=(l,p)=>(l||[]).find((h)=>h.proposal_id===p.id),heldOf=(p)=>of(windowOf().held,p),waitOf=(p)=>of(windowOf().waiting,p);
+  const toChannel=()=>{const a=el('a','btn',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a};
+  const noChannel=(p)=>p.kind!=='policy_change'&&windowOf().minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',(()=>{const a=el('a','',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a})()]):null;
+  function heldCard(p){
+    const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{said.replaceChildren();
+      const yes=btn(t('cs.eng.held_yes'),'primary'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldCard(p);
+      act(yes,async()=>{const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/release',{method:'POST'});engineStale();eng=await engineStatus();const s=r.settled||{};
+        if(r.status==='waits_in_window')draw([note(t('cs.eng.goes_at',{when:stamp(r.cooldown_until)}),'info'),cancelBtn(p),said]);
+        else draw([s.invoice_status==='paid'?note(t('cs.eng.let_go_paid'),'ok'):s.transfer_status&&!/^(FAILED|CANCELLED)$/i.test(s.transfer_status)?note(t('cs.eng.let_go_sent'),'info'):note(t('cs.eng.let_go_not',{why:s.error||t('cs.eng.let_go_check')}),'bad'),said]);
+        await o.moved()});
+      yes.disabled=true;setTimeout(()=>{yes.disabled=false},900);
+      draw([el('p','lead',t('cs.eng.held_what')),...terms(p),el('div','acts',[no,yes]),said,print(p)])};
+    draw([note(t(eng.alert_channels?'cs.eng.held_failed':'cs.eng.held'),'warn'),el('div','acts',[look,eng.alert_channels?null:toChannel()].filter(Boolean)),cancelBtn(p),said,awxBankNote(i.id),print(p)])}
   function proposal(p){
-    if(o.approve&&p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),cancelBtn(p),said,awxBankNote(i.id),print(p)]);return}
+    if(o.approve&&p.status==='APPROVED'&&p.kind!=='policy_change'){if(heldOf(p)){heldCard(p);return}
+      const w=waitOf(p);draw([w?note(t('cs.eng.goes_at',{when:stamp(w.not_before)}),'info'):null,...terms(p),cancelBtn(p),said,awxBankNote(i.id),print(p)]);return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,awxBankNote(i.id),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),awxBankNote(i.id),print(p)]);return}
@@ -1372,7 +1390,7 @@ function payCard(o){
     const held=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held));if(held)b.disabled=true;
     // This person signed already and a second one signs next (four eyes): nothing more to press here.
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,awxBankNote(i.id),print(p)]);return}
-    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),el('p','fine',t('cs.eng.signs')),
+    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),el('p','fine',t('cs.eng.signs')),
       el('div','acts',[b,mine&&!held?trustedLink(p):null].filter(Boolean)),said,awxBankNote(i.id),o.ownerApproves?el('p','fine',t('cs.eng.owner_approves')):null,mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,
       mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,whyFaceId(),print(p),held?null:signBar(p,b,!!mine)])}
   // "Why Face ID?" (16 Dec 2026): a person who has never approved with a passkey can open, on the card itself, why this
@@ -1416,6 +1434,8 @@ function payCard(o){
     // Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment.
     const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
     sealOf(p).to('signed',null,noteSigs(nt));
+    engineStale();eng=await engineStatus();
+    if(r.cooldown_until&&heldOf(p)){heldCard(p);await o.moved();return}
     if(r.cooldown_until){draw([note(t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     const s=r.settled||{};
     draw([sealOf(p),note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
