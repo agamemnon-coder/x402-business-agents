@@ -14,7 +14,7 @@ export function fakeGl(cv: () => FakeEl) {
   return { gl, log, lose: () => ext.loseContext() };
 }
 
-export function stage(o: { theme?: "light" | "dark"; calm?: boolean; gl?: boolean; land?: () => Promise<{ ok: boolean; status: number; text(): Promise<string> }>; /** With the rules over all drawings, and one more drawing that always moves. */ motion?: boolean } = {}) {
+export function stage(o: { theme?: "light" | "dark"; calm?: boolean; /** A phone or a tablet held upright. */ small?: boolean; gl?: boolean; land?: () => Promise<{ ok: boolean; status: number; text(): Promise<string> }>; /** With the rules over all drawings, and one more drawing that always moves. */ motion?: boolean } = {}) {
   const pen = () => new Proxy({} as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : k === "createConicGradient" ? () => ({ addColorStop() {} }) : k === "measureText" ? () => ({ width: 5 }) : () => ({})), set: (t, k, v) => { t[k as string] = v; return true; } });
   const made: FakeEl[] = [];
   const el = (id: string, tag = "div"): FakeEl => {
@@ -38,7 +38,7 @@ export function stage(o: { theme?: "light" | "dark"; calm?: boolean; gl?: boolea
   const doc = Object.assign(page, { getElementById: (id: string) => (by as Record<string, FakeEl>)[id] ?? null, createElement: (t: string) => el("", t), readyState: "complete", documentElement: { dataset: { theme: o.theme ?? "light" } }, querySelectorAll: () => [] });
   const globals = {
     document: doc, navigator: {}, devicePixelRatio: 2, innerWidth: 1440, innerHeight: 900, addEventListener: win.addEventListener,
-    matchMedia: (q: string) => ({ matches: /reduce/.test(q) ? !!o.calm : false, addEventListener() {} }),
+    matchMedia: (q: string) => ({ matches: /reduce/.test(q) ? !!o.calm : /max-width/.test(q) ? !!o.small : false, addEventListener() {} }),
     IntersectionObserver: class { constructor(private readonly cb: (l: unknown[]) => void, private readonly opt?: { rootMargin?: string }) {} observe() { watchers.push({ cb: this.cb, margin: this.opt?.rootMargin ?? "" }); } }, MutationObserver: class { observe() {} },
     requestAnimationFrame: (f: (at: number) => void) => { frames.set(n, f); return n++; }, cancelAnimationFrame: (i: number) => frames.delete(i),
     setTimeout: (f: () => void, ms = 0) => { timers.set(n, { at: now + ms, f }); return n++; }, clearTimeout: (i: number) => timers.delete(i), fetch: o.land ?? (async () => ({ ok: true, status: 200, text: async () => Array(360).fill("k0").join("|") })),

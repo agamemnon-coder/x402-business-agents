@@ -298,17 +298,22 @@ const PurserMotion = (() => {
   const entry = (el, from) => {
     const it = { el, rank: 2 }, last = 3.5, size = sizer(el); let cv = null, S = null, t = 0;
     const done = () => { PurserGlobe.hold(false); el.classList.remove("g-wait"); };
+    const draw = () => {
+      const { w, h } = size(), p = PurserGlobe.place(), G = Math.min(w, h) * p.r, seg = (a, b) => clamp((t - a) / (b - a));
+      S.draw({ x: w * p.cx, y: h * p.cy, R: G * (.9 + .1 * io(seg(.5, 2.8))), unwind: io(seg(.4, 1.8)), ball: io(seg(.5, 3)), turn: -t * .05, shift: t * .045, seen: 1 - seg(2.8, 3.45), width: 1 });
+    };
     it.up = () => {
       if (!PurserGlobe || PurserGlobe.failed()) return false; const o = from() || {}; if (!o.sha) return null; if (!S) { cv = canvas(el); S = makeSeal(cv); if (!S) { cv.remove(); return false; } guard(it, cv); } if (!S.ready()) return 0;
-      S.terms(o.sha, null, o.state === "waiting" ? "ab" : PurserSeal.kit.noteFamilies({ signatures: o.signatures })); PurserGlobe.hold(true); el.classList.add("g-wait"); return true;
+      S.terms(o.sha, null, o.state === "waiting" ? "ab" : PurserSeal.kit.noteFamilies({ signatures: o.signatures })); PurserGlobe.hold(true);
+      // The seal stands there before what it covers goes: both in one frame, so the place is never empty.
+      draw(); el.classList.add("g-wait"); return true;
     };
     it.down = () => { if (cv) drop(cv, S && S.gl); cv = S = null; }; it.flat = done;
     // It plays once; a page that is printed meanwhile gets the globe.
     it.print = (on) => { if (on) end(it); };
     it.paint = (dt) => {
-      const { w, h } = size(), p = PurserGlobe.place(), G = Math.min(w, h) * p.r; if (t > 0 || (it.share || 0) >= .35) t += dt; if (t >= last) { end(it); return false; }
-      const seg = (a, b) => clamp((t - a) / (b - a)), ball = io(seg(.5, 3)); if (t > 2.7) done();
-      S.draw({ x: w * p.cx, y: h * p.cy, R: G * (.9 + .1 * io(seg(.5, 2.8))), unwind: io(seg(.4, 1.8)), ball, turn: -t * .05, shift: t * .045, seen: 1 - seg(2.8, 3.45), width: 1 }); return t > 0;
+      if (t > 0 || (it.share || 0) >= .35) t += dt; if (t >= last) { end(it); return false; }
+      if (t > 2.7) done(); draw(); return t > 0;
     };
     return add(it);
   };
@@ -346,5 +351,6 @@ export const MOVING_CSS = `
 /* One shadow, the paper's own: a box shadow is one smooth fall-off, where a blurred box showed its steps on a phone. */
 .p-shade { position: absolute; inset: 9% 5%; border-radius: 8px; box-shadow: 0 26px 52px 2px rgba(11, 28, 44, .24); transform-origin: 100% 50%; opacity: 0; will-change: transform, opacity; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .p-shade { box-shadow: 0 26px 52px 2px rgba(0, 0, 0, .6); } } :root[data-theme="dark"] .p-shade { box-shadow: 0 26px 52px 2px rgba(0, 0, 0, .6); }
-.g-pic > :is(#g-gl, #g-ov, img) { transition: opacity .7s cubic-bezier(.45, 0, .2, 1); } .g-pic.g-wait > :is(#g-gl, #g-ov, img) { opacity: 0 !important; }
+/* The drawing fades in under the seal; the still picture, which stands in when a drawing ends, is there at once. */
+.g-pic > :is(#g-gl, #g-ov), .g-pic.g-wait > img { transition: opacity .7s cubic-bezier(.45, 0, .2, 1); } .g-pic.g-wait > :is(#g-gl, #g-ov, img) { opacity: 0 !important; }
 `;
