@@ -61,8 +61,9 @@ by ISO's Standards Editor; see that folder's README), checked with `xmllint` in 
 For a company with a normal bank and no Airwallex account. The portal adds the choice and the words; the terms, the
 passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` plans, `executeBankFile` files).
 
-1. **The company's own account.** Settings, "Your own bank account": an owner sets its name, IBAN and BIC with a fresh
-   passkey assertion (`POST /v1/engine/own-account`; a key, an agent and a model are refused). A published test IBAN only: a
+1. **The company's own account.** Settings, "Your own bank account": an owner sets its name, IBAN and BIC with
+   their passkey over exactly those three values, used once (`POST /v1/engine/own-account`, `cloud/src/holdActions.ts`): a
+   stolen session cannot swap one of them. A key, an agent and a model are refused. A published test IBAN only: a
    real account number is refused and not saved. The page, the audit row (`bank_file.account_set`) and the notice to every
    owner show the last four digits. A payment already proposed keeps the account it was signed with.
 2. **The choice.** On a bill that is ready, "Pay from your own bank" (`POST /v1/engine/invoices/{id}/pay` with
@@ -74,6 +75,9 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    calls it a test file and says not to upload it to a real bank during the pilot.
 5. **The statement.** An owner or the approver adds a camt.053 file. A line that matches what was signed reads "Your bank
    booked it on <date>"; one with another amount, currency or account asks a person to look, and nothing else changes.
+6. **A line that needs a person.** An owner who asked the bank records what it said, with their passkey over exactly the
+   lines shown (`POST /v1/engine/proposals/{id}/own-bank-check`). The lines stay as recorded, the payout stays `FILED`, so
+   the bill takes no second file and no other payment. A new line that does not match asks again.
 
 Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
 asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that
@@ -81,9 +85,14 @@ already has a payment on any route; a currency other than the euro.
 
 ## Reading it in Purser Cloud
 
-`GET /v1/engine/proposals/{id}/bank-file` (approve scope: the file holds both full IBANs, so a read-only key gets 403)
-answers `{ bank_file: { msg_id, xml, xml_sha256, ... } }`, or 404 when none was filed. It reads only: a GET never makes
-a file.
+`GET /v1/engine/proposals/{id}/bank-file` (a signed-in person who may approve: the file holds both full IBANs, so no key
+gets it, whatever its scopes) answers `{ bank_file: { msg_id, xml, xml_sha256, ... } }`, or 404 when none was filed. It
+never makes a file. Each time it hands one out, an audit row (`bank_file.downloaded`) says who took it and for which
+payment, with no account number.
+
+It answers 409 with the reason, and hands out nothing, while the emergency stop is on; when the payee was blocked since;
+once the bank's statement shows the payment, so a second upload is not invited; and while the register outside the ledger
+cannot say that the file was made.
 
 ## What the bank booked: camt.053 (built and tested here; no live bank connection)
 

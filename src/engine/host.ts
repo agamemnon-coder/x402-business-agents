@@ -87,7 +87,8 @@ import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.j
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords } from "../lib/ownBankWords.js";
-import { bankFileFacts, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
+import { outsideOf } from "../payouts/outside.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -2841,11 +2842,24 @@ export class EngineHost {
 
   /**
    * v1.7.0, the bank file rail (src/payouts/bankFile.ts): the SEPA credit transfer file an approved bank_file_payment was
-   * executed as, read only; null when none was filed. Reading it makes nothing: the file is made only by execution.
+   * executed as; null when none was filed. Reading it makes no file: that is only made by execution. Each time it is
+   * handed out an audit row says who took it (`by`) and for which payment; refused while the emergency stop is on, for a
+   * payee blocked since and once a statement line shows it (fileReadRefusal), and before the register outside the ledger
+   * says it was made (src/payouts/outside.ts).
    */
-  bankFile(proposalId: string): BankFileView | null {
-    const f = bankFileOf(this.deps.db, proposalId);
-    return f ? { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at } : null;
+  async bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null> {
+    const { db } = this.deps, f = bankFileOf(db, proposalId);
+    if (!f) return null;
+    const why = fileReadRefusal(db, proposalId, this.now());
+    if (why) return { refused: why };
+    try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
+      return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
+    }
+    // Read again after the wait: a stop or a block set meanwhile holds.
+    const late = fileReadRefusal(db, proposalId, this.now());
+    if (late) return { refused: late };
+    audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
+    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at };
   }
 
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
@@ -2910,6 +2924,16 @@ export class EngineHost {
     } catch (e) {
       return { ok: false, reason: (e as Error).message.slice(0, 500) };
     }
+  }
+
+  /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
+  ownBankFlags(proposalId: string): string[] {
+    return openFlags(this.deps.db, proposalId).map((f) => f.entry_key);
+  }
+
+  /** An owner checked those lines with the bank. Who may ask is the route's: a signed-in owner's passkey over exactly them. It frees no second payment. */
+  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
+    return this.act(async () => clearOwnBankCheck(this.deps.db, a, this.now()));
   }
 
   /**

@@ -262,7 +262,14 @@ const OWN_BANK_NL: Readonly<Record<string, string>> = {
   "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A": "dit is geen BIC: 8 of 11 letters en cijfers, zoals ABNANL2A",
   "your company's own bank account is not set yet: an owner sets it under Settings, then this bill can be paid from it": "de eigen bankrekening van je bedrijf is nog niet ingesteld: een eigenaar doet dat bij Instellingen, daarna kan deze factuur ervan betaald worden",
   "this bill was agreed by negotiation, and a payment from your own bank can't carry that agreement in what you sign: pay it on Purser's usual route": "over deze factuur is onderhandeld, en een betaling via je eigen bank kan die afspraak niet meenemen in wat je tekent: betaal hem op Pursers gewone route",
-  "this payment's exact terms hold your company's full bank account number: someone who approves payments, or an owner, reads them": "de exacte voorwaarden van deze betaling bevatten het volledige rekeningnummer van je bedrijf: wie betalingen goedkeurt, of een eigenaar, leest ze",
+  "the emergency stop is on: the file is not handed out until it is lifted": "de noodstop staat aan: het bestand wordt pas uitgegeven als die eraf is",
+  "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice": "je bankafschrift toont deze betaling al: het bestand wordt niet nog eens uitgegeven, zodat er niet dubbel betaald wordt",
+  "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it": "je bankafschrift toont iets anders dan er getekend is: het bestand wordt pas uitgegeven als een eigenaar het heeft nagekeken",
+  "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes": "Purser kon niet vastleggen dat dit bestand gemaakt is, dus het wordt nog niet uitgegeven: probeer het over een paar minuten opnieuw",
+  "Purser is stopped for every company: the file is not handed out until that is lifted": "Purser staat stil voor elk bedrijf: het bestand wordt pas uitgegeven als dat voorbij is",
+  "no line of a bank statement asks for a check on this payment": "geen regel van een bankafschrift vraagt om een controle van deze betaling",
+  "another bank statement line came in since: read it first": "er kwam intussen nog een regel van een bankafschrift binnen: lees die eerst",
+  "this payment's exact terms hold your company's full bank account number: a signed-in person who approves payments, or an owner, reads them; a key does not": "de exacte voorwaarden van deze betaling bevatten het volledige rekeningnummer van je bedrijf: wie is ingelogd en betalingen goedkeurt, of een eigenaar, leest ze; een sleutel niet",
   "the invoice asks to pay your company's own account: a person checks it first": "de factuur vraagt om betaling op je eigen rekening: een mens controleert dat eerst",
 };
 
@@ -302,6 +309,7 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  ["^(.+) is blocked by the CFO policy: the file is not handed out$", "$1 is geblokkeerd door het CFO-beleid: het bestand wordt niet uitgegeven"],
   ["^(.+) has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added\\. Pay this bill on Purser's usual route$", "van $1 is geen BIC bekend, en een bankbestand heeft er een nodig: die wordt van de factuur gelezen als de leverancier wordt toegevoegd. Betaal deze factuur op Pursers gewone route"],
   ["^a payment from your own bank is in EUR; this invoice is in ([A-Z]{3})$", "een betaling via je eigen bank is in EUR; deze factuur is in $1"],
   // A pilot's monthly invoice quota and test-money caps (./pilot.ts quotaUsedWords, capRefusedWords): what happened and

@@ -158,17 +158,61 @@ export interface OwnBankState {
   detail: string | null;
 }
 
-/** Read from the statement lines recorded for this payment; null when no file was made. Any flag wins: a person reads it first. */
+/** Read from the statement lines recorded for this payment; null when no file was made. Any flag wins, unless an owner cleared it: a person reads it first. */
 export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   const file = bankFileOf(db, proposalId);
   if (!file) return null;
-  const lines = db.prepare("SELECT outcome, booking_date, detail FROM bank_statement_entries WHERE proposal_id = ? ORDER BY rowid").all(proposalId) as { outcome: ReconOutcome; booking_date: string | null; detail: string }[];
+  const cleared = new Set((db.prepare("SELECT entry_key FROM bank_statement_clears WHERE proposal_id = ?").all(proposalId) as { entry_key: string }[]).map((c) => c.entry_key));
+  const lines = (db.prepare("SELECT entry_key, outcome, booking_date, detail FROM bank_statement_entries WHERE proposal_id = ? ORDER BY rowid").all(proposalId) as { entry_key: string; outcome: ReconOutcome; booking_date: string | null; detail: string }[])
+    .filter((l) => !cleared.has(l.entry_key));
   const last = (f: (o: ReconOutcome) => boolean) => lines.filter((l) => f(l.outcome)).at(-1);
   const say = (state: OwnBankStateName, l?: { booking_date: string | null }): OwnBankState => ({ state, filed_at: file.filed_at, on: l?.booking_date ?? null, flag: null, detail: null });
   const flag = last((o) => RECON_FLAGS.has(o));
   if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail };
   const returned = last((o) => o === "returned"), booked = last((o) => o === "booked"), pending = last((o) => o === "pending");
   return returned ? say("returned", returned) : booked ? say("booked", booked) : pending ? say("pending", pending) : say("filed");
+}
+
+/** The audit row of a check an owner cleared. */
+export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
+
+/** The flagged lines that keep a bill on "check": what an owner's passkey is asked over, so a new line is never cleared unseen. */
+export function openFlags(db: DB, proposalId: string): { entry_key: string; outcome: ReconOutcome }[] {
+  return (db.prepare("SELECT entry_key, outcome FROM bank_statement_entries e WHERE proposal_id = ? AND NOT EXISTS (SELECT 1 FROM bank_statement_clears c WHERE c.entry_key = e.entry_key) ORDER BY entry_key").all(proposalId) as { entry_key: string; outcome: ReconOutcome }[])
+    .filter((l) => RECON_FLAGS.has(l.outcome));
+}
+
+/**
+ * An owner checked the flagged lines with the bank: the bill stops asking. Who may ask is the route's to check (a
+ * signed-in owner, their passkey over exactly `flags`). The lines stay as recorded and the payout row stays FILED, so
+ * the bill takes no second file and no payment on any route; what the bill then says is what its other lines say.
+ */
+export function clearOwnBankCheck(db: DB, a: { proposal_id: string; flags: readonly string[]; reason: string; by: string }, now = new Date()): { ok: true; state: OwnBankState } | { ok: false; reason: string } {
+  return db.transaction((): { ok: true; state: OwnBankState } | { ok: false; reason: string } => {
+    const open = openFlags(db, a.proposal_id);
+    if (!open.length) return { ok: false, reason: "no line of a bank statement asks for a check on this payment" };
+    if (open.map((f) => f.entry_key).join(",") !== a.flags.join(",")) return { ok: false, reason: "another bank statement line came in since: read it first" };
+    const put = db.prepare("INSERT INTO bank_statement_clears (entry_key, proposal_id, reason, cleared_by, cleared_at) VALUES (?, ?, ?, ?, ?)");
+    for (const f of open) put.run(f.entry_key, a.proposal_id, a.reason, a.by, now.toISOString());
+    audit(db, "human", CHECK_CLEARED_EVENT, a.proposal_id, { proposal_id: a.proposal_id, lines: open.map((f) => f.outcome), reason: a.reason, by: a.by, moves_money: false }, now);
+    return { ok: true, state: ownBankState(db, a.proposal_id)! };
+  }).immediate();
+}
+
+/** The audit row of a file handed out: which payment and to whom, never an account. */
+export const FILE_READ_EVENT = "bank_file.downloaded";
+
+/**
+ * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, and a payment the bank's
+ * own statement already settled or asks about, where a second upload would pay it again.
+ */
+export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): string | null {
+  const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+  if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
+  if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
+  const s = ownBankState(db, proposalId);
+  if (s?.state === "booked" || s?.state === "returned") return "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice";
+  return s?.state === "check" ? "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it" : null;
 }
 
 /** What a person reads before signing, in the company's language; accounts by their last four digits. */

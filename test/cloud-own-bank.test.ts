@@ -16,7 +16,7 @@ import { bankFileIds } from "../src/payouts/bankFile.js";
 import { planFromOwnBank } from "../src/payouts/ownBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { fill, STRANGER_IBAN } from "./support/bankFileLedger.js";
-import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, boundProof, ORIGIN, RP, setOwnAccount, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // A published example IBAN that is no supplier's in the samples (NL91ABNA0417164300 is one of theirs).
 const OWN_IBAN = "BE68539007547034", OWN = { name: "Northwind Outdoor B.V.", iban: "BE68 5390 0754 7034", bic: "GKCCBEBB" };
@@ -36,7 +36,7 @@ const enrol = async (t: TestTenant) => {
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   phones.set(t.id, phone);
 };
-const setAccount = async (t: TestTenant, body: object, slug: string) => { void slug; return c.req("POST", "/v1/engine/own-account", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body }); };
+const setAccount = (t: TestTenant, a: typeof OWN) => setOwnAccount(c, t, a);
 const bill = async (t: TestTenant = A): Promise<Invoice> => (await c.req("POST", "/v1/engine/samples/clean", { key: t.session })).json.invoice as Invoice;
 const pay = (id: string, body?: object, t: TestTenant = A) => c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: t.session, ...(body ? { body } : {}) });
 const planned = async (t: TestTenant = A): Promise<{ inv: Invoice; p: Proposal }> => {
@@ -48,6 +48,8 @@ const sign = (p: Proposal, t: TestTenant = A) => c.req("POST", `/v1/engine/propo
 const invoice = async (id: string, t: TestTenant = A) => ((await get("/v1/engine/invoices", t.session)).json.items as Invoice[]).find((i) => i.id === id)!;
 const db = (t: TestTenant = A) => ledgers.get(t.id)!;
 const statement = (xml: string, t: TestTenant = A) => c.fetch(`${ORIGIN}/v1/engine/bank-statements`, { method: "POST", headers: { authorization: `Bearer ${t.session}`, "content-type": "application/xml", origin: ORIGIN }, body: xml });
+/** One setting of the company's policy, or its default again. */
+const policy = (key: string, value: string | null) => { db().prepare("DELETE FROM settings WHERE key = ?").run(key); if (value !== null) db().prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, '')").run(key, value); };
 /** The bank's own line for this file, as it would come back: its end-to-end id, amount and the supplier's account. */
 const lineOf = (pid: string, over: { AMOUNT?: string; STATUS?: string; MSG_ID?: string; ACCOUNT?: string } = {}) => {
   const f = db().prepare("SELECT terms_sha256, request_id FROM bank_files WHERE proposal_id = ?").get(pid) as { terms_sha256: string; request_id: string };
@@ -74,30 +76,49 @@ describe("the company's own account", () => {
     expect(db().prepare("SELECT COUNT(*) AS n FROM proposals WHERE kind = 'bank_file_payment'").get()).toEqual({ n: 0 });
   }, 60_000);
 
-  it("only a signed-in owner sets it, with a fresh passkey assertion: a key, a clerk and a plain session are refused", async () => {
+  it("only a signed-in owner sets it, with the passkey over it: a key, a clerk and a plain session are refused", async () => {
     const clerk = await addPerson(c, "northwind", A.session, "clerk");
     expect((await c.req("POST", "/v1/engine/own-account", { key: A.key, body: OWN })).status).toBe(403);
     expect((await c.req("POST", "/v1/engine/own-account", { key: reader, body: OWN })).status).toBe(403);
     expect((await c.req("POST", "/v1/engine/own-account", { key: clerk.session, body: OWN })).status).toBe(403);
-    const plain = await c.req("POST", "/v1/engine/own-account", { key: A.session, body: OWN });
-    expect(plain.status).toBeGreaterThanOrEqual(401);
-    expect(plain.json).toMatchObject({ code: "step_up_required" });
+    // A plain session, and one with a five-minute step-up: neither is the passkey over these values.
+    for (const headers of [{}, await stepUpHeaders(c, A.session, A.ownerPasskey)]) expect((await c.req("POST", "/v1/engine/own-account", { key: A.session, headers, body: OWN })).status).toBe(400);
     expect((await get("/v1/engine/own-account")).json.account).toMatchObject({ set: false });
+  });
+
+  it("the passkey is over exactly the name, IBAN and BIC sent: another of any of them, or the same proof twice, is refused", async () => {
+    const text = `${OWN.name}\n${OWN.iban}\n${OWN.bic}`, ask = () => boundProof(c, A.session, A.ownerPasskey, { action: "own_account", target: "own-account", text });
+    const send = (body: object) => c.req("POST", "/v1/engine/own-account", { key: A.session, body });
+    for (const swap of [{ iban: "NL91ABNA0417164300" }, { name: "Southwind Outdoor B.V." }, { bic: "ABNANL2A" }]) {
+      const r = await send({ ...OWN, ...swap, ...(await ask()) });
+      expect(r.status, JSON.stringify(swap)).toBe(403);
+      expect(r.json.error).toMatch(/^the passkey confirmation was made for another/);
+    }
+    // The signed lines moved into the name, with another account after them: no name has a line break.
+    expect((await send({ name: text, iban: "NL91ABNA0417164300", bic: "ABNANL2A", ...(await ask()) })).status).toBe(400);
+    // Another person's session, and a confirmation of another act.
+    const other = await addPerson(c, "northwind", A.session, "owner", "Second Owner"), mine = await ask();
+    expect((await c.req("POST", "/v1/engine/own-account", { key: other.session, body: { ...OWN, ...mine } })).status).toBe(403);
+    expect((await send({ ...OWN, ...(await boundProof(c, A.session, A.ownerPasskey, { action: "ask_bank", target: "own-account", text })) })).status).toBe(403);
+    expect((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "own_account", target: "own-account", text: OWN.iban } })).status).toBe(400);
+    expect((await get("/v1/engine/own-account")).json.account).toMatchObject({ set: false });
+    // The server keeps the statement's hash only, never the number.
+    expect(JSON.stringify(await c.env.sql!.all("SELECT * FROM challenges"))).not.toMatch(/539007547034|5390 0754/);
   });
 
   it("a real account number, a wrong check digit and a bad BIC are refused, and nothing is saved", async () => {
     // NL02ABNA0123456789 is well formed, made up and on no published list.
-    const real = await setAccount(A, { ...OWN, iban: "NL02ABNA0123456789" }, "northwind");
+    const real = await setAccount(A, { ...OWN, iban: "NL02ABNA0123456789" });
     expect(real.status).toBe(409);
     expect(real.json.error).toMatch(/^Purser takes test IBANs only for now/);
     expect(JSON.stringify(real.json)).not.toContain("0123456789");
-    expect((await setAccount(A, { ...OWN, iban: "BE68539007547035" }, "northwind")).json.error).toMatch(/^this is not a valid IBAN/);
-    expect((await setAccount(A, { ...OWN, bic: "GKCCBE99B" }, "northwind")).json.error).toMatch(/^this is not a BIC/);
+    expect((await setAccount(A, { ...OWN, iban: "BE68539007547035" })).json.error).toMatch(/^this is not a valid IBAN/);
+    expect((await setAccount(A, { ...OWN, bic: "GKCCBE99B" })).json.error).toMatch(/^this is not a BIC/);
     expect(db().prepare("SELECT COUNT(*) AS n FROM settings WHERE key LIKE 'bank_file.%'").get()).toEqual({ n: 0 });
   });
 
   it("is set by the owner, answers the last four digits only, and its audit row carries no more", async () => {
-    const r = await setAccount(A, OWN, "northwind");
+    const r = await setAccount(A, OWN);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(r.json.account).toMatchObject({ set: true, name: "Northwind Outdoor B.V.", iban_last4: "7034", bic: "GKCCBEBB", waiting: 0 });
     const row = db().prepare("SELECT actor, payload_json FROM audit_log WHERE event = 'bank_file.account_set'").get() as { actor: string; payload_json: string };
@@ -111,7 +132,7 @@ describe("the company's own account", () => {
 });
 
 describe("a bill paid from the company's own bank", () => {
-  let inv: Invoice, p: Proposal;
+  let inv: Invoice, p: Proposal, flagged: { inv: Invoice; p: Proposal };
   it("is filed for a person's Face ID with the payee check said as not done, and the facts carry last four digits only", async () => {
     ({ inv, p } = await planned());
     expect(p).toMatchObject({ kind: "bank_file_payment", status: "PENDING_APPROVAL" });
@@ -140,6 +161,12 @@ describe("a bill paid from the company's own bank", () => {
     for (const key of [reader, clerk.session]) {
       expect((await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key, body: { terms_sha256: p.terms_sha256, credential: phones.get(A.id)!.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } })).status).toBe(403);
       for (const path of ["bank-file", "terms", "dossier", "dossier?format=pdf"]) expect((await get(`/v1/engine/proposals/${p.id}/${path}`, key)).status, path).toBe(403);
+    }
+    // Nor any key, an admin's included: the company's full account number is for a signed-in person.
+    for (const path of ["bank-file", "terms", "dossier", "dossier?format=pdf"]) {
+      const r = await get(`/v1/engine/proposals/${p.id}/${path}`, A.key);
+      expect(r.status, path).toBe(403);
+      if (path !== "bank-file") { expect(r.json.error, path).toMatch(/a key does not$/); expect((await get(`/v1/engine/proposals/${p.id}/${path}`)).status, path).toBe(200); }
     }
     expect((await get(`/v1/engine/proposals/${p.id}`)).json.proposal).toMatchObject({ status: "PENDING_APPROVAL" });
   });
@@ -180,10 +207,31 @@ describe("a bill paid from the company's own bank", () => {
     expect((await get("/v1/engine/own-account")).json.account).toMatchObject({ waiting: 1 });
     // The bytes are the same on every read, and signing again makes no second file.
     expect((await get(`/v1/engine/proposals/${p.id}/bank-file`)).json).toEqual(f.json);
+    // Each time it was handed out is on record: who, and which payment; never an account.
+    const taken = db().prepare("SELECT actor, payload_json FROM audit_log WHERE event = 'bank_file.downloaded'").all() as { actor: string; payload_json: string }[];
+    expect(taken).toHaveLength(2);
+    expect(taken[0]!.actor).toBe("human");
+    expect(JSON.parse(taken[0]!.payload_json)).toEqual({ proposal_id: p.id, msg_id: (f.json.bank_file as { msg_id: string }).msg_id, by: `session:${A.owner}` });
+    expect((await get(`/v1/engine/proposals/${p.id}/bank-file`, A.key)).status).toBe(403);
     await sign(p);
     expect(db().prepare("SELECT COUNT(*) AS n FROM bank_files WHERE proposal_id = ?").get(p.id)).toEqual({ n: 1 });
     const again = await pay(inv.id, { from: "own_bank" });
     expect(again.status).toBe(409);
+  });
+
+  it("not during the emergency stop, and not once the payee is blocked: the file stays, and is handed out again after", async () => {
+    const file = () => get(`/v1/engine/proposals/${p.id}/bank-file`), taken = () => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bank_file.downloaded'").get() as { n: number }).n, before = taken();
+    policy("freeze", "on");
+    let r = await file();
+    expect(r.status).toBe(409); expect(r.json.error).toMatch(/^the emergency stop is on/); expect(JSON.stringify(r.json)).not.toContain("Document");
+    policy("freeze", null);
+    const vendor = (JSON.parse((db().prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(p.id) as { terms_json: string }).terms_json) as { creditor: { name: string } }).creditor.name;
+    policy(`counterparty:${vendor}`, "blocked");
+    r = await file();
+    expect(r.status).toBe(409); expect(r.json.error).toMatch(/is blocked by the CFO policy: the file is not handed out$/);
+    policy(`counterparty:${vendor}`, null);
+    expect(taken()).toBe(before);
+    expect((await file()).status).toBe(200);
   });
 
   it("the cloud's own copy says the same: signed, a file, not paid, and nothing moved; the terms name the payee signed for", async () => {
@@ -228,6 +276,49 @@ describe("a bill paid from the company's own bank", () => {
     const i = await invoice(other.id);
     expect(i.own_bank).toMatchObject({ state: "check", flag: "amount_mismatch" });
     expect(i.status).not.toBe("paid");
+    expect((await get(`/v1/engine/proposals/${q.id}/bank-file`)).status).toBe(409);
+    flagged = { inv: other, p: q };
+  });
+
+  it("only an owner clears that check, with a reason and the passkey over exactly these lines; it frees no second payment", async () => {
+    const { inv: i, p: q } = flagged, reason = "The bank says this line was theirs, booked by mistake";
+    const send = (body: object, key = A.session) => c.req("POST", `/v1/engine/proposals/${q.id}/own-bank-check`, { key, body });
+    const ask = (over: object = {}) => boundProof(c, A.session, A.ownerPasskey, { action: "clear_check", target: q.id, text: reason, ...over });
+    const clerk = await addPerson(c, "northwind", A.session, "clerk", "Cleo");
+    // The unused confirmations of the tests above count towards the few a company may have open at once.
+    await c.env.sql!.run("DELETE FROM challenges WHERE id LIKE 'h%'");
+    const one = await ask();
+    for (const key of [A.key, reader, clerk.session]) expect((await send({ reason, ...one }, key)).status).toBe(403);
+    expect((await send({ reason })).status).toBe(400);
+    expect((await send({ reason: "too short", ...(await ask()) })).status).toBe(400);
+    expect((await send({ reason: "Another reason than was confirmed", ...(await ask()) })).status).toBe(403);
+    // A payment with nothing to clear, and another company's.
+    expect((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "clear_check", target: p.id, text: reason } })).status).toBe(409);
+    expect((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: B.session, body: { action: "clear_check", target: q.id, text: reason } })).status).toBe(409);
+    // A line that came in after the confirmation is not cleared unseen.
+    const early = await ask();
+    expect((await statement(lineOf(q.id, { AMOUNT: "2.00", MSG_ID: "STMT-LATE", REF: "REF-LATE" }))).status).toBe(200);
+    expect((await send({ reason, ...early })).status).toBe(403);
+    expect((await invoice(i.id)).own_bank).toMatchObject({ state: "check" });
+
+    const rows = () => db().prepare("SELECT * FROM bank_statement_entries WHERE proposal_id = ? ORDER BY rowid").all(q.id), before = rows();
+    const done = await send({ reason, ...(await ask()) });
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    expect(done.json.own_bank).toMatchObject({ state: "filed", on: null, flag: null });
+    expect((await invoice(i.id)).own_bank).toMatchObject({ state: "filed" });
+    expect(rows()).toEqual(before);
+    const row = db().prepare("SELECT actor, payload_json FROM audit_log WHERE event = 'bank_statement.check_cleared'").get() as { actor: string; payload_json: string };
+    expect(row.actor).toBe("human");
+    expect(JSON.parse(row.payload_json)).toEqual({ proposal_id: q.id, lines: expect.arrayContaining(["amount_mismatch", "duplicate_booking"]) as string[], reason, by: A.owner, moves_money: false });
+    expect(await c.env.sql!.all("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'own_bank.check_cleared'", [A.id])).toHaveLength(1);
+    // The bill still has its one file: no second one, and no payment on the usual route.
+    for (const body of [{ from: "own_bank" }, undefined]) expect((await pay(i.id, body)).status).toBe(409);
+    await sign(q);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM bank_files WHERE proposal_id = ?").get(q.id)).toEqual({ n: 1 });
+    expect(db().prepare("SELECT status FROM transfers WHERE request_id = (SELECT request_id FROM bank_files WHERE proposal_id = ?)").get(q.id)).toEqual({ status: "FILED" });
+    // A new flagged line asks again.
+    expect((await statement(lineOf(q.id, { AMOUNT: "3.00", MSG_ID: "STMT-NEW", REF: "REF-NEW" }))).status).toBe(200);
+    expect((await invoice(i.id)).own_bank).toMatchObject({ state: "check" });
   });
 
   it("a statement of another account is refused, and a pending line is not booked", async () => {
@@ -243,6 +334,8 @@ describe("a bill paid from the company's own bank", () => {
     const i = await invoice(inv.id);
     expect(i.own_bank).toMatchObject({ state: "booked", on: "2026-12-03" });
     expect(i.status).toBe(status);
+    // Booked: the file is history, and a second upload is not invited.
+    expect((await get(`/v1/engine/proposals/${p.id}/bank-file`)).json.error).toMatch(/^your bank's statement already shows this payment/);
     expect(db().prepare("SELECT status FROM transfers WHERE request_id = (SELECT request_id FROM bank_files WHERE proposal_id = ?)").get(p.id)).toEqual({ status: "FILED" });
   });
 });
@@ -268,6 +361,12 @@ describe("what this route refuses before anything is filed", () => {
     const i = await bill();
     expect((await pay(i.id, { from: "somewhere" })).status).toBe(400);
     expect((await pay(i.id, { form: "own_bank" })).status).toBe(400);
+    // What was sent is read whatever its Content-Type says: never dropped for the usual route.
+    const raw = (body: string, type?: string) => c.fetch(`${ORIGIN}/v1/engine/invoices/${i.id}/pay`, { method: "POST", headers: { authorization: `Bearer ${A.session}`, origin: ORIGIN, ...(type ? { "content-type": type } : {}) }, body: new TextEncoder().encode(body) });
+    for (const [body, type] of [['{"from":"own_bank"}', undefined], ['{"from":"own_bank"}', "text/plain"], ["from=own_bank", "application/x-www-form-urlencoded"], ["{from", "application/json"], ["null", "application/json"], ['"own_bank"', "application/json"]] as const) {
+      const r = await raw(body, type);
+      expect(r.status, `${body} ${type}`).toBe(400);
+    }
     expect(await invoice(i.id)).toMatchObject({ status: "ready", proposal: null });
   });
 });
@@ -284,7 +383,7 @@ describe("with the cancel window of a real company", () => {
       try {
         const T = await d.tenant("eastwind");
         await enrol(T);
-        expect((await setAccount(T, OWN, "eastwind")).status).toBe(200);
+        expect((await setAccount(T, OWN)).status).toBe(200);
         expect((await d.req("POST", "/v1/alerts/targets", { key: T.session, headers: await stepUpHeaders(d, T.session, T.ownerPasskey), body: { channel: "email", target: "cfo@example.com" } })).status).toBe(201);
         // A new approval key and a new payee wait too, by the same defaults: past both here.
         d.clock.now = new Date(d.clock.now.getTime() + 25 * 3_600_000); vi.setSystemTime(d.clock.now);

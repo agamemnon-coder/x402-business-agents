@@ -386,6 +386,18 @@ async function body<T>(c: Ctx, schema: z.ZodType<T>, maxBytes = 1_000_000, text?
   return r.data;
 }
 
+/**
+ * A body a route can do without: null when none was sent. Whatever was sent is read: JSON that fits, or a 400, whatever
+ * its Content-Type says. A choice in it (which bank pays) is never dropped for the route's default.
+ */
+async function optionalBody<T>(c: Ctx, schema: z.ZodType<T>, maxBytes: number): Promise<T | null> {
+  if (Number(c.req.headers.get("content-length") ?? 0) > maxBytes) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
+  const text = c.req.body ? await readCapped(c.req, maxBytes) : "";
+  if (!text) return null;
+  if (!isJsonType(c.req.headers.get("content-type"))) throw new BadRequest("send the body as JSON with Content-Type: application/json, or send none");
+  return body(c, schema, maxBytes, text);
+}
+
 /** The runner's post-quantum proof on a sync route (./syncChannel.ts): null when it passes, else the refusal. */
 async function pqSyncGate(c: Ctx, text: string | null): Promise<Response | null> {
   try {
@@ -2069,7 +2081,7 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
+  ...engineRoutes<Ctx>({ json, err, body, optionalBody, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
     guard: async (c, route, proposal) => {
       // The platform freeze (./platformFreeze.ts): an approval passes only of a policy change that only tightens.

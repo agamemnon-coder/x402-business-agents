@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { holdChallengeOf } from "../../cloud/src/holdActions.js";
 import { testKyb } from "./pilotKyb.js";
 import { seedCommittedSanctionsList } from "./sanctionsCloud.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
@@ -222,6 +223,18 @@ export async function stepUpHeaders(c: TestCloud, session: string, p: { pk: Retu
   const r = await c.req("POST", "/v1/auth/step-up", { key: session, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
   if (r.status !== 200) throw new Error(`step-up:${JSON.stringify(r.json)}`);
   return { "x-purser-step-up": r.json.step_up as string };
+}
+
+/** The person's passkey over one act's own one-time confirmation (cloud/src/holdActions.ts), as the page sends it with the act. */
+export async function boundProof(c: TestCloud, session: string, p: { pk: ReturnType<typeof softPasskey>; credential_id: string }, b: { action: string; target: string; text: string; other?: string }): Promise<{ challenge_id: string; credential_id: string; assertion: ReturnType<typeof cloudAssertion> }> {
+  const r = await c.req("POST", "/v1/engine/hold-actions/challenge", { key: session, body: b });
+  if (r.status !== 200) throw new Error(`confirmation: ${JSON.stringify(r.json)}`);
+  return { challenge_id: r.json.challenge_id as string, credential_id: p.credential_id, assertion: cloudAssertion(p, holdChallengeOf(r.json.statement_sha256 as string, r.json.nonce as string)) };
+}
+
+/** Sets the company's own bank account as Settings does: the passkey over exactly these three values. */
+export async function setOwnAccount(c: TestCloud, t: Pick<TestTenant, "session" | "ownerPasskey">, a: { name: string; iban: string; bic: string }) {
+  return c.req("POST", "/v1/engine/own-account", { key: t.session, body: { ...a, ...(await boundProof(c, t.session, t.ownerPasskey, { action: "own_account", target: "own-account", text: `${a.name}\n${a.iban}\n${a.bic}` })) } });
 }
 
 /** A fresh session with a person's cloud passkey. */

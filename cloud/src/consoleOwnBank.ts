@@ -20,13 +20,14 @@ export const OWN_BANK_PAGE_WORDS = {
     stmt: "Add your bank statement", stmt_s: "A camt.053 file (XML) from your bank says if the payment was booked. Until then this is not paid.", stmt_busy: "Reading",
     booked: "Your bank says so, on the statement you added. Purser's books do not follow your bank statement yet, so this invoice still counts as open there.", pending: "The bank has the payment but has not booked it. Add the next statement to see it booked.",
     returned: "Purser will not pay this invoice a second time. Ask your bank or the supplier why it came back.", check: "Ask your bank before you do anything else. Purser changed nothing.",
+    clear: "I checked this with my bank", clear_s: "Say what your bank told you. The line stays on record, and Purser never pays this invoice a second time.", clear_f: "What your bank said (10 characters or more)", clear_done: "Recorded. The line stays on record.", clear_now: "It now reads: {state}.", clear_who: "An owner records what the bank said, with their passkey.",
     f_amount_mismatch: "The amount on the statement is not the amount that was signed.", f_currency_mismatch: "The currency on the statement is not the one that was signed.", f_iban_mismatch: "The statement names another account than the one that was signed.",
     f_duplicate_booking: "The statement shows this payment more than once.", f_return_reversed: "The bank sent the money back and then took that back.", f_conflicting_restatement: "Two statements say different things about this payment.",
     s_none: "This statement does not mention this payment.", s_again: "This statement was added before. Nothing changed.", s_read: "The statement is read.",
     e_not_our_account: "This statement is of another account than your own account in Settings. Nothing was recorded.", e_not_camt053: "This is not a camt.053 bank statement. Nothing was recorded.", e_other: "Purser could not use this statement. Nothing was recorded.", e_big: "This file is larger than 4 MB.",
     home_h: "From your own bank, not paid yet", open: "Open", h_made: "The test file was made, not paid yet", h_made_s: "Purser sends it nowhere.", h_check: "Your bank statement shows something else than was signed",
     set_h: "Your own bank account", set_row: "Account", set_do: "Set it", no: "Cancel", set_none: "Not set", set_s: "The account a bank file is paid from. Purser shows only its last four digits.", set_test: "Test account numbers only, such as BE68 5390 0754 7034 with BIC GKCCBEBB. A real account number is refused.",
-    set_name: "Account name", set_iban: "IBAN", set_bic: "BIC", set_save: "Save with Face ID", set_change: "Change", set_ok: "Saved. Every owner is told.", set_owner: "An owner sets this, with their passkey.", set_full: "Fill in all three.", ends: "{name}, account ending {last4}",
+    set_name: "Account name", set_iban: "IBAN", set_bic: "BIC", set_next: "Continue", set_back: "Go back", set_sure: "Files for your own bank will be paid from this account", set_save: "Save with Face ID", set_change: "Change", set_ok: "Saved. Every owner is told.", set_owner: "An owner sets this, with their passkey.", set_full: "Fill in all three.", ends: "{name}, account ending {last4}",
     set_waiting1: "One file made from this account waits for a bank statement. If you change the account, a statement of the old one is no longer read.", set_waiting: "{n} files made from this account wait for a bank statement. If you change the account, a statement of the old one is no longer read.",
   },
   nl: {
@@ -37,13 +38,14 @@ export const OWN_BANK_PAGE_WORDS = {
     stmt: "Voeg je bankafschrift toe", stmt_s: "Een camt.053-bestand (XML) van je bank zegt of de betaling geboekt is. Tot dan is dit niet betaald.", stmt_busy: "Lezen",
     booked: "Dat zegt je bank, op het afschrift dat je toevoegde. Pursers boeken volgen je bankafschrift nog niet, dus daar staat deze factuur nog open.", pending: "De bank heeft de betaling, maar heeft hem nog niet geboekt. Voeg het volgende afschrift toe om de boeking te zien.",
     returned: "Purser betaalt deze factuur niet nog een keer. Vraag je bank of de leverancier waarom het terugkwam.", check: "Vraag het je bank voordat je iets anders doet. Purser heeft niets veranderd.",
+    clear: "Ik heb dit met mijn bank nagekeken", clear_s: "Schrijf wat je bank zei. De regel blijft bewaard, en Purser betaalt deze factuur nooit een tweede keer.", clear_f: "Wat je bank zei (10 tekens of meer)", clear_done: "Vastgelegd. De regel blijft bewaard.", clear_now: "Er staat nu: {state}.", clear_who: "Een eigenaar legt vast wat de bank zei, met zijn passkey.",
     f_amount_mismatch: "Het bedrag op het afschrift is niet het bedrag dat getekend is.", f_currency_mismatch: "De valuta op het afschrift is niet de valuta die getekend is.", f_iban_mismatch: "Het afschrift noemt een andere rekening dan de rekening die getekend is.",
     f_duplicate_booking: "Het afschrift toont deze betaling meer dan een keer.", f_return_reversed: "De bank stuurde het geld terug en draaide dat weer terug.", f_conflicting_restatement: "Twee afschriften zeggen iets anders over deze betaling.",
     s_none: "Dit afschrift noemt deze betaling niet.", s_again: "Dit afschrift is al eerder toegevoegd. Er is niets veranderd.", s_read: "Het afschrift is gelezen.",
     e_not_our_account: "Dit afschrift is van een andere rekening dan je eigen rekening in Instellingen. Er is niets vastgelegd.", e_not_camt053: "Dit is geen camt.053-bankafschrift. Er is niets vastgelegd.", e_other: "Purser kan dit afschrift niet gebruiken. Er is niets vastgelegd.", e_big: "Dit bestand is groter dan 4 MB.",
     home_h: "Via je eigen bank, nog niet betaald", open: "Open", h_made: "Het testbestand is gemaakt, nog niet betaald", h_made_s: "Purser verstuurt het nergens heen.", h_check: "Je bankafschrift toont iets anders dan er getekend is",
     set_h: "Je eigen bankrekening", set_row: "Rekening", set_do: "Stel in", no: "Annuleren", set_none: "Niet ingesteld", set_s: "De rekening waar een bankbestand van betaalt. Purser toont alleen de laatste vier cijfers.", set_test: "Alleen testrekeningen, zoals BE68 5390 0754 7034 met BIC GKCCBEBB. Een echt rekeningnummer wordt geweigerd.",
-    set_name: "Naam van de rekening", set_iban: "IBAN", set_bic: "BIC", set_save: "Bewaar met Face ID", set_change: "Wijzig", set_ok: "Bewaard. Elke eigenaar krijgt bericht.", set_owner: "Een eigenaar stelt dit in, met zijn passkey.", set_full: "Vul alle drie in.", ends: "{name}, rekening eindigt op {last4}",
+    set_name: "Naam van de rekening", set_iban: "IBAN", set_bic: "BIC", set_next: "Verder", set_back: "Terug", set_sure: "Bestanden voor je eigen bank betalen van deze rekening", set_save: "Bewaar met Face ID", set_change: "Wijzig", set_ok: "Bewaard. Elke eigenaar krijgt bericht.", set_owner: "Een eigenaar stelt dit in, met zijn passkey.", set_full: "Vul alle drie in.", ends: "{name}, rekening eindigt op {last4}",
     set_waiting1: "Een bestand van deze rekening wacht op een bankafschrift. Wijzig je de rekening, dan wordt een afschrift van de oude niet meer gelezen.", set_waiting: "{n} bestanden van deze rekening wachten op een bankafschrift. Wijzig je de rekening, dan wordt een afschrift van de oude niet meer gelezen.",
   },
 } as const;
@@ -79,11 +81,18 @@ function obFile(o,p){
   const read=async()=>{const x=((await engineCall('/v1/engine/invoices')).items||[]).find((y)=>y.id===id);return (x&&x.own_bank)||null};
   function draw(s){
     box.dataset.state=s.state;const kids=[el('p','ob-state',[ic(OB_IC[s.state]||'file-text'),el('b','',obState(s))]),...obSays(s).map(([w,bad])=>el('p',bad?'ob-warn':'m',w))];
-    if(o.approve){const g=btn(obw('get'),'','download');g.dataset.act='file';g.onclick=async()=>{g.disabled=true;said.replaceChildren();
+    // Once the statement shows the payment, the file is history: nothing invites a second upload.
+    const ready=s.state==='filed'||s.state==='pending';
+    if(ready&&o.approve){const g=btn(obw('get'),'','download');g.dataset.act='file';g.onclick=async()=>{g.disabled=true;said.replaceChildren();
         try{const f=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/bank-file')).bank_file;saveFile(new Blob([f.xml],{type:'application/xml'}),'TEST-'+String(f.msg_id).replace(/[^\w-]+/g,'_')+'.xml')}
         catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{g.disabled=false}};
       kids.push(el('div','acts',[g]))}
-    else kids.push(el('p','fine',obw('get_who')));
+    else if(ready)kids.push(el('p','fine',obw('get_who')));
+    if(s.state==='check'){if(o.owner){const form=holdForm(),b=btn(obw('clear'),'','check');b.dataset.act='clear_check';
+        b.onclick=()=>form.open(b,{kind:'clear_check',action:'clear_check',target:p.id,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/own-bank-check',body:(reason)=>({reason}),read:async()=>obState(await read()||{state:'filed'}),
+          title:obw('clear'),words:obw('clear_s'),label:obw('clear_f'),min:10,list:(x)=>x,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});
+        kids.push(el('div','acts',[b]),form.box)}
+      else kids.push(el('p','fine',obw('clear_who')))}
     if(o.approve||o.write){
       const f=el('input','');f.type='file';f.accept='.xml,application/xml,text/xml';f.hidden=true;f.tabIndex=-1;f.setAttribute('aria-hidden','true');
       const b=btn(obw('stmt'),'','file-check');b.dataset.act='statement';b.onclick=()=>f.click();
@@ -99,11 +108,12 @@ function obFile(o,p){
     box.replaceChildren(...kids,said)}
   if(o.inv.own_bank)draw(o.inv.own_bank);else read().then((s)=>{if(s)draw(s)},(e)=>{if(!(e instanceof Expired))box.replaceChildren(note(e.message,'bad'))});
   return box}
-/** Settings: the company's own account. An owner with a passkey sets it; everyone else reads its last four digits. */
+/** Settings: the company's own account. An owner sets it in two steps: the three values, then the passkey over exactly
+ *  those (holdAct, ./consoleHolds.ts), so nobody can swap one in between. Everyone else reads its last four digits. */
 async function ownAccountCard(m){
   if(!CFG.engine||m.demo)return null;
   let a;try{a=(await api('/v1/engine/own-account')).account}catch(e){if(e instanceof Expired)throw e;return null}
-  const card=el('div','card panel set-card');card.id='own-bank';const said=el('div','');said.setAttribute('role','status');
+  const card=el('div','card panel set-card');card.id='own-bank';const said=el('div','');said.setAttribute('role','status');let act=null;
   const mine=m.kind==='session'&&m.scopes.includes('admin');
   function draw(open){
     const now=el('span','set-val',a.set?obw('ends',{name:a.name,last4:a.iban_last4}):obw('set_none'));
@@ -113,13 +123,27 @@ async function ownAccountCard(m){
     if(open){
       const inp=(max,v)=>{const i=el('input','field');i.maxLength=max;i.autocomplete='off';i.spellcheck=false;i.value=v||'';return i};
       const name=inp(70,a.name||m.tenant.name),iban=inp(42),bic=inp(11,a.bic);iban.id='own-iban';bic.id='own-bic';name.id='own-name';iban.classList.add('mono');bic.classList.add('mono');
-      const save=btn(obw('set_save'),'primary','scan-face'),no=btn(obw('no'),'');save.id='own-save';no.onclick=()=>{said.replaceChildren();draw(false)};
+      const save=btn(obw('set_next'),'primary'),no=btn(obw('no'),'');save.id='own-next';no.onclick=()=>{said.replaceChildren();draw(false)};if(typeof open==='object'){name.value=open.name;iban.value=open.iban;bic.value=open.bic}
       save.onclick=async()=>{const body={name:name.value.trim(),iban:iban.value.trim(),bic:bic.value.trim()};if(!body.name||!body.iban||!body.bic){said.replaceChildren(note(obw('set_full'),'bad'));return}
         save.disabled=true;said.replaceChildren();
-        try{a=(await engineCall('/v1/engine/own-account',{method:'POST',body})).account;iban.value='';draw(false);said.replaceChildren(note(obw('set_ok'),'ok'))}
-        catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
+        const flat=(v)=>v.replace(/\s+/g,'').toUpperCase(),mineNow=act=holdAct({action:'own_account',target:'own-account',path:'/v1/engine/own-account',body:()=>body,live:()=>card.isConnected&&act===mineNow,read:async()=>JSON.stringify((await api('/v1/engine/own-account',{bg:true})).account)});
+        try{if(await mineNow.ask([body.name,flat(body.iban),flat(body.bic)].join('\n')))sure(body,mineNow)}
+        catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
       kids.push(...[a.waiting?note(obw(a.waiting===1?'set_waiting1':'set_waiting',{n:a.waiting}),'warn'):null,el('p','m',obw('set_test')),el('div','form2',[fld(obw('set_name'),name),fld(obw('set_iban'),iban),fld(obw('set_bic'),bic)]),el('div','acts',[save,no])].filter(Boolean))}
     card.replaceChildren(...kids,said)}
+  /** The second step: the account in full, once, as typed here, and the passkey over it. */
+  function sure(body,mineNow){
+    const go=btn(obw('set_save'),'sign','scan-face'),no=btn(obw('set_back'),''),hd=el('h3','',obw('set_sure'));go.id='own-save';hd.tabIndex=-1;
+    no.onclick=()=>{if(mineNow.sent())return;mineNow.drop();said.replaceChildren();draw(body)};
+    go.onclick=async()=>{go.disabled=true;said.replaceChildren();let r;
+      try{r=await mineNow.confirm()}catch(e){if(!(e instanceof Expired)&&act===mineNow){draw(body);said.replaceChildren(note(e.message,'bad'))}return}
+      if(act!==mineNow||r.stopped==='replaced')return;
+      if(r.stopped){go.disabled=false;said.replaceChildren(note(how('cancelled')));return}
+      if(r.refused){draw(body);said.replaceChildren(note(r.error.message,'bad'));return}
+      if(r.lost){if(r.now)a=JSON.parse(r.now);draw(false);said.replaceChildren(note(how('lost')+(r.now?'':' '+how('lost_unread')),'warn'));return}
+      a=r.done.account;draw(false);said.replaceChildren(note(obw('set_ok'),'ok'))};
+    const dl=el('dl','ob-sure',[['set_name',body.name],['set_iban',body.iban],['set_bic',body.bic]].flatMap(([k,v])=>[el('dt','',obw(k)),el('dd',k==='set_name'?'':'mono',v)]));
+    card.replaceChildren(hd,dl,el('div','acts',[go,no]),said);hd.focus()}
   draw(false);return card}
 `;
 
@@ -128,6 +152,7 @@ export const OWN_BANK_CSS = `
 .ob-file { margin: 4px 0 18px; padding: 0 0 18px; border-bottom: 1px solid var(--border); } .ob-file:empty { display: none; } .ob-file p { margin: 0 0 8px; max-width: 64ch; } .ob-file .acts { margin: 12px 0 0; }
 .ob-state { display: flex; gap: 10px; align-items: flex-start; } .ob-state .ic { flex: none; margin-top: 3px; } .ob-state b { font-weight: 650; font-size: 17px; }
 .ob-warn { font-weight: 600; }
+.ob-sure { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 12px 0 0; } .ob-sure dt { color: var(--muted); } .ob-sure dd { margin: 0; overflow-wrap: anywhere; }
 :is(.ob-file, #own-bank) > [role=status]:not(:empty) { margin-top: 12px; } #own-bank .form2 { margin-top: 14px; } #own-bank .acts { margin-top: 14px; }
 @media (max-width: 760px) { .ob-offer .btn, .ob-file .acts .btn { width: 100%; min-height: 44px; } }
 `;

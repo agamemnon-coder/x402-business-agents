@@ -109,7 +109,7 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
     .map((b) => ({ id: b.beneficiary_id!, name: b.name!, status: b.status!.toLowerCase(), updated_at: now, body: { name: b.name, iban_last4: b.iban_last4, bic: b.bic, currency: b.currency, method: b.method, status: b.status } }));
   // 22 Dec: an invoice whose bank file was made is signed, so the read model says that and not "waits for the CFO"
   // (src/payouts/ownBank.ts); it says paid only when the invoice itself does.
-  const bankFiles = has(db, "bank_files") && has(db, "bank_statement_entries");
+  const bankFiles = has(db, "bank_files") && has(db, "bank_statement_entries") && has(db, "bank_statement_clears");
   const inv = invoices.map((i) => {
     const own = bankFiles && i.status === "waiting_cfo" && i.proposal_id ? ownBankState(db, i.proposal_id) : null;
     const status = own ? BANK_FILE_STATUS : i.status;

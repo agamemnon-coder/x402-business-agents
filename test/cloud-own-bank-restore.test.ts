@@ -20,7 +20,7 @@ import type { DB } from "../src/db/open.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ORIGIN, RP, stepUpHeaders, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const OWN = { name: "Northwind Outdoor B.V.", iban: "BE68539007547034", bic: "GKCCBEBB" };
 
@@ -73,7 +73,7 @@ async function world(): Promise<World> {
   await setAccount(w);
   return w;
 }
-const setAccount = async (w: World) => { const r = await w.c.req("POST", "/v1/engine/own-account", { key: w.t.session, headers: await stepUpHeaders(w.c, w.t.session, w.t.ownerPasskey), body: OWN }); expect(r.status, JSON.stringify(r.json)).toBe(200); };
+const setAccount = async (w: World) => { const r = await setOwnAccount(w.c, w.t, OWN); expect(r.status, JSON.stringify(r.json)).toBe(200); };
 const snapshot = (w: World) => (w.db() as unknown as { serialize(): Buffer }).serialize();
 const pay = (w: World, id: string, own = true) => w.c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: w.t.session, ...(own ? { body: { from: "own_bank" } } : {}) });
 const sign = (w: World, p: Proposal) => w.c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: w.t.session, body: { terms_sha256: p.terms_sha256, credential: w.phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
@@ -253,6 +253,25 @@ describe("a file made for the own bank, then the ledger restored", () => {
     w.d1.silent = false;
     expect((await w.c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: w.t.session })).status).toBe(200);
     expect(files(w)).toBe(1);
+  }, 60_000);
+
+  it("D1 silent when the file is fetched: no byte leaves Purser until the register says it was made", async () => {
+    const w = await world(), p = await planned(w, await plainBill(w));
+    expect((await sign(w, p)).status).toBe(200);
+    // As after a crash between the file and its mark: the row is there, not yet marked as made.
+    await w.c.env.sql.run("UPDATE filed_payouts SET made_at = NULL");
+    const fetchIt = () => w.c.req("GET", `/v1/engine/proposals/${p.id}/bank-file`, { key: w.t.session });
+    const taken = () => (w.db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bank_file.downloaded'").get() as { n: number }).n;
+    w.d1.silent = true;
+    const no = await fetchIt();
+    expect(no.status).toBe(409);
+    expect(no.json).toMatchObject({ error: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" });
+    expect(JSON.stringify(no.json)).not.toContain("IBAN");
+    expect(taken()).toBe(0);
+    w.d1.silent = false;
+    expect((await fetchIt()).status).toBe(200);
+    expect((await register(w))[0]!.made_at).not.toBeNull();
+    expect(taken()).toBe(1);
   }, 60_000);
 });
 

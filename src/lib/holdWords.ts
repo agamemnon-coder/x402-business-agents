@@ -29,6 +29,22 @@ export function releaseWords(id: string, other: string): HoldWords {
   };
 }
 
+/** Setting the company's own account for bank files, by its last four digits. */
+export function ownAccountWords(name: string, last4: string, bic: string): HoldWords {
+  return {
+    en: `Files for your own bank will be paid from ${name}, account ending in ${last4}, BIC ${bic}. A payment already waiting keeps the account it has. Every owner is told. Confirm with your passkey (Face ID); then it is saved.`,
+    nl: `Bestanden voor je eigen bank betalen voortaan van ${name}, rekening eindigt op ${last4}, BIC ${bic}. Een betaling die al klaarstaat houdt haar rekening. Elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het bewaard.`,
+  };
+}
+
+/** Clearing the lines of a bank statement that keep one payment on "check". */
+export function clearCheckWords(proposal: string, lines: number): HoldWords {
+  return {
+    en: `You record that you checked ${lines === 1 ? "this bank statement line" : `these ${lines} bank statement lines`} for ${proposal} with your bank. The line stays on record. Purser pays nothing and makes no second file for this bill. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `Je legt vast dat je ${lines === 1 ? "deze regel op het bankafschrift" : `deze ${lines} regels op het bankafschrift`} voor ${proposal} met je bank hebt nagekeken. De regel blijft bewaard. Purser betaalt niets en maakt geen tweede bestand voor deze factuur. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
+}
+
 /** Asking the payee's bank about one account again. `name`: the payee on file, or null when this company has none by that id. */
 export function askBankWords(name: string | null, last4: string): HoldWords {
   return {

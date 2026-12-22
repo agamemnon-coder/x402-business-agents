@@ -264,7 +264,8 @@ const billIdOf = (db: DB, proposalId: string): string =>
 export async function executeBankFile(db: DB, proposalId: string, now = new Date(), outside: OutsidePayouts | null = null): Promise<BankFileResult> {
   const filed = bankFileOf(db, proposalId);
   if (filed) {
-    await outside?.made({ requestId: filed.request_id, termsSha256: filed.terms_sha256, at: now });
+    // Unanswered: the download asks again (src/engine/host.ts bankFile), and hands nothing out before it is noted.
+    await outside?.made({ requestId: filed.request_id, termsSha256: filed.terms_sha256, at: now }).catch(() => undefined);
     // A crash between the file and the proposal's last step left it EXECUTING: finished now, with the same file.
     const st = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined)?.status;
     if (st === "EXECUTING") finishExecution(db, proposalId, "EXECUTED", { request_id: filed.request_id, msg_id: filed.msg_id, xml_sha256: filed.xml_sha256, status: "FILED" }, now);
