@@ -8,7 +8,7 @@ describe("S1: a payout answered with duplicate_request_id stays counted under th
   it("does not free the reservation when the resend finds the first send went through", async () => {
     const spent = new Map<string, number>();
     const guard: ActGuard = {
-      blocked: async () => null,
+      blocked: async () => null, sendable: async () => undefined,
       spend: async (a) => { if (!spent.has(a.key)) spent.set(a.key, a.cents); },
       release: async (k) => { spent.delete(k); },
     };

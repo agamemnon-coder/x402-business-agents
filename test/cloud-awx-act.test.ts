@@ -152,7 +152,7 @@ function memoryGuard() {
   const spent = new Map<string, number>();
   const g = {
     off: null as string | null, cap: 1_000_000, spent,
-    blocked: async () => g.off,
+    blocked: async () => g.off, sendable: async () => undefined,
     spend: async (a: { key: string; cents: number }) => {
       if (spent.has(a.key)) return;
       const used = [...spent.values()].reduce((x, y) => x + y, 0);
