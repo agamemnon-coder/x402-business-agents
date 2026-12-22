@@ -81,7 +81,7 @@ export const BOOKS_CSS = `.bkp .wrap { gap: 16px; }
 .bk-doc { display: flex; gap: 16px; align-items: center; padding: 16px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); }
 .bk-page { position: relative; width: 70px; height: 92px; flex: none; border-radius: 6px; background: #fff; border: 1px solid #d7dce5; display: grid; align-content: start; gap: 7px; padding: 14px 10px; transform: rotate(-4deg); }
 .bk-page i { display: block; height: 4px; border-radius: 2px; background: #cfd6e2; } .bk-page i.s { width: 60%; }
-.bk-page em { position: absolute; left: -6px; bottom: 10px; font: 600 14px/1 system-ui, sans-serif; font-style: normal; color: var(--text); background: #d92d20; border-radius: 4px; padding: 4px 6px; }
+.bk-page em { position: absolute; left: -6px; bottom: 10px; font: 600 14px/1 system-ui, sans-serif; font-style: normal; color: #fff; background: #d92d20; border-radius: 4px; padding: 4px 6px; }
 .bk-doc-t { display: grid; gap: 4px; justify-items: start; }
 .bk-doc-t b { font-size: 16px; } .bk-doc-t small { color: var(--muted); font-size: 14px; } .bk-doc-t .btn { margin-top: 6px; }
 

@@ -28,7 +28,7 @@ export const SITE_TOKENS = String.raw`:root {
   --surface:#ffffff; --sunken:#e2eaec; --border:#c5d1d6; --faint:#46596a; --glass:var(--card); --glass-line:var(--line);
   --teal:#007f78; --cyan:#0e8fb3; --cobalt:#1f3fd6; --violet:#7429cf; --rose:#cc1f73; --bad:#c42f08; --bad-2:#e8590c; --bad-3:#b0184a;
   --night:#0a1826; --end:#0b1c2c; --on-night:#ffffff; --night-soft:#a9bccb;
-  --accent:var(--teal); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
+  --accent:var(--ok); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
   --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:#00706a; --ok-soft:var(--raise); --bad-soft:var(--raise);
   --metal:var(--text); --metal-soft:var(--raise); --awx:var(--text); --awx-soft:var(--raise); --claude:var(--text); --claude-soft:var(--raise);
   --a-sourcing:var(--raise); --a-support:var(--raise); --a-treasury:var(--raise);

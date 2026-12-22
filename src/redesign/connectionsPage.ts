@@ -52,16 +52,13 @@ export function moneybirdRun(rec = JSON.parse(read("docs/runs/2026-11-12-moneybi
 }
 
 /** One question to one's own AI, and what the demo company's records answer (cloud/src/guest/seed.gen.ts; Purser Cloud's own tool answers the same). */
-export const AI_EXAMPLE = "What have I paid, and what is waiting for me?";
-const eur = (cents: number) => `EUR ${(cents / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
-const centsOf = (s: string) => Math.round(Number(s) * 100);
-export function demoAnswer(): { paid: { count: number; amount: string }; waiting: { vendor: string; amount: string }[] } {
-  const all = (SEED_BATCHES as { invoices?: { vendor: string; currency: string; total: string; status: string }[] }[]).flatMap((b) => b.invoices ?? []).filter((i) => i.currency === "EUR");
-  const paid = all.filter((i) => i.status === "paid");
-  return { paid: { count: paid.length, amount: eur(paid.reduce((n, i) => n + centsOf(i.total), 0)) }, waiting: all.filter((i) => i.status === "waiting_cfo").map((i) => ({ vendor: i.vendor, amount: eur(centsOf(i.total)) })) };
+export const AI_EXAMPLE = "What is waiting for me?";
+export function demoAnswer(): { vendor: string; amount: string }[] {
+  const all = (SEED_BATCHES as { invoices?: { vendor: string; currency: string; total: string; status: string }[] }[]).flatMap((b) => b.invoices ?? []);
+  return all.filter((i) => i.status === "waiting_cfo").map((i) => ({ vendor: i.vendor, amount: `${i.currency} ${Number(i.total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` }));
 }
 const amt = (s: string) => `<span class="amt">${esc(s)}</span>`;
-const exampleHtml = (a = demoAnswer()) => `<figure class="cx-ask"><p class="q">${esc(AI_EXAMPLE)}</p><p>You paid ${a.paid.count} invoices, ${amt(a.paid.amount)} together. ${a.waiting.length ? `${a.waiting.length === 1 ? "One waits" : `${a.waiting.length} wait`} for your Face ID: ${a.waiting.map((w) => `${esc(w.vendor)}, ${amt(w.amount)}`).join("; ")}.` : "Nothing waits for you."}</p><figcaption>Demo company, made-up data.</figcaption></figure>`;
+const exampleHtml = (waiting = demoAnswer()) => `<figure class="cx-ask"><p class="q">${esc(AI_EXAMPLE)}</p><p>${waiting.length === 1 ? "One payment" : `${waiting.length || "No"} payments`}${waiting.map((w, i) => `${i ? "; " : ": "}${amt(w.amount)} to ${esc(w.vendor)}`).join("")}.${waiting.length === 1 ? " It needs your Face ID." : waiting.length ? " They need your Face ID." : ""}</p><figcaption>Demo company, made-up data.</figcaption></figure>`;
 
 export function connectGroups(cat: ConnectionsCatalogue = connectionsCatalogue("")): { id: string; title: string; line: string; items: SiteConnection[] }[] {
   const all = new Map<string, SiteConnection>([...cat.money, ...cat.connections, ...cat.planned.map((p) => ({ ...p, kind: "planned" as const, record: undefined }))]
@@ -74,15 +71,14 @@ export function connectGroups(cat: ConnectionsCatalogue = connectionsCatalogue("
 
 export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement implied.";
 
-/** Home's three groups: what the reader gets, and the few names a CFO knows. Their states come from the list above. */
-export const HOME_GROUPS: readonly { id: string; line: string; ids: readonly string[] }[] = [
-  // QuickBooks as its file: its direct link signs in and sends no bill yet.
-  { id: "books", line: "Purser sends each booked bill to the books you already keep.", ids: ["moneybird", "exact", "xero", "quickbooks-csv"] },
-  { id: "bank", line: "You sign a payment, Purser writes the file, and you upload it yourself at your bank.", ids: ["bank-file"] },
-  { id: "ai", line: "Ask the assistant you already use for a report. It can never approve or pay: that takes your Face ID.", ids: ["claude", "chatgpt", "mcp", "a2a", "rest"] },
+/** Home's three groups: one line with the few names a CFO knows. Their states come from the list above, in one line under it. */
+export const HOME_GROUPS: readonly { id: string; line: (names: string[]) => string; ids: readonly string[] }[] = [
+  { id: "books", line: (n) => `Purser sends each booked bill to ${listed(n, "or")}.`, ids: ["moneybird", "exact", "xero"] },
+  { id: "bank", line: () => "You sign, Purser writes a SEPA file, you upload it.", ids: ["bank-file"] },
+  { id: "ai", line: ([one, two, by, or]) => `Ask ${one} or ${two}, over ${by} or ${or}. It can never approve or pay.`, ids: ["claude", "chatgpt", "mcp", "a2a"] },
 ];
 const short = (c: SiteConnection) => ({ mcp: "MCP", a2a: "A2A", rest: "API" })[c.id] ?? c.name.replace(/ \([^)]*\)$/, "").replace(/ bills(?: \(.*)?$/, "");
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const listed = (names: string[], last = "and") => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${last} ${names.at(-1)}`);
 /** How far a group is, in one line: each state with its names; the state most of them have comes last, as the rest. */
 export function statusLine(items: readonly SiteConnection[]): string {
   const by = ORDER.map((s) => items.filter((c) => c.kind === s)).filter((l) => l.length).sort((x, y) => Number(x[0]!.kind === "built, not tested live") - Number(y[0]!.kind === "built, not tested live"));
@@ -94,17 +90,17 @@ export function statusLine(items: readonly SiteConnection[]): string {
 /** Home's compact part: what the reader gets, the names, and one line on how far they are. The rails stand above it, with their scenes; all the rest is on /connections. */
 export function connectsHtml(groups = connectGroups()): string {
   const all = new Map(groups.flatMap((g) => g.items.map((c) => [c.id, c] as const)));
-  const block = (h: (typeof HOME_GROUPS)[number]) => { const items = h.ids.flatMap((id) => all.get(id) ?? []); return items.length ? `<div class="cx-b"><h3>${esc(groups.find((g) => g.id === h.id)!.title)}</h3><p>${esc(h.line)}</p><p class="cx-names">${items.map((c) => `<span data-conn="${esc(c.id)}">${esc(short(c))}</span>`).join(", ")}</p><p class="cx-how">${esc(statusLine(items))}</p>${h.id === "ai" ? exampleHtml() : ""}</div>` : ""; };
+  const block = (h: (typeof HOME_GROUPS)[number]) => { const items = h.ids.flatMap((id) => all.get(id) ?? []); return items.length ? `<div class="cx-b"><h3>${esc(groups.find((g) => g.id === h.id)!.title)}</h3><p data-conn="${esc(h.ids.join(" "))}">${esc(h.line(items.map(short)))}</p><p class="cx-how">${esc(statusLine(items))}</p>${h.id === "ai" ? exampleHtml() : ""}</div>` : ""; };
   return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap"><h2 id="h-connects">It connects to what you already have.</h2>
 <div class="cx-home">${HOME_GROUPS.map(block).join("")}</div>
-<p class="cx-more"><a href="/connections">Every connection and its state</a></p></div></section>`;
+<p class="cx-more"><a href="/connections">All connections</a></p></div></section>`;
 }
 const ASK_CSS = `.cx-ask .amt { white-space: nowrap; } .cx-ask { margin: 26px 0 30px; padding: 22px 0 20px; border: solid var(--line); border-width: 1px 0; } .cx-ask .q { font-weight: 640; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; text-wrap: balance; color: var(--text); margin: 0 0 10px; } .cx-ask p { margin: 0 0 10px; color: var(--text); } .cx-ask figcaption { font-size: 16px; color: var(--muted); }`;
 export const CONNECTS_CSS = `${ASK_CSS}
 .cx-home { display: grid; grid-template-columns: 4fr 4fr 5fr; gap: 0 56px; margin-top: 48px; border-top: 2px solid var(--text); }
-.cx-b { padding: 28px 0 30px; } .cx-b h3 { font-size: 30px; letter-spacing: -.03em; } .cx-b p { margin: 10px 0 0; max-width: 32em; } .cx-b > p:first-of-type { color: var(--muted); } .cx-b .cx-names { margin-top: 20px; font-weight: 640; } .cx-b .cx-how { margin-top: 2px; font-size: 17px; line-height: 1.45; color: var(--muted); } .cx-b .cx-ask { margin: 24px 0 0; padding-bottom: 0; border-width: 1px 0 0; }
+.cx-b { padding: 28px 0 30px; } .cx-b h3 { font-size: 30px; letter-spacing: -.03em; } .cx-b p { margin: 10px 0 0; max-width: 32em; } .cx-b .cx-how { margin-top: 10px; font-size: 17px; line-height: 1.45; color: var(--muted); } .cx-b .cx-ask { margin: 24px 0 0; padding-bottom: 0; border-width: 1px 0 0; }
 .cx-more { margin: 0; } .cx-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
-@media (max-width: 1080px) { .cx-home { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .cx-b { padding: 22px 0 24px; } .cx-b + .cx-b { border-top: 1px solid var(--line); } .cx-b h3 { font-size: 26px; } .cx-b .cx-names { margin-top: 12px; } }
+@media (max-width: 1080px) { .cx-home { grid-template-columns: minmax(0, 1fr); margin-top: 30px; } .cx-b { padding: 22px 0 24px; } .cx-b + .cx-b { border-top: 1px solid var(--line); } .cx-b h3 { font-size: 26px; } }
 `;
 
 /** What a run showed, in one line, from its record. */
@@ -114,7 +110,9 @@ const showed = (id: string): string => {
   return "";
 };
 const ran = (k: State) => k === "sandbox" || k === "testnet" || k === "live" || k === "built, run once in a sandbox";
-const itemHtml = (c: SiteConnection) => `<li data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><div><h3>${esc(c.name)}</h3><p class="cx-st${ran(c.kind) ? " ran" : ""}">${esc(first(c.state))}</p></div><div><p>${esc(c.what)}</p>${showed(c.id) ? `<p><strong>${esc(showed(c.id))}</strong></p>` : ""}${c.record ? "" : `<p class="cx-n"><b>${ran(c.kind) || c.kind === "format export" ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>`}
+/** The first sentence of what it does; the guide beside it has the rest. */
+export const inShort = (what: string): string => /^[\s\S]*?\.(?=\s+["A-Z]|$)/.exec(what)?.[0] ?? what;
+const itemHtml = (c: SiteConnection) => `<li data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><div><h3>${esc(c.name)}</h3><p class="cx-st${ran(c.kind) ? " ran" : ""}">${esc(first(c.state))}</p></div><div><p>${esc(inShort(c.what))}</p>${showed(c.id) ? `<p><strong>${esc(showed(c.id))}</strong></p>` : ""}${c.record ? "" : `<p class="cx-n"><b>${ran(c.kind) || c.kind === "format export" ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>`}
 <p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name)}</span></a></p></div></li>`;
 
 const CSS = `${T0_ZERO_CSS}${ASK_CSS}

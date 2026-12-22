@@ -17,7 +17,7 @@ import { PILOT_PATH } from "../../src/ui/more.js";
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The page's sections under the hero, in their order (src/redesign/home.ts homePage). */
-export const HOME_SECTIONS = ["how", "signatures", "note", "security", "countries", "built", "data", "who"];
+export const HOME_SECTIONS = ["how", "signatures", "note", "security", "countries", "agents", "built", "connects", "data", "who"];
 
 export async function checkHome(page: Page, o: { url: string; name: string; width: number; height: number; touch: boolean; fail: (what: string) => void; shot?: (name: string) => Promise<void>; quick?: boolean }): Promise<void> {
   const fail = (what: string) => o.fail(`${o.name}: ${what}`);
