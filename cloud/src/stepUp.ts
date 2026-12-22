@@ -268,7 +268,7 @@ export const CONTROL_APPROVER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/e
  */
 export async function requireStepUp(sql: Sql, secret: string, routeKey: string, req: Request, caller: Caller, now: Date): Promise<void> {
   if (SESSION_WRITE_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in person records this; a key cannot");
-  if (BOUND_ACTION_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in owner does this, with their passkey over this one action; a key cannot");
+  if (BOUND_ACTION_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in owner changes this, with their passkey; a key cannot");
   const always = ALWAYS_STEP_UP_ROUTES.has(routeKey) || (CONTROL_APPROVER_ROUTES.has(routeKey) && caller.kind === "session" && !caller.tenantId.startsWith(TRY_TENANT_PREFIX));
   if (!STEP_UP_ROUTES.has(routeKey) && !always) return;
   if (caller.kind === "key") {
