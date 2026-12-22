@@ -824,18 +824,18 @@ export class PilotDesk {
         };
       }));
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
-      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm && ask.email !== undefined ? await this.crm.exportFor(ask.email) : {}), elsewhere });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm ? ask.email !== undefined ? await this.crm.exportFor(ask.email) : await this.crm.outlives(this.crm.recordsOf(refs.map((r) => r.ref))) : {}), elsewhere });
     }
     // Counted, then deleted: the Sql interface answers rows, not how many a statement changed.
     const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0 };
     for (const { ref } of refs) for (const [table, key] of REQUEST_TABLES) counts[key] += (this.sql.exec(`SELECT COUNT(*) AS n FROM ${table} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
     // The company's records first, for what only they hold: they find the person by the request and the lead that still stand.
-    const records = this.crm && ask.email !== undefined ? await this.crm.eraseFor(ask.email) : {};
+    const records = this.crm && ask.email !== undefined ? await this.crm.eraseFor(ask.email) : null, of = this.crm?.recordsOf(refs.map((r) => r.ref)) ?? [];
     for (const { ref } of refs) this.eraseRequest(ref);
     const outreach = this.growth && ask.email !== undefined ? await this.growth.eraseFor(ask.email) : {};
-    await this.crm?.tidy();
+    const stay = this.crm ? records ? await this.crm.staysIn(records.ids) : await this.crm.outlives(of) : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
-    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, ...records, elsewhere });
+    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, ...records?.answer, ...stay, elsewhere });
   }
 
   /** Every row of one request, in one go. */

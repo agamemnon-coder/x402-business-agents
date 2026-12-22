@@ -178,3 +178,21 @@ export const WAYS_OUT: Record<"csv" | "json", WayOut> = {
   },
   json: { file: "purser-companies.json", type: "application/json; charset=utf-8", give: (records, at) => `${JSON.stringify({ format: "purser-companies/v1", generated_at: at, companies: records }, null, 1)}\n` },
 };
+
+// ── After one person was erased ──
+
+/** What a record still holds then. `name`: the record's name, when nobody is on it any more. */
+export interface Stays { lines: number; files: number; messages: number; answers: number; next: boolean; name: string | null }
+const listed = (parts: string[], and: string): string => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} ${and} ${parts.at(-1)!}` : parts[0] ?? "");
+/** The answer to an erasure: never "Erased" alone while words stay that may name the person. Null: the whole record went. */
+export function erasedWords(s: Stays | null): Words {
+  if (!s) return { en: "Erased, with the whole record.", nl: "Gewist, met het hele bedrijf." };
+  const n = (k: number, en: readonly [string, string], nl: readonly [string, string]): Words[] => (k ? [{ en: `${k} ${en[k === 1 ? 0 : 1]}`, nl: `${k} ${nl[k === 1 ? 0 : 1]}` }] : []);
+  const parts = [...n(s.lines, ["line", "lines"], ["regel", "regels"]), ...n(s.files, ["file", "files"], ["bestand", "bestanden"]), ...n(s.messages, ["kept message", "kept messages"], ["bewaard bericht", "bewaarde berichten"]), ...n(s.answers, ["answer", "answers"], ["antwoord", "antwoorden"]), ...(s.next ? [{ en: "the next step", nl: "de volgende stap" }] : [])];
+  const name: Words = s.name ? { en: ` The company stays, as ${s.name}.`, nl: ` Het bedrijf blijft staan, als ${s.name}.` } : { en: "", nl: "" };
+  if (!parts.length) return { en: `Erased.${name.en}`, nl: `Gewist.${name.nl}` };
+  return {
+    en: `Erased.${name.en} Still on this record: ${listed(parts.map((p) => p.en), "and")}. They may name the person. Read them, and erase what does.`,
+    nl: `Gewist.${name.nl} Nog bij dit bedrijf: ${listed(parts.map((p) => p.nl), "en")}. Daar kan de naam in staan. Lees ze na en wis wat de persoon noemt.`,
+  };
+}

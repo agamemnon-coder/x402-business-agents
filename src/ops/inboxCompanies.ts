@@ -48,7 +48,7 @@ export const COMPANIES_JS = `
   var CRM = ${JSON.stringify(CRM_PATH)}, CO_MAX = ${FILE_MAX_BYTES}, CO_STAGES = ${JSON.stringify(STAGES)}, CO_SAY = ${JSON.stringify(STAGE_WORDS)}, CW = ${JSON.stringify(T)}, CO_AUDIT = ${JSON.stringify(AUDIT)}, CO_FIRM = ${JSON.stringify(FIRM_QUESTIONS.map((q) => [q, FIRM_WORDS[q].ask]))}, CO_PORTAL = ${JSON.stringify(PORTAL_URL)}, coGot = null;
   var coList = null, coRec = null, coWords = "", coBusy = false, coOpen = {}, coKind = "answer";
   var cw = function (k) { return CW[k][tdLang === "nl" ? 1 : 0]; }, coDay = function (iso) { return tdDate(iso.slice(0, 10)); };
-  var coSay = function (t) { $("co-toast").textContent = t; clearTimeout(coSay.t); coSay.t = setTimeout(function () { $("co-toast").textContent = ""; }, 6000); };
+  var coSay = function (t) { $("co-toast").textContent = t; clearTimeout(coSay.t); coSay.t = setTimeout(function () { $("co-toast").textContent = ""; }, t.length > 60 ? 45000 : 6000); };
   var coSave = function (o) { var a = el("a"), u = URL.createObjectURL(new Blob([o.text], { type: o.type })); a.href = u; a.download = o.file; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); };
   var coDo = function (body, then) {
     if (coBusy) return; coBusy = true;
@@ -134,7 +134,7 @@ export const COMPANIES_JS = `
       l.append(el("span", "gw-lab", who || p.address)); if (who && p.address) l.append(el("span", "", p.address)); l.append(el("span", p.may_write.ok ? "gw-sub" : "co-no", p.may_write.ok ? cw("yes") : tv(p.may_write.why)));
       l.append(coPart("p" + p.id, p.held.until ? cw("until") + " " + coDay(p.held.until) : cw("runs"), function (d) {
         d.append(el("p", "gw-sub", tv(p.held.why)), el("p", "gw-sub", cw("from2") + ": " + tv(p.found) + (p.found_where ? ". " + p.found_where : "")));
-        d.append(gwActs(gwB(cw("copyOf"), function () { coDo({ action: "person_export", id: r.id, person: p.id }); }), coSure(cw("erase"), function () { coDo({ action: "person_erase", id: r.id, person: p.id }, function () { coSay(cw("erased")); }); })));
+        d.append(gwActs(gwB(cw("copyOf"), function () { coDo({ action: "person_export", id: r.id, person: p.id }); }), coSure(cw("erase"), function () { coDo({ action: "person_erase", id: r.id, person: p.id }, function (j) { coSay(tv(j.erased)); }); })));
         if (/^PE-/.test(p.id)) { var e = coPersonForm(r, p); e.style.paddingTop = "20px"; d.append(e); }
       })); card.append(l);
     });

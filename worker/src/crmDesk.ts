@@ -13,8 +13,8 @@
 // new sign-in at Cloudflare Access, and that, each person's copy and each erasure is written down without a name (crm_audit).
 import type { Item } from "../../src/company/api.js";
 import {
-  askedWords, CRM_FILE_PATH, CRM_PATH, CrmAction, FILE_MAX_BYTES, FILES_MAX, FRESH_MS, mayWrite, proposed, searchWords, SIGNED_IN_HEADER, stageOf, WAYS_OUT,
-  type CompanyRecord, type CrmList, type Happened, type NextStep, type PersonView, type RowKind, type Stage, type TimelineRow,
+  askedWords, CRM_FILE_PATH, CRM_PATH, CrmAction, erasedWords, FILE_MAX_BYTES, FILES_MAX, FRESH_MS, mayWrite, proposed, searchWords, SIGNED_IN_HEADER, stageOf, WAYS_OUT,
+  type CompanyRecord, type CrmList, type Happened, type NextStep, type PersonView, type RowKind, type Stage, type Stays, type TimelineRow,
 } from "../../src/company/crm.js";
 import { KEEP, WHY } from "../../src/company/keep.js";
 import { callSheet, dayOfPilot, FIRM_QUESTIONS, openQuestions, openWords, pilotHelp, pilotStep, STEP_WORDS, type Agreement, type FirmAnswers, type PilotCounts, type PilotFacts, type Step } from "../../src/company/pilots.js";
@@ -44,7 +44,8 @@ interface Deps {
 }
 
 /** A company's own words; name and host are empty while a lead or a request says them. */
-interface CompanyWords { name: string; host: string; next: { text: string; at: string | null } | null; firm?: FirmAnswers; agreement?: Agreement | null }
+/** `named`: the name is a person's own (a free mailbox, no company), so it goes with that person. */
+interface CompanyWords { name: string; host: string; named?: "person" | undefined; next: { text: string; at: string | null } | null; firm?: FirmAnswers; agreement?: Agreement | null }
 interface PersonWords extends Contact { name: string; role: string }
 interface EventWords { text: string; message?: string; stage?: Stage; day?: string; step?: Step; counts?: PilotCounts }
 type EventKind = "answer" | "call" | "note" | "stage" | "pilot_start" | "pilot_end" | "step" | "counts";
@@ -67,6 +68,9 @@ const isEmail = (a: string): boolean => a.includes("@");
 /** The company's own domain in an address; null for a free mailbox. */
 const ownDomain = (a: string): string | null => (isEmail(a) && !FREE_MAIL.test(mailDomain(a)) ? mailDomain(a) : null);
 const nameOf = (c: Company): string => c.w.name || c.lead?.lead.company || c.requests.map((r) => r.company).find(Boolean) || hostOf(c) || c.requests[0]?.name || "";
+/** Whether the owner's own words name this person: the address in them, or the whole name as words of their own. */
+const plain = (t: string): string => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}@.+_-]+/gu, " ").replace(/[.\s]+$/, "")} `;
+const namesThem = (text: string, names: readonly string[], address: string): boolean => (address !== "" && text.toLowerCase().includes(address.trim().toLowerCase())) || names.some((n) => n.trim() !== "" && plain(text).includes(plain(n)));
 const hostOf = (c: Company): string => c.w.host || c.lead?.lead.host || c.requests.map((r) => ownDomain(r.email)).find(Boolean) || "";
 const FOUND: Record<Contact["found"] | "request", Words> = {
   website: { en: "Their website", nl: "Hun website" }, kvk: { en: "The Dutch trade register", nl: "Het Handelsregister" }, linkedin: { en: "LinkedIn", nl: "LinkedIn" },
@@ -337,7 +341,7 @@ export class CrmDesk {
     const held = await this.load();
     const company = (id: string): Company => { const c = held.companies.find((x) => x.id === id); if (!c) throw new Refused(404, GONE); return c; };
     /** The answer after a change: the list, and the record when it is still there. */
-    const after = async (id: string | null, more: Record<string, unknown> = {}) => { const now = await this.load(), c = now.companies.find((x) => x.id === id); return { ...more, list: this.list(now, signedInAt), ...(c ? { record: this.record(c) } : {}) }; };
+    const after = async (id: string | null, more: Record<string, unknown> | ((c: Company | undefined) => Record<string, unknown>) = {}) => { const now = await this.load(), c = now.companies.find((x) => x.id === id); return { ...(typeof more === "function" ? more(c) : more), list: this.list(now, signedInAt), ...(c ? { record: this.record(c) } : {}) }; };
     switch (a.action) {
       case "open": return { record: this.record(company(a.id)) };
       case "find": {
@@ -408,7 +412,7 @@ export class CrmDesk {
       }
       case "counts": await this.event(company(a.id).id, "counts", { text: "", counts: { invoices: a.invoices, for_cfo: a.for_cfo, stopped: a.stopped, first_minutes: a.first_minutes } }); return after(a.id);
       case "person_export": { const c = company(a.id), out = this.personCopy(c, a.person); this.audit("person_export", 1); return { ...(await after(c.id)), out }; }
-      case "person_erase": { const c = company(a.id); this.erasePerson(c, a.person); this.audit("person_erase", 1); return after(c.id); }
+      case "person_erase": { const c = company(a.id); await this.erasePerson(c, a.person); this.audit("person_erase", 1); return after(c.id, (now) => ({ erased: erasedWords(now ? this.stays(now) : null) })); }
       case "stop": await this.stop(company(a.id)); return after(a.id, { stopped: true });
       case "erase": {
         const c = company(a.id);
@@ -443,11 +447,12 @@ export class CrmDesk {
     if (await this.o.growth.isStopped(addresses, host)) throw new Refused(409, "They are on your do-not-contact list, so nothing about them is kept.", { blocked: true });
   }
   private touch(id: string): void { this.sql.exec("UPDATE crm_companies SET last_at = ? WHERE id = ?", this.t(), id); }
-  private async save(c: Company, change: Partial<CompanyWords>): Promise<void> {
+  /** `at`: when the record was last worked on; an erasure is not work, so it leaves the term as it was. */
+  private async save(c: Company, change: Partial<CompanyWords>, at = this.t()): Promise<void> {
     const w = { ...c.w, ...change }, sealed = await sealRow(this.o.sealer, w, "crm_companies", c.id);
     if (!this.there(c.id)) throw new Refused(404, GONE);
-    this.sql.exec("UPDATE crm_companies SET sealed = ?, last_at = ?, words_fp = ? WHERE id = ?", sealed, this.t(), w.name ? "own:" : "", c.id);
-    c.w = w;
+    this.sql.exec("UPDATE crm_companies SET sealed = ?, last_at = ?, words_fp = ? WHERE id = ?", sealed, at, w.name ? "own:" : "", c.id);
+    c.w = w; c.last_at = at;
   }
   private async event(company: string, kind: EventKind, w: EventWords, at = this.t()): Promise<void> {
     const id = newId("EV"), sealed = await sealRow(this.o.sealer, w, "crm_events", id);
@@ -457,7 +462,7 @@ export class CrmDesk {
   }
   /** With a pilot or a contract the record says its own name and people: it outlives the lead and the request it came from. */
   private async adopt(c: Company): Promise<void> {
-    if (!c.w.name) await this.save(c, { name: nameOf(c), host: hostOf(c) });
+    if (!c.w.name) await this.save(c, { name: nameOf(c), host: hostOf(c), ...(!hostOf(c) && !c.lead && !c.requests.some((r) => r.company) ? { named: "person" as const } : {}) });
     for (const p of this.people(c)) {
       if (p.id.startsWith("PE-") || c.people.some((x) => same(x.w.address, p.address))) continue;
       const id = newId("PE"), lead = c.lead?.lead.contact, w: PersonWords = { ...(p.id.startsWith("lead:") && lead ? lead : { channel: "email", address: p.address, found: "invited", found_where: "their own pilot request", legal_form: "unknown" }), name: p.name, role: p.role };
@@ -505,21 +510,38 @@ export class CrmDesk {
   private personCopy(c: Company, id: string): { file: string; type: string; text: string } {
     const p = this.people(c).find((x) => x.id === id);
     if (!p) throw new Refused(404, "That person is not on this record.");
-    const others = this.people(c).length > 1;
-    return { file: "purser-person.json", type: "application/json; charset=utf-8", text: `${JSON.stringify({ format: "purser-person/v1", generated_at: iso(this.t()), company: nameOf(c), website: hostOf(c), person: p, conversation: this.timeline(c), ...(others ? { read_first: "More people are on this record. Read the conversation before you send this: it can name them." } : {}) }, null, 1)}\n` };
+    const others = this.people(c).length > 1 || Boolean(c.w.firm?.second_person && !namesThem(c.w.firm.second_person, [p.name], p.address));
+    return { file: "purser-person.json", type: "application/json; charset=utf-8", text: `${JSON.stringify({ format: "purser-person/v1", generated_at: iso(this.t()), company: nameOf(c), website: hostOf(c), person: p, conversation: this.timeline(c), ...(c.w.next ? { next_step: c.w.next } : {}), ...(c.w.firm && Object.keys(c.w.firm).length ? { answers: c.w.firm } : {}), ...(others ? { read_first: "This record is about more people. Read the conversation and the answers before you send this: they can name them." } : {}) }, null, 1)}\n` };
   }
-  private erasePerson(c: Company, id: string): void {
+  private async erasePerson(c: Company, id: string): Promise<void> {
     const p = this.people(c).find((x) => x.id === id);
     if (!p) throw new Refused(404, "That person is not on this record.");
+    // Their copy here first: it is found by the request and the lead that still stand.
+    await this.eraseAt(c, p.address, id);
     for (const r of c.requests) if (same(r.email, p.address)) this.o.eraseRequest(r.reference);
     if (c.lead && this.leadHas(c.lead, p.address)) this.o.growth.forget(c.lead.lead.id);
-    this.eraseAt(c, p.address, id);
   }
-  /** What only this record holds of a person. The last one takes the conversation along: it was with them. */
-  private eraseAt(c: Company, address: string, id: string | null): void {
-    const is = (a: string) => address !== "" && same(a, address), others = this.people(c).filter((p) => p.id !== id && !is(p.address));
+  /**
+   * What only this record holds of a person. The last one takes the conversation, the next step and the second person
+   * along, and the whole record when its name is theirs. While others are on it, their conversation stays, and the
+   * answer says what stays (stays below): only a person can read whether it names somebody.
+   */
+  private async eraseAt(c: Company, address: string, id: string | null): Promise<void> {
+    const is = (a: string) => address !== "" && same(a, address), all = this.people(c), others = all.filter((p) => p.id !== id && !is(p.address)), names = all.filter((p) => !others.includes(p)).map((p) => p.name).filter(Boolean), host = hostOf(c);
+    const theirs = c.w.name !== "" && (names.some((n) => same(n, c.w.name)) || (c.w.named === "person" && !others.some((p) => same(p.name || p.address, c.w.name))));
+    if (theirs && !host && !others.length) { this.eraseOwn(c.id); return; }
     for (const p of c.people) if (p.id === id || is(p.w.address)) this.sql.exec("DELETE FROM crm_people WHERE id = ?", p.id);
     if (!others.length) for (const table of ["crm_events", "crm_files"]) this.sql.exec(`DELETE FROM ${table} WHERE company_id = ?`, c.id);
+    const { second_person, ...firm } = c.w.firm ?? {}, gone = (text: string | undefined) => Boolean(text) && (!others.length || namesThem(text!, names, address)), change: Partial<CompanyWords> = {
+      ...(theirs ? host ? { name: host, named: undefined } : { name: others[0]!.name || others[0]!.address, named: "person" as const } : {}),
+      ...(gone(c.w.next?.text) ? { next: null } : {}), ...(gone(second_person) ? { firm } : {}),
+    };
+    if (Object.keys(change).length) await this.save(c, change, c.last_at);
+  }
+  /** What a record still holds after one person was erased from it, for the owner to read. */
+  private stays(c: Company): Stays {
+    const lines = this.timeline(c).filter((r) => !r.file && (r.text || r.message));
+    return { lines: lines.length, messages: lines.filter((r) => r.message).length, files: c.files.length, answers: Object.keys(c.w.firm ?? {}).length, next: Boolean(c.w.next), name: this.people(c).length ? null : nameOf(c) };
   }
   private leadHas(l: { lead: LeadView; sent: readonly Sent[] }, address: string): boolean { return address !== "" && [l.lead.contact?.address ?? "", ...l.sent.map((s) => s.contact)].some((a) => same(a, address)); }
   /** They asked to stop: on the do-not-contact list as fingerprints, and the record goes. A pilot request they sent stays, closed. */
@@ -533,21 +555,47 @@ export class CrmDesk {
     this.sql.exec("DELETE FROM crm_companies WHERE id = ?", id);
   }
 
+  /**
+   * The answers to "who is the second person" are the owner's own words: one that holds the address, or the whole name of
+   * a person with that address, is found; any other is counted, because only a person can read whom it means.
+   */
+  private second(all: readonly Company[], email: string): { mine: Company[]; look: { second_person_look?: { records: string[]; says: string } } } {
+    const names = all.flatMap((c) => this.people(c)).filter((p) => same(p.address, email) && /\S\s+\S/.test(p.name)).map((p) => p.name), told = all.filter((c) => c.w.firm?.second_person), mine = told.filter((c) => namesThem(c.w.firm!.second_person!, names, email)), rest = told.filter((c) => !mine.includes(c)).map((c) => c.id);
+    return { mine, look: rest.length ? { second_person_look: { records: rest, says: `${rest.length} ${rest.length === 1 ? "record names" : "records name"} a second person in the owner's own words, without this address. Read ${rest.length === 1 ? "it" : "them"} under "Ask at the first talk".` } } : {} };
+  }
   /** Everything the records hold for one address, for a person's request (./pilotDesk.ts subject). */
-  exportFor(email: string): Promise<{ records: unknown[]; records_unreadable?: number }> {
+  exportFor(email: string): Promise<Record<string, unknown>> {
     return this.alone(async () => {
-      const held = await this.load(), records = held.companies.flatMap((c) => this.people(c).filter((p) => same(p.address, email)).map((p) => JSON.parse(this.personCopy(c, p.id).text) as unknown));
-      if (records.length) this.audit("person_export", records.length);
-      return { records, ...(held.unreadable ? { records_unreadable: held.unreadable } : {}) };
+      const held = await this.load(), records = held.companies.flatMap((c) => this.people(c).filter((p) => same(p.address, email)).map((p) => JSON.parse(this.personCopy(c, p.id).text) as unknown)), { mine, look } = this.second(held.companies, email);
+      if (records.length || mine.length) this.audit("person_export", Math.max(records.length, mine.length));
+      return { records, ...(mine.length ? { second_person: mine.map((c) => ({ company: nameOf(c), answer: c.w.firm!.second_person })) } : {}), ...look, ...(held.unreadable ? { records_unreadable: held.unreadable } : {}) };
     });
   }
-  /** Their request and their leads are erased by the desks that hold them. */
-  eraseFor(email: string): Promise<{ records: number; records_unreadable?: number }> {
+  /** Their request and their leads are erased by the desks that hold them; `ids`: the records to look at again after that (staysIn). */
+  eraseFor(email: string): Promise<{ ids: string[]; answer: Record<string, unknown> }> {
     return this.alone(async () => {
-      const held = await this.load(), mine = held.companies.filter((c) => this.addresses(c).some((a) => same(a, email)));
-      for (const c of mine) this.eraseAt(c, email, null);
-      if (mine.length) this.audit("person_erase", mine.length);
-      return { records: mine.length, ...(held.unreadable ? { records_unreadable: held.unreadable } : {}) };
+      const held = await this.load(), mine = held.companies.filter((c) => this.addresses(c).some((a) => same(a, email))), second = this.second(held.companies, email);
+      for (const c of second.mine) { const { second_person: _, ...firm } = c.w.firm!; await this.save(c, { firm }, c.last_at); }
+      for (const c of mine) await this.eraseAt(c, email, null);
+      const n = new Set([...mine, ...second.mine]).size;
+      if (n) this.audit("person_erase", n);
+      return { ids: mine.map((c) => c.id), answer: { records: mine.length, ...(second.mine.length ? { second_person: second.mine.length } : {}), ...second.look, ...(held.unreadable ? { records_unreadable: held.unreadable } : {}) } };
+    });
+  }
+  /** After the erasure by address: what stays on those records, counted, for the owner to read. */
+  staysIn(ids: readonly string[]): Promise<Record<string, unknown>> {
+    return this.alone(async () => {
+      const left = (await this.load()).companies.filter((c) => ids.includes(c.id)).map((c) => ({ record: c.id, ...this.stays(c) })).filter((s) => s.lines || s.files || s.answers || s.next || s.name);
+      return left.length ? { records_stay: left, records_stay_says: "These records stay, because others are on them or because they are a company's. Their lines, files, kept messages and answers may name the person. Read them, and erase what does." } : {};
+    });
+  }
+  /** The records that pilot requests belong to. */
+  recordsOf(refs: readonly string[]): string[] { return refs.flatMap((ref) => this.rows<{ company_id: string }>("SELECT company_id FROM crm_links WHERE kind = 'request' AND ref = ?", ref).map((r) => r.company_id)); }
+  /** After a request went by its reference alone: the record it belonged to, when that stands on its own. */
+  outlives(ids: readonly string[]): Promise<Record<string, unknown>> {
+    return this.alone(async () => {
+      const left = (await this.load()).companies.filter((c) => ids.includes(c.id)).map((c) => c.id);
+      return left.length ? { records_stay: left, records_stay_says: "The request is what a reference finds. The company's record keeps its own copy of the person's name and address from the start of a pilot, and its lines, files and answers. To reach those too, ask again by e-mail address." } : {};
     });
   }
 
