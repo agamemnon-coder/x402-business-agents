@@ -9,7 +9,7 @@ import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { audit } from "../audit/log.js";
 import { REFUSED_UNSIGNED, resuming, unsignedRefusal } from "./approvals.js";
-import { approvalSignatureRefusal, typedResumeRefusal } from "./signedApproval.js";
+import { approvalSignatureRefusal, resumeRefusal } from "./signedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
 import { recordBlocked } from "./blocked.js";
 import { cooldownRefusal } from "./cooldown.js";
@@ -68,12 +68,13 @@ export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { not
     }
   }
   // 20 Nov (security review, finding 1): and the stored signatures behind the approval verify over these exact terms,
-  // so an approval row nobody signed never reaches Airwallex or the chain either. A restart's resume was checked when it
-  // began. The refusal is recorded, as the execution guard records it.
+  // so an approval row nobody signed never reaches Airwallex or the chain either. The refusal is recorded, as the
+  // execution guard records it. A restart's resume whose payout may be out goes on, to look it up (resumeRefusal).
   if (p.status === "EXECUTING") {
-    const typed = typedResumeRefusal(db, proposalId);
-    if (typed) throw new Error(unsignedRefusal(typed));
-    return;
+    const why = resumeRefusal(db, proposalId);
+    if (!why) return;
+    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: why.slice(0, 400), at: "on a restart, before any outside call", check: "unsigned" }); }).immediate();
+    throw new Error(unsignedRefusal(why));
   }
   // 30 Nov (layer 4): a payment in the CFO's cancel window reaches nothing outside Purser either; a wait, not recorded.
   const waiting = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;

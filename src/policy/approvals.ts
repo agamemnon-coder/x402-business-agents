@@ -28,7 +28,7 @@ import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
-import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, typedResumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
+import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
@@ -725,8 +725,8 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
       if (!approval || approval.decision !== "APPROVED") throw new Error(`${proposalId} has no approval`);
       if (recomputed !== p.terms_sha256 || recomputed !== approval.approved_sha256) throw new Error(`${proposalId}: terms do not match the approved hash ${approval.approved_sha256}`);
       if (resume) {
-        const typed = typedResumeRefusal(db, proposalId);
-        if (typed) throw new Error(unsignedRefusal(typed));
+        const why = resumeRefusal(db, proposalId);
+        if (why) throw new Error(unsignedRefusal(why));
       }
       if (!resume) {
         // 20 Nov (security review, finding 1): the approval row is not enough, since it lives in the same database as the

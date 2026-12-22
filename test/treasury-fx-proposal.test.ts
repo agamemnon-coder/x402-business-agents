@@ -100,6 +100,17 @@ describe("a suggested conversion", () => {
     expect(fx.made.size).toBe(1);
   });
 
+  it("converts nothing when the CFO's passkey is revoked while the quote is asked", async () => {
+    const { db, f, advice } = world();
+    const p = proposeFxConversion(db, advice.suggestions[0]!, f, now);
+    approveSigned(db, p.proposal_id, now);
+    const fx = new FakeFx();
+    const quote = fx.createQuoteAny.bind(fx);
+    fx.createQuoteAny = async (q) => { db.prepare("UPDATE passkeys SET status = 'REVOKED'").run(); return quote(q); };
+    await expect(executeFxConversion(db, fx, p.proposal_id, () => now)).rejects.toThrow(/passkey signature/);
+    expect(fx.made.size).toBe(0);
+  });
+
   it("stops for a new approval when the rate moved past the signed maximum, or the sell currency would fall under its floor", async () => {
     const a = world();
     const p = proposeFxConversion(a.db, a.advice.suggestions[0]!, a.f, now);

@@ -33,7 +33,7 @@ import { recordRationale } from "../payouts/rationale.js";
 import { signedTerms, unsignedRefusal } from "../policy/approvals.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
-import { approvalSignatureRefusal } from "../policy/signedApproval.js";
+import { approvalSignatureRefusal, signerStopped } from "../policy/signedApproval.js";
 import { notaryRefusal } from "../notary/guard.js";
 import { hubGateRefusal } from "../hub/gate.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
@@ -187,7 +187,8 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   if (guard) return stop("guard", guard);
 
   // Every hold the executor checks, then the floor on fresh balances, before anything is written.
-  const holdNow = () => (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms));
+  // And the approval itself (signerStopped): a replacement is a new send, so it needs a key that still stands.
+  const holdNow = () => (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? signerStopped(db, proposalId);
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;

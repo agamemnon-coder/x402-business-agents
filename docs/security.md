@@ -884,15 +884,20 @@ Said here so nobody has to find it out:
   nothing either: it lacks the enrolment seal, whose key the ledger does not hold. It is still the same database:
   whoever writes the file can append audit rows (the chain is unkeyed, and a payment does not compare it with a
   published anchor), change the policy rows that say how many people must sign, write a limit to pay alone under the
-  label of a `/try` company's own default, and mark a payment as already begun so that a restart carries it on. Until
+  label of a `/try` company's own default, together with code's own record of approving a payment within it. Until
   22 December deleting every passkey row also brought back approval by typed hash prefix; that is closed: a typed
-  prefix approves nothing, when it is made and again before money moves (`src/policy/typedApproval.ts`,
-  `test/typed-approval.test.ts`). Whoever also holds the seal key (the runner host) is out of scope.
+  prefix approves nothing, when it is made and again right before every create at Airwallex: a transfer, a conversion,
+  a batch transfer, its items and its submit (`src/policy/typedApproval.ts`, `signerStopped` in
+  `src/policy/signedApproval.ts`, `test/typed-approval.test.ts`). Marking a payment as already begun no longer gets one
+  past the signature either: a restart carries on only an approval that stands, and a payout that may be out is looked
+  up and adopted, never sent (`test/resume-sends-nothing.test.ts`). It still skips what is checked only when a payment
+  begins: its expiry, the audit log's chain and the checkpoint. Whoever also holds the seal key (the runner host) is out of scope.
   Purser Cloud's engine has no seal key yet: its approval keys rest on its Durable Object's storage, which only the
   engine's code writes, and a key with no recorded cooling-off counts as the company's first. What still holds:
   Airwallex's own approval of transfers holds the payout once the company has switched it on (it is optional; the
   attack `database-approval-forged` in `test/zero-trust.test.ts`). With that approval switched off, nothing stops
-  such a payout before it is sent, except a checkpoint key where one is configured.
+  a payout within a limit written that way before it is sent, except a checkpoint key where one is configured, and that
+  only for a payment that is not marked as begun: a restart does not compare the ledger with the checkpoint again.
 - **Four eyes counts passkeys, not people.** It counts passkeys enrolled under two names and cannot know that two
   names are two human beings. A second name can only be added through an enrolment opened and confirmed on the
   runner, and the enrolment is in the audit log; the phone and the relay cannot add one.

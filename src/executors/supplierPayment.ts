@@ -212,8 +212,10 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // execution guard to look up and adopt; if it must send anew, a hit, a close match approved by code or a stale list stops it here.
   // The submit seal first (src/policy/submitSeal.ts, 21 Dec): the terms about to be sent, the ledger's proposal and
   // approval, and the signed payee on file, checked again independently of the execution guard.
+  // The approval itself last (signerStopped): a restart that was let through to look up a payout converts and sends
+  // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
-  const held = sealed ?? holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
+  const held = sealed ?? holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
