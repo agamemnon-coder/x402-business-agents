@@ -618,7 +618,8 @@ describe("a cloud with no engine wired", () => {
           if (key === t.key && r.need === "approve") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           // A supplier contact (X-PLAN-062) is a signed-in owner's with a fresh passkey assertion: the router's step-up gate
           // (cloud/src/stepUp.ts ASSERTION_ROUTES, SESSION_ONLY_ROUTES) refuses a key and a session without one before the engine is asked.
-          if (r.path === "/v1/engine/supplier-contacts") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
+          // So is letting a held payment go (22 Dec), the approver's.
+          if (r.path === "/v1/engine/supplier-contacts" || r.path === "/v1/engine/proposals/{id}/release") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           // Round 7's routes that end a hold refuse a key at the router too (cloud/src/stepUp.ts BOUND_ACTION_ROUTES).
           if (key === t.key && BOUND_ACTION_ROUTES.has(`${r.method} ${r.path}`)) { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           expect(res.status, `${r.method} ${r.path}`).toBe(404);

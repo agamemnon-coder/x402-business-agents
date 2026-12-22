@@ -76,7 +76,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
 | Draft a delegation's terms (a record of who may prepare; never makes a deputy an approver) | `POST /v1/headless/delegations/draft` | no | yes | yes | no | no | no | never |
 | Sign a delegation with one's own passkey | `POST /v1/headless/delegations` | no | yes | yes | no | no | no | never |
-| Release a payment held because its confirmation reached no one (security review, 30 Nov) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | no | never |
+| Release a payment held because its confirmation reached no one, with a fresh passkey check (security review, 30 Nov; 22 Dec) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | no | never |
 | Pay with one's signature (/try) | `POST /v1/engine/proposals/{id}/pay` | no | yes | yes | no | no | no | never |
 | Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | no | never |
 | Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | no | never |

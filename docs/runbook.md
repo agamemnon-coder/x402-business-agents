@@ -455,8 +455,8 @@ channel or a failed delivery is an alarm there too.
 - **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
   With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
   (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
-  capped), then the CFO either releases it signed in (`POST /v1/engine/proposals/{id}/release`) after checking the terms
-  another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
+  capped), then the CFO either releases it signed in, with a fresh passkey check (`POST /v1/engine/proposals/{id}/release`), after
+  checking the terms another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
 - **`audit_checkpoint_reset`**: a company engine's checkpoints started afresh (`first_use` for a new company or a newly
   set secret; `owner_reset` after an anchor set to 0; `anchor_missing` when the D1 anchor was gone while checkpoints were
   stored). Every owner was told (`audit.checkpoint_reset`). A `first_use` right after a company was made is expected; any

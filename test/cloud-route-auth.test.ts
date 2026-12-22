@@ -133,12 +133,15 @@ describe("sensitive settings are step-up routes", () => {
     // assertion and never a key. (What the company did, and its payments file, are session writes without a step-up:
     // SESSION_WRITE_ROUTES.)
     const AP_STEP_UP = new Set(["POST /v1/suppliers/import"]);
+    // 22 Dec: letting a held payment go is the approver's, with a fresh assertion (the page alone may be false).
+    const APPROVER_STEP_UP = new Set(["POST /v1/engine/proposals/{id}/release"]);
     const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);
       expect(needOf(k), k).toBe(table.get(k)!.need);
     }
-    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : "admin");
+    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : APPROVER_STEP_UP.has(k) ? "approve" : "admin");
+    expect(SESSION_ONLY_ROUTES.has("POST /v1/engine/proposals/{id}/release")).toBe(true);
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe("ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up

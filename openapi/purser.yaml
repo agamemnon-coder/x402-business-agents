@@ -6748,7 +6748,7 @@ paths:
       operationId: releaseProposal
       tags:
         - Engine (payments)
-      summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release."
+      summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only, with a fresh passkey check in x-purser-step-up; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held or a channel is still being told. A key cannot release."
       parameters:
         - name: id
           in: path
@@ -6756,9 +6756,11 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - approve
       x-purser-needs: approve
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -8220,7 +8222,7 @@ paths:
       operationId: askPurserCompany
       tags:
         - Company
-      summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 }. Body { question (at most 600 characters), history? } and nothing else. Refused before the model: when the company's owner switched Ask off or the platform's switches are off (503 { code: ask_off, by: company | platform }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts."
+      summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 } when a model answered. Body { question (at most 600 characters), history?, context? (the page it is asked on) } and nothing else. A model is asked only while the platform's switches (claude, ask) and the company's own choice to let Claude read are on; else, and when today's budget is used, Purser's code answers from the same records without any model (200, mode records or docs, ai_generated false). The records an answer needs go to Claude (Anthropic) and to no other model. Refused before that: when the company's owner switched Ask off (503 { code: ask_off, by: company }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts."
       security:
         - bearer:
             - read
@@ -8243,7 +8245,7 @@ paths:
       operationId: getAskSettings
       tags:
         - Company
-      summary: "Whether Ask Purser answers for this company: { live } (the company's own kill switch, set by an owner; true when never set) and { platform } (the platform's switches claude and ask). Never a question or an answer."
+      summary: "Whether Ask Purser answers for this company: { live } (the company's own kill switch, set by an owner; true when never set), { platform } (the platform's switches claude and ask) and { claude } (the company's own choice to let Claude read; off, or not readable: false, and Purser's code answers without a model). Never a question or an answer."
       security:
         - bearer:
             - read
@@ -8526,7 +8528,7 @@ paths:
       operationId: getHome
       tags:
         - Company
-      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
+      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard), blocked (stopped after the decision, by the check in `stopped_by`), running (on its way) or unfinished; a line of a batch stands where its batch does; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
       security:
         - bearer:
             - read
