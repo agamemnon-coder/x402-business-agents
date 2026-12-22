@@ -7,10 +7,15 @@
 // under the company's 'documents' data key, or its own KMS key. It is never in the object, which therefore holds nothing
 // that opens its own files; the object keeps only a fingerprint, so a missing or exchanged row is refused, never replaced
 // by a new key without a word.
-//   - It is asked again after a minute, so a company that takes its KMS key back stops its engine within that; under a
-//     hold-your-own-key setting (hyok) it is asked for every action and forgotten after the last one under way.
+//   - It is asked again after a minute, so a company that takes its KMS key back stops its engine within that. While the
+//     cloud's database does not answer, one of its own KMS key is used for five minutes at most (FILE_KEY_MAX_AGE_MS), then
+//     forgotten. Under a hold-your-own-key setting (hyok) it is asked for every action and forgotten after the last one under way.
 //   - Without a usable key nothing is filed and no encrypted document opens (DocUnopenable): the action fails and says
 //     why. What needs no document (the emergency stop, a rejection, the reports) goes on.
+//   - While the database names a sealing key this cloud does not have (../tenantDek.ts foreignSealingKeys), no key is made
+//     for a company that has none and no older document is encrypted; those are read as they are.
+//   - A key under a sealing key the operator declared lost (PURSER_SEALING_KEYS_LOST) is replaced by a new one, the old
+//     wrapped one kept in the object: what it encrypted does not open, and the same file sent again is filed under the new.
 //   - Without a sealing key at all (OAUTH_TOKEN_KEY): production files nothing; the public demo stores plain, as before.
 //
 // A document: pieces of 1 MiB, each AES-256-GCM with a random nonce under a key derived from the company's and the
@@ -27,21 +32,24 @@ import type { DoStorage } from "../../../src/db/doSql.js";
 import { fromB64, toB64u } from "../crypto.js";
 import { logEvent } from "../log.js";
 import { SealError } from "../sealed.js";
-import { reportUnopenable } from "../sealedFields.js";
+import { fieldKeyring, reportUnopenable } from "../sealedFields.js";
 import { canSealFor, engineFileKeyAad, fileSealTables, unwrapFileKey, wrapFileKey } from "../sealedFiles.js";
 import type { Sql } from "../store.js";
+import { DekLost, foreignSealingKeys } from "../tenantDek.js";
 import { CustomerKeyUnavailable, customerKeyOf } from "../tenantKeys.js";
 import { docChunks, DOC_CHUNK_BYTES } from "./docChunks.js";
 
 /** How long an engine works with the key it fetched before it asks again (./hyok: not at all). */
 export const FILE_KEY_RECHECK_MS = 60_000;
+/** And how long at most with one under the company's own KMS key while the cloud's database does not answer. */
+export const FILE_KEY_MAX_AGE_MS = 5 * 60_000;
 /** Documents, and transcriptions, encrypted at most each time the key is fetched. */
 const RESEAL_DOCS = 3, RESEAL_TEXTS = 50;
 const IV = 12, TAG = 16;
 const DOCS_TABLE = "CREATE TABLE IF NOT EXISTS do_sealed_docs (sha256 TEXT NOT NULL, n INTEGER NOT NULL, pieces INTEGER NOT NULL, bytes INTEGER NOT NULL, iv BLOB NOT NULL, data BLOB NOT NULL, PRIMARY KEY (sha256, n)) WITHOUT ROWID";
 const BAD_TABLE = "CREATE TABLE IF NOT EXISTS do_unopenable (sha256 TEXT PRIMARY KEY, at TEXT NOT NULL) WITHOUT ROWID";
-/** do_state: the key's fingerprint; when no plain document, and no plain transcription, was left; the counts last written to the cloud's database. */
-const FINGERPRINT = "file_key", NO_PLAIN = "docs_plain_refused_at", NO_PLAIN_TEXT = "texts_plain_refused_at", COUNTS = "file_counts";
+/** do_state: the key's fingerprint, and of the one that replaces a lost one; the lost one, wrapped; when no plain document, and no plain transcription, was left; the counts last written to the cloud's database. */
+const FINGERPRINT = "file_key", NEXT_FINGERPRINT = "file_key_next", LOST_KEY = "file_key_lost_", NO_PLAIN = "docs_plain_refused_at", NO_PLAIN_TEXT = "texts_plain_refused_at", COUNTS = "file_counts";
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 export interface EngineFileKeyOptions {
@@ -65,7 +73,9 @@ export interface EngineFiles {
   leave(): Promise<void>;
 }
 
-type Key = { is: "on"; raw: Buffer } | { is: "off" } | { is: "unavailable"; why: string };
+/** wrong: this company's key is missing from the cloud's database, or is not the one its documents were encrypted under. */
+type Key = { is: "on"; raw: Buffer } | { is: "off" } | { is: "unavailable"; why: string; wrong?: boolean };
+class WrongKey extends SealError {}
 
 export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   const { storage, sql, tenantId, state } = o;
@@ -75,19 +85,34 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   db.exec(BAD_TABLE);
   const plain = docChunks(storage);
   let key: Key = { is: "unavailable", why: "the key of this company's documents was not fetched yet" };
-  let asked = 0, under = 0, hyok = false;
+  let asked = 0, under = 0, hyok = false, own = false;
   let asking: Promise<void> | null = null;
   /** What the counts are of has changed since they were written (also true once after each start). */
   let changed = true;
   const told: { sha: string; kind: "sealed.unopenable" | "sealed.downgrade_refused" }[] = [];
 
-  const forget = (next: Key) => { if (key.is === "on") key.raw.fill(0); if (key.is !== next.is) changed = true; key = next; };
+  const forget = (next: Key) => { if (key.is === "on") key.raw.fill(0); if (key.is !== next.is || (next.is === "unavailable" && next.wrong)) changed = true; key = next; };
   const need = (what: string): Buffer => {
     if (key.is === "on") return key.raw;
     throw new DocUnopenable(key.is === "off" ? `${what} is kept encrypted, and this deployment has no key for it (OAUTH_TOKEN_KEY)` : `${what}: ${key.why}`);
   };
 
   // --- The key ----------------------------------------------------------------------------------------------------------
+
+  const printOf = (raw: Uint8Array) => sha256(Buffer.concat([Buffer.from("purser-engine-file-key|"), raw])).slice(0, 32);
+
+  /** The operator declared the sealing key lost under which this one was wrapped: a new key in its place, only where that still stands. */
+  async function replaceLost(was: string, aad: string): Promise<string> {
+    const raw = randomBytes(32), next = toB64u(raw);
+    const wrapped = await wrapFileKey(sql, tenantId, next, aad);
+    const at = now().toISOString();
+    state.set(`${LOST_KEY}${at}`, was);
+    state.set(NEXT_FINGERPRINT, printOf(raw));
+    raw.fill(0);
+    if ((await sql.run("UPDATE engine_file_keys SET wrapped = ?, created_at = ? WHERE tenant_id = ? AND id = 'main' AND wrapped = ?", [wrapped, at, tenantId, was])).changes !== 1) throw new SealError("the key of this company's documents was changed meanwhile; try again");
+    logEvent("error", "engine_file_key_replaced_after_loss", { tenant: tenantId });
+    return next;
+  }
 
   async function fetchKey(): Promise<Key> {
     await fileSealTables(sql);
@@ -96,40 +121,50 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     let wrapped = await read();
     const seen = state.get(FINGERPRINT);
     if (!wrapped) {
-      if (seen) throw new SealError("the key of this company's documents is missing from the cloud's database; its documents do not open until it is restored");
+      if (seen) throw new WrongKey("the key of this company's documents is missing from the cloud's database; its documents do not open until it is restored");
       if (!(await canSealFor(tenantId))) {
-        if (o.production || o.plainRefused) return { is: "unavailable", why: "this cloud keeps companies' documents encrypted, and it has no usable sealing key: set the Worker secret OAUTH_TOKEN_KEY (32 random bytes, base64)" };
+        const sealedElsewhere = await sql.first("SELECT 1 AS x FROM sealed_files WHERE tenant_id = ? LIMIT 1", [tenantId]);
+        if (o.production || o.plainRefused || sealedElsewhere) return { is: "unavailable", why: "this cloud keeps companies' documents encrypted, and it has no usable sealing key: set the Worker secret OAUTH_TOKEN_KEY (32 random bytes, base64)" };
         return { is: "off" };
       }
       await sql.run("INSERT INTO engine_file_keys (tenant_id, id, wrapped, created_at) VALUES (?, 'main', ?, ?) ON CONFLICT(tenant_id, id) DO NOTHING", [tenantId, await wrapFileKey(sql, tenantId, toB64u(randomBytes(32)), aad), now().toISOString()]);
       wrapped = (await read())!;
     }
-    const raw = Buffer.from(fromB64(await unwrapFileKey(sql, tenantId, wrapped, aad)));
-    if (raw.length !== 32) throw new SealError("the key of this company's documents is not 32 bytes");
-    const print = sha256(Buffer.concat([Buffer.from("purser-engine-file-key|"), raw])).slice(0, 32);
-    if (seen && seen !== print) { raw.fill(0); throw new SealError("the key of this company's documents is not the one they were encrypted under; they do not open until it is restored"); }
+    let text: string;
+    try { text = await unwrapFileKey(sql, tenantId, wrapped, aad); } catch (e) {
+      if (!(e instanceof DekLost)) throw e;
+      text = await replaceLost(wrapped, aad);
+    }
+    const raw = Buffer.from(fromB64(text));
+    if (raw.length !== 32) throw new WrongKey("the key of this company's documents is not 32 bytes");
+    const print = printOf(raw);
+    if (seen && seen !== print && state.get(NEXT_FINGERPRINT) === print) { state.set(FINGERPRINT, print); return { is: "on", raw }; }
+    if (seen && seen !== print) { raw.fill(0); throw new WrongKey("the key of this company's documents is not the one they were encrypted under; they do not open until it is restored"); }
     if (!seen) state.set(FINGERPRINT, print);
     return { is: "on", raw };
   }
 
   async function ask(): Promise<void> {
     try {
-      hyok = (await customerKeyOf(tenantId)).mode === "hyok";
+      const mode = (await customerKeyOf(tenantId)).mode;
+      hyok = mode === "hyok"; own = mode !== "platform";
       forget(await fetchKey());
       asked = Date.now();
     } catch (e) {
       const why = e instanceof Error ? e.message.slice(0, 300) : "unknown";
       if (!(e instanceof SealError)) {
-        // The cloud's database did not answer: a key fetched before goes on; with none, the next action asks again.
+        // The cloud's database did not answer: a key fetched before goes on, one under the company's own KMS key only so
+        // long (it may have been taken back meanwhile); with none, the next action asks again.
         logEvent("error", "engine_file_key_not_read", { tenant: tenantId, error: why });
+        if (own && Date.now() - asked >= FILE_KEY_MAX_AGE_MS) forget({ is: "unavailable", why: "the key of this company's documents could not be asked again for five minutes; try again" });
         if (key.is !== "on") key = { is: "unavailable", why: "the key of this company's documents could not be read; try again" };
         return;
       }
-      forget({ is: "unavailable", why });
+      forget({ is: "unavailable", why, wrong: e instanceof WrongKey });
       logEvent("error", "engine_file_key_unavailable", { tenant: tenantId, error: why });
       // Its own KMS key refusing Purser is recorded where that is asked (../tenantKeys.ts).
       if (!(e instanceof CustomerKeyUnavailable)) {
-        await reportUnopenable(sql, { table: "files", column: "engine", tenantId, rowId: "key", keyId: null, what: "the key of the documents this company's engine keeps does not open: no document is filed, shown or paid on until the platform restores it" }, now());
+        await reportUnopenable(sql, { table: "files", column: "engine", tenantId, rowId: "key", keyId: null, kind: "sealed.key_missing", what: "the key of the documents this company's engine keeps is not available: until the platform puts it back no document is filed, none that is encrypted is shown and no new payment is made from one; this says nothing about the documents themselves" }, now());
       }
     }
   }
@@ -277,14 +312,24 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     if (!state.get(NO_PLAIN) && !db.exec("SELECT 1 AS x FROM do_doc_chunks LIMIT 1").toArray().length) state.set(NO_PLAIN, now().toISOString());
   }
 
+  /** Whether an older document or text waits, and may be encrypted: not while this cloud misses a sealing key the database names. */
+  async function mayReseal(): Promise<boolean> {
+    if (key.is !== "on") return false;
+    if (!db.exec("SELECT 1 AS x FROM do_doc_chunks LIMIT 1").toArray().length && state.get(NO_PLAIN_TEXT)) return true;
+    const ring = await fieldKeyring().catch(() => null);
+    const missing = ring ? await foreignSealingKeys(sql, ring) : [];
+    if (missing.length) logEvent("error", "engine_files_wait_for_sealing_key", { tenant: tenantId, missing: missing.join(",") });
+    return !missing.length;
+  }
+
   /** How many documents are encrypted, plain and unopenable, for the portal's Security page: written when it changed. */
   async function count(): Promise<void> {
     if (!changed) return;
     const n = (q: string) => Number(db.exec(q).toArray()[0]!.n);
-    const sealed = n("SELECT COUNT(*) AS n FROM do_sealed_docs WHERE n = 0"), left = n("SELECT COUNT(*) AS n FROM do_doc_chunks WHERE n = 0"), bad = n("SELECT COUNT(*) AS n FROM do_unopenable") + (key.is === "unavailable" ? 1 : 0);
-    const is = `${sealed}|${left}|${bad}`;
+    const sealed = n("SELECT COUNT(*) AS n FROM do_sealed_docs WHERE n = 0"), left = n("SELECT COUNT(*) AS n FROM do_doc_chunks WHERE n = 0"), bad = n("SELECT COUNT(*) AS n FROM do_unopenable"), wrong = key.is === "unavailable" && key.wrong ? 1 : 0;
+    const is = `${sealed}|${left}|${bad}|${wrong}`;
     if (state.get(COUNTS) === is) { changed = false; return; }
-    await sql.run("INSERT INTO file_seal_state (tenant_id, id, engine_encrypted, engine_plain_left, engine_unopenable, engine_checked_at) VALUES (?, 'main', ?, ?, ?, ?) ON CONFLICT(tenant_id, id) DO UPDATE SET engine_encrypted = excluded.engine_encrypted, engine_plain_left = excluded.engine_plain_left, engine_unopenable = excluded.engine_unopenable, engine_checked_at = excluded.engine_checked_at", [tenantId, sealed, left, bad, now().toISOString()]);
+    await sql.run("INSERT INTO file_seal_state (tenant_id, id, engine_encrypted, engine_plain_left, engine_unopenable, engine_key_wrong, engine_checked_at) VALUES (?, 'main', ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, id) DO UPDATE SET engine_encrypted = excluded.engine_encrypted, engine_plain_left = excluded.engine_plain_left, engine_unopenable = excluded.engine_unopenable, engine_key_wrong = excluded.engine_key_wrong, engine_checked_at = excluded.engine_checked_at", [tenantId, sealed, left, bad, wrong, now().toISOString()]);
     state.set(COUNTS, is);
     changed = false;
   }
@@ -293,8 +338,8 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     try {
       for (const t of told.splice(0)) {
         await reportUnopenable(sql, { table: "files", column: "engine", tenantId, rowId: t.sha, keyId: null, kind: t.kind, what: t.kind === "sealed.unopenable"
-          ? "a document this company's engine keeps does not open: it is not used, shown or paid on; the platform restores it, or the same file is sent again"
-          : "a document stands unencrypted where only an encrypted one may: it is refused, not used, shown or paid on; the platform looks at how it came there" }, now());
+          ? "a document this company's engine keeps does not open: it is not shown and no new payment is made from it; the platform restores it, or the same file is sent again"
+          : "a document stands unencrypted where only an encrypted one may: it is not shown and no new payment is made from it; the platform looks at how it came there" }, now());
       }
       await count();
     } catch (e) { logEvent("error", "engine_files_not_counted", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
@@ -305,8 +350,8 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     async enter() {
       under++;
       if (key.is !== "unavailable" && !hyok && Date.now() - asked < FILE_KEY_RECHECK_MS) return;
-      asking ??= ask().then(() => {
-        try { resealSome(); } catch (e) { logEvent("error", "engine_files_reseal_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+      asking ??= ask().then(async () => {
+        try { if (await mayReseal()) resealSome(); } catch (e) { logEvent("error", "engine_files_reseal_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
       }).finally(() => { asking = null; });
       await asking;
     },

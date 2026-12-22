@@ -108,7 +108,7 @@ Each key's crypto-period is in the inventory below. Rotating:
   syncs only"): the way back is to run the current runner, or, if the old one must run, to rotate the relay token as
   above (`wrangler secret put RELAY_TOKEN` with a new value, the same value as `KIT11_RELAY_TOKEN` on the runner): the
   old runner then syncs by bearer under the new token until a runner signs once, which closes the bearer again.
-- **Sealing key** (`OAUTH_TOKEN_KEY`, rotatable since 30 November): never only replaced, or what it sealed no longer opens (each such value is then a `sealed.unopenable` security event of its company and an error line `sealed_value_unopenable`, and is not used; it is never skipped silently). Make a new key (`openssl rand -base64 32`); set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` (it only opens, never seals) and the new one as `OAUTH_TOKEN_KEY`; the daily job seals every value (tokens, webhook secrets, alert targets, chat hooks) again under the new key and logs `sealed_values_resealed` with `left` and `unopenable`; when both are 0, delete `OAUTH_TOKEN_KEY_PREVIOUS`. Since 10 December the key is the KEK of the companies' data keys: the daily job wraps each DEK again under the new key (`rewrapped`; no value is sealed again) and seals again only what is still under the single key before (`v1`, `v2`); `left` counts both DEKs and values still under the previous key.
+- **Sealing key** (`OAUTH_TOKEN_KEY`, rotatable since 30 November; it is already set on both deployments, and without a copy of its value it cannot be rotated: [The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)): never only replaced, or what it sealed no longer opens (each such value is then a `sealed.unopenable` security event of its company and an error line `sealed_value_unopenable`, and is not used; it is never skipped silently). Make a new key (`openssl rand -base64 32`); set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` (it only opens, never seals) and the new one as `OAUTH_TOKEN_KEY`; the daily job seals every value (tokens, webhook secrets, alert targets, chat hooks) again under the new key and logs `sealed_values_resealed` with `left` and `unopenable`; when both are 0, delete `OAUTH_TOKEN_KEY_PREVIOUS`. Since 10 December the key is the KEK of the companies' data keys: the daily job wraps each DEK again under the new key (`rewrapped`; no value is sealed again) and seals again only what is still under the single key before (`v1`, `v2`); `left` counts both DEKs and values still under the previous key.
 - **Pilot seal key** (`PILOT_SEAL_KEY`, site Worker kit11, since 21 December; `worker/src/pilotSeal.ts`): seals the pilot
   desk's sample invoices and optional fields at rest while it is set; unset or shorter than 32 characters, nothing is
   sealed or rewritten and /inbox shows "PILOT_SEAL_KEY is not set". It also seals the Growth desk's four tables with a
@@ -147,20 +147,29 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
 - **Rotation.** Of `OAUTH_TOKEN_KEY`: the data keys are wrapped again, no file changes. Of a company's `documents` data key
   (yearly, or on demand), or its move to its own KMS key: the daily job wraps each file's key again (200 a day per run), no file is
   rewritten, and the retired data key is deleted only when no file names it.
-- **Files from before** are read as they are, and the daily job encrypts them, 15 files or 32 MB a day: the encrypted copy is
-  written beside the plain one, read back, opened and compared, and only then takes its place. An engine encrypts its own as
-  it is used, three a minute at most.
-- **Failing closed.** A file that does not open is not used, shown or paid on: the request answers 409
+- **Files from before** are read as they are, and the daily job encrypts them, 15 files or 32 MB a day, shared among the
+  companies that have some: the encrypted copy is written beside the plain one, read back, opened and compared, and takes
+  its place in one step, only if the plain one is still the file that was read. A file that cannot be read now is left as it
+  is. One run at a time works on a company. An engine encrypts its own as it is used, three a minute at most.
+- **Failing closed.** A file that does not open is not shown and no new payment is made from it: the request answers 409
   (`file_unopenable`), the company gets the security event `sealed.unopenable`, and Settings, Security says so. A received
-  e-mail waits, and is taken again the next day.
+  e-mail waits, and is taken again the next day. The document is read when a payment's terms are made, not again when they
+  are signed: terms made before it stopped opening stand, and the executor pays exactly what the CFO signed
+  (`test/cloud-engine-sealed-docs.test.ts`).
+- **The key away.** Where only the key is missing (the secret unset or another one, or the company's KMS key refusing Purser),
+  files do not open and new ones are refused (`file_key_unavailable`, event `sealed.key_missing`, once a day), and Security says
+  that the key is not available, not that a file is damaged. While the cloud's database does not answer, an engine goes on with
+  a key it fetched under the company's own KMS key for five minutes at most.
+- **The wrong key.** See [The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone).
 - **No downgrade.** A plain file is refused (`file_downgrade`, event `sealed.downgrade_refused`) where the file's row says it was
-  encrypted; for a company with nothing plain left; and for every company with `PURSER_PLAIN_FILES_REFUSED` set to `1`, the
-  anchor outside the database. The owner sets that once every company's `file_seal_state` row has `plain_refused_at` set and
-  `engine_plain_left` 0.
+  encrypted; for a company marked by the daily job, on the second day it finds nothing plain (only the job marks, so an old
+  Worker still running during a deploy loses nothing); and for every company with `PURSER_PLAIN_FILES_REFUSED` set to `1`,
+  the anchor outside the database. The owner sets that once every company's `file_seal_state` row has `plain_refused_at` set
+  and `engine_plain_left` 0.
 - **Without `OAUTH_TOKEN_KEY`**, production (`DEPLOYMENT` is `production`) stores no new file: an upload answers 409 and
-  names the secret, an e-mail is not accepted and its sender's server tries again. It must be set before this version is
-  deployed. The public demo (`purser-try`, made-up data) stores files plain as before, and its Security page says so: a
-  missing secret there should not take the demo down.
+  names the secret, an e-mail is not accepted and its sender's server tries again. It is set on both deployments. A
+  deployment that is not production (the public demo, made-up data) would store files plain as before without it, and its
+  Security page would say so.
 - **Deletion.** The purge (and the demo's sweep) deletes the company's `documents` data keys, every file's wrapped key and
   its engine's first, then the files: a copy that is left anywhere does not open. A company that revokes its own KMS key does the
   same by itself.
@@ -169,6 +178,42 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   engine refuses its own documents until the row of `engine_file_keys` is put back. Keep those three tables when going back.
 - **What it is not.** The Worker opens the files to do its work, so this is not end-to-end encryption; and it does not
   protect against someone who holds both the store and the Worker's secrets.
+- **Open risk: a planted KMS key.** Someone who can write the cloud's database could plant a `tenant_keys` row for a company
+  that names a KMS key of their own: new files' keys would then be wrapped under it (`v3`), and existing ones moved to it by
+  the daily job. They would hold a second way to those files' keys, and could take the company's files away by
+  switching their key off. What limits it today: the setting is written by the code only for an owner after a fresh passkey assertion, with a security event, so a row
+  without that event is a sign of it. It does not stop someone who can write the database: their key's policy can name
+  Purser as a customer's does, and they can write the event too. Not built: that setting signed by the owner's passkey and checked before use, or the
+  allowed KMS accounts anchored outside the database.
+
+### The sealing key: set, and left alone
+
+`OAUTH_TOKEN_KEY` is set on both deployments, `purser-cloud` and `purser-try` (names checked on 22 December, never values).
+**Do not set a new one.** Every company's data keys are wrapped by it, and with them its files, tokens and alert targets.
+
+- **Exchanged by mistake.** The Worker compares the secret with the data keys that are stored: while `tenant_deks` names a
+  sealing key (`kek_id`, a public id) that is neither the current nor the previous one here, no new data key is made, no
+  older file is encrypted, and storing for a company without a data key answers 409 (`sealing_key_unavailable`). So nothing is
+  sealed under the wrong key that would be lost when the right one is put back. It is an alarm, `sealing_key_mismatch`, when it is new and
+  once a day after, and an error line naming the missing key's id. The way out: put the right secret back. The same holds for
+  `PURSER_DEK_PQ_KEY`. With no data key stored at all there is nothing to compare with, and what an older
+  Worker sealed under the single key itself (`v1`, `v2`) is not compared.
+- **Rotated.** Only with the old value at hand: set it as `OAUTH_TOKEN_KEY_PREVIOUS` first, then the new one as
+  `OAUTH_TOKEN_KEY` ([Rotation](#rotation)). Both ids are then known, nothing is refused, and the daily job wraps every data key again. Taken
+  away before `left` is 0, the refusal above starts, and ends when it is set again.
+- **No copy of it offline.** Cloudflare does not show a secret again, so the value cannot be read back, and a rotation as
+  above is not possible. Leave it as it is: never overwrite or delete the secret, never delete the Worker, never recreate it
+  under another name. What would end that state is a version of the Worker that wraps the data keys again under a
+  second secret from inside, where the old one is still readable by the code: proposed, not built.
+- **Lost for good** (overwritten or deleted, and no copy anywhere): an explicit act of the operator, never automatic. First
+  look for a copy: this gives up every file, token and alert target the lost key held. Then set the new
+  `OAUTH_TOKEN_KEY`, and the Worker setting `PURSER_SEALING_KEYS_LOST` to the missing key's id (from the alarm, or
+  `SELECT DISTINCT kek_id FROM tenant_deks`; several with commas). From then on each company gets a new data key on its next stored value,
+  and each engine a new key; what the lost key sealed does not open (`sealed.unopenable`), the same invoice sent again
+  is filed anew, and owners connect accounts and set alert targets again. The lost data keys' rows, and each engine's old wrapped key, are kept: if
+  the key is found, set it as `OAUTH_TOKEN_KEY_PREVIOUS` and the files' keys under it open again (an engine's documents only after its
+  old wrapped key, kept in the object as `file_key_lost_<time>`, is put back by hand). A key this cloud has is never treated
+  as lost. The setting stays set. Tested with made-up keys (`test/cloud-sealing-key-exchanged.test.ts`); never done on a deployment.
 
 ## Compromise
 
@@ -211,6 +256,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_DEK_PQ_KEY_PREVIOUS` | The post-quantum key before a rotation, set only during one: it opens the inner wraps it made; the daily job (`hybridWrapDeks`) wraps every data key again under `PURSER_DEK_PQ_KEY` | Worker secret | maintainer | removed once no data key names it (`tenant_deks_hybrid_wrapped` logs none left) |
 | `PURSER_DEK_CLASSICAL_REFUSED` | Since 12 December: "1" refuses every data key wrapped classically only (`w1`), read or written, for every company: the no-downgrade anchor outside the database (the `tenant_pq_policy` row is defence in depth only). Set once the daily job logs `tenant_deks_hybrid_wrapped` with `classical_left` 0 | Worker setting | maintainer | stays set |
 | `PILOT_SHARE_KEY` | Since 21 December: HMAC key of a trial report's share link in the pilot in 5 minutes (`cloud/src/try/pilotFive.ts`); at least 32 characters, else no report is shared (503) | Worker secret (purser-try) | maintainer | 1 year; at once on suspicion (a new key ends every shared link) |
+| `PURSER_SEALING_KEYS_LOST` | Since 22 December, only after a loss: the public ids of sealing keys the operator declares lost for good, so that new data keys may be made beside what they wrapped ([The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)); no secret | Worker setting | maintainer | stays set |
 | `PURSER_PLAIN_FILES_REFUSED` | Since 22 December: "1" refuses every company file that stands unencrypted, whatever the database says: the no-downgrade anchor outside it ([The company's files](#the-companys-files)). Set once every company's older files are encrypted | Worker setting | maintainer | stays set |
 | Each file's key (`sealed_files`) and each engine's (`engine_file_keys`) | Since 22 December: a random AES-256 key per file, and one per company for its engine's documents, stored only wrapped under the company's `documents` data key or its own KMS key | D1, wrapped | the code | the file's life; wrapped again when the data key is rotated; deleted with the company |
 | Each company's data keys (`tenant_deks`) | One AES-256-GCM key per company and purpose sealing its tokens, fields and, since 22 December, its files' keys (`v4`); 32 random bytes, stored only wrapped by `OAUTH_TOKEN_KEY`, never exported or restored | D1, wrapped | the code (the daily job) | 1 year (`DEK_MAX_AGE_DAYS`), and on demand (`rotateTenantDek`); deleted when retired and unused, and with the company |

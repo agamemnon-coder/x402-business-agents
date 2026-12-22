@@ -466,6 +466,10 @@ channel or a failed delivery is an alarm there too.
   opens with no sealing key this cloud has. Restore `OAUTH_TOKEN_KEY_PREVIOUS` if a rotation dropped it too early
   ("A leaked key, session or admin token", the sealing key); otherwise an owner sets the target, webhook or connection
   again.
+- **`sealing_key_mismatch`** (an `integrity.alarm`, once a day while it stands) or `sealed.key_missing` in a company's events:
+  this cloud's `OAUTH_TOKEN_KEY` (or `PURSER_DEK_PQ_KEY`) is not the one its data was sealed with. Nothing is lost: put the old
+  value back, or set it as `OAUTH_TOKEN_KEY_PREVIOUS` where a rotation forgot it. Do not try other values. Only where it is
+  lost for good: [key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone).
 
 New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
 second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
@@ -519,7 +523,9 @@ existing company: its engine would then be a new, empty object.
 - **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
   at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
   open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
-  `sealed_value_unopenable`, and is not used).
+  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value it
+  cannot be rotated: leave it as it is
+  ([key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone)).
   1. Make a new key: `openssl rand -base64 32`.
   2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
      `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then

@@ -82,15 +82,18 @@ The table above argues the money invariants one by one. The other parts of the c
   exports ([cloud/src/sealedFiles.ts](../cloud/src/sealedFiles.ts)), and the documents and scans' text its engine keeps
   ([cloud/src/engine/fileKey.ts](../cloud/src/engine/fileKey.ts), [src/db/ledgerSeal.ts](../src/db/ledgerSeal.ts)), each
   bound to the company and its place, their keys wrapped under the company's data key or its own KMS key. Another
-  company's file, a moved one, one changed by a byte, or a plain one in an encrypted one's place is refused, never shown
-  or paid on, with a security event. The SHA-256 of a document, the audit chain and `terms_sha256` stay over the plain
+  company's file, a moved one, one changed by a byte, or a plain one in an encrypted one's place is refused: it is not
+  shown and no new payment is made from it, with a security event. (Terms made before a file stopped opening stand: the CFO
+  signs them as they are and the executor pays exactly those.) A sealing key exchanged by mistake makes no new data key and
+  encrypts nothing, so putting the right one back loses no file. The SHA-256 of a document, the audit chain and `terms_sha256` stay over the plain
   bytes. Not end to end: Purser opens the files to do its work; and the searched bookkeeping columns are not encrypted by
   Purser ([what is and is not](privacy/data-inventory.md#a-companys-data-at-rest-in-purser-cloud-what-purser-encrypts),
   [key-management.md](security/key-management.md#the-companys-files);
   [cloud-sealed-files.test.ts](../test/cloud-sealed-files.test.ts),
   [cloud-engine-sealed-docs.test.ts](../test/cloud-engine-sealed-docs.test.ts),
   [cloud-sealed-files-portal.test.ts](../test/cloud-sealed-files-portal.test.ts),
-  [cloud-sealed-files-migration.test.ts](../test/cloud-sealed-files-migration.test.ts)). No run record yet: tests only.
+  [cloud-sealed-files-migration.test.ts](../test/cloud-sealed-files-migration.test.ts),
+  [cloud-sealing-key-exchanged.test.ts](../test/cloud-sealing-key-exchanged.test.ts)). No run record yet: tests only.
 - **Tenant scope, and its one recorded exception (5 December):** every Purser Cloud query carries the tenant id, but
   for the platform's own security log shipping ([cloud/src/logShip.ts](../cloud/src/logShip.ts)): it reads
   `security_log` for all companies, in order, and sends it to the one sink the platform's owner set (`LOG_SINK_URL`), as

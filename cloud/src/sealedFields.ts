@@ -115,16 +115,24 @@ export async function openField(table: SealedTable, tenantId: string, rowId: str
   });
 }
 
+/** What is told of a value or file that is not used: it does not open; it stands plain where only an encrypted one may; or only the key to it is away. */
+export type UnopenableKind = "sealed.unopenable" | "sealed.downgrade_refused" | "sealed.key_missing";
+const TOLD: Record<UnopenableKind, { id: string; log: string }> = {
+  "sealed.unopenable": { id: "unopen", log: "sealed_value_unopenable" },
+  "sealed.downgrade_refused": { id: "downgrade", log: "sealed_downgrade_refused" },
+  "sealed.key_missing": { id: "nokey", log: "sealed_key_missing" },
+};
+
 /**
  * A sealed value that opens with no key this cloud has: a security event of its company (one per value and day; its
  * owners see it in Settings, Security) and an error in the log. Never the value. Never throws. A file too, with words of
  * its own (./sealedFiles.ts), also one refused because it stands plain where only an encrypted one may.
  */
-export async function reportUnopenable(sql: Sql, what: { table: string; column: string; tenantId: string; rowId: string; keyId: string | null; kind?: "sealed.unopenable" | "sealed.downgrade_refused"; what?: string }, now: Date = new Date()): Promise<void> {
+export async function reportUnopenable(sql: Sql, what: { table: string; column: string; tenantId: string; rowId: string; keyId: string | null; kind?: UnopenableKind; what?: string }, now: Date = new Date()): Promise<void> {
   const day = now.toISOString().slice(0, 10);
   const kind = what.kind ?? "sealed.unopenable";
-  const id = `se_${kind === "sealed.unopenable" ? "unopen" : "downgrade"}_${what.table}_${what.column}_${what.rowId}_${day}`.replace(/[^A-Za-z0-9_]/g, "x").slice(0, 120);
-  logEvent("error", kind === "sealed.unopenable" ? "sealed_value_unopenable" : "sealed_downgrade_refused", { tenant: what.tenantId, table: what.table, column: what.column, row: what.rowId, key_id: what.keyId });
+  const id = `se_${TOLD[kind].id}_${what.table}_${what.column}_${what.rowId}_${day}`.replace(/[^A-Za-z0-9_]/g, "x").slice(0, 120);
+  logEvent("error", TOLD[kind].log, { tenant: what.tenantId, table: what.table, column: what.column, row: what.rowId, key_id: what.keyId });
   try {
     await sql.run("INSERT OR IGNORE INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)",
       [what.tenantId, id, now.toISOString(), kind, "purser", JSON.stringify({ table: what.table, column: what.column, row: what.rowId, sealed_with: what.keyId ?? "unknown",

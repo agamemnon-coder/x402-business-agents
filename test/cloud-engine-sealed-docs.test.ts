@@ -18,12 +18,13 @@ import { docChunks } from "../cloud/src/engine/docChunks.js";
 import { engineFiles, withEngineFiles } from "../cloud/src/engine/fileKey.js";
 import { useFieldKey } from "../cloud/src/sealedFields.js";
 import { shredFileKeys } from "../cloud/src/sealedFiles.js";
-import { d1Sql, type D1Like } from "../cloud/src/store.js";
-import { useTenantKeys } from "../cloud/src/tenantKeys.js";
+import { d1Sql, type D1Like, type Sql } from "../cloud/src/store.js";
+import { setCustomerKey, useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { auditKeyAad, DocUnopenable, LEDGER_SEALED, openLedgerText, readTranscription, sealLedgerText, transcriptionAad, useLedgerSeal } from "../src/db/ledgerSeal.js";
 import { openDb } from "../src/db/open.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
+import { fakeAwsKms, fakeSymmetricKey, testCredentials } from "./fakes/kms.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
 import { seedCleanSanctionsListSync } from "./support/sanctionsCloud.js";
@@ -165,6 +166,28 @@ describe("a document that does not open is never paid on", { timeout: 60_000 }, 
     });
   }
 
+  // What "no new payment is made from it" means, and what it does not (the Security page's words, docs/assurance.md): the
+  // file is read when the terms are made. Terms made before it broke stand: they are what the CFO sees and signs, and the
+  // executor pays exactly those. (That no new proposal is made from it: the tests above.)
+  it("broken after its payment was proposed and before the CFO signs: the terms already made can be signed and are paid once, as signed", async () => {
+    const w = world();
+    const { api, id, sha: s } = await filed(w);
+    const phone = await enrolled(api);
+    const p = await api.propose(id);
+    if (!p.ok) throw new Error(p.reason);
+    const terms = (await api.terms(p.proposal.id))!.terms as unknown as Record<string, unknown>;
+    spoil[0]![1](w, s);
+    const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
+    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true })).toMatchObject({ status: "approved" });
+    expect(await api.paySigned(p.proposal.id, { ...terms, amount: "1850.01" }, credential)).not.toMatchObject({ outcome: "paid" });
+    expect(await api.paySigned(p.proposal.id, terms, credential)).toMatchObject({ outcome: "paid" });
+    const payouts = () => w.object.prepare("SELECT request_id, amount FROM transfers").all() as { amount: string }[];
+    const paid = payouts();
+    expect(paid.map((x) => Number(x.amount))).toEqual([1850]);
+    await api.paySigned(p.proposal.id, terms, credential);
+    expect(payouts()).toEqual(paid);
+  });
+
   it("the same file sent again puts it right", async () => {
     const w = world();
     const { api, id, bytes, sha: s } = await filed(w);
@@ -187,10 +210,14 @@ describe("a document that does not open is never paid on", { timeout: 60_000 }, 
       expect(await api.emergencyStop(true, "CFO", "u_cfo")).toMatchObject({ ok: true });
       expect(await api.status()).toMatchObject({ mode: "test_money" });
     };
+    const said = () => w.cloud.prepare("SELECT engine_unopenable AS bad, engine_key_wrong AS wrong FROM file_seal_state WHERE tenant_id = ?").get(TENANT);
     await tryIt(w.env({ OAUTH_TOKEN_KEY: KEY_B }));
     await tryIt(w.env({ OAUTH_TOKEN_KEY: "" }));
+    // Only a key away: no document is called unopenable.
+    expect(said()).toEqual({ bad: 0, wrong: 0 });
     w.cloud.prepare("DELETE FROM engine_file_keys").run();
     await tryIt(w.env());
+    expect(said()).toEqual({ bad: 0, wrong: 1 });
     expect(w.cloud.prepare("SELECT COUNT(*) AS n FROM engine_file_keys").get()).toEqual({ n: 0 });
     // Another key in its place (made for this company by whoever can write the database): refused by its fingerprint.
     const { wrapFileKey, engineFileKeyAad } = await import("../cloud/src/sealedFiles.js");
@@ -201,7 +228,8 @@ describe("a document that does not open is never paid on", { timeout: 60_000 }, 
     const { api } = await openHost(w.ctx, w.env(), TENANT);
     expect(sha(bytes)).toBeTruthy();
     expect(await openAsStored(w.storage, d1Sql(d1(w.cloud)), TENANT, sha(bytes))).toEqual(Buffer.from(bytes));
-    expect(events(w).length).toBeGreaterThan(0);
+    expect(new Set(events(w).map((e) => e.kind))).toEqual(new Set(["sealed.key_missing"]));
+    for (const e of events(w)) expect(e.detail_json).not.toContain("paid on");
     expect(await api.invoice(id)).toMatchObject({ id });
   });
 
@@ -321,6 +349,32 @@ describe("the engine's document store", () => {
     const later = part({ w }).files;
     await later.enter();
     expect(() => later.docs.get(p)).toThrow(DocUnopenable);
+  });
+
+  it("a company's own KMS key, fetched before the cloud's database stopped answering, is used for five minutes at most", async () => {
+    const ARN = "arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+    const credentials = testCredentials();
+    const kms = fakeAwsKms({ region: "eu-central-1", credentials, now: () => new Date() });
+    kms.symmetric.set(ARN, { ...fakeSymmetricKey(), tenant: TENANT });
+    const run = async (own: boolean) => {
+      const made = part();
+      let down = false;
+      const real = made.sql, ask = <T,>(f: () => Promise<T>) => (down ? Promise.reject(new Error("D1 timed out")) : f());
+      const sql: Sql = { all: (q, x) => ask(() => real.all(q, x)), first: (q, x) => ask(() => real.first(q, x)), run: (q, x) => ask(() => real.run(q, x)), batch: (x) => ask(() => real.batch(x)), exec: (x) => ask(() => real.exec(x)) };
+      useTenantKeys(sql, { aws: { credentials: async () => credentials }, fetch: kms.fetch, now: () => new Date() });
+      if (own) await setCustomerKey(sql, TENANT, { mode: "byok", provider: "aws-kms", key: ARN }, "u_owner", new Date(), async () => ({ moved: 0, left: 0, unopenable: 0 }));
+      const files = engineFiles({ storage: made.w.storage, sql, tenantId: TENANT, state: made.state });
+      await files.enter();
+      const b = Buffer.from("an invoice"), path = files.docs.put(sha(b), b);
+      await files.leave();
+      down = true;
+      const reads = async (minutes: number) => { vi.setSystemTime(new Date(Date.now() + minutes * 60_000)); await files.enter(); try { return files.docs.get(path).equals(b); } catch (e) { expect(e).toBeInstanceOf(DocUnopenable); return false; } finally { await files.leave(); } };
+      const out = [await reads(2), await reads(4), await reads(1)];
+      down = false;
+      return [...out, await reads(1)];
+    };
+    expect(await run(true)).toEqual([true, false, false, true]);
+    expect(await run(false)).toEqual([true, true, true, true]);
   });
 
   it("the emergency stop, the events and the wipe never wait for the key", async () => {

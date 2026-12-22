@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![393 tables, each once, by protection level](https://img.shields.io/badge/tables-393_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 223 tables](https://img.shields.io/badge/Restricted-223_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 136 tables](https://img.shields.io/badge/Internal-136_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![394 tables, each once, by protection level](https://img.shields.io/badge/tables-394_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 223 tables](https://img.shields.io/badge/Restricted-223_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 137 tables](https://img.shields.io/badge/Internal-137_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 223
-  "Internal" : 136
+  "Internal" : 137
   "Secret" : 34
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 393 tables, each named once; Restricted 223, Internal 136, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 394 tables, each named once; Restricted 223, Internal 137, Secret 34; none Public.</sub>
 
 ### Secret
 
@@ -153,7 +153,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `tenant_keys` | Restricted | none | Since 4 December: which customer-held key (BYOK/HYOK) protects a company's secrets: the KMS key's ARN or resource name, never key material, when it was enabled and checked, and its last error (cloud/migrations/0019_tenant_keys.sql); D1 (cloud) |
 | `tenant_deks`, `tenant_deks_0045` | Secret | `wrapped` | Since 10 December (P04-003, ASVS V6.4.2): each company's own data encryption keys, one per purpose (its OAuth tokens; its webhook secret, alert targets, chat hooks and evidence sink credential; since 22 December its files' keys; `_0045` is that table while migration 0045 builds it again) and version, 32 random bytes kept only wrapped (AES-256-GCM) under a subkey of the Worker secret OAUTH_TOKEN_KEY, the key encryption key, with the id of the secret that wrapped it; never exported or restored, deleted when retired and unused and when the company is purged (cloud/src/tenantDek.ts, cloud/migrations/0024_tenant_deks.sql); D1 (cloud) |
 | `sealed_files`, `engine_file_keys` | Secret | `wrapped` | Since 22 December: the keys a company's files are encrypted with at rest: one per file (its object key, id and size; an archive's object key spells a supplier's name) and one for the documents its engine keeps, each kept only wrapped under the company's own data key or its KMS key; never exported or restored, deleted before the files when the company is purged (cloud/src/sealedFiles.ts, cloud/src/engine/fileKey.ts, cloud/migrations/0045_sealed_files.sql); D1 (cloud) |
-| `file_seal_state` | Internal |  | Since 22 December: per company, how many of its files are encrypted, still plain or do not open, and from when a plain one is refused; counts and times only, purged with the company; D1 (cloud) |
+| `security_findings` | Internal |  | Standing integrity findings: company id, kind, a SHA-256 of the details that name it, when first and last seen, how often; purged with the company; D1 (cloud) |
+| `file_seal_state` | Internal |  | Since 22 December: per company, how many of its files are encrypted, still plain or do not open, from when a plain one is refused, and which run of the daily job is at work on it; counts and times only, purged with the company; D1 (cloud) |
 | `do_sealed_docs` | Restricted | `data` | Since 22 December: the documents a company's engine keeps, encrypted in pieces of 1 MiB under the company's file key, which is not in the object; under their SHA-256 (cloud/src/engine/fileKey.ts); Durable Object |
 | `do_unopenable` | Internal |  | Since 22 December: the SHA-256 of a document the engine kept that did not open, until it does; Durable Object |
 | `tenant_pq_policy` | Internal |  | Since 12 December (docs/security/post-quantum.md): one row per company once none of its data keys is wrapped classically only any more (when, and what marked it); from then on a classical-only wrapping of its data key is refused (no downgrade). No key material; never removed while the company lives, purged with it; D1 (cloud) |

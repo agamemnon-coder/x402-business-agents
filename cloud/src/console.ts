@@ -1851,7 +1851,7 @@ async function securityCard(){
   const fr=r.files;
   if(fr){const line=el('p','',t(fr.state==='partly'&&fr.waiting===null?'cs.fe.partly_uncounted':'cs.fe.'+fr.state,{n:fr.state==='partly'?fr.waiting:fr.unopenable}));line.id='files-at-rest';line.dataset.state=fr.state;
     const lines=[line];if(fr.state==='encrypted'||fr.state==='partly')lines.push(el('p','sub',t('cs.fe.note')));
-    if(fr.state==='unopenable')line.className='note-bad';kids.push(...lines)}
+    if(fr.state==='unopenable'||fr.state==='key_missing')line.className='note-bad';kids.push(...lines)}
   // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
   if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the

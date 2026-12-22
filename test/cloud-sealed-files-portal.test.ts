@@ -8,7 +8,7 @@ import type { EngineApi } from "../cloud/src/engine/api.js";
 import { fileMail, MAIL_ATTEMPTS } from "../cloud/src/edge/inbox.js";
 import { purgeExpired } from "../cloud/src/privacy.js";
 import { useFieldKey } from "../cloud/src/sealedFields.js";
-import { asSealedFiles, FileUnopenable } from "../cloud/src/sealedFiles.js";
+import { asSealedFiles, FileUnopenable, sealedFiles } from "../cloud/src/sealedFiles.js";
 import { filesAtRest } from "../cloud/src/sealedFilesView.js";
 import { CustomerKeyDowngrade, CustomerKeyUnavailable, useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { MESSAGES } from "../src/ui/i18n.js";
@@ -67,45 +67,107 @@ describe("under the company's own KMS key", () => {
 });
 
 describe("what the Security page is told", () => {
-  it("none, then encrypted; with older files how many wait; a file that did not open; no sealing key", async () => {
-    expect(await files()).toEqual({ state: "none", waiting: null, unopenable: 0 });
+  const KEY = Buffer.alloc(32, 41).toString("base64"), WRONG = Buffer.alloc(32, 42).toString("base64");
+  const at = (id = other.id, engine = false) => filesAtRest(c.env.sql, c.env.blobs, id, { engine, now: c.clock.now });
+  const engineSays = (id: string, sealed: number, left: number, bad = 0, wrong = 0) => c.env.sql.run("INSERT INTO file_seal_state (tenant_id, id, engine_encrypted, engine_plain_left, engine_unopenable, engine_key_wrong) VALUES (?, 'main', ?, ?, ?, ?) ON CONFLICT(tenant_id, id) DO UPDATE SET engine_encrypted = excluded.engine_encrypted, engine_plain_left = excluded.engine_plain_left, engine_unopenable = excluded.engine_unopenable, engine_key_wrong = excluded.engine_key_wrong", [id, sealed, left, bad, wrong]);
+
+  it("none only where there is no file; encrypted once one is stored", async () => {
+    expect(await files()).toEqual({ state: "none", waiting: 0, unopenable: 0 });
     await c.env.blobs.put(docKey(t.id, INVOICE), INVOICE);
     expect(await files()).toEqual({ state: "encrypted", waiting: 0, unopenable: 0 });
-    // A company with files from before this: the state as it was.
+  });
+
+  it("plain files the daily job has not seen yet are counted, never \"no invoice files yet\"", async () => {
     useFieldKey(null);
     await c.env.blobs.put(docKey(other.id, INVOICE), INVOICE);
     await c.env.blobs.put(docKey(other.id, Buffer.from("two")), Buffer.from("two"));
-    const at = (engine = false) => filesAtRest(c.env.sql, other.id, { engine, now: c.clock.now });
-    expect(await at()).toEqual({ state: "off", waiting: null, unopenable: 0 });
-    useFieldKey(Buffer.alloc(32, 41).toString("base64"));
+    expect(await at()).toEqual({ state: "off", waiting: 2, unopenable: 0 });
+    useFieldKey(KEY);
+    await c.env.sql.run("DELETE FROM file_seal_state WHERE tenant_id = ?", [other.id]);
+    expect(await at()).toEqual({ state: "partly", waiting: 2, unopenable: 0 });
     const job = asSealedFiles(c.env.blobs)!;
     await job.seal({ files: 1 });
     expect(await at()).toEqual({ state: "partly", waiting: 1, unopenable: 0 });
     await job.seal();
     expect(await at()).toEqual({ state: "encrypted", waiting: 0, unopenable: 0 });
-    // With an engine that has not said how its own stand, it is not claimed.
-    expect(await at(true)).toEqual({ state: "partly", waiting: null, unopenable: 0 });
-    // The first company's key row lost: told, and "encrypted" is not said.
+  });
+
+  it("an engine that has not said how its own stand: not counted yet, and never that older ones are being encrypted", async () => {
+    expect(await at(other.id, true)).toEqual({ state: "partly", waiting: null, unopenable: 0 });
+    for (const words of [MESSAGES.en, MESSAGES.nl]) expect(words["cs.fe.partly_uncounted"]).not.toMatch(/being encrypted|worden nog versleuteld/i);
+    await engineSays(other.id, 0, 0);
+    expect(await at(other.id, true)).toEqual({ state: "none", waiting: 0, unopenable: 0 });
+    await engineSays(other.id, 3, 2);
+    expect(await at(other.id, true)).toEqual({ state: "partly", waiting: 2, unopenable: 0 });
+    await engineSays(other.id, 5, 0);
+    expect(await at(other.id, true)).toEqual({ state: "encrypted", waiting: 0, unopenable: 0 });
+  });
+
+  it("only the key missing: that is said, no file is called unopenable, and once it is back so is \"encrypted\"", async () => {
+    await c.env.blobs.put(docKey(t.id, INVOICE), INVOICE);
+    for (const k of [null, WRONG]) {
+      useFieldKey(k);
+      await expect(c.env.blobs.get(docKey(t.id, INVOICE))).rejects.toMatchObject({ code: "file_key_unavailable" });
+      expect(await files()).toEqual({ state: "key_missing", waiting: 0, unopenable: 0 });
+      await asSealedFiles(c.env.blobs)!.seal();
+    }
+    // Another company, with no encrypted file: under the wrong key its new ones are refused too.
+    expect(await at()).toMatchObject({ state: "key_missing" });
+    useFieldKey(KEY);
+    expect(await files()).toEqual({ state: "encrypted", waiting: 0, unopenable: 0 });
+    const kinds = (await c.env.sql.all<{ kind: string }>("SELECT kind FROM security_events WHERE tenant_id = ? AND kind LIKE 'sealed.%'", [t.id])).map((e) => e.kind);
+    expect(new Set(kinds)).toEqual(new Set(["sealed.key_missing"]));
+    // The engine's own key exchanged or its row lost: it says so itself.
+    await engineSays(t.id, 1, 0, 0, 1);
+    expect(await at(t.id, true)).toMatchObject({ state: "key_missing", unopenable: 0 });
+  });
+
+  it("production without the sealing key takes no new file: the key is missing, not \"not encrypted here\"", async () => {
+    useFieldKey(null);
+    const prod = sealedFiles({ ...c.env.blobs, swap: async () => false }, c.env.sql, { production: true, now: () => c.clock.now });
+    expect(await filesAtRest(c.env.sql, prod, other.id, { engine: false, now: c.clock.now })).toMatchObject({ state: "key_missing" });
+    expect(await at()).toMatchObject({ state: "off" });
+  });
+
+  it("its own KMS key refusing Purser: the key is missing", async () => {
+    await c.env.blobs.put(docKey(t.id, INVOICE), INVOICE);
+    expect((await setKey("hyok")).status).toBe(200);
+    expect(await files()).toMatchObject({ state: "encrypted" });
+    key.state = "Disabled";
+    expect(await files()).toMatchObject({ state: "key_missing", unopenable: 0 });
+    key.state = "Enabled";
+    expect(await files()).toMatchObject({ state: "encrypted" });
+  });
+
+  it("a file that really does not open is unopenable", async () => {
+    await c.env.blobs.put(docKey(t.id, INVOICE), INVOICE);
     await c.env.sql.run("DELETE FROM sealed_files WHERE tenant_id = ?", [t.id]);
     await expect(c.env.blobs.get(docKey(t.id, INVOICE))).rejects.toBeInstanceOf(FileUnopenable);
-    expect(await files()).toEqual({ state: "unopenable", waiting: 0, unopenable: 1 });
-    // Encrypted files and no key at all any more.
-    useFieldKey(null);
-    expect(await at()).toMatchObject({ state: "unopenable" });
+    expect(await files()).toMatchObject({ state: "unopenable", unopenable: 1 });
   });
 
   it("the page's words: the company's own key, in both languages, never that Purser cannot read them, and that it is not end to end", () => {
     expect(MESSAGES.en["cs.fe.encrypted"]).toBe("Invoice files are encrypted with your company's own key.");
+    // Said of the file, not of the invoice: terms made from it before it broke can still be signed (cloud-engine-sealed-docs).
+    expect(MESSAGES.en["cs.fe.unopenable"]).toContain("No new payment is made from them");
+    expect(MESSAGES.nl["cs.fe.unopenable"]).toContain("geen nieuwe betaling");
     expect(MESSAGES.en["cs.fe.note"]).toContain("not end-to-end encryption");
-    for (const state of ["encrypted", "partly", "partly_uncounted", "none", "off", "unopenable", "note"] as const) for (const words of [MESSAGES.en, MESSAGES.nl]) {
+    for (const state of ["encrypted", "partly", "partly_uncounted", "none", "off", "unopenable", "key_missing", "note"] as const) for (const words of [MESSAGES.en, MESSAGES.nl]) {
       expect(words[`cs.fe.${state}`], state).toBeTruthy();
-      expect(words[`cs.fe.${state}`]).not.toMatch(/cannot (?:read|see)|kan (?:ze )?niet lezen|SHA/i);
+      expect(words[`cs.fe.${state}`]).not.toMatch(/cannot (?:read|see)|kan (?:ze )?niet lezen|SHA|paid on|of betaald/i);
     }
     expect(consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" })).toContain("files-at-rest");
   });
 });
 
 describe("what a caller hears, and what is not lost", () => {
+  it("a file refused because this cloud's sealing key is not the one its data knows: 409 with a code, nothing stored", async () => {
+    await c.env.blobs.put(docKey(other.id, INVOICE), INVOICE);
+    useFieldKey(Buffer.alloc(32, 43).toString("base64"));
+    const r = await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: "ap@northwind.example.com" } });
+    expect([r.status, r.json.code]).toEqual([409, "sealing_key_unavailable"]);
+  });
+
   it("an invoice's document that does not open answers 409 file_unopenable, never its bytes and never \"not found\"", async () => {
     await c.env.sql.run("INSERT INTO documents (tenant_id, sha256, filename, mime, size, blob_key, received_at) VALUES (?, ?, 'i.pdf', 'application/pdf', ?, ?, '2026-11-08')", [t.id, sha(INVOICE), INVOICE.length, docKey(t.id, INVOICE)]);
     await c.env.blobs.put(docKey(t.id, INVOICE), INVOICE);

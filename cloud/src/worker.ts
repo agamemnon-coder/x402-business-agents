@@ -193,6 +193,7 @@ export interface Bindings {
    * classical_left 0.
    */
   PURSER_DEK_CLASSICAL_REFUSED?: string;
+  PURSER_SEALING_KEYS_LOST?: string;
   /** During a rotation of PURSER_CLOUD_CHECKPOINT_KEY: the one before it, whose composite keys still verify (./pqSigning.ts). */
   PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string;
   /**
@@ -528,7 +529,7 @@ export default {
     // current now (./sealedFiles.ts). The engines encrypt their own as they are opened (./engine/fileKey.ts).
     await edge("files_seal_failed", async () => {
       const r = await asSealedFiles(env.blobs)!.seal();
-      logEvent(r.unopenable ? "error" : "info", "files_encrypted", { ...r });
+      logEvent(r.unopenable || r.blocked ? "error" : "info", "files_encrypted", { ...r });
     });
     // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
     await edge("security_checkpoints_failed", async () => {

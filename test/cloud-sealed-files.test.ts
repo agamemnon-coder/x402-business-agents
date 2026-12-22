@@ -19,10 +19,11 @@ import { SCHEMA } from "../cloud/src/schema.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { FieldKeyMissing, resealAll, useFieldKey } from "../cloud/src/sealedFields.js";
 import { asSealedFiles, fileKeyAad, FileDowngrade, FileUnopenable, isSealedFile, sealedFiles, SEGMENT, shredFileKeys, wrapFileKey, type SealedFiles, type SealedFilesOptions } from "../cloud/src/sealedFiles.js";
-import type { Blobs, Sql } from "../cloud/src/store.js";
+import { r2Blobs, type Blobs, type R2Like, type Sql } from "../cloud/src/store.js";
 import { rotateTenantDek } from "../cloud/src/tenantDek.js";
 import { fieldKeyring } from "../cloud/src/sealedFields.js";
 import { useTenantKeys } from "../cloud/src/tenantKeys.js";
+import { memBlobs } from "./support/memBlobs.js";
 
 const KEY_A = Buffer.alloc(32, 21).toString("base64");
 const KEY_B = Buffer.alloc(32, 22).toString("base64");
@@ -31,23 +32,7 @@ const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("h
 const bytes = (s: string) => new TextEncoder().encode(s);
 const INVOICE = bytes("%PDF-1.7 Bergtex Textil GmbH, invoice BTX-2026-21, EUR 1,850.00");
 
-/** A store in memory that hands out copies, and can be told to fail at the nth write or delete from now. */
-function mem() {
-  const kept = new Map<string, Uint8Array>();
-  const log: string[] = [];
-  let dieIn = -1;
-  const step = (what: string) => { if (dieIn === 0) { dieIn = -1; throw new Error("the Worker died here"); } if (dieIn > 0) dieIn--; log.push(what); };
-  const store: Blobs = {
-    put: async (k, b) => { step(`put ${k}`); kept.set(k, b.slice()); },
-    get: async (k) => kept.get(k)?.slice() ?? null,
-    delete: async (k) => { step(`delete ${k}`); kept.delete(k); },
-    list: async (p) => [...kept.keys()].filter((k) => k.startsWith(p)).sort(),
-    has: async (k) => kept.has(k),
-  };
-  return { store, kept, log, dieIn: (n: number) => { dieIn = n; } };
-}
-
-let sql: Sql & { close(): void }, m: ReturnType<typeof mem>, files: SealedFiles, now: Date;
+let sql: Sql & { close(): void }, m: ReturnType<typeof memBlobs>, files: SealedFiles, now: Date;
 const open = (o: SealedFilesOptions = {}) => sealedFiles(m.store, sql, { now: () => now, ...o });
 beforeEach(async () => {
   useFieldKey(KEY_A);
@@ -56,7 +41,7 @@ beforeEach(async () => {
   useTenantKeys(sql);
   for (const [i, t] of [A, B].entries()) await sql.run("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, ?, 'en', '2026-12-01')", [t, `company-${i}`, `Company ${i}`]);
   now = new Date("2026-12-22T09:00:00Z");
-  m = mem();
+  m = memBlobs();
   files = open();
 });
 afterEach(() => { useFieldKey(undefined); useTenantKeys(null); sql.close(); });
@@ -178,10 +163,12 @@ describe("a file is stored encrypted, and opens only as itself", () => {
     const key = doc(A, INVOICE);
     await files.put(key, INVOICE);
     const [r] = await rows(A);
+    // Only the sealing key away: the file is whole, and that is what is told, not that it is damaged.
     useFieldKey(KEY_B);
-    await refused(key);
+    await refused(key, "sealed.key_missing");
     useFieldKey(null);
-    await refused(key);
+    await refused(key, "sealed.key_missing");
+    expect((await events(A)).map((e) => e.kind)).toEqual(["sealed.key_missing"]);
     useFieldKey(KEY_A);
     expect(await files.get(key)).toEqual(INVOICE);
     await sql.run("UPDATE sealed_files SET wrapped = ?", [`${r!.wrapped.slice(0, -2)}${r!.wrapped.endsWith("AA") ? "BB" : "AA"}`]);
@@ -204,7 +191,8 @@ describe("a file is stored encrypted, and opens only as itself", () => {
     await refused(key);
     const all = await events(A);
     expect(all).toHaveLength(1);
-    expect(JSON.parse(all[0]!.detail_json)).toMatchObject({ table: "files", column: "docs", row: sha(INVOICE), what: expect.stringContaining("not used, shown or paid on") });
+    expect(JSON.parse(all[0]!.detail_json)).toMatchObject({ table: "files", column: "docs", row: sha(INVOICE), what: expect.stringContaining("no new payment is made from it") });
+    expect(all[0]!.detail_json).not.toContain("paid on");
   });
 
   it("a key that is no well-formed company's place is refused; the store's own objects pass as they are", async () => {
@@ -227,9 +215,13 @@ describe("a file is stored encrypted, and opens only as itself", () => {
   });
 });
 
+/** The daily job on two days with nothing plain to find: every company is refused a plain file from then on. */
+async function marked() { await files.seal(); now = new Date(now.getTime() + 86_400_000); await files.seal(); }
+
 describe("no downgrade: a plain file never takes an encrypted one's place unnoticed", () => {
-  it("a company whose first file was encrypted is refused every plain one", async () => {
+  it("a company marked by the daily job is refused every plain one", async () => {
     await files.put(doc(A, INVOICE), INVOICE);
+    await marked();
     m.kept.set(doc(A, INVOICE), INVOICE);
     await refused(doc(A, INVOICE), "sealed.downgrade_refused", files, FileDowngrade);
     const other = doc(A, bytes("planted"));
@@ -246,6 +238,33 @@ describe("no downgrade: a plain file never takes an encrypted one's place unnoti
     expect(new TextDecoder().decode((await files.get(old!))!)).toBe("an older invoice");
     m.kept.set(doc(A, INVOICE), INVOICE);
     await refused(doc(A, INVOICE), "sealed.downgrade_refused", files, FileDowngrade);
+  });
+
+  it("only the daily job makes that mark, on the second day it finds nothing plain: an old Worker still running during a deploy loses nothing", async () => {
+    await files.put(doc(A, INVOICE), INVOICE);
+    const refusedFrom = async () => (await sql.first<{ at: string | null }>("SELECT plain_refused_at AS at FROM file_seal_state WHERE tenant_id = ?", [A]))?.at ?? null;
+    expect(await refusedFrom()).toBeNull();
+    // The old Worker stores a file as it always did, before and after a run of the job.
+    const [first] = before(A, ["stored by the old Worker"]);
+    expect(await files.get(first!)).toEqual(bytes("stored by the old Worker"));
+    expect(await files.seal()).toMatchObject({ sealed: 1, marked: 0 });
+    const [second] = before(A, ["and another"]);
+    expect(await files.get(second!)).toEqual(bytes("and another"));
+    now = new Date(now.getTime() + 60_000);
+    expect(await files.seal()).toMatchObject({ sealed: 1, marked: 0 });
+    // Run again within the day, nothing plain: still not marked. A day later: marked.
+    now = new Date(now.getTime() + 60_000);
+    expect(await files.seal()).toMatchObject({ sealed: 0, marked: 0 });
+    expect(await refusedFrom()).toBeNull();
+    now = new Date(now.getTime() + 86_400_000);
+    expect(await files.seal()).toMatchObject({ sealed: 0, marked: 1 });
+    expect(await refusedFrom()).toBe(now.toISOString());
+  });
+
+  it("a plain file whose bytes are not those its name says is not returned", async () => {
+    const [old] = before(A, ["an older invoice"]);
+    m.kept.set(old!, bytes("another account"));
+    await refused(old!);
   });
 
   it("with PURSER_PLAIN_FILES_REFUSED no plain file is read, whatever the database says", async () => {
@@ -278,8 +297,8 @@ describe("without the sealing key", () => {
     await files.put(doc(B, INVOICE), INVOICE);
     useFieldKey(null);
     await expect(files.put(doc(B, bytes("next")), bytes("next"))).rejects.toBeInstanceOf(FieldKeyMissing);
-    // And the daily job, with no key, changes nothing.
-    expect(await files.seal()).toMatchObject({ sealed: 0, plain_left: 2 });
+    // And the daily job, with no key, changes nothing; the one plain file is counted, the encrypted one is not.
+    expect(await files.seal()).toMatchObject({ sealed: 0, plain_left: 1 });
   });
 });
 
@@ -291,10 +310,11 @@ describe("files stored before: read as they are, encrypted by the daily job in s
     now = new Date(now.getTime() + 86_400_000);
     expect(await files.seal({ files: 2 })).toMatchObject({ sealed: 2, plain_left: 1, marked: 0 });
     now = new Date(now.getTime() + 86_400_000);
-    expect(await files.seal({ files: 2 })).toMatchObject({ sealed: 1, plain_left: 0, marked: 1 });
+    expect(await files.seal({ files: 2 })).toMatchObject({ sealed: 1, plain_left: 0, marked: 0 });
     for (const k of old) { expect(isSealedFile(m.kept.get(k)!)).toBe(true); expect(sha((await files.get(k))!)).toBe(k.split("/")[3]); }
     expect([...m.kept.keys()].sort()).toEqual([...old].sort());
-    expect(await files.seal()).toMatchObject({ sealed: 0, plain_left: 0, marked: 0 });
+    now = new Date(now.getTime() + 86_400_000);
+    expect(await files.seal()).toMatchObject({ sealed: 0, plain_left: 0, marked: 1 });
     expect(await events(A)).toEqual([]);
     m.kept.set(old[0]!, bytes("one"));
     await refused(old[0]!, "sealed.downgrade_refused", files, FileDowngrade);
@@ -338,7 +358,7 @@ describe("files stored before: read as they are, encrypted by the daily job in s
   it("dies while the store itself was replacing the file (D1: the old parts gone, the new not yet there): the copy opens, and the next run puts it back", async () => {
     const [old] = before(A, ["an older invoice"]);
     let gone = false;
-    const half: Blobs = { ...m.store, put: async (k, b) => { if (k === old && !gone) { gone = true; m.kept.delete(k); throw new Error("the Worker died here"); } await m.store.put(k, b); } };
+    const half: Blobs = { ...m.store, swap: async (from, to, was) => { if (!gone) { gone = true; m.kept.delete(to); throw new Error("the Worker died here"); } return m.store.swap!(from, to, was); } };
     const f = sealedFiles(half, sql, { now: () => now });
     await f.seal();
     expect(m.kept.has(old!)).toBe(false);
@@ -354,6 +374,115 @@ describe("files stored before: read as they are, encrypted by the daily job in s
     expect(await files.seal()).toMatchObject({ sealed: 0, unopenable: 1, marked: 0 });
     expect(m.kept.get(old!)).toEqual(bytes("other bytes"));
     expect((await events(A)).map((e) => e.kind)).toEqual(["sealed.unopenable"]);
+  });
+
+  // The archive's index is written again and again under one name. A write that lands exactly between the job's last look at
+  // the plain file and its replacement must win.
+  const INDEX = `t/${A}/vault/Company/2026/index.json`;
+  for (const [what, size] of [["one part", 20], ["several parts, of the same length", 1_300_000]] as const) {
+    it(`in D1, an index of ${what} written exactly between the check and the replacement keeps the newer bytes`, async () => {
+      const was = new Uint8Array(size).fill(65), next = new Uint8Array(size).fill(65);
+      next[size - 1] = 66;
+      await sqlBlobs(sql).put(INDEX, was);
+      let armed = false, landed = false;
+      const land = async (statements: { sql: string; params?: unknown[] }[]) => {
+        if (!armed || landed || !statements.some((x) => /cloud_blob/.test(x.sql) && !/^\s*(?:SELECT|CREATE)/i.test(x.sql) && x.params?.includes(INDEX))) return;
+        landed = true;
+        await sealedFiles(sqlBlobs(sql), sql, { now: () => now }).put(INDEX, next);
+      };
+      const racing: Sql = { all: (q, x) => sql.all(q, x), first: (q, x) => sql.first(q, x), exec: (q) => sql.exec(q),
+        run: async (q, x) => { await land([{ sql: q, ...(x ? { params: x } : {}) }]); return sql.run(q, x); }, batch: async (st) => { await land(st); return sql.batch(st); } };
+      const f = sealedFiles(sqlBlobs(racing), sql, { now: () => now });
+      armed = true;
+      await f.seal();
+      expect(landed).toBe(true);
+      const after = sealedFiles(sqlBlobs(sql), sql, { now: () => now });
+      expect(sha((await after.get(INDEX))!)).toBe(sha(next));
+      expect(await after.seal()).toMatchObject({ plain_left: 0, unopenable: 0 });
+      expect(sha((await after.get(INDEX))!)).toBe(sha(next));
+      expect((await after.list(`t/${A}/`))).toEqual([INDEX]);
+    });
+  }
+
+  it("in R2 the same: the replacement asks for the object it read (its etag)", async () => {
+    const kept = new Map<string, Uint8Array>();
+    let race: (() => Promise<void>) | null = null;
+    const bucket: R2Like = {
+      put: async (k, b, o) => {
+        if (race && k === INDEX) { const go = race; race = null; await go(); }
+        const is = kept.get(k);
+        if (o?.onlyIf && (!is || sha(is) !== o.onlyIf.etagMatches)) return null;
+        kept.set(k, b.slice());
+        return {};
+      },
+      get: async (k) => { const b = kept.get(k); return b ? { etag: sha(b), arrayBuffer: async () => b.slice().buffer } : null; },
+      head: async (k) => (kept.has(k) ? {} : null),
+      delete: async (k) => { kept.delete(k); },
+      list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
+    };
+    kept.set(INDEX, bytes("{\"files\":1}"));
+    const f = sealedFiles(r2Blobs(bucket), sql, { now: () => now });
+    race = async () => { await sealedFiles({ ...r2Blobs(bucket) }, sql, { now: () => now }).put(INDEX, bytes("{\"files\":2}")); };
+    await f.seal();
+    expect(race).toBeNull();
+    expect(await f.get(INDEX)).toEqual(bytes("{\"files\":2}"));
+    expect(await f.seal()).toMatchObject({ plain_left: 0, unopenable: 0 });
+    expect([...kept.keys()]).toEqual([INDEX]);
+    // And with nothing in between it is replaced.
+    kept.set(INDEX, bytes("{\"files\":3}"));
+    await sql.run("DELETE FROM sealed_files");
+    expect(await f.seal()).toMatchObject({ sealed: 1 });
+    expect(await f.get(INDEX)).toEqual(bytes("{\"files\":3}"));
+  });
+
+  it("each company gets its share of the day's batch: one with many older files keeps no other waiting", async () => {
+    before(A, Array.from({ length: 40 }, (_, i) => `a ${i}`));
+    const theirs = before(B, ["b's only one"]);
+    expect(await files.seal({ files: 6 })).toMatchObject({ sealed: 6, plain_left: 35 });
+    expect(isSealedFile(m.kept.get(theirs[0]!)!)).toBe(true);
+    // More companies than files a day: each has its turn.
+    before(B, ["b's second"]);
+    for (let day = 0; day < 2; day++) { now = new Date(now.getTime() + 86_400_000); await files.seal({ files: 1 }); }
+    expect(await sql.first("SELECT COUNT(*) AS n FROM sealed_files WHERE tenant_id = ?", [B])).toEqual({ n: 2 });
+  });
+
+  it("a file that cannot be read now is not a missing one: nothing of it is replaced or deleted, the company's other files go on, and it is not marked", async () => {
+    const [a1] = before(A, ["one", "two"]);
+    // A run that died after it made the copy.
+    const dying = sealedFiles({ ...m.store, swap: async () => { throw new Error("the Worker died here"); } }, sql, { now: () => now });
+    await dying.seal({ files: 1 });
+    const copies = [...m.kept.keys()].filter((k) => k.includes("/resealing/"));
+    expect(copies).toHaveLength(1);
+    const at = (await sql.first<{ blob_key: string }>("SELECT blob_key FROM sealed_files WHERE tenant_id = ?", [A]))!.blob_key;
+    const away = sealedFiles({ ...m.store, get: async (k) => { if (k === at) throw new Error("storage away"); return m.store.get(k); } }, sql, { now: () => now });
+    await expect(away.get(at)).rejects.toThrow("storage away");
+    expect(await away.seal()).toMatchObject({ sealed: 1, plain_left: 1, marked: 0 });
+    expect(isSealedFile(m.kept.get(at)!)).toBe(false);
+    expect([...m.kept.keys()].filter((k) => k.includes("/resealing/"))).toEqual(copies);
+    expect(await files.seal()).toMatchObject({ sealed: 1, plain_left: 0 });
+    expect(await files.get(a1!)).toEqual(bytes("one"));
+    expect(await events(A)).toEqual([]);
+  });
+
+  it("two jobs never work on one company at once; a lease a dead one left runs out", async () => {
+    before(A, ["one", "two", "three"]);
+    const [x, y] = await Promise.all([files.seal(), files.seal()]);
+    expect([x.sealed, y.sealed].sort()).toEqual([0, 3]);
+    expect(x.busy + y.busy).toBe(1);
+    before(A, ["four"]);
+    await sql.run("UPDATE file_seal_state SET job_lease = ? WHERE tenant_id = ?", [`${new Date(now.getTime() + 600_000).toISOString()}|left`, A]);
+    expect(await files.seal()).toMatchObject({ sealed: 0, busy: 1 });
+    now = new Date(now.getTime() + 3_600_000);
+    expect(await files.seal()).toMatchObject({ sealed: 1, busy: 0 });
+  });
+
+  it("a file deleted while its encrypted copy stood beside it does not come back", async () => {
+    const [old] = before(A, ["an older invoice"]);
+    await sealedFiles({ ...m.store, swap: async () => { throw new Error("the Worker died here"); } }, sql, { now: () => now }).seal();
+    await files.delete(old!);
+    expect([...m.kept.keys()]).toEqual([]);
+    expect(await files.get(old!)).toBeNull();
+    expect(await files.seal()).toMatchObject({ sealed: 0, unopenable: 0 });
   });
 
   it("a file written again while the job was at it keeps the newer bytes", async () => {
@@ -440,6 +569,17 @@ describe("the stores and the sweep around it", () => {
     await f.delete(key);
     expect(await f.get(key)).toBeNull();
   }, 60_000);
+
+  it("an incomplete object in D1 is refused without its name, which spells a supplier's", async () => {
+    const key = `t/${A}/vault/Bergtex Textil GmbH/2026/BTX-2026-21.pdf`;
+    const store = sqlBlobs(sql);
+    await store.put(key, INVOICE);
+    await sql.run("DELETE FROM cloud_blob_parts WHERE key = ?", [key]);
+    const said = await store.get(key).then(() => "", (e: Error) => e.message);
+    expect(said).toContain("incomplete");
+    expect(said).not.toContain("Bergtex");
+    expect(said).not.toContain(A);
+  });
 
   it("the sweep for keys and accounts reads the plain bytes, and reports a file that does not open without stopping", async () => {
     const iban = bytes("Rechnung, IBAN NL91ABNA0417164300");

@@ -225,9 +225,20 @@ alert targets and chat hooks; without it Purser Cloud stores none of them (it an
 Since 22 December every company's files are encrypted under it too
 ([key-management.md](key-management.md#the-companys-files)):
 
-1. Set it on `purser-cloud` **before** the version with migration `0045` is deployed: without it production files nothing.
-2. Keep a second copy offline, as the root keys are kept. Lost, no company's files open again.
-3. Once every company's older files are encrypted, set `PURSER_PLAIN_FILES_REFUSED` to `1`.
+1. **It is already set** on `purser-cloud` and on `purser-try` (names checked on 22 December, never values). **Do not set a
+   new one**: every company's data keys are wrapped by it, and under another value its files, tokens and alert targets do not
+   open. A Worker given another value by mistake makes no new data key and encrypts nothing until the right one is back, and raises
+   the alarm `sealing_key_mismatch`; put the old value back.
+2. Look whether a copy of its value exists offline (the password manager, a sealed envelope: [recovery-keys.md](recovery-keys.md)).
+   Compare nothing by setting it. **If there is no copy**: change nothing. Cloudflare does not show it again, so never overwrite or
+   delete the secret, and never delete or recreate the Worker; then no company's file would open again. A way to move to a new key
+   from inside the Worker is proposed, not built.
+3. Rotate it only with the old value at hand: `OAUTH_TOKEN_KEY_PREVIOUS` first (the old value), then `OAUTH_TOKEN_KEY` (the new
+   one), and keep the new one offline ([key-management.md](key-management.md#rotation)).
+4. If it is lost for good: `PURSER_SEALING_KEYS_LOST`, an act of its own with what it gives up
+   ([key-management.md](key-management.md#the-sealing-key-set-and-left-alone)).
+5. Apply the migration `0045_sealed_files.sql` before the version that encrypts files is deployed.
+6. Once every company's older files are encrypted, set `PURSER_PLAIN_FILES_REFUSED` to `1`.
 
 The step, with what happens without it, is in the privacy checklist:
 [owner-checklist.md](../privacy/owner-checklist.md#on-each-purser-cloud-deployment-purser-cloud-purser-try), step 8.

@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { sweepText, type Kind } from "../../src/security/sweepText.js";
 import { SealError } from "./sealed.js";
 import type { Blobs, Sql } from "./store.js";
-import { CustomerKeyUnavailable } from "./tenantKeys.js";
+import { isKeyAway } from "./sealedFiles.js";
 
 export type Place = "docs" | "mail" | "vault" | "exports" | "other";
 export type BlobProblem = Kind | "unexpected_place" | "company_gone" | "export_expired" | "unopenable";
@@ -91,11 +91,12 @@ export async function sweepCloudBlobs(sql: Sql, blobs: Blobs, now: Date, o: { pe
     if (at.tenant !== null && !tenants.has(at.tenant)) problems.push("company_gone");
     else if (at.exportId && !(await exportLive(at.tenant!, at.exportId))) problems.push("export_expired");
     // An encrypted file that does not open (./sealedFiles.ts) is a finding, and its company's security event; the others
-    // are read all the same. A company's own KMS key refusing Purser is that company's choice, not a finding.
+    // are read all the same. A key that is away (a company's own KMS key
+    // refusing Purser is that company's choice; this cloud's own has an alarm of its own) is not a finding about a file.
     let bytes: Uint8Array | null = null;
     try { bytes = await blobs.get(key); } catch (e) {
       if (!(e instanceof SealError)) throw e;
-      if (!(e instanceof CustomerKeyUnavailable) && !problems.includes("company_gone")) problems.push("unopenable");
+      if (!isKeyAway(e) && !problems.includes("company_gone")) problems.push("unopenable");
     }
     if (bytes) {
       read++;

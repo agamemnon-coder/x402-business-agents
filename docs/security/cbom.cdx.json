@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f473b811-18eb-5ade-bfe1-db8c095a4deb",
+  "serialNumber": "urn:uuid:b4fa1972-78d6-56a8-a88e-b72d829eeff7",
   "version": 1,
   "metadata": {
     "component": {
@@ -546,6 +546,9 @@
             "location": "src/redesign/legal.ts"
           },
           {
+            "location": "src/redesign/pilotPass.ts"
+          },
+          {
             "location": "src/redesign/verifyTerms.ts"
           },
           {
@@ -634,6 +637,9 @@
           },
           {
             "location": "src/try/verify.ts"
+          },
+          {
+            "location": "src/ui/railScenes.ts"
           },
           {
             "location": "src/ui/sealMotion.ts"
@@ -750,6 +756,9 @@
             "location": "cloud/src/monitor.ts"
           },
           {
+            "location": "cloud/src/node.ts"
+          },
+          {
             "location": "cloud/src/oidc.ts"
           },
           {
@@ -763,6 +772,9 @@
           },
           {
             "location": "cloud/src/securityCheckpoints.ts"
+          },
+          {
+            "location": "cloud/src/securityLog.ts"
           },
           {
             "location": "cloud/src/tenantDek.ts"
@@ -4229,6 +4241,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/blobsSql.ts"
           },
           {
             "location": "cloud/src/console.ts"

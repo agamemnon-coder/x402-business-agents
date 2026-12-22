@@ -3,7 +3,7 @@
  "totals": {
   "network": 231,
   "process": 144,
-  "file-write": 475,
+  "file-write": 476,
   "dynamic-code": 15,
   "time-literal": 55,
   "opaque-blob": 0,
@@ -1072,7 +1072,7 @@
    "network": 3
   },
   "cloud/src/node.ts": {
-   "file-write": 2
+   "file-write": 3
   },
   "cloud/src/oidc.ts": {
    "network": 2,

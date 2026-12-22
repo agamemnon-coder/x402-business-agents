@@ -22,13 +22,17 @@
 // Rotation: a new data key wraps the files' keys again, one row each (rekey); the objects are not written again.
 //
 // No downgrade: a plain object is refused where the file's row says it was sealed (live), for a company whose files are
-// all sealed (file_seal_state.plain_refused_at: from the start for a company with no file yet, else once the daily job has
-// sealed its last one), and everywhere with the Worker setting PURSER_PLAIN_FILES_REFUSED ("1"), the anchor outside the
+// all sealed (file_seal_state.plain_refused_at: set by the daily job alone, on the second day in a row it finds nothing plain,
+// so an old Worker still running during a deploy loses nothing), and everywhere with the Worker setting PURSER_PLAIN_FILES_REFUSED ("1"), the anchor outside the
 // database, as PURSER_DEK_CLASSICAL_REFUSED is. Each refusal is a security event of the company.
 //
 // Files stored before are read as they are, and the daily job seals them in small batches (seal): the encrypted copy is
-// first written beside the plain one, read back and compared, and only then takes its place (and is read back again); a
-// run that dies between the two leaves a copy that opens (get reads it) and the next run finishes it.
+// first written beside the plain one, read back and compared, and only then takes its place, in one step and only if the
+// plain one is still the file that was read (Blobs.swap), and is read back again; a run that dies between the two leaves
+// both, and the next run finishes it. A file that cannot be read now is never taken for one that is gone.
+//
+// The wrong key: while the database names a sealing key this cloud does not have (./tenantDek.ts foreignSealingKeys), no new
+// data key is made and the daily job encrypts nothing: a secret exchanged by mistake and put back has lost no file.
 //
 // Without the sealing key (OAUTH_TOKEN_KEY), as ./sealedFields.ts: nothing new is stored in production, or for a company
 // that already has an encrypted file. Only a deployment without DEPLOYMENT=production (the public demo, made-up data)
@@ -43,25 +47,32 @@ import { SealError, sealedKeyId, type SealKeyring } from "./sealed.js";
 import { FieldKeyMissing, fieldKeyring, reportUnopenable } from "./sealedFields.js";
 import { sqlBlobs } from "./blobsSql.js";
 import { r2Blobs, type Blobs, type R2Like, type Sql } from "./store.js";
-import { activeDekId, dekIdOf, openUnderDek, sealUnderDek } from "./tenantDek.js";
+import { activeDekId, dekIdOf, foreignSealingKeys, openUnderDek, raiseSealingKeyMismatch, SealingKeyAway, sealUnderDek } from "./tenantDek.js";
 import { CustomerKeyDowngrade, CustomerKeyUnavailable, hasCustomerKey, openForTenant, sealForTenant } from "./tenantKeys.js";
 
 const enc = new TextEncoder();
 
 /** Also in cloud/migrations/0045_sealed_files.sql and 0001_init.sql. */
 export const SEALED_FILES_TABLE = "CREATE TABLE IF NOT EXISTS sealed_files (tenant_id TEXT NOT NULL, blob_key TEXT NOT NULL, fid TEXT NOT NULL, wrapped TEXT NOT NULL, bytes INTEGER NOT NULL CHECK (bytes >= 0), live INTEGER NOT NULL DEFAULT 0 CHECK (live IN (0, 1)), sealed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, blob_key, fid))";
-export const FILE_SEAL_STATE_TABLE = "CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_encrypted INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_checked_at TEXT, PRIMARY KEY (tenant_id, id))";
+export const FILE_SEAL_STATE_TABLE = "CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_encrypted INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_key_wrong INTEGER, engine_checked_at TEXT, job_lease TEXT, PRIMARY KEY (tenant_id, id))";
 export const ENGINE_FILE_KEYS_TABLE = "CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), wrapped TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id))";
 /** The tables of this scheme, made on first use for a database from before them. */
 export const fileSealTables = oncePerDb([SEALED_FILES_TABLE, FILE_SEAL_STATE_TABLE, ENGINE_FILE_KEYS_TABLE]);
 /** What the purge deletes first, with the company's 'documents' data keys: from then on no copy of its files opens. */
 export const FILE_KEY_TABLES = ["sealed_files", "engine_file_keys", "file_seal_state"] as const;
 
-/** An encrypted file that does not open here: never used, shown or paid on. The company's security events name it. */
+/** An encrypted file that does not open here: its bytes are never answered, so no new payment is made from it. The company's security events name it. */
 export class FileUnopenable extends SealError {
   readonly code: string = "file_unopenable";
   constructor(message: string) { super(message); this.name = "FileUnopenable"; }
 }
+/** An encrypted file whose key is away (this cloud's sealing key is unset or another one): it says nothing about the file, which opens once the key is back. */
+export class FileKeyAway extends FileUnopenable {
+  override readonly code: string = "file_key_unavailable";
+  constructor(message: string) { super(message); this.name = "FileKeyAway"; }
+}
+/** Whether what failed is only a key being away (this cloud's own, or the company's own KMS key), not what it opens. */
+export const isKeyAway = (e: unknown): boolean => e instanceof SealingKeyAway || e instanceof CustomerKeyUnavailable || e instanceof FieldKeyMissing || e instanceof FileKeyAway;
 /** A plain file where only an encrypted one may stand. */
 export class FileDowngrade extends FileUnopenable {
   override readonly code: string = "file_downgrade";
@@ -151,7 +162,7 @@ export async function wrapFileKey(sql: Sql, tenantId: string, plain: string, aad
 export async function unwrapFileKey(sql: Sql, tenantId: string, wrapped: string, aad: string): Promise<string> {
   return openForTenant(tenantId, "documents", wrapped, aad, async () => {
     const ring = await ringOrNull();
-    if (!ring) throw new SealError("a file's key cannot be unwrapped: this cloud has no usable sealing key (OAUTH_TOKEN_KEY)");
+    if (!ring) throw new SealingKeyAway("a file's key cannot be unwrapped: this cloud has no usable sealing key (OAUTH_TOKEN_KEY)");
     return openUnderDek(sql, ring, tenantId, "documents", wrapped, aad);
   });
 }
@@ -174,6 +185,10 @@ const placeName = (key: string): string => (key.startsWith("exports/") ? "export
 /** Where the daily job keeps the encrypted copy of a plain file until that copy has taken its place. */
 const resealing = async (tenantId: string, key: string) => `t/${tenantId}/resealing/${await sha256Hex(enc.encode(key))}`;
 const RESEALING = /^t\/[^/]+\/resealing\//;
+/** How long the daily job may hold one company: longer than a Worker's cron runs, so only a dead one's lease runs out. */
+const LEASE_MS = 20 * 60_000;
+/** Nothing plain in two runs at least this far apart: from then on a plain file is refused. */
+const MARK_AFTER_MS = 12 * 3_600_000;
 /** A row younger than this may belong to a write under way: only the daily job deletes older ones that name no object. */
 const ROW_GRACE_MS = 3_600_000;
 
@@ -199,6 +214,10 @@ export interface FileSealReport {
   rekey_left: number;
   /** Companies from now on refused a plain file. */
   marked: number;
+  /** Companies another run is at work on: left to it. */
+  busy: number;
+  /** Sealing keys the database names and this cloud does not have: with any, nothing was done (./tenantDek.ts). */
+  blocked: number;
 }
 /** What one run does at most (15 files, 32 MB, 200 keys): it shares the daily job's D1 queries and its time with the other jobs. */
 export interface FileSealLimits { files?: number; bytes?: number; rekeys?: number }
@@ -206,6 +225,8 @@ export interface FileSealLimits { files?: number; bytes?: number; rekeys?: numbe
 export interface SealedFiles extends Blobs {
   /** The daily job's step: a small batch of plain files encrypted, interrupted ones finished, keys wrapped again. */
   seal(limits?: FileSealLimits): Promise<FileSealReport>;
+  /** What stands of one company's files now, for its Security page: how many, how many no row says are encrypted, and whether a new one would be stored plain where there is no key. */
+  look(tenantId: string): Promise<{ files: number; waiting: number; takesPlain: boolean }>;
 }
 
 const wrappers = new WeakSet<Blobs>();
@@ -217,18 +238,27 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
   if (wrappers.has(inner)) return inner as SealedFiles;
   const now = o.now ?? (() => new Date());
   const rowsOf = (t: string, key: string) => sql.all<FileRow>("SELECT fid, wrapped, live FROM sealed_files WHERE tenant_id = ? AND blob_key = ?", [t, key]);
-  const stateOf = (t: string) => sql.first<{ plain_refused_at: string | null }>("SELECT plain_refused_at FROM file_seal_state WHERE tenant_id = ? AND id = 'main'", [t]);
-  const hasSealed = async (t: string) => (await sql.first<{ x: number }>("SELECT 1 AS x FROM sealed_files WHERE tenant_id = ? LIMIT 1", [t])) !== null;
+  const stateOf = (t: string) => sql.first<{ plain_refused_at: string | null; plain_left: number | null; checked_at: string | null }>("SELECT plain_refused_at, plain_left, checked_at FROM file_seal_state WHERE tenant_id = ? AND id = 'main'", [t]);
+  const hasSealed = async (t: string) => (await sql.first<{ x: number }>("SELECT 1 AS x FROM sealed_files WHERE tenant_id = ? UNION ALL SELECT 1 AS x FROM engine_file_keys WHERE tenant_id = ? LIMIT 1", [t, t])) !== null;
+  /** Without a key, whether a new file of the company is refused rather than stored plain: production, the outside anchor, or a company that already has an encrypted one. */
+  const needsKey = async (t: string) => o.production === true || o.plainRefused === true || (await hasSealed(t)) || ((await stateOf(t))?.plain_refused_at ?? null) !== null;
   const setLive = (t: string, key: string, fid: string) => sql.run("UPDATE sealed_files SET live = 1 WHERE tenant_id = ? AND blob_key = ? AND fid = ?", [t, key, fid]);
 
+  const gone = async (t: string) => (await sql.first("SELECT 1 AS x FROM tenants WHERE id = ? AND name NOT IN ('[purged]', '[swept]')", [t])) === null;
   const report = async (t: string, key: string, keyId: string | null, kind: "sealed.unopenable" | "sealed.downgrade_refused") => {
     const hash = hashInName(key);
     // Nothing is written for a company that is gone (purged, swept): what is left of it is the store sweep's finding.
-    if (!(await sql.first("SELECT 1 AS x FROM tenants WHERE id = ? AND name NOT IN ('[purged]', '[swept]')", [t]))) { logEvent("warn", "file_of_gone_company", { tenant: t, place: placeName(key) }); return; }
+    if (await gone(t)) { logEvent("warn", "file_of_gone_company", { tenant: t, place: placeName(key) }); return; }
     await reportUnopenable(sql, { table: "files", column: placeName(key), tenantId: t, rowId: hash ?? (await sha256Hex(enc.encode(key))).slice(0, 16), keyId, kind,
       what: kind === "sealed.unopenable"
-        ? "an encrypted file does not open for this company: it is not used, shown or paid on; the platform restores its sealing key or the stored file, or the file is sent again"
-        : "a file stands unencrypted where only an encrypted one may: it is refused, not used, shown or paid on; the platform looks at how it came there" }, now());
+        ? "an encrypted file does not open for this company: it is not shown and no new payment is made from it; the platform restores the stored file, or the file is sent again"
+        : "a file stands unencrypted where only an encrypted one may: it is not shown and no new payment is made from it; the platform looks at how it came there" }, now());
+  };
+  /** The key to a company's files away: told once a day for the company, not once for each file. */
+  const reportKeyAway = async (t: string) => {
+    if (await gone(t)) return;
+    await reportUnopenable(sql, { table: "files", column: "key", tenantId: t, rowId: "sealing", keyId: null, kind: "sealed.key_missing",
+      what: "the key of this company's encrypted files is not available: until the platform puts it back they do not open and no new file is stored; this says nothing about the files themselves" }, now());
   };
 
   /** What get() does with a plain object: older ones are read as they are, unless only an encrypted one may stand here. */
@@ -252,6 +282,7 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
   const openOrReport = async (t: string, key: string, sealed: Uint8Array): Promise<Uint8Array> => {
     try { return await openAs(t, key, sealed); } catch (e) {
       if (!(e instanceof SealError) || e instanceof CustomerKeyUnavailable) throw e;
+      if (isKeyAway(e)) { await reportKeyAway(t); throw new FileKeyAway(`this file is encrypted and its key is not available now, so it is not opened (${e.message})`); }
       const fid = fidOf(sealed);
       const row = fid ? (await rowsOf(t, key)).find((r) => r.fid === fid) : undefined;
       await report(t, key, row ? sealedKeyId(row.wrapped) : null, e instanceof CustomerKeyDowngrade ? "sealed.downgrade_refused" : "sealed.unopenable");
@@ -272,27 +303,20 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
   /** Rows of earlier contents of this key, old enough that no write under way can be theirs. */
   const forgetOlder = (t: string, key: string, keep: string | null) => sql.run("DELETE FROM sealed_files WHERE tenant_id = ? AND blob_key = ? AND fid <> ? AND sealed_at < ?", [t, key, keep ?? "", new Date(now().getTime() - ROW_GRACE_MS).toISOString()]);
 
-  /** The company's state row; a company with no file yet is refused plain files from its first one on. */
-  const strict = async (t: string): Promise<boolean> => {
-    const s = await stateOf(t);
-    if (s) return s.plain_refused_at !== null;
-    const empty = !(await inner.list(`t/${t}/`)).length && !(await inner.list(`exports/${t}/`)).length;
-    const iso = now().toISOString();
-    await sql.run("INSERT INTO file_seal_state (tenant_id, id, plain_refused_at, plain_left, unopenable, checked_at) VALUES (?, 'main', ?, ?, ?, ?) ON CONFLICT(tenant_id, id) DO NOTHING", [t, empty ? iso : null, empty ? 0 : null, empty ? 0 : null, empty ? iso : null]);
-    return ((await stateOf(t))?.plain_refused_at ?? null) !== null;
-  };
-
   const store: SealedFiles = {
     async put(key, bytes, meta) {
       const t = companyOfKey(key);
       if (t === null) return inner.put(key, bytes, meta);
       await fileSealTables(sql);
       if (!(await canSealFor(t))) {
-        if (o.production || o.plainRefused || (await hasSealed(t)) || (await stateOf(t))?.plain_refused_at) throw new FieldKeyMissing(NO_KEY);
+        if (await needsKey(t)) throw new FieldKeyMissing(NO_KEY);
         logEvent("warn", "file_stored_unencrypted", { tenant: t, place: placeName(key), why: "no sealing key (OAUTH_TOKEN_KEY) on this deployment" });
-        return inner.put(key, bytes, meta);
+        await inner.put(key, bytes, meta);
+        await sql.run("UPDATE file_seal_state SET plain_left = NULL WHERE tenant_id = ? AND id = 'main'", [t]);
+        return;
       }
-      const live = await strict(t);
+      // Where nothing stands yet, the row says "encrypted" from the start; else only once the plain file was replaced.
+      const live = inner.has ? !(await inner.has(key)) : false;
       const { sealed, fid } = await sealFor(t, key, bytes, live);
       await inner.put(key, sealed, meta);
       if (!live) await setLive(t, key, fid);
@@ -302,76 +326,120 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
       const t = companyOfKey(key);
       if (t === null) return inner.get(key);
       await fileSealTables(sql);
-      let stored: Uint8Array | null = null, failed: unknown = null;
-      try { stored = await inner.get(key); } catch (e) { failed = e; }
+      const stored = await inner.get(key); // one that cannot be read now throws: it is not a missing one
       if (!stored) {
-        // The daily job was replacing this file: its encrypted copy, already read back once, stands beside it.
+        // The file gone while its encrypted copy, already read back once, stands beside it (a store that died replacing it).
         const copy = (await rowsOf(t, key)).length ? await inner.get(await resealing(t, key)) : null;
-        if (copy && isSealedFile(copy)) return openOrReport(t, key, copy);
-        if (failed) throw failed;
-        return null;
+        return copy && isSealedFile(copy) ? openOrReport(t, key, copy) : null;
       }
       if (isSealedFile(stored)) return openOrReport(t, key, stored);
       if (await plainRefused(t, key)) {
         await report(t, key, null, "sealed.downgrade_refused");
         throw new FileDowngrade("this file stands unencrypted where only an encrypted one may: it is refused and not used");
       }
+      const named = hashInName(key);
+      if (named !== null && (await sha256Hex(stored)) !== named) {
+        await report(t, key, null, "sealed.unopenable");
+        throw new FileUnopenable("this file's bytes are not those of the SHA-256 it was stored under: it is not used");
+      }
       return stored;
     },
     async delete(key) {
-      await inner.delete(key);
       const t = companyOfKey(key);
-      if (t === null) return;
+      if (t === null) return inner.delete(key);
+      // Its encrypted copy first, if one stands beside it: a file deleted does not come back from it.
+      if (!RESEALING.test(key)) await inner.delete(await resealing(t, key));
+      await inner.delete(key);
       await fileSealTables(sql);
       await forgetOlder(t, key, null);
     },
     list: (prefix) => inner.list(prefix),
     ...(inner.has ? { has: (key: string) => inner.has!(key) } : {}),
 
-    async seal(limits = {}) {
-      const out: FileSealReport = { sealed: 0, plain_left: 0, unopenable: 0, rekeyed: 0, rekey_left: 0, marked: 0 };
+    async look(t) {
       await fileSealTables(sql);
-      let files = limits.files ?? 15, bytes = limits.bytes ?? 32 * 1024 * 1024, rekeys = limits.rekeys ?? 200;
+      const live = new Set((await sql.all<{ blob_key: string }>("SELECT blob_key FROM sealed_files WHERE tenant_id = ? AND live = 1", [t])).map((r) => r.blob_key));
+      const files = [...(await inner.list(`t/${t}/`)), ...(await inner.list(`exports/${t}/`))].filter((k) => !RESEALING.test(k));
+      return { files: files.length, waiting: files.filter((k) => !live.has(k)).length, takesPlain: !(await needsKey(t)) };
+    },
+
+    async seal(limits = {}) {
+      const out: FileSealReport = { sealed: 0, plain_left: 0, unopenable: 0, rekeyed: 0, rekey_left: 0, marked: 0, busy: 0, blocked: 0 };
+      await fileSealTables(sql);
       const at = now();
+      const ring = await ringOrNull();
+      if (ring) {
+        // Another sealing key than the one the data was sealed with: nothing is encrypted, for any company.
+        const missing = await foreignSealingKeys(sql, ring);
+        if (missing.length) { await raiseSealingKeyMismatch(sql, ring, missing, at); return { ...out, blocked: missing.length }; }
+      }
       const live = new Set((await sql.all<{ id: string }>("SELECT id FROM tenants WHERE name <> '[purged]' AND name <> '[swept]'")).map((r) => r.id));
       const keysBy = new Map<string, string[]>();
       for (const key of [...(await inner.list("t/")), ...(await inner.list("exports/"))]) {
         const t = PLACE.exec(key)?.[1];
         if (t && live.has(t)) keysBy.set(t, [...(keysBy.get(t) ?? []), key]);
       }
-      for (const { tenant_id: t } of await sql.all<{ tenant_id: string }>("SELECT DISTINCT tenant_id FROM sealed_files")) if (live.has(t) && !keysBy.has(t)) keysBy.set(t, []);
+      const known = new Set<string>();
+      for (const r of await sql.all<{ tenant_id: string; blob_key: string; live: number }>("SELECT tenant_id, blob_key, live FROM sealed_files")) {
+        if (r.live) known.add(r.blob_key);
+        if (live.has(r.tenant_id) && !keysBy.has(r.tenant_id)) keysBy.set(r.tenant_id, []);
+      }
       // And a company whose engine opened before it had a file here: looked at once, then marked.
       for (const { tenant_id: t } of await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM file_seal_state WHERE plain_refused_at IS NULL")) if (live.has(t) && !keysBy.has(t)) keysBy.set(t, []);
-      for (const [t, all] of keysBy) {
+
+      // Each company its share of the day's batch: those with the fewest files waiting first, so what they leave goes to the
+      // others. With more companies waiting than files a day, another part of them has its turn each day.
+      const left = { files: limits.files ?? 15, bytes: limits.bytes ?? 32 * 1024 * 1024, rekeys: limits.rekeys ?? 200 };
+      const all = [...keysBy].map(([t, keys]) => ({ t, keys, todo: keys.filter((k) => !known.has(k)).length }));
+      const idle = all.filter((c) => !c.todo);
+      let waiting = all.filter((c) => c.todo);
+      if (waiting.length > left.files) {
+        const from = (Math.floor(at.getTime() / 86_400_000) * Math.max(1, left.files)) % waiting.length;
+        waiting = [...waiting.slice(from), ...waiting.slice(0, from)];
+      } else waiting.sort((a, b) => a.todo - b.todo);
+      const turns = [...waiting, ...idle];
+      for (const [i, c] of turns.entries()) {
+        const share = (n: number, among: number) => (n > 0 ? Math.max(1, Math.ceil(n / Math.max(1, among))) : 0);
+        const limit = { files: share(left.files, waiting.length - i), bytes: share(left.bytes, waiting.length - i), rekeys: share(left.rekeys, turns.length - i) };
+        const used = { files: 0, bytes: 0, rekeys: 0 };
         try {
-          if (!(await canSealFor(t))) { out.plain_left += all.length; continue; }
-          await strict(t);
-          const r = await sealCompany(t, all, { files, bytes, rekeys }, at);
-          files -= r.used.files; bytes -= r.used.bytes; rekeys -= r.used.rekeys;
+          if (!(await canSealFor(c.t))) { out.plain_left += c.todo; continue; }
+          const r = await leased(c.t, () => sealCompany(c.t, c.keys, limit, used, at));
+          if (!r) { out.busy++; continue; }
           out.sealed += r.sealed; out.plain_left += r.plain_left; out.unopenable += r.unopenable; out.rekeyed += r.rekeyed; out.rekey_left += r.rekey_left; out.marked += r.marked ? 1 : 0;
         } catch (e) {
           // One company's own key refusing Purser, or a store that fails, keeps no other company waiting.
-          logEvent(e instanceof SealError ? "warn" : "error", "files_seal_waits", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
-        }
+          logEvent(e instanceof SealError ? "warn" : "error", "files_seal_waits", { tenant: c.t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+        } finally { left.files -= used.files; left.bytes -= used.bytes; left.rekeys -= used.rekeys; }
       }
       return out;
     },
   };
+
+  /** One company's work under a lease in its state row: null where another run holds it. A run that died leaves one that runs out. */
+  async function leased<T>(t: string, work: () => Promise<T>): Promise<T | null> {
+    const from = now(), mine = `${new Date(from.getTime() + LEASE_MS).toISOString()}|${toB64u(secureRandomBytes(16))}`;
+    await sql.run("INSERT INTO file_seal_state (tenant_id, id) VALUES (?, 'main') ON CONFLICT(tenant_id, id) DO NOTHING", [t]);
+    if ((await sql.run("UPDATE file_seal_state SET job_lease = ? WHERE tenant_id = ? AND id = 'main' AND (job_lease IS NULL OR job_lease < ?)", [mine, t, from.toISOString()])).changes !== 1) {
+      logEvent("info", "files_seal_busy", { tenant: t });
+      return null;
+    }
+    try { return await work(); } finally { await sql.run("UPDATE file_seal_state SET job_lease = NULL WHERE tenant_id = ? AND id = 'main' AND job_lease = ?", [t, mine]); }
+  }
 
   /**
    * The plain file at `key` encrypted in place: "sealed", "gone", "later" (it changed meanwhile), or "refused" (not the bytes
    * its name says). Each step holds its bytes only for itself, so of the largest file no more than two copies are in memory.
    */
   async function sealOne(t: string, key: string): Promise<"sealed" | "gone" | "later" | "refused"> {
+    if (!inner.swap) throw new Error("this store cannot replace a file only where it is unchanged: its older files stay as they are");
     const copyKey = await resealing(t, key);
     const first = await writeCopy(t, key, copyKey);
     if (typeof first === "string") return first;
     // The encrypted copy beside the plain file, read back and opened, before the plain one is touched.
     if ((await hashOf(copyKey, (b) => openAs(t, key, b))) !== first.hash) throw new Error("the encrypted copy of a file did not read back; the plain file is as it was");
-    // Still the file that was read (an archive's index may have been written again meanwhile)?
-    const again = await hashOf(key, async (b) => (isSealedFile(b) ? new Uint8Array() : b));
-    if (again !== first.hash) { await inner.delete(copyKey); return again === null ? "gone" : "later"; }
-    await putFrom(copyKey, key);
+    // In its place in one step, only if that is still the file that was read (an archive's index may have been written again).
+    if (!(await inner.swap(copyKey, key, first.hash))) { await inner.delete(copyKey); return "later"; }
     await finish(t, key, copyKey, first.fid);
     return "sealed";
   }
@@ -390,12 +458,6 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
     const b = await inner.get(key);
     return b && sha256Hex(await open(b));
   }
-  async function putFrom(copyKey: string, key: string): Promise<void> {
-    const copy = await inner.get(copyKey);
-    if (!copy) throw new Error("the encrypted copy of a file is gone; the plain file is as it was");
-    await inner.put(key, copy);
-  }
-
   /** The object at `key` read back and opened; then its copy is not needed any more. */
   async function finish(t: string, key: string, copyKey: string, fid: string | null): Promise<void> {
     const there = await inner.get(key);
@@ -414,7 +476,7 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
     used.bytes += stored.byteLength;
     if (isSealedFile(stored)) {
       const id = fidOf(stored);
-      try { await openOrReport(t, key, stored); } catch (e) { if (!(e instanceof FileUnopenable) && !(e instanceof CustomerKeyDowngrade)) throw e; return "bad"; }
+      try { await openOrReport(t, key, stored); } catch (e) { if (isKeyAway(e) || (!(e instanceof FileUnopenable) && !(e instanceof CustomerKeyDowngrade))) throw e; return "bad"; }
       await setLive(t, key, id!);
       return "done";
     }
@@ -423,36 +485,39 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
     return "bad";
   }
 
-  async function sealCompany(t: string, all: string[], limit: { files: number; bytes: number; rekeys: number }, at: Date) {
-    const r = { sealed: 0, plain_left: 0, unopenable: 0, rekeyed: 0, rekey_left: 0, marked: false, used: { files: 0, bytes: 0, rekeys: 0 } };
+  /** A read or write that failed: this file waits for the next run, as it is, and the company's others go on. */
+  const waits = (t: string, key: string, e: unknown) => logEvent("error", "file_not_encrypted_now", { tenant: t, place: placeName(key), error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+
+  async function sealCompany(t: string, all: string[], limit: { files: number; bytes: number; rekeys: number }, used: { files: number; bytes: number; rekeys: number }, at: Date) {
+    const r = { sealed: 0, plain_left: 0, unopenable: 0, rekeyed: 0, rekey_left: 0, marked: false };
     const state = await stateOf(t);
     const rows = await sql.all<{ blob_key: string; fid: string; wrapped: string; live: number; sealed_at: string }>("SELECT blob_key, fid, wrapped, live, sealed_at FROM sealed_files WHERE tenant_id = ?", [t]);
     // 1. What a run that died left: an encrypted copy beside its file.
     for (const copyKey of all.filter((k) => RESEALING.test(k))) {
       let key: string | undefined;
       for (const k of new Set(rows.map((x) => x.blob_key))) if ((await resealing(t, k)) === copyKey) { key = k; break; }
-      r.used.files++;
-      const there = key ? await inner.get(key).catch(() => null) : null;
+      used.files++;
+      let there: Uint8Array | null;
+      // Not readable now is not gone: both stay as they are.
+      try { there = key ? await inner.get(key) : null; } catch (e) { waits(t, key!, e); continue; }
       if (key && !there) {
-        // The plain file was already being replaced: the copy, which was read back before, takes its place.
+        // The plain file was already being replaced: the copy, which was read back before, takes its place if none came since.
         const copy = await inner.get(copyKey);
         if (copy && isSealedFile(copy)) {
-          try { await openAs(t, key, copy.slice()); } catch (e) {
-            if (!(e instanceof SealError) || e instanceof CustomerKeyUnavailable) throw e;
+          try { await openAs(t, key, copy); } catch (e) {
+            if (!(e instanceof SealError) || isKeyAway(e)) throw e;
             await report(t, key, null, "sealed.unopenable");
             r.unopenable++;
             continue;
           }
-          await inner.put(key, copy);
-          await finish(t, key, copyKey, fidOf(copy));
-          r.sealed++;
+          if (await inner.swap?.(copyKey, key, null)) { await finish(t, key, copyKey, fidOf(copy)); r.sealed++; }
         }
         continue;
       }
       if (key && there && isSealedFile(there)) {
         try { await finish(t, key, copyKey, null); } catch (e) {
           // The one in its place does not open: told, its copy kept, and the company's other files go on.
-          if (!(e instanceof SealError) || e instanceof CustomerKeyUnavailable) throw e;
+          if (!(e instanceof SealError) || isKeyAway(e)) throw e;
           await report(t, key, null, "sealed.unopenable");
           r.unopenable++;
         }
@@ -468,12 +533,17 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
     const from = todo.length ? (Math.floor(at.getTime() / 86_400_000) * Math.max(1, limit.files)) % todo.length : 0;
     let waiting = todo.length;
     for (let i = 0; i < todo.length; i++) {
-      if (r.used.files >= limit.files || r.used.bytes >= limit.bytes) break;
+      if (used.files >= limit.files || used.bytes >= limit.bytes) break;
       const key = todo[(from + i) % todo.length]!;
-      r.used.files++;
-      const did = await lookAt(t, key, r.used, o.plainRefused === true || (state?.plain_refused_at ?? null) !== null) ?? await sealOne(t, key);
-      if (did === "done" || did === "bad") { waiting--; if (did === "bad") r.unopenable++; continue; }
+      used.files++;
+      let did: "done" | "bad" | "gone" | "sealed" | "later" | "refused";
+      try { did = await lookAt(t, key, used, o.plainRefused === true || (state?.plain_refused_at ?? null) !== null) ?? await sealOne(t, key); } catch (e) {
+        if (e instanceof SealError || e instanceof FieldKeyMissing) throw e;
+        waits(t, key, e);
+        continue;
+      }
       if (did === "sealed") r.sealed++;
+      if (did === "bad") r.unopenable++;
       if (did === "refused") { await report(t, key, null, "sealed.unopenable"); r.unopenable++; }
       if (did !== "later") waiting--;
     }
@@ -487,9 +557,11 @@ export function sealedFiles(inner: Blobs, sql: Sql, o: SealedFilesOptions = {}):
     }
     // 4. The files' keys under the key that is current now.
     const k = await rekeyFiles(sql, t, limit.rekeys, at);
-    r.rekeyed = k.rekeyed; r.rekey_left = k.left; r.unopenable += k.unopenable; r.used.rekeys = k.rekeyed + k.unopenable;
-    // 5. Nothing plain is left: from now on none is read.
-    if (r.plain_left === 0 && r.unopenable === 0 && !state?.plain_refused_at) {
+    r.rekeyed = k.rekeyed; r.rekey_left = k.left; r.unopenable += k.unopenable; used.rekeys = k.rekeyed + k.unopenable;
+    // 5. Nothing plain was found, nor in a run at least half a day ago: from now on none is read. (Not on the first such
+    // run: a Worker from before this may still be storing plain files for a while after a deploy.)
+    const before = new Date(at.getTime() - MARK_AFTER_MS).toISOString();
+    if (r.plain_left === 0 && r.unopenable === 0 && r.sealed === 0 && !state?.plain_refused_at && state?.plain_left === 0 && (state.checked_at ?? at.toISOString()) <= before) {
       await sql.run("UPDATE file_seal_state SET plain_refused_at = ? WHERE tenant_id = ? AND id = 'main' AND plain_refused_at IS NULL", [at.toISOString(), t]);
       logEvent("info", "files_all_encrypted", { tenant: t });
       r.marked = true;
@@ -536,7 +608,7 @@ export async function rekeyFiles(sql: Sql, tenantId: string, limit: number, now:
     if (out.rekeyed + out.unopenable >= limit) { out.left++; continue; }
     let plain: string;
     try { plain = await unwrapFileKey(sql, tenantId, w.wrapped, w.aad); } catch (e) {
-      if (!(e instanceof SealError) || e instanceof CustomerKeyUnavailable) throw e;
+      if (!(e instanceof SealError) || isKeyAway(e)) throw e;
       out.unopenable++;
       logEvent("error", "file_key_unopenable", { tenant: tenantId, what: w.what, key_id: sealedKeyId(w.wrapped) });
       continue;
