@@ -237,7 +237,7 @@ describe("\"I checked it, carry on\" ends the hold and nothing else", { timeout:
     const clean = cleanSanctionsList();
     useSanctionsList({ ...clean, entries: [...clean.entries, { id: "EU.970.01", list: "EU" as const, type: "entity" as const, names: ["Bergtex Textil GmbH"], countries: [] }] });
     try {
-      expect(listState(new Date()).state).not.toBe("none");
+      expect(listState(7)).toMatchObject({ status: "fresh" });
       const p = await pay(inv.id);
       expect([p.status, String(p.json.error)]).toEqual([409, expect.stringMatching(/sanction/i)]);
     } finally { useSanctionsList(null); }
