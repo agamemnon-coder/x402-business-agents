@@ -213,6 +213,46 @@ describe("the ways out", () => {
     expect(Buffer.from(later.docs.get(`do:${sha(NEXT)}`))).toEqual(Buffer.from(NEXT));
   });
 
+  // The engine's old wrapped key is in its object, where the daily job sees nothing of it: the data key it needs is never
+  // cleared away, also once it is under the new secret like any other.
+  for (const left of [true, false]) {
+    it(`lost and found again, the setting ${left ? "left in place" : "removed"}: after two daily runs more than a day apart the engine's old document opens, and the new one`, async () => {
+      const e = engineOf(A);
+      const first = e.open();
+      await first.enter();
+      first.docs.put(sha(INVOICE), Buffer.from(INVOICE));
+      const text = first.seal.seal("read from a scan", "scan|1");
+      await first.leave();
+      useFieldKey(K1);
+      useLostSealingKeys(await idOf(K0));
+      const next = e.open();
+      await next.enter();
+      next.docs.put(sha(NEXT), Buffer.from(NEXT));
+      expect(() => next.docs.get(`do:${sha(INVOICE)}`)).toThrow(DocUnopenable);
+      await next.leave();
+      if (!left) useLostSealingKeys(null);
+      useFieldKey(K1, K0);
+      for (const days of [2, 4]) {
+        const at = new Date(Date.now() + days * 86_400_000);
+        expect(await resealAll(sql, at)).toMatchObject({ left: 0, unopenable: 0, destroyed: 0 });
+        expect(await files.seal()).toMatchObject({ blocked: 0 });
+      }
+      // The found secret is not needed any more: every data key is under the new one.
+      useFieldKey(K1);
+      const found = e.open();
+      await found.enter();
+      expect(Buffer.from(found.docs.get(`do:${sha(INVOICE)}`))).toEqual(Buffer.from(INVOICE));
+      expect(Buffer.from(found.docs.get(`do:${sha(NEXT)}`))).toEqual(Buffer.from(NEXT));
+      expect(found.seal.open(text, "scan|1")).toBe("read from a scan");
+      expect(() => found.seal.open(text, "scan|2")).toThrow(DocUnopenable);
+      await found.leave();
+      expect(await sql.first("SELECT engine_unopenable AS n FROM file_seal_state WHERE tenant_id = ?", [A])).toEqual({ n: 0 });
+      // What it sealed is changed by a byte: no key opens it.
+      e.object.prepare("UPDATE do_sealed_docs SET data = zeroblob(length(data)) WHERE sha256 = ?").run(sha(INVOICE));
+      expect(() => found.docs.get(`do:${sha(INVOICE)}`)).toThrow(DocUnopenable);
+    });
+  }
+
   it("a key this cloud has is never lost, whatever the setting says; what is not a key's id is ignored and logged", async () => {
     await files.put(doc(A, INVOICE), INVOICE);
     useSealingKeys({ OAUTH_TOKEN_KEY: K0, PURSER_SEALING_KEYS_LOST: `${await idOf(K0)}, *` }, sql);

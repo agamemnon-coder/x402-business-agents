@@ -52,7 +52,7 @@ describe("migration 0045", () => {
     const was = all();
     expect(was).toHaveLength(2);
     db.exec(read(MINE));
-    expect(all()).toEqual(was);
+    expect(all()).toEqual(was.map((r) => ({ ...(r as object), lost_at: null })));
     expect(await openField("webhooks", "t_northwind01", "main", sealed)).toBe("whsec-made-up");
     db.prepare("UPDATE tenant_deks SET purpose = 'documents' WHERE id = 'retired1'").run();
     expect(() => db.prepare("UPDATE tenant_deks SET purpose = 'other' WHERE id = 'retired1'").run()).toThrow(/CHECK/);

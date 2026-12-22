@@ -167,7 +167,9 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   the anchor outside the database. The owner sets that once every company's `file_seal_state` row has `plain_refused_at` set
   and `engine_plain_left` 0.
 - **Without `OAUTH_TOKEN_KEY`**, production (`DEPLOYMENT` is `production`) stores no new file: an upload answers 409 and
-  names the secret, an e-mail is not accepted and its sender's server tries again. It is set on both deployments. A
+  names the secret, an e-mail is not accepted (nothing of it is stored or counted; sent again, it is taken once:
+  `test/cloud-sealed-files-portal.test.ts`). Whether its sender's server tries again by itself is **to verify**
+  ([runbook.md](../runbook.md)); ask senders to send again what is missing. It is set on both deployments. A
   deployment that is not production (the public demo, made-up data) would store files plain as before without it, and its
   Security page would say so.
 - **Deletion.** The purge (and the demo's sweep) deletes the company's `documents` data keys, every file's wrapped key and
@@ -175,7 +177,10 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   same by itself.
 - **Restoring the database.** `tenant_deks`, `sealed_files` and `engine_file_keys` hold the only keys to the files. D1
   restored to a moment before a file was stored has no key for it; restored to before a company's engine first encrypted, its
-  engine refuses its own documents until the row of `engine_file_keys` is put back. Keep those three tables when going back.
+  engine refuses its own documents until the row of `engine_file_keys` is put back. So those three tables do not go back:
+  `npm run cloud:time-travel -- restore` copies them to `--keys-file` first (it restores no production database without that
+  copy) and puts them back after, the rows of now winning ([backup-and-restore.md](../ops/backup-and-restore.md)). The
+  copy holds wrapped keys only: they open nothing without the Worker's secrets. Not yet run on the account.
 - **What it is not.** The Worker opens the files to do its work, so this is not end-to-end encryption; and it does not
   protect against someone who holds both the store and the Worker's secrets.
 - **Open risk: a planted KMS key.** Someone who can write the cloud's database could plant a `tenant_keys` row for a company
@@ -210,10 +215,14 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   `OAUTH_TOKEN_KEY`, and the Worker setting `PURSER_SEALING_KEYS_LOST` to the missing key's id (from the alarm, or
   `SELECT DISTINCT kek_id FROM tenant_deks`; several with commas). From then on each company gets a new data key on its next stored value,
   and each engine a new key; what the lost key sealed does not open (`sealed.unopenable`), the same invoice sent again
-  is filed anew, and owners connect accounts and set alert targets again. The lost data keys' rows, and each engine's old wrapped key, are kept: if
-  the key is found, set it as `OAUTH_TOKEN_KEY_PREVIOUS` and the files' keys under it open again (an engine's documents only after its
-  old wrapped key, kept in the object as `file_key_lost_<time>`, is put back by hand). A key this cloud has is never treated
-  as lost. The setting stays set. Tested with made-up keys (`test/cloud-sealing-key-exchanged.test.ts`); never done on a deployment.
+  is filed anew, and owners connect accounts and set alert targets again. **Keep the new `OAUTH_TOKEN_KEY` offline from the moment
+  this setting is used**, before anything is stored under it: a second loss would have nothing to go back to. The lost
+  data keys' rows are marked (`tenant_deks.lost_at`) and never deleted by the daily job, and each engine keeps its old wrapped key: if the
+  key is found, set it as `OAUTH_TOKEN_KEY_PREVIOUS`; the files and the engines' older documents open again by themselves, and stay open once
+  the daily job has wrapped every data key under the new secret (`left` 0) and the previous one is taken away, with
+  the setting left in place or removed. One limit: an engine's old key does not open while the company uses its own KMS key. A key this
+  cloud has is never treated as lost. The setting stays set. Tested with made-up keys
+  (`test/cloud-sealing-key-exchanged.test.ts`); never done on a deployment.
 
 ## Compromise
 
@@ -230,7 +239,7 @@ On a suspected leak, the key is revoked first and investigated after (`docs/runb
   The Worker secrets in the inventory below are suspended and destroyed by the maintainer in Cloudflare, outside the code.
 - A deleted Worker secret is gone from Cloudflare (`wrangler secret delete`). A runner key is deleted from `.env` and the keychain, and a key file is overwritten and removed.
 - A closed company's sealed tokens are deleted with its records at the end of its retention (`cloud/src/privacy.ts`), and its data keys with them (`tenant_deks`): anything still sealed under them can no longer be opened.
-- A retired data key is deleted by the daily job a day after its retirement once no stored value names it (`cloud/src/tenantDek.ts` `destroyRetiredDeks`).
+- A retired data key is deleted by the daily job a day after its retirement once no stored value names it, but one that was replaced because its sealing key was declared lost stays until the company's purge (`cloud/src/tenantDek.ts` `destroyRetiredDeks`).
 
 ## Algorithms
 

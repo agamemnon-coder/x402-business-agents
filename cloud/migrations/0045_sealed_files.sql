@@ -4,7 +4,9 @@
 --
 -- 1. tenant_deks takes a third purpose, 'documents'. SQLite cannot change a CHECK in place: the table is built again
 --    beside itself, every row copied (ids, versions and wrappings unchanged: nothing is sealed again), and renamed.
-CREATE TABLE IF NOT EXISTS tenant_deks_0045 (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields', 'documents')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
+--    lost_at: when it was replaced because its sealing key was declared lost; such a data key is never deleted by the
+--    daily job (an engine keeps what it wrapped where no query sees it), only with the company.
+CREATE TABLE IF NOT EXISTS tenant_deks_0045 (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields', 'documents')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, lost_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
 INSERT INTO tenant_deks_0045 (tenant_id, id, purpose, version, wrapped, kek_id, state, created_at, retired_at) SELECT tenant_id, id, purpose, version, wrapped, kek_id, state, created_at, retired_at FROM tenant_deks;
 DROP TABLE tenant_deks;
 ALTER TABLE tenant_deks_0045 RENAME TO tenant_deks;

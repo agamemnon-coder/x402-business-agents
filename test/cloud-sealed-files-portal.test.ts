@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { fileMail, MAIL_ATTEMPTS } from "../cloud/src/edge/inbox.js";
+import { receiveEmail } from "../cloud/src/mail.js";
 import { purgeExpired } from "../cloud/src/privacy.js";
 import { useFieldKey } from "../cloud/src/sealedFields.js";
 import { asSealedFiles, FileUnopenable, sealedFiles } from "../cloud/src/sealedFiles.js";
 import { filesAtRest } from "../cloud/src/sealedFilesView.js";
+import { SealingKeyMismatch } from "../cloud/src/tenantDek.js";
 import { CustomerKeyDowngrade, CustomerKeyUnavailable, useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { fakeAwsKms, fakeSymmetricKey, testCredentials, type FakeSymmetricKey } from "./fakes/kms.js";
@@ -166,6 +168,22 @@ describe("what a caller hears, and what is not lost", () => {
     useFieldKey(Buffer.alloc(32, 43).toString("base64"));
     const r = await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: "ap@northwind.example.com" } });
     expect([r.status, r.json.code]).toEqual([409, "sealing_key_unavailable"]);
+  });
+
+  it("an e-mail that cannot be stored encrypted is not taken: the handler fails, nothing is queued or counted; sent again with the key back, it is queued once", async () => {
+    await c.env.blobs.put(docKey(other.id, INVOICE), INVOICE);
+    const raw = Buffer.from("From: a@supplier.example.com\r\nSubject: invoice\r\n\r\nhello");
+    let rejected: string | null = null;
+    const send = () => receiveEmail(c.env.sql, c.env.blobs, { from: "a@supplier.example.com", to: "northwind@in.purser.test", raw: new Uint8Array(raw), rawSize: raw.length, setReject: (r) => { rejected = r; } }, { domain: "in.purser.test", now: c.clock.now });
+    const kept = async () => [(await c.env.blobs.list(`t/${t.id}/mail/`)).length, (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ?", [t.id]))!.n];
+    useFieldKey(Buffer.alloc(32, 43).toString("base64"));
+    await expect(send()).rejects.toBeInstanceOf(SealingKeyMismatch);
+    expect(rejected).toBeNull(); // failed, not refused for good: what the sender's server then does is not ours to say
+    expect(await kept()).toEqual([0, 0]);
+    useFieldKey(Buffer.alloc(32, 41).toString("base64"));
+    expect(await send()).toMatchObject({ queued: true });
+    expect(await send()).toMatchObject({ queued: false, reason: "already received" });
+    expect(await kept()).toEqual([1, 1]);
   });
 
   it("an invoice's document that does not open answers 409 file_unopenable, never its bytes and never \"not found\"", async () => {

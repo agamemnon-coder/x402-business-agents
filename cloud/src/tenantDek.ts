@@ -405,6 +405,18 @@ async function isLost(ring: SealKeyring, r: DekRow): Promise<boolean> {
   return kid !== null && kid !== pq?.current.kid && kid !== pq?.previous?.kid && lostKeys.has(kid);
 }
 
+/**
+ * Marks a data key replaced because its sealing key was declared lost: the daily job never deletes it, also once that key is
+ * found and it is wrapped again like any other. What it wrapped may stand where no query sees it: an engine's old file key is
+ * in the engine's own object (./engine/fileKey.ts). It goes with the company (cloud/src/privacy.ts).
+ */
+const lostMark = (tenantId: string, id: string, now: Date) => ({ sql: "UPDATE tenant_deks SET lost_at = COALESCE(lost_at, ?) WHERE tenant_id = ? AND id = ?", params: [now.toISOString(), tenantId, id] });
+/** lostMark for the data key a value names (v4); a value that names none of the company's: SealError. */
+export async function keepLostDek(sql: Sql, tenantId: string, sealed: string, now: Date): Promise<void> {
+  const id = dekIdOf(sealed), m = lostMark(company(tenantId), id ?? "", now);
+  if (!id || (await sql.run(m.sql, m.params)).changes !== 1) throw new SealError("the data key of a value declared lost is not in the database: it is left as it is");
+}
+
 const retire = (tenantId: string, id: string, now: Date) => ({ sql: "UPDATE tenant_deks SET state = 'retired', retired_at = ? WHERE tenant_id = ? AND id = ? AND state = 'active'", params: [now.toISOString(), tenantId, id] });
 
 /** The company's active DEK for the purpose, made on first use, or in the place of one whose key was declared lost (kept, retired); two requests making it at once both end with the one stored. */
@@ -415,7 +427,7 @@ async function activeDek(sql: Sql, ring: SealKeyring, tenantId: string, purpose:
   try {
     const i = insertOf(r);
     if (cur) {
-      await sql.batch([retire(tenantId, cur.id, new Date()), i]);
+      await sql.batch([retire(tenantId, cur.id, new Date()), lostMark(tenantId, cur.id, new Date()), i]);
       logEvent("error", "tenant_dek_replaced_after_loss", { tenant: tenantId, purpose, lost: cur.id, kek_id: cur.kek_id });
     } else await sql.run(i.sql, i.params);
     logEvent("info", "tenant_dek_created", { tenant: tenantId, purpose, dek: r.id, version: r.version, wrap: r.wrapped.slice(0, 2) });
@@ -596,11 +608,12 @@ export async function rewrapDeks(sql: Sql, ring: SealKeyring): Promise<{ rewrapp
 
 /**
  * Deletes each retired DEK retired more than DEK_RETIRED_GRACE_MS ago that no stored value names (`inUse`: "<tenant
- * id>|<dek id>" of every v4 value the daily job saw, after it sealed what it could again). Returns how many went.
+ * id>|<dek id>" of every v4 value the daily job saw, after it sealed what it could again), but none that was replaced
+ * after a loss (lostMark). Returns how many went.
  */
 export async function destroyRetiredDeks(sql: Sql, inUse: ReadonlySet<string>, now: Date): Promise<number> {
   const before = new Date(now.getTime() - DEK_RETIRED_GRACE_MS).toISOString();
-  const rows = await sql.all<Pick<DekRow, "tenant_id" | "id" | "purpose" | "kek_id" | "wrapped">>("SELECT tenant_id, id, purpose, kek_id, wrapped FROM tenant_deks WHERE state = 'retired' AND retired_at < ?", [before]);
+  const rows = await sql.all<Pick<DekRow, "tenant_id" | "id" | "purpose" | "kek_id" | "wrapped">>("SELECT tenant_id, id, purpose, kek_id, wrapped FROM tenant_deks WHERE state = 'retired' AND lost_at IS NULL AND retired_at < ?", [before]);
   let n = 0;
   for (const r of rows) {
     if (inUse.has(`${r.tenant_id}|${r.id}`)) continue;

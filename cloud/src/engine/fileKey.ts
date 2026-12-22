@@ -15,7 +15,9 @@
 //   - While the database names a sealing key this cloud does not have (../tenantDek.ts foreignSealingKeys), no key is made
 //     for a company that has none and no older document is encrypted; those are read as they are.
 //   - A key under a sealing key the operator declared lost (PURSER_SEALING_KEYS_LOST) is replaced by a new one, the old
-//     wrapped one kept in the object: what it encrypted does not open, and the same file sent again is filed under the new.
+//     wrapped one kept in the object and its data key in the database (keepLostDek): what it encrypted does not open, and the
+//     same file sent again is filed under the new. If the lost secret is found after all, the old key opens again by itself
+//     and what it encrypted is read with it; nothing new is encrypted under it.
 //   - Without a sealing key at all (OAUTH_TOKEN_KEY): production files nothing; the public demo stores plain, as before.
 //
 // A document: pieces of 1 MiB, each AES-256-GCM with a random nonce under a key derived from the company's and the
@@ -35,7 +37,7 @@ import { SealError } from "../sealed.js";
 import { fieldKeyring, reportUnopenable } from "../sealedFields.js";
 import { canSealFor, engineFileKeyAad, fileSealTables, unwrapFileKey, wrapFileKey } from "../sealedFiles.js";
 import type { Sql } from "../store.js";
-import { DekLost, foreignSealingKeys } from "../tenantDek.js";
+import { DekLost, foreignSealingKeys, keepLostDek } from "../tenantDek.js";
 import { CustomerKeyUnavailable, customerKeyOf } from "../tenantKeys.js";
 import { docChunks, DOC_CHUNK_BYTES } from "./docChunks.js";
 
@@ -48,7 +50,7 @@ const RESEAL_DOCS = 3, RESEAL_TEXTS = 50;
 const IV = 12, TAG = 16;
 const DOCS_TABLE = "CREATE TABLE IF NOT EXISTS do_sealed_docs (sha256 TEXT NOT NULL, n INTEGER NOT NULL, pieces INTEGER NOT NULL, bytes INTEGER NOT NULL, iv BLOB NOT NULL, data BLOB NOT NULL, PRIMARY KEY (sha256, n)) WITHOUT ROWID";
 const BAD_TABLE = "CREATE TABLE IF NOT EXISTS do_unopenable (sha256 TEXT PRIMARY KEY, at TEXT NOT NULL) WITHOUT ROWID";
-/** do_state: the key's fingerprint, and of the one that replaces a lost one; the lost one, wrapped; when no plain document, and no plain transcription, was left; the counts last written to the cloud's database. */
+/** do_state: the key's fingerprint, and of the one that replaces a lost one; the lost ones, wrapped, numbered from 1; when no plain document, and no plain transcription, was left; the counts last written to the cloud's database. */
 const FINGERPRINT = "file_key", NEXT_FINGERPRINT = "file_key_next", LOST_KEY = "file_key_lost_", NO_PLAIN = "docs_plain_refused_at", NO_PLAIN_TEXT = "texts_plain_refused_at", COUNTS = "file_counts";
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -73,8 +75,8 @@ export interface EngineFiles {
   leave(): Promise<void>;
 }
 
-/** wrong: this company's key is missing from the cloud's database, or is not the one its documents were encrypted under. */
-type Key = { is: "on"; raw: Buffer } | { is: "off" } | { is: "unavailable"; why: string; wrong?: boolean };
+/** older: keys replaced after a loss that open again: they only open what they encrypted. wrong: this company's key is missing from the cloud's database, or is not the one its documents were encrypted under. */
+type Key = { is: "on"; raw: Buffer; older: Buffer[] } | { is: "off" } | { is: "unavailable"; why: string; wrong?: boolean };
 class WrongKey extends SealError {}
 
 export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
@@ -91,10 +93,19 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   let changed = true;
   const told: { sha: string; kind: "sealed.unopenable" | "sealed.downgrade_refused" }[] = [];
 
-  const forget = (next: Key) => { if (key.is === "on") key.raw.fill(0); if (key.is !== next.is || (next.is === "unavailable" && next.wrong)) changed = true; key = next; };
+  const forget = (next: Key) => { if (key.is === "on") for (const k of [key.raw, ...key.older]) k.fill(0); if (key.is !== next.is || (next.is === "unavailable" && next.wrong)) changed = true; key = next; };
   const need = (what: string): Buffer => {
     if (key.is === "on") return key.raw;
     throw new DocUnopenable(key.is === "off" ? `${what} is kept encrypted, and this deployment has no key for it (OAUTH_TOKEN_KEY)` : `${what}: ${key.why}`);
+  };
+
+  /** What `open` gives with the company's key or, where that does not open it, with one replaced after a loss. */
+  const withKeys = <T>(what: string, open: (raw: Buffer) => T): T => {
+    const raw = need(what);
+    try { return open(raw); } catch (e) {
+      for (const k of key.is === "on" ? key.older : []) try { return open(k); } catch { /* not this one */ }
+      throw e;
+    }
   };
 
   // --- The key ----------------------------------------------------------------------------------------------------------
@@ -106,12 +117,25 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     const raw = randomBytes(32), next = toB64u(raw);
     const wrapped = await wrapFileKey(sql, tenantId, next, aad);
     const at = now().toISOString();
-    state.set(`${LOST_KEY}${at}`, was);
+    // First its data key kept in the database, for good, then the wrapped key here, and only then the new one in its place.
+    await keepLostDek(sql, tenantId, was, now());
+    let n = 1;
+    while (![null, was].includes(state.get(`${LOST_KEY}${n}`))) n++;
+    state.set(`${LOST_KEY}${n}`, was);
     state.set(NEXT_FINGERPRINT, printOf(raw));
     raw.fill(0);
     if ((await sql.run("UPDATE engine_file_keys SET wrapped = ?, created_at = ? WHERE tenant_id = ? AND id = 'main' AND wrapped = ?", [wrapped, at, tenantId, was])).changes !== 1) throw new SealError("the key of this company's documents was changed meanwhile; try again");
     logEvent("error", "engine_file_key_replaced_after_loss", { tenant: tenantId });
     return next;
+  }
+
+  /** The keys replaced after a loss that open now: the lost sealing key was found. */
+  async function olderKeys(aad: string): Promise<Buffer[]> {
+    const out: Buffer[] = [];
+    for (let n = 1, was = state.get(`${LOST_KEY}1`); was; was = state.get(`${LOST_KEY}${++n}`)) {
+      try { out.push(Buffer.from(fromB64(await unwrapFileKey(sql, tenantId, was, aad)))); } catch (e) { if (!(e instanceof SealError)) throw e; }
+    }
+    return out;
   }
 
   async function fetchKey(): Promise<Key> {
@@ -138,10 +162,10 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     const raw = Buffer.from(fromB64(text));
     if (raw.length !== 32) throw new WrongKey("the key of this company's documents is not 32 bytes");
     const print = printOf(raw);
-    if (seen && seen !== print && state.get(NEXT_FINGERPRINT) === print) { state.set(FINGERPRINT, print); return { is: "on", raw }; }
-    if (seen && seen !== print) { raw.fill(0); throw new WrongKey("the key of this company's documents is not the one they were encrypted under; they do not open until it is restored"); }
+    if (seen && seen !== print && state.get(NEXT_FINGERPRINT) === print) state.set(FINGERPRINT, print);
+    else if (seen && seen !== print) { raw.fill(0); throw new WrongKey("the key of this company's documents is not the one they were encrypted under; they do not open until it is restored"); }
     if (!seen) state.set(FINGERPRINT, print);
-    return { is: "on", raw };
+    return { is: "on", raw, older: await olderKeys(aad) };
   }
 
   async function ask(): Promise<void> {
@@ -188,8 +212,9 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     k.fill(0);
   }
 
-  function read(sha: string): Buffer {
-    const k = docKey(need("this document"), sha);
+  const read = (sha: string): Buffer => withKeys("this document", (raw) => readWith(raw, sha));
+  function readWith(raw: Buffer, sha: string): Buffer {
+    const k = docKey(raw, sha);
     const bad = () => new DocUnopenable("this document is kept encrypted and does not open (changed, incomplete, or another company's): it is not used");
     const head = db.exec("SELECT pieces, bytes FROM do_sealed_docs WHERE sha256 = ? AND n = 0", sha).toArray()[0] as { pieces: number; bytes: number } | undefined;
     if (!head) throw bad();
@@ -272,13 +297,15 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
       return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]).toString("base64url");
     },
     open(sealed, aad) {
-      const k = textKey(need("a text read from a document"));
+      need("a text read from a document");
       const b = Buffer.from(sealed, "base64url");
       try {
-        const d = createDecipheriv("aes-256-gcm", k, b.subarray(0, IV), { authTagLength: TAG });
-        d.setAAD(textAad(aad));
-        d.setAuthTag(b.subarray(b.length - TAG));
-        return d.update(b.subarray(IV, b.length - TAG), undefined, "utf8") + d.final("utf8");
+        return withKeys("a text read from a document", (raw) => {
+          const d = createDecipheriv("aes-256-gcm", textKey(raw), b.subarray(0, IV), { authTagLength: TAG });
+          d.setAAD(textAad(aad));
+          d.setAuthTag(b.subarray(b.length - TAG));
+          return d.update(b.subarray(IV, b.length - TAG), undefined, "utf8") + d.final("utf8");
+        });
       } catch { throw new DocUnopenable("a text kept encrypted does not open (changed, moved, or another company's): it is not used"); }
     },
   };

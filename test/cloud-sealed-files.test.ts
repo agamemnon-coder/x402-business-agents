@@ -99,7 +99,7 @@ describe("a file is stored encrypted, and opens only as itself", () => {
     await sql.run("INSERT INTO sealed_files SELECT ?, ?, fid, wrapped, bytes, 1, sealed_at FROM sealed_files WHERE tenant_id = ?", [B, theirs, A]);
     await refused(theirs);
     // Nor with company A's data key's row copied as well: the wrapping names company A.
-    await sql.run("INSERT INTO tenant_deks SELECT ?, id, purpose, version + 1, wrapped, kek_id, 'retired', created_at, retired_at FROM tenant_deks WHERE tenant_id = ?", [B, A]);
+    await sql.run("INSERT INTO tenant_deks SELECT ?, id, purpose, version + 1, wrapped, kek_id, 'retired', created_at, retired_at, lost_at FROM tenant_deks WHERE tenant_id = ?", [B, A]);
     await refused(theirs);
     expect(await events(A)).toEqual([]);
   });
