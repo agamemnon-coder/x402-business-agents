@@ -22,7 +22,7 @@ export const SHELL_WORDS = {
     g_overview: "Home", g_money: "Money", g_agents: "Agents", g_security: "Security", g_connect: "Connect", b_more: "More",
     t_connections: "All connections", t_pilot: "Programme", rq: "Request a pilot", rq_sub: "30 days with your own team",
     help: "Help", help_docs: "Guides", help_status: "Is Purser working?", acct: "Your account", acct_set: "Settings", acct_co: "Company", out: "Sign out",
-    stop: "Stop all payments", stop_on: "Payments are stopped", more_h: "More", more_co: "Company", line_test: "Sandbox, test money", line_demo: "Demo, made-up data", line_eng: "Test money",
+    stop: "Stop all payments", stop_on: "Payments are stopped", stop_lost: "Purser did not answer. This page cannot show whether payments are stopped, and nothing was changed.", stop_again: "Try again", more_h: "More", more_co: "Company", line_test: "Sandbox, test money", line_demo: "Demo, made-up data", line_eng: "Test money",
     k_pages: "Pages", k_invoice: "Invoices", k_supplier: "Suppliers", k_payment: "Payments", k_ask: "Ask Purser: {q}", k_n: "{n} results", k_1: "1 result", k_fail: "The search did not answer. Pages still work.", sections: "Sections", pages: "Pages", crumbs: "Breadcrumb", in_group: "Pages in {group}",
     demo_short: "Demo company · made-up data · test money", demo_leave: "Leave", due: "due {day}",
     per_month: "{amt} a month", flow_h: "How invoices flow to payment",
@@ -44,7 +44,7 @@ export const SHELL_WORDS = {
     g_overview: "Start", g_money: "Geld", g_agents: "Agents", g_security: "Beveiliging", g_connect: "Koppelen", b_more: "Meer",
     t_connections: "Alle koppelingen", t_pilot: "Programma", rq: "Vraag een pilot aan", rq_sub: "30 dagen met je eigen team",
     help: "Hulp", help_docs: "Handleidingen", help_status: "Werkt Purser?", acct: "Jouw account", acct_set: "Instellingen", acct_co: "Bedrijf", out: "Uitloggen",
-    stop: "Stop alle betalingen", stop_on: "Betalingen zijn gestopt", more_h: "Meer", more_co: "Bedrijf", line_test: "Sandbox, testgeld", line_demo: "Demo, verzonnen gegevens", line_eng: "Testgeld",
+    stop: "Stop alle betalingen", stop_on: "Betalingen zijn gestopt", stop_lost: "Purser gaf geen antwoord. Deze pagina kan niet tonen of betalingen gestopt zijn, en er is niets veranderd.", stop_again: "Probeer opnieuw", more_h: "Meer", more_co: "Bedrijf", line_test: "Sandbox, testgeld", line_demo: "Demo, verzonnen gegevens", line_eng: "Testgeld",
     k_pages: "Pagina's", k_invoice: "Facturen", k_supplier: "Leveranciers", k_payment: "Betalingen", k_ask: "Vraag Purser: {q}", k_n: "{n} resultaten", k_1: "1 resultaat", k_fail: "Het zoeken gaf geen antwoord. Pagina's werken nog wel.", sections: "Onderdelen", pages: "Pagina's", crumbs: "Kruimelpad",
     in_group: "Pagina's in {group}", demo_short: "Demobedrijf · verzonnen gegevens · testgeld", demo_leave: "Verlaten",
     due: "vervalt {day}", per_month: "{amt} per maand", flow_h: "Van factuur naar betaling",
@@ -158,12 +158,17 @@ const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.hr
 {const m=$('#helpmenu');if(m){m.prepend(outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
-// Settings (stopCard). Nothing stops or starts again before that signature; who may not ask reads the state.
+// Settings (stopCard). Nothing stops or starts again before that signature; who may not ask reads the state. The button
+// always answers: when Purser does not (or not within 8 seconds), the card says so and asks again (stopLost).
 async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){old.scrollIntoView({block:'center'});const f=old.querySelector('button');if(f)f.focus();return}
-  const card=await stopCard();if(!card)return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
+  if($('#stopdlg'))return;
+  const card=await Promise.race([stopCard().catch((e)=>{if(e instanceof Expired)throw e;return stopLost()}),new Promise((r)=>setTimeout(()=>r(stopLost()),8000))]);
+  if(!card)return stopSync(null);if($('#stopdlg'))return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
   const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();d.onclose=()=>d.remove();d.onclick=(e)=>{if(e.target===d)d.close()};
   document.body.append(d);d.showModal()}
-function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=on&&st.emergency_stop.on;for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
+// Hidden only where there is nothing to stop: signed out, a guest, or an engine that answered without one. An engine that
+// does not answer keeps the button, with the last words known.
+function stopSync(st0){const st=stopKnown(st0),on=!!(CFG.engine&&S&&!S.guest)&&(st?!!st.emergency_stop:ENG.down),stopped=!!(on&&st&&st.emergency_stop.on);for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 // More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
 async function moreView(){title(sw('more_h'));const m=await me();shell();
