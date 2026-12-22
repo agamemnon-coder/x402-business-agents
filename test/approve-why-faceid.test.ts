@@ -24,7 +24,7 @@ describe("why Face ID", () => {
   it("is on the console's approval card and on the dedicated approval screen, closed by default", () => {
     const console = consolePage("n", { ...cfg, mailDomain: "", engine: true });
     // In the one fold under the button, with the rest of what only explains (22 Dec 2026).
-    expect(console).toMatch(/noChannel\(p\),needs,\s*el\('div','acts',\[b\]\),said,bankLine\(p\),signFold\(/);
+    expect(console).toMatch(/noChannel\(p\),needs,p\.spc&&mine&&!keyNext\?el\('p','sub',t\('cs\.spc\.check'\)\):null,\s*el\('div','acts',\[b\]\),said,bankLine\(p\),signFold\(/);
     expect(SIGN_CARD_JS).toContain("t('cs.eng.why_h')");
     expect(SIGN_CARD_JS, "closed").not.toMatch(/\.open\s*=|'open'/);
     const view = approveViewPage("n", cfg);
@@ -45,17 +45,38 @@ describe("why Face ID", () => {
   });
 
   it("both pages read again when it goes out right before the prompt, and open no prompt when that changed or cannot be read", async () => {
-    const changed = new Function(`${TIMING_JS}return timingChanged`)() as (p: object, read: () => Promise<unknown>) => Promise<unknown>;
-    const p = { kind: "invoice_payment", status: "PENDING_APPROVAL" }, now = { ...p, practice_now: true };
+    class Expired extends Error {}
+    type P = { kind: string; status: string; terms_sha256: string; practice_now?: true };
+    const { changed, words } = new Function("t", "Expired", `${TIMING_JS}return {changed:timingChanged,words:changedWords}`)((k: string, v?: { n: string }) => k + (v ? ` ${v.n}` : ""), Expired) as { changed: (p: P, read: () => Promise<P | undefined>) => Promise<P | null>; words: (p: P, q: P, eng: object) => string };
+    const p: P = { kind: "invoice_payment", status: "PENDING_APPROVAL", terms_sha256: "a" }, now: P = { ...p, practice_now: true };
     expect(await changed(p, async () => now)).toBe(now); // a stop was lifted: it would go out at once
     expect(await changed(now, async () => p)).toBe(p); // a stop was put on: it would wait
     expect(await changed(p, async () => p)).toBeNull();
     expect(await changed(now, async () => now)).toBeNull();
-    await expect(changed(p, async () => { throw new Error("no answer"); })).rejects.toThrow("no answer");
+    // Cancelled, signed by another or other terms: no prompt either, for a payment and for a change of the rules.
+    for (const kind of ["invoice_payment", "policy_change"]) for (const x of [{ status: "REJECTED" }, { status: "APPROVED" }, { terms_sha256: "b" }]) {
+      const q = { ...p, kind, ...x }; expect(await changed({ ...p, kind }, async () => q), JSON.stringify(x)).toBe(q); expect(words({ ...p, kind }, q, {})).toBe("cs.eng.changed_open");
+    }
+    const eng = (alert_channels: number) => ({ alert_channels, cancel_window: { minutes: 10 } });
+    expect(words(now, p, eng(1)), "it says how long it waits").toBe("cs.eng.timing_waits 10");
+    expect(words(now, p, eng(0)), "the page's own line says what it waits for").toBe("cs.eng.timing_changed");
+    expect(words(p, now, eng(1))).toBe("cs.eng.timing_changed");
+    // The read failed: nothing was sent, so it says that this press signed nothing and is no lost answer (./approvalAnswer.ts answerLost).
+    for (const e of [new TypeError("Failed to fetch"), Object.assign(new Error("x"), { status: 502 })]) {
+      const said = await changed(p, async () => { throw e; }).catch((x: unknown) => x as Error & { status?: number });
+      expect(said).toMatchObject({ name: "Error", message: "cs.eng.not_checked" }); expect(said).not.toHaveProperty("status");
+    }
+    await expect(changed(p, async () => undefined)).rejects.toThrow("cs.eng.not_checked");
+    await expect(changed(p, async () => { throw new Expired("over"); })).rejects.toBeInstanceOf(Expired);
+    // About this press only: an earlier one, a first key or a first person may have signed (test/cloud-second-key.test.ts).
+    for (const k of ["cs.eng.not_checked", "cs.eng.changed_open", "cs.eng.timing_waits", "cs.eng.timing_changed"] as const) {
+      expect(MESSAGES.en[k], k).toMatch(/^This press signed nothing\. .*(try again|do anything else|if you agree|to sign)\.$/); expect(MESSAGES.en[k], k).not.toMatch(/nothing is signed/i);
+      expect(MESSAGES.nl[k], k).toMatch(/^Met deze druk is niets getekend\. .*(probeer het opnieuw|voordat je verdergaat|als je akkoord bent|om te tekenen)\.$/); expect(MESSAGES.nl[k], k).not.toMatch(/er is (nog )?niets getekend/i);
+    }
     for (const html of [consolePage("n", { ...cfg, mailDomain: "", engine: true }), approveViewPage("n", cfg)]) {
       const read = html.search(/await timingChanged\(p,/), prompt = html.search(/(?<!function )approvalCredential\((?:p|signed),allow/);
       expect(read).toBeGreaterThan(0); expect(prompt).toBeGreaterThan(read);
-      expect(html.slice(read, prompt)).toMatch(/cs\.eng\.timing_changed'\),'warn'\)\);return\}/);
+      expect(html.slice(read, prompt)).toMatch(/note\(changedWords\(p,other,(?:eng|now)\),'warn'\)\);(?:if\(movedOn\(p,other\)\)await o\.moved\(\);)?return\}/);
     }
   });
 });

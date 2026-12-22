@@ -5,12 +5,18 @@
 // draws those above the button, and a key that has to be confirmed in the browser's payment window says so in sight.
 
 /**
- * Read again right before the passkey prompt, on the payment card and on the approval screen (./approveView.ts): whether
- * this payment goes out at once or waits (practice_now) can change while the page stands open, as when a stop is lifted.
- * The proposal as it is now when that changed, so the page says it and asks for a new press; null when it did not. A read
- * that fails is thrown: no prompt is opened on a page nobody could check.
+ * Read again right before the passkey prompt, on the payment card and on the approval screen (./approveView.ts). What is
+ * signed can be cancelled, signed by somebody else or, for a practice payment, go out at another time (practice_now)
+ * while the page stands open. timingChanged answers the proposal as it is now when one of those changed, so the page draws
+ * it, says it (changedWords) and asks for a new press; null when nothing did. A read that fails opens no prompt. The
+ * words are about this press alone ("This press signed nothing"), never that nothing is signed: an earlier press, a first
+ * key or a first person's signature may be stored already, also when its answer never arrived.
  */
-export const TIMING_JS = `const timingChanged=async(p,read)=>{if(p.kind!=='invoice_payment')return null;const q=await read();return q&&q.status==='PENDING_APPROVAL'&&!!q.practice_now!==!!p.practice_now?q:null};`;
+export const TIMING_JS = String.raw`const movedOn=(p,q)=>q.status!=='PENDING_APPROVAL'||q.terms_sha256!==p.terms_sha256;
+const timingChanged=async(p,read)=>{let q;try{q=await read();if(!q)throw new Error('no proposal')}catch(e){if(e instanceof Expired)throw e;throw new Error(t('cs.eng.not_checked'))}
+  return movedOn(p,q)||!!q.practice_now!==!!p.practice_now?q:null};
+// From "at once" to waiting: how long, unless no channel is set: then the page has its own line on what the payment waits for.
+const changedWords=(p,q,eng)=>{const w=(eng&&eng.cancel_window)||{};return movedOn(p,q)?t('cs.eng.changed_open'):p.practice_now&&w.minutes>0&&eng.alert_channels!==0?t('cs.eng.timing_waits',{n:String(w.minutes)}):t('cs.eng.timing_changed')};`;
 
 export const SIGN_CARD_JS = String.raw`
 // --- About this signature (cloud/src/consoleSignCard.ts) ----------------------------------------------------------------

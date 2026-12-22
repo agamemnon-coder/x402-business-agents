@@ -72,6 +72,27 @@ function pairAnswered(db: DB, invoiceId: string): boolean {
   });
 }
 
+/**
+ * Ever held, whoever or whatever ended it (22 Dec 2026, money-path review): a match that goes away because the other
+ * invoice was rejected or corrected is an answer about that one, and this one was held all the same. One rule for every
+ * way out, from this invoice's own rows: how it came in (ap.received; again when it was read again), every change of its
+ * status since (ap.status, src/ap/store.ts setStatus writes them all), and a hold on its payment, released or not
+ * (./cloneHold.ts), or one that came too late because the payment was under way. Anything but ready, waiting for the
+ * signature or paid counts as held. Throws when nobody can say how it came in: then every caller lets it wait.
+ */
+const NEVER_HELD: ReadonlySet<unknown> = new Set(["ready", "waiting_cfo", "paid"]);
+function everHeld(db: DB, invoiceId: string): boolean {
+  const rows = db.prepare("SELECT event, payload_json FROM audit_log WHERE subject = ? AND event IN ('ap.received', 'ap.status', 'ap.clone_not_held')").all(invoiceId) as { event: string; payload_json: string }[];
+  if (!rows.some((r) => r.event === "ap.received")) throw new Error(`no row says how ${invoiceId} came in`);
+  const held = rows.some((r) => {
+    const v = JSON.parse(r.payload_json) as { status?: unknown; from?: unknown; to?: unknown };
+    return r.event === "ap.clone_not_held" || !(r.event === "ap.received" ? [v.status] : [v.from, v.to]).every((s) => NEVER_HELD.has(s));
+  });
+  return held || (cloneHoldsKept(db) && !!db.prepare("SELECT 1 FROM ap_clone_holds WHERE invoice_id = ? LIMIT 1").get(invoiceId));
+}
+/** The table is there once a first hold was placed (./cloneHold.ts ensureCloneHoldTables). */
+const cloneHoldsKept = (db: DB): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_clone_holds'").get();
+
 /** Written by the engine when it made the document itself and read back exactly what it printed. */
 export function recordPracticeMade(db: DB, invoiceId: string, d: PracticeDoc, now: Date): void {
   audit(db, "system", PRACTICE_MADE, invoiceId, { ...d }, now);
@@ -87,7 +108,7 @@ function practiceOf(db: DB, proposalId: string): PracticeNow | null {
   if (t.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return null;
   if (db.prepare("SELECT 1 FROM batch_lines WHERE proposal_id = ? LIMIT 1").get(proposalId)) return null;
   const bills = db.prepare("SELECT id, doc_sha256, vendor, invoice_no, total, currency, findings_json FROM ap_invoices WHERE proposal_id = ? LIMIT 2").all(proposalId) as { id: string; doc_sha256: string; vendor: string; invoice_no: string; total: string; currency: string; findings_json: string }[];
-  if (bills.length !== 1 || personActed(db, bills[0]!.id, bills[0]!.findings_json)) return null;
+  if (bills.length !== 1 || personActed(db, bills[0]!.id, bills[0]!.findings_json) || everHeld(db, bills[0]!.id)) return null;
   const inv = bills[0]!, made = only(db, PRACTICE_MADE, inv.id);
   if (!made || !SHA.test(String(made.doc_sha256)) || made.doc_sha256 !== inv.doc_sha256) return null;
   // The invoice as it stands and the terms both still say what Purser printed.
@@ -166,7 +187,7 @@ export function practiceFirst(db: DB, now: Date, bankOf: (beneficiaryId: string)
     const rows = db.prepare(`SELECT i.id, i.status, i.proposal_id, i.doc_sha256, i.total, i.currency, i.findings_json FROM ap_invoices i JOIN audit_log a ON a.subject = i.id AND a.event = ?
       WHERE i.status IN ('waiting_cfo', 'ready') ORDER BY i.status = 'ready', a.seq LIMIT 100`).all(PRACTICE_MADE) as { id: string; status: string; proposal_id: string | null; doc_sha256: string; total: string; currency: string; findings_json: string }[];
     return rows.filter((i) => {
-      if (personActed(db, i.id, i.findings_json)) return false;
+      if (personActed(db, i.id, i.findings_json) || everHeld(db, i.id)) return false;
       if (i.status === "waiting_cfo") return i.proposal_id !== null && practiceNowIfSigned(db, i.proposal_id, now) !== null;
       const made = only(db, PRACTICE_MADE, i.id), amount = cents(i.total);
       if (!made || made.doc_sha256 !== i.doc_sha256 || i.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return false;
