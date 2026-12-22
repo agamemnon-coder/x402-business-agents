@@ -1,18 +1,31 @@
 // A good PDF that a busy isolate did not get to (src/ap/pdfText.ts: no place, or its time ran out) is read again by the
-// company's own alarm (cloud/src/engine/object.ts, src/engine/host.ts readAgain): three times at most, never one that
-// failed to open, and through every check a new invoice goes through. And a document read by its SHA-256 is that one.
+// company's own alarm (cloud/src/engine/object.ts, src/engine/host.ts readAgain): three times at most when it got no place,
+// once when its time ran out, never one that failed to open, and through every check a new invoice goes through. And a document read by its SHA-256 is that one.
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
-import { PDF_READS_AT_ONCE, pdfText, usePdfReader } from "../src/ap/pdfText.js";
+import { timeline } from "../src/ap/detail.js";
+import { READ_AGAIN_MS } from "../src/ap/notRead.js";
+import { payApInvoice } from "../src/ap/pay.js";
+import { PDF_READS_AT_ONCE, PdfNotRead, pdfText, usePdfReader } from "../src/ap/pdfText.js";
+import { publicInvoice } from "../src/ap/public.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
 import { openDb } from "../src/db/open.js";
-import { EngineHost, parserOnly, READ_AGAIN_MS } from "../src/engine/host.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { eventWords } from "../src/engine/recordsPdf.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { decide } from "../src/policy/approvals.js";
+import { cloneHoldWarnings, openCloneHolds } from "../src/policy/cloneHold.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { clientI18n } from "../src/ui/i18n.js";
+import { eventLine } from "../src/ui/engineEvents.js";
+import { feedLine } from "../cloud/src/dashboard.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
+import { EN } from "./fakes/apInvoices.js";
+import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
 
 const T0 = new Date("2026-12-02T09:00:00Z");
@@ -23,6 +36,7 @@ const PDF = Buffer.from(clean.base64, "base64");
 const COPY = Buffer.concat([PDF, Buffer.from("\n% a copy\n")]);
 const works = () => usePdfReader(readPdfInline);
 const timesOut = () => usePdfReader(() => never(), 20);
+const noPlace = () => usePdfReader(async () => { throw new PdfNotRead("other PDFs were being read for 30 s; this one was not read", false); });
 afterEach(() => { usePdfReader(null); vi.useRealTimers(); });
 
 async function company() {
@@ -38,7 +52,9 @@ async function company() {
   const after = (ms: number) => { clock.now = new Date(clock.now.getTime() + ms); };
   const n = (sql: string, ...p: unknown[]) => (db.prepare(sql).get(...p) as { n: number }).n;
   const tries = (id: string) => n("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.read_again' AND subject = ?", id);
-  return { db, host, kept, clock, upload, after, n, tries };
+  /** What a person reads of it: the engine's answer and the row the portal is given say the same. */
+  const says = (id: string) => { const m = host.invoice(id)!.findings[0]!.message; expect(publicInvoice(apInvoice(db, id)!).findings[0]!.detail).toBe(m); return m; };
+  return { db, bank, host, kept, clock, upload, after, n, tries, says };
 }
 const facts = (c: Awaited<ReturnType<typeof company>>, id: string) => {
   const i = apInvoice(c.db, id)!;
@@ -78,12 +94,14 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     expect(c.host.readAgainAt()).toBe(T0.getTime() + READ_AGAIN_MS[0]);
   });
 
-  it("is tried three times, each later than the last, then waits for a person", async () => {
+  it("one that got no place is tried three times, each later than the last, then waits for a person; it says so each time", async () => {
     const c = await company();
-    timesOut();
+    noPlace();
     const inv = await c.upload();
     for (const [i, ms] of READ_AGAIN_MS.entries()) {
       expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + ms);
+      const at = new Date(c.clock.now.getTime() + ms).toISOString();
+      expect(c.says(inv.id)).toContain(`Purser reads this again by itself at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`);
       c.after(ms);
       expect(await c.host.readAgain()).toBe(1);
       expect(c.tries(inv.id)).toBe(i + 1);
@@ -91,10 +109,77 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     }
     expect(READ_AGAIN_MS).toHaveLength(3);
     expect(c.host.readAgainAt()).toBeNull();
+    expect(c.says(inv.id)).toMatch(/Purser will not read this again by itself/);
+    expect(c.says(inv.id)).not.toMatch(/reads this again by itself at/);
     works();
     c.after(24 * 3_600_000);
     expect(await c.host.readAgain()).toBe(0);
     expect(apInvoice(c.db, inv.id)!.status).toBe("needs_review");
+  });
+
+  it("one whose time ran out is tried once more, not three times", async () => {
+    const c = await company();
+    timesOut();
+    const inv = await c.upload();
+    expect(c.says(inv.id)).toMatch(/took longer than .*Purser reads this again by itself at 2026-12-02 09:02 UTC/);
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(c.host.readAgainAt()).toBeNull();
+    expect(c.says(inv.id)).toMatch(/Purser will not read this again by itself/);
+    c.after(24 * 3_600_000);
+    expect(await c.host.readAgain()).toBe(0);
+    expect(c.tries(inv.id)).toBe(1);
+  });
+
+  it("its time runs out at most twice, and it is tried at most three times, in whatever order that comes", async () => {
+    for (const [first, then, tries] of [[noPlace, [timesOut, timesOut], 2], [noPlace, [noPlace, noPlace, timesOut], 3], [timesOut, [noPlace, timesOut], 2], [timesOut, [noPlace, noPlace, noPlace], 3]] as const) {
+      const c = await company();
+      first();
+      const inv = await c.upload();
+      for (const next of then) {
+        expect(c.host.readAgainAt()).not.toBeNull();
+        next();
+        c.clock.now = new Date(c.host.readAgainAt()!);
+        expect(await c.host.readAgain()).toBe(1);
+      }
+      expect(c.host.readAgainAt()).toBeNull();
+      expect(c.tries(inv.id)).toBe(tries);
+    }
+  });
+
+  it("a try that stopped the process counts as one whose time ran out", async () => {
+    const c = await company();
+    noPlace();
+    const inv = await c.upload();
+    for (const more of [true, false]) {
+      c.clock.now = new Date(c.host.readAgainAt()!);
+      await expect(c.host.readAgain({ keep: async () => { throw new Error("stopped here"); } })).rejects.toThrow("stopped here");
+      expect(c.host.readAgainAt() !== null).toBe(more);
+    }
+    expect(c.tries(inv.id)).toBe(2);
+    expect(c.says(inv.id)).toMatch(/Purser will not read this again by itself/);
+  });
+
+  it("one a person rejected promises nothing, and nor does one no engine reads again", async () => {
+    const c = await company();
+    noPlace();
+    const inv = await c.upload();
+    setStatus(c.db, inv.id, "rejected", "human", { reason: "not ours" }, c.clock.now);
+    expect(c.says(inv.id)).toMatch(/was not read/);
+    expect(c.says(inv.id)).not.toMatch(/by itself/);
+    expect(publicInvoice(apInvoice(c.db, inv.id)!).findings[0]).not.toHaveProperty("not_read");
+  });
+
+  it("the portal in Dutch says it too, not that the document is a scan", async () => {
+    const say = new Function(`${clientI18n("nl")}\nreturn finding;`)() as (f: unknown) => string;
+    const c = await company();
+    noPlace();
+    const inv = await c.upload();
+    const f = () => publicInvoice(apInvoice(c.db, inv.id)!).findings[0]!;
+    expect(say(f())).toMatch(/niet gelezen.*Purser leest dit vanzelf opnieuw op 2 dec 2026, 09:02 UTC/);
+    for (let i = 0; i < 3; i++) { c.clock.now = new Date(c.host.readAgainAt()!); await c.host.readAgain(); }
+    expect(say(f())).toMatch(/niet gelezen.*Purser leest dit niet vanzelf opnieuw/);
+    expect(say({ code: "no_text", detail: "x" })).toMatch(/een scan/);
   });
 
   it("a try is on the record, and kept, before the PDF is opened: one that stops the process is not tried for ever", async () => {
@@ -136,6 +221,82 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     await c.host.readAgain();
     expect(facts(c, inv.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining(["duplicate"]) });
     expect(apInvoice(c.db, copy.id)!.status).toBe(copy.status);
+  });
+
+  /** An invoice that waits unread, while another is read and checked beside it. */
+  async function besideUnread(unread: string, beside: string) {
+    const c = await company();
+    noPlace();
+    const first = await c.upload(await pdfOf(unread));
+    works();
+    c.after(60_000);
+    const other = await c.upload(await pdfOf(`${beside}\nThank you for your order.`));
+    expect(other.status).toBe("ready");
+    const file = async () => { const out = await payApInvoice(c.db, c.bank, other.id, c.clock.now); if (out.kind !== "proposed") throw new Error(out.reason); return out.proposal.proposal_id; };
+    const sign = (id: string) => { const { h } = c.db.prepare("SELECT terms_sha256 AS h FROM proposals WHERE proposal_id = ?").get(id) as { h: string }; decide(c.db, { proposalId: id, decision: "APPROVED", typedPrefix: h.slice(0, 8), approver: "cfo", method: "cli" }, c.clock.now); };
+    const reread = async () => { c.after(READ_AGAIN_MS[0]); expect(await c.host.readAgain()).toBe(1); };
+    return { ...c, first: first.id, other: other.id, file, sign, reread };
+  }
+  const CLONE = EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001");
+
+  it("the same number and total from another supplier, waiting for the CFO or signed: its payment is held once this one is read", async () => {
+    for (const signed of [false, true]) {
+      const c = await besideUnread(CLONE, EN);
+      const proposal = await c.file();
+      if (signed) c.sign(proposal);
+      expect(openCloneHolds(c.db, c.other)).toEqual([]);
+      await c.reread();
+      expect(facts(c, c.first)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining(["possible_duplicate"]) });
+      expect(openCloneHolds(c.db, c.other)).toMatchObject([{ invoice_id: c.other, other_invoice_id: c.first, proposal_id: proposal }]);
+      expect(cloneHoldWarnings(c.db, proposal)).toHaveLength(1);
+      if (!signed) c.sign(proposal);
+      await expect(executeInvoicePayment(c.db, c.bank, c.bank, proposal, () => c.clock.now)).rejects.toThrow(/held as a possible invoice clone/);
+      expect(c.n("SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+    }
+  });
+
+  it("a copy of it waiting for the CFO, signed or paid meanwhile: this one is the duplicate, and the copy is left as it was", async () => {
+    for (const state of ["waiting", "signed", "paid"] as const) {
+      const c = await besideUnread(EN, EN);
+      const proposal = await c.file();
+      if (state !== "waiting") c.sign(proposal);
+      if (state === "paid") setStatus(c.db, c.other, "paid", "awx-executor", { paid_at: c.clock.now.toISOString() }, c.clock.now);
+      const was = apInvoice(c.db, c.other);
+      await c.reread();
+      expect(apInvoice(c.db, c.first)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", level: "block", of: c.other })]) });
+      expect(apInvoice(c.db, c.other)).toEqual(was);
+      await expect(payApInvoice(c.db, c.bank, c.first, c.clock.now)).rejects.toThrow(/not ready|blocked/);
+    }
+  });
+
+  it("a copy a person rejected meanwhile: this one waits for a person, with why", async () => {
+    const c = await besideUnread(EN, EN);
+    setStatus(c.db, c.other, "rejected", "human", { reason: "not our order" }, c.clock.now);
+    await c.reread();
+    expect(apInvoice(c.db, c.first)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: c.other, detail: expect.stringContaining("not our order") })]) });
+  });
+
+  it("is received once: the second row keeps where it came from and says it was read again, and no list counts it twice", async () => {
+    const c = await company();
+    noPlace();
+    await c.host.upload({ bytes: emlWith(PDF, clean.filename), filename: "mail.eml", mime: "message/rfc822" });
+    const id = (c.db.prepare("SELECT id FROM ap_invoices WHERE doc_kind = 'unread'").get() as { id: string }).id;
+    works();
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(1);
+    const rows = c.db.prepare("SELECT * FROM audit_log WHERE event = 'ap.received' AND subject = ? ORDER BY seq").all(id) as { seq: number; ts: string; actor: string; event: string; subject: string; payload_json: string }[];
+    expect(rows.map((r) => JSON.parse(r.payload_json) as object)).toEqual([
+      expect.not.objectContaining({ read_again: expect.anything() }), expect.objectContaining({ source: "email", read_again: true }),
+    ]);
+    expect(rows.map((r) => (JSON.parse(r.payload_json) as { source: string }).source)).toEqual(["email", "email"]);
+    // The console's "new invoice by e-mail" card opens on source email: once.
+    const events = c.host.events(0, 200).items.filter((e) => e.event === "ap.received" && e.subject === id);
+    expect(events.map((e) => [e.fields.source, e.fields.read_again])).toEqual([["email", undefined], [undefined, true]]);
+    expect(events.map((e) => eventLine(e, "en").text)[1]).toMatch(/^An invoice of .* was read now and checked/);
+    expect(events.map((e) => eventLine(e, "nl").text)[1]).toMatch(/^Een factuur van .* is nu gelezen en gecontroleerd/);
+    expect(timeline(c.db, id).map((r) => r.kind).filter((k) => k === "received" || k === "checked")).toEqual(["received", "checked", "checked"]);
+    expect(feedLine(rows[1]! as never)!.text).toMatch(/^Invoice \S+ read again by /);
+    expect(rows.map((r) => eventWords(r as never))[1]).toMatch(/^An invoice not read before was read and checked/);
   });
 
   it("an e-mail whose sender could not be shown stays held after the read", async () => {

@@ -35,6 +35,7 @@ import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
+import { keepNotRead, nextRead, notReadYet } from "./notRead.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
@@ -79,6 +80,8 @@ export interface InboxDeps {
    * absent: KIT11_AP_AGENTS decides, as on the runner.
    */
   agents?: boolean;
+  /** An invoice whose PDF was not got to is read again by the caller (the cloud engine's alarm), so it says when. */
+  readsAgain?: boolean;
 }
 
 /** Whether the payables agents run for this call: the caller's word, else KIT11_AP_AGENTS. */
@@ -196,12 +199,11 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
  * read now instead of being called a duplicate (the autopilot, src/ap/autopilot.ts). One document never gets two
  * invoices: ap_invoices.doc_sha256 is unique.
  * `readAgain`: a document whose invoice is notReadYet is read once more (the cloud engine's alarm, src/engine/host.ts
- * readAgain). It goes through everything here as a new one does and keeps its number. It counts as received now: a copy
- * that was read while it waited is the earlier one, and this the duplicate. Not got to again, or no longer waiting when
- * it was read: nothing changes.
+ * readAgain), after so many tries, so many of them out of time. It goes through everything here as a new one does and keeps its number. It counts as received now: a copy
+ * that was read while it waited is the earlier one, and this the duplicate. Not got to again: only its finding changes
+ * (why, and when the next try is). No longer waiting when it was read: nothing changes.
  */
-/** An invoice whose PDF a busy host did not get to, still waiting for a person: the only kind `readAgain` reads. */
-export const notReadYet = (inv: ApInvoiceRow | null): boolean => inv?.status === "needs_review" && inv.doc_kind === "unread" && !inv.proposal_id && inv.findings.some((f) => f.not_read === true);
+export interface IngestOptions { resumeUnread?: boolean; readAgain?: { tries: number; timedOut: number } }
 
 const envOf = (): Record<string, string | undefined> => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -209,7 +211,7 @@ const envOf = (): Record<string, string | undefined> => (globalThis as { process
 const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
   "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines"] as const;
 
-export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: { resumeUnread?: boolean; readAgain?: boolean } = {}): Promise<IngestResult> {
+export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: IngestOptions = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
   if (isEml(doc)) {
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
@@ -274,7 +276,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   let layered = false;
   let unchecked = false;
   let noText: string | undefined;
-  let notRead = false;
+  let notRead: Finding["not_read"];
   let scan: ScanResult | null = null;
   try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
@@ -290,9 +292,16 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
       if (!scan) noText = `needs a person: there is no text in this PDF (a scan)${why ? `; ${why}` : ", and no model reading of it came back"}`;
     }
   } catch (e) {
-    notRead = e instanceof PdfNotRead;
-    if (again && notRead) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+    if (e instanceof PdfNotRead) {
+      const timed_out = (opts.readAgain?.timedOut ?? 0) + (e.timedOut ? 1 : 0);
+      notRead = { timed_out, ...(deps.readsAgain ? { again_at: nextRead(opts.readAgain?.tries ?? 0, timed_out, now) } : {}) };
+    }
     noText = `needs a person: the PDF ${notRead ? "was not read" : "could not be opened"} (${(e as Error).message.slice(0, 120)})`;
+    if (again && notRead) {
+      const still = apInvoice(db, again);
+      if (still && notReadYet(still)) keepNotRead(db, still, notRead, now, noText);
+      return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+    }
   }
 
   if (!known) {
@@ -342,7 +351,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   /** Code's own checks on what was read (src/ap/checks.ts), with what the inbox knows of the document itself. */
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
-    const findings = c ? codeFindings(c).map((f): Finding => (notRead && f.code === "no_text" ? { ...f, not_read: true } : f)) : [...notAnInvoice(cls.kind).findings];
+    const findings = c ? codeFindings(c).map((f): Finding => (notRead && f.code === "no_text" ? { ...f, not_read: notRead } : f)) : [...notAnInvoice(cls.kind).findings];
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold));
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(meta?.sender_auth);
@@ -409,6 +418,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   audit(db, "system", "ap.received", id, {
     doc_sha256: sha, filename: doc.filename.slice(0, 200), source: doc.source, doc_kind: kind, classified_by: cls.by, read_by: readBy, vendor: reading.vendor, invoice_no: reading.invoice_no,
     total: reading.total, currency: reading.currency, status, findings: findings.map((x) => ({ code: x.code, level: x.level })) as unknown as Json,
+    // The second row of one invoice, which arrived once: whoever lists or counts what came in leaves it out.
+    ...(again ? { read_again: true } : {}),
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")

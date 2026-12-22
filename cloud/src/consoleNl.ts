@@ -315,6 +315,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^(\\S+) expired without a decision; nothing moved$", "$1 verliep zonder besluit; er is niets bewogen"],
   ["^Invoice (.+) received and read by Claude$", "Factuur $1 ontvangen en gelezen door Claude"],
   ["^Invoice (.+) received and read by Purser's code$", "Factuur $1 ontvangen en gelezen door de code van Purser"],
+  ["^Invoice (.+) read again by Claude$", "Factuur $1 opnieuw gelezen door Claude"],
+  ["^Invoice (.+) read again by Purser's code$", "Factuur $1 opnieuw gelezen door de code van Purser"],
   ["^(\\S+) filed for the CFO's Face ID$", "$1 klaargezet voor de Face ID van de CFO"],
   ["^(\\S+) waits: its supplier is new$", "$1 wacht: de leverancier is nieuw"],
   ["^A second copy of an invoice \\((.+)\\) was stopped as a duplicate$", "Een tweede exemplaar van een factuur ($1) is als dubbel tegengehouden"],

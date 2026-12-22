@@ -25,7 +25,8 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IngestResult, notReadYet } from "../ap/inbox.js";
+import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { earlyPayer, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
@@ -495,9 +496,6 @@ const firstInvoice = (r: IngestResult): ApInvoiceRow | null =>
 const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
   r.kind === "invoice" ? [r.invoice] : r.kind === "email" ? r.results.flatMap(allInvoices) : [];
 
-/** An invoice whose PDF a busy isolate did not get to is read again after 2 minutes, then 10, then an hour; then it waits for a person. */
-export const READ_AGAIN_MS = [2 * 60_000, 10 * 60_000, 60 * 60_000] as const;
-
 export class EngineHost {
   private readonly deps: EngineDeps;
   /** The end of the last write: the next one starts after it. */
@@ -702,14 +700,15 @@ export class EngineHost {
 
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */
   // 18 Dec 2026: an e-mail (the cloud's inbox files each one as an .eml) is filed as source "email", so its event says so.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, opts: { resumeUnread?: boolean; readAgain?: boolean } = {}): Promise<UploadResult> {
+  // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
     const out = await this.withClaude(`engine.upload:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }, 0, opts));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (/\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload"), ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }, 0, opts));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -816,7 +815,7 @@ export class EngineHost {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
       issue_date: inv.issue_date, paid_at: inv.paid_at, received_at: inv.received_at,
-      findings: inv.findings.map((f) => this.findingView(f)),
+      findings: findingsTold(inv).map((f) => this.findingView(f)),
       checks_passed: checksPassed(inv),
       doc_sha256: inv.doc_sha256,
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
@@ -2377,25 +2376,26 @@ export class EngineHost {
     });
   }
 
-  /** A filed document as it came in: its bytes, checked against its SHA-256, and its e-mail's sender verdict; null when none is filed. */
-  private filedDoc(sha: string): { bytes: Buffer; filename: string; mime: string; sender_auth?: string } | null {
+  /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict; null when none is filed. */
+  private filedDoc(sha: string): { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string } | null {
     const { db } = this.deps;
-    const d = db.prepare("SELECT filename, mime, path, meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { filename: string; mime: string; path: string; meta_json: string } | undefined;
+    const d = db.prepare("SELECT filename, mime, path, source, meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { filename: string; mime: string; path: string; source: IncomingDocument["source"]; meta_json: string } | undefined;
     if (!d) return null;
     const bytes = readDoc(db, d.path);
     if (sha256(bytes) !== sha) throw new Error(`the bytes kept for ${d.filename} are not the document filed as ${sha}; nothing was read`);
     const auth = (JSON.parse(d.meta_json) as { sender_auth?: unknown }).sender_auth;
-    return { bytes, filename: d.filename, mime: d.mime, ...(typeof auth === "string" ? { sender_auth: auth } : {}) };
+    return { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) };
   }
 
-  /** The invoices whose PDF a busy isolate did not get to (src/ap/inbox.ts notReadYet) with tries left, and when the next one is due. */
-  private toReadAgain(): { id: string; sha: string; tries: number; at: number }[] {
+  /** The invoices whose PDF a busy isolate did not get to (src/ap/notRead.ts) with a try left, and when it is due. */
+  private toReadAgain(): { inv: ApInvoiceRow; tries: number; timedOut: number; at: number }[] {
     const { db } = this.deps;
     const ids = db.prepare("SELECT id FROM ap_invoices WHERE status = 'needs_review' AND doc_kind = 'unread' ORDER BY received_at, id").all() as { id: string }[];
-    return ids.map(({ id }) => apInvoice(db, id)!).filter(notReadYet).flatMap((inv) => {
-      const t = db.prepare("SELECT COUNT(*) AS n, MAX(ts) AS last FROM audit_log WHERE event = 'ap.read_again' AND subject = ?").get(inv.id) as { n: number; last: string | null };
-      const wait = READ_AGAIN_MS[t.n];
-      return wait === undefined ? [] : [{ id: inv.id, sha: inv.doc_sha256, tries: t.n, at: Date.parse(t.last ?? inv.received_at) + wait }];
+    return ids.map(({ id }) => apInvoice(db, id)!).flatMap((inv) => {
+      const waits = notReadYet(inv);
+      if (!waits?.again_at) return [];
+      const { n } = db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.read_again' AND subject = ?").get(inv.id) as { n: number };
+      return [{ inv, tries: n, timedOut: waits.timed_out, at: Date.parse(waits.again_at) }];
     });
   }
 
@@ -2408,8 +2408,8 @@ export class EngineHost {
   /**
    * Reads the invoices that are due again, at most `max` in one alarm, each as an action of its own, so a payment
    * waiting its turn goes between two. Through the inbox as a new document (every check, the sandbox's IBAN rule), under
-   * its own number. Each try is on the record, and kept on disk (`keep`), before the PDF is opened: one that takes the
-   * process with it still counts. Returns how many were tried.
+   * its own number. Each try is on the record, and kept on disk (`keep`), before the PDF is opened, as one whose time ran
+   * out until it turns out otherwise: one that takes the process with it still counts. Returns how many were tried.
    */
   async readAgain(o: { max?: number; keep?: () => Promise<void> } = {}): Promise<number> {
     let n = 0;
@@ -2417,9 +2417,11 @@ export class EngineHost {
       const now = this.now();
       const x = this.toReadAgain().find((y) => y.at <= now.getTime());
       if (!x) return false;
-      audit(this.deps.db, "system", "ap.read_again", x.id, { doc_sha256: x.sha, try: x.tries + 1, of: READ_AGAIN_MS.length }, now);
+      const { db } = this.deps, { inv, timedOut } = x, tries = x.tries + 1;
+      audit(db, "system", "ap.read_again", inv.id, { doc_sha256: inv.doc_sha256, try: tries, of: timedOut ? tries : READ_AGAIN_MS.length }, now);
+      keepNotRead(db, inv, { timed_out: timedOut + 1, again_at: nextRead(tries, timedOut + 1, now) }, now);
       await o.keep?.();
-      await this.ingest(this.filedDoc(x.sha)!, { readAgain: true });
+      await this.ingest(this.filedDoc(inv.doc_sha256)!, { readAgain: { tries, timedOut } });
       return true;
     }))) n++;
     return n;
