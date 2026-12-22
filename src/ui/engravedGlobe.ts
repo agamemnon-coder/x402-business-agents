@@ -192,15 +192,17 @@ const step = (at) => {
   id = requestAnimationFrame(step);
 };
 const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (paused) { paint(false); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };
+/** A reader who is here before the drawing: the picture, on screen before the drawing's setup takes the page's time; waited for at most 0.8 s. */
+const first = async () => { if (dead || resting) return; if (!img) picture(); if (img.decode) await Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 800))]); };
 const begin = async () => {
   if (frame || asking || dead || resting) return; asking = true;
-  try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (!dead && !resting) frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
+  try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (seen) await first(); if (!dead && !resting) frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
   asking = false; if (frame) { drawing(); go(); } else if (!resting) { dead = true; picture(); } else check();
 };
 cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; halt(); if (resting) check(); else picture(); });
 cv.addEventListener("webglcontextrestored", () => { if (gone) return; dead = resting = false; begin(); });
 new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) begin(); }, { rootMargin: "500px" }).observe(pic);
-new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; if (seen) { go(); check(); } }).observe(pic);
+new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; if (seen) { if (asking && !frame && !img && !resting) picture(); go(); check(); } }).observe(pic);
 document.addEventListener("visibilitychange", go); calm.addEventListener("change", go);
 const again = () => { if (img) picture(); else if (frame && !id) paint(quiet()); };
 night.addEventListener("change", again); addEventListener("resize", again); new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

@@ -14,6 +14,19 @@ describe.each(["light", "dark"] as const)("the globe, %s", (theme) => {
     s.G.hold(false); await s.run(5); expect(s.seen()).toMatchObject({ sees: "drawing", country: false });
     await s.run(60); expect(s.seen()).toMatchObject({ sees: "drawing", country: true, name: "United States", pause: true });
   });
+  it("a reader who jumps to it before it is ready sees the picture first, and the drawing takes its place without a gap", async () => {
+    let give = (): void => {}; const waits = new Promise<void>((r) => { give = r; });
+    const s = stage({ land: async () => { await waits; return { ok: true, status: 200, text: async () => Array(360).fill("k0").join("|") }; } });
+    await s.show(true); expect(s.seen()).toMatchObject({ sees: "picture", pause: false, country: false }); // at once, not after the setup
+    give(); await s.settle(); await s.run(60); expect(s.seen()).toMatchObject({ sees: "drawing", pause: true, country: true });
+  });
+  it("the picture is decoded before the slow setup of the drawing starts, and a picture that never comes does not hold it up", async () => {
+    let ready = (): void => {}; const s = stage(), make = s.doc.createElement as (t: string) => Record<string, unknown>;
+    s.doc.createElement = (t: string) => Object.assign(make(t), { decode: () => new Promise<void>((r) => { ready = r; }) }) as never;
+    await s.show(true); expect(s.seen().sees).toBe("picture"); ready(); await s.settle(); expect(s.seen().sees).toBe("drawing");
+    const never = stage(), make2 = never.doc.createElement as (t: string) => Record<string, unknown>; never.doc.createElement = (t: string) => Object.assign(make2(t), { decode: () => new Promise<void>(() => {}) }) as never;
+    await never.show(true); await never.run(5); expect(never.seen().sees).toBe("picture"); await never.run(80); expect(never.seen().sees).toBe("drawing");
+  });
   it("four frames of a quarter of a second in a row end every scene (the watchdog): the picture stands in the globe's place", async () => {
     const s = stage({ theme, motion: true }); await s.show(true); await s.run(20); await s.show(true); await s.run(10); expect(s.seen().sees).toBe("drawing");
     await s.run(8, 300); expect(s.seen()).toMatchObject({ sees: "picture", src: still(theme), pause: false, country: false }); expect(await s.run(10)).toBe(0);
