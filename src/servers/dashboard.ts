@@ -5,6 +5,7 @@
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
+import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
@@ -129,6 +130,9 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // Home's motion (21 Dec 2026, src/ui/sealMotion.ts): the page loads it by its hash.
   [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
+  // The seal of Home's live demo, in relief, and the pen (22 Dec 2026, src/ui/plate.ts), with its stills (npx tsx scripts/plate-stills.ts).
+  [PLATE_FILE]: { type: "text/javascript; charset=utf-8", body: PLATE_BODY },
+  ...Object.fromEntries(PLATE_STILLS.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
   // The four scenes of "Built on" (22 Dec 2026, src/ui/railScenes.ts): the script, by its hash, and each scene's still picture
   // per theme (npx tsx scripts/rail-stills.ts).
   [RAILS_FILE]: { type: "text/javascript; charset=utf-8", body: RAILS_BODY },
@@ -460,7 +464,7 @@ export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 // and nothing else; no request leaves the page before the visitor presses Sign.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
 // Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
-const homeCsp = (html: string) => { const csp = withRails(cspFor(html)); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
+const homeCsp = (html: string) => { const csp = withRails(cspFor(html)).replace(/script-src [^;]+/, (s) => `${s} '${PLATE_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();

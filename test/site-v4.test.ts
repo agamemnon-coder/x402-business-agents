@@ -149,7 +149,8 @@ describe("the site after v4", () => {
     // 22 Dec 2026 (the owner: the headline names AI and Face ID; "You hold the pen." once, at the end): Home's budget is set with the agents and the connections below.
     // 22 Dec 2026: Home 850 (849 as built): one invoice through the agents (73), the four scenes' rows (97) and the three groups it
     // connects to (109), each one line and one status line; the agents' own words folded, the full list on /connections.
-    Object.assign(budget, { home: 850, business: 890, onePager: 600 });
+    // 22 Dec 2026, later: Home 865 (861 as built): the sentences on what is test money and what a signature is were made exact.
+    Object.assign(budget, { home: 865, business: 890, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

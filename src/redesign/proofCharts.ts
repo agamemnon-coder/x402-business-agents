@@ -240,7 +240,7 @@ export const PROOF_CHARTS_CSS = `
 .pchart .pc-tick, .pchart .pc-sub { fill: var(--muted); font-size: ${FONT.tick}px; font-variant-numeric: tabular-nums; }
 .pchart .pc-cat { fill: var(--text); font-size: ${FONT.cat}px; font-weight: 600; }
 .pchart .pc-val { fill: var(--text); font-size: ${FONT.val}px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.pchart .pc-m { transition: opacity .15s; } .pchart .pc-m:hover { opacity: .75; }
+.pchart .pc-m { transition: opacity var(--dur) var(--ease); } .pchart .pc-m:hover { opacity: .75; }
 .pchart .pc-accent { fill: var(--muted); background: var(--muted); } .pchart .pc-awx { fill: var(--awx); background: var(--awx); }
 .pchart .pc-metal { fill: var(--metal); background: var(--metal); } .pchart .pc-claude { fill: var(--claude); background: var(--claude); }
 .pchart .pc-bad { fill: var(--bad); background: var(--bad); } .pchart .pc-base { fill: var(--muted); background: var(--muted); opacity: .55; }

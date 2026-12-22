@@ -72,8 +72,11 @@ describe("in a browser that cannot draw all of it", () => {
     new Function("document", "IntersectionObserver", "MutationObserver", "matchMedia", "navigator", "devicePixelRatio", "fetch", "requestAnimationFrame", "cancelAnimationFrame", "addEventListener", globeJs())(
       doc, Seen, class { observe() {} }, () => ({ matches: false, addEventListener: () => {} }), {}, 1, async () => ({ ok: true, text: async () => land }), (f: (at: number) => void) => frames.push(f), () => {}, () => {});
     await new Promise((r) => setTimeout(r, 20));
+    // First the empty frames that measure the screen (src/ui/frameJudge.ts), then the drawing's own.
+    for (let i = 0; i < 14 && frames.length; i++) frames.shift()!(1 + i * 17);
+    for (let i = 0; i < 100 && !frames.length; i++) await new Promise((r) => setTimeout(r, 20));
     let ran = 0;
-    for (let at = 1; ran < 400 && frames.length; ran++, at += 17) frames.shift()!(at);
+    for (let at = 1000; ran < 400 && frames.length; ran++, at += 17) frames.shift()!(at);
     return { els, imgs, ran };
   }
 

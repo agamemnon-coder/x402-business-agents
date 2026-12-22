@@ -20,6 +20,8 @@ const ALLOWED = [
   "cloud/src/passkeyAaguid.ts -> worker/src/webauthn.ts",
   // Purser Cloud's mail asks whether a company is the guest demo (the demo takes no mail).
   "cloud/src/mail.ts -> cloud/src/guest/guest.ts",
+  // So does the agreement gate: the demo company needs no signed agreement.
+  "cloud/src/pilotAgreement.ts -> cloud/src/guest/guest.ts",
   // The site's address, and the engine's words in the visitor's language.
   "src/config/brand.ts -> src/ui/siteUrl.ts",
   "src/engine/host.ts -> src/ui/i18n.ts",

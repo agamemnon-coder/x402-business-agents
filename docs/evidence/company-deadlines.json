@@ -469,6 +469,17 @@
       "source": "docs/compliance/templates/responsible-disclosure.md"
     },
     {
+      "id": "review:docs/compliance/templates/tia-anthropic.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Transfer impact assessment: Anthropic",
+        "nl": "Lees opnieuw: Transfer impact assessment: Anthropic"
+      },
+      "due": "2027-06-22",
+      "when": "22 June 2027, and when Anthropic's terms, the United States' law or the data sent changes",
+      "source": "docs/compliance/templates/tia-anthropic.md"
+    },
+    {
       "id": "law:2027-06-30",
       "kind": "law",
       "title": {

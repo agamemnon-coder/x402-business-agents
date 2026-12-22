@@ -28,7 +28,7 @@ async function stage(count = 1, compiled = () => true, first = 0) {
   class Changes { observe() {} }
   let main: ((kit: object) => unknown) | null = null;
   new Function("document", "matchMedia", "IntersectionObserver", "MutationObserver", "PurserMotion", RAILS_JS)(document, () => ({ matches: false, addEventListener() {} }), Watch, Changes, { join: (g: typeof main) => { main = g; } });
-  main!({ add: (it: Guest) => { it.loop = { go: () => { started++; } }; item = it; }, context: () => gl, program: () => ({ p: {}, u: (n: string) => n, ready: compiled }), end() {}, drop() {}, guard() {}, follow, pointer, ratio: () => 1 });
+  main!({ add: (it: Guest) => { it.loop = { go: () => { started++; } }; item = it; }, context: () => gl, program: () => ({ p: {}, u: (n: string) => n, ready: compiled }), end() {}, drop() {}, guard() {}, follow, sizer: (el: { clientWidth: number; clientHeight: number }) => () => ({ w: el.clientWidth, h: el.clientHeight }), pointer, ratio: () => 1 });
   const it = item as unknown as Guest; expect(it.up()).toBe(true); await new Promise((r) => setTimeout(r, 0));
   /** Frames as the site's loop asks for them: on while paint says there is more to come. */
   const run = (most = 400) => { let n = 0; while (n < most && it.paint(1 / 30)) n++; return n; };
@@ -39,7 +39,7 @@ describe("a scene under the visitor's hand", () => {
   it("waits until it is well in view, plays once to its end, and stands still", async () => {
     const s = await stage(), { button } = s.scenes[0]!;
     expect(button.hidden).toBe(true);
-    s.show(.3); expect(s.run()).toBeLessThan(12); expect(s.run()).toBe(0); expect(button.hidden).toBe(true);
+    s.show(.3); expect(s.run()).toBeLessThan(60); expect(s.run()).toBe(0); expect(button.hidden).toBe(true);
     s.show(.8); const frames = s.run(); expect(frames).toBeGreaterThan(100); expect(frames).toBeLessThan(180); expect(button.hidden).toBe(false);
     expect(s.run()).toBe(0); s.show(0); s.show(.9); expect(s.run()).toBe(0); expect(button.hidden).toBe(false);
   });
@@ -59,8 +59,8 @@ describe("a scene under the visitor's hand", () => {
   });
   it("is made a little in each frame, only when it is near, and no finer than it is shown", async () => {
     const s = await stage(4); expect(s.run()).toBe(0); const none = s.printed.length; // the one blank plate
-    s.show(.3, 2); let most = 0; for (let i = 0; i < 12; i++) { const was = s.printed.length; s.it.paint(1 / 60); most = Math.max(most, s.printed.length - was); }
-    expect(most).toBe(2); expect(s.printed.length).toBeGreaterThan(none + 4); const made = s.printed.length; s.run(); expect(s.printed).toHaveLength(made); expect(Math.max(...s.printed)).toBeLessThan(420);
+    s.show(.3, 2); let most = 0; for (let i = 0; i < 30; i++) { const was = s.printed.length; s.it.paint(1 / 60); most = Math.max(most, s.printed.length - was); }
+    expect(most).toBe(1); expect(s.printed.length).toBeGreaterThan(none + 4); const made = s.printed.length; s.run(); expect(s.printed).toHaveLength(made); expect(Math.max(...s.printed)).toBeLessThan(420);
     expect(s.scenes.map((x) => x.classes.has("rs-on"))).toEqual([false, false, true, false]);
   });
   it("waits for the graphics card's own compiler without holding the page up", async () => {

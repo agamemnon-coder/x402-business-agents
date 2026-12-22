@@ -101,7 +101,7 @@ describe("the module keeps to itself", () => {
   it("repaints nothing while the light moves: only opacity and transform change", () => {
     const shine = /const shift = [\s\S]*?\n/.exec(SEAL_JS)![0];
     expect(shine).toMatch(/style\.transform/); expect(shine).toMatch(/style\.opacity/); expect(shine).not.toMatch(/getContext|drawImage|stroke|fill/);
-    expect(SEAL_JS).toContain("if (still() || typeof IntersectionObserver");
+    expect(SEAL_JS).toContain("if (still() || ties() || typeof IntersectionObserver");
   });
   it("says how to check it: the site's own line, or the page's in its place", () => {
     const own = "Its proof file is on this payment's page";

@@ -202,7 +202,7 @@ describe("npm run verify-approval-page", () => {
     });
 
     it.each([["a character written another way (a browser reads &#34; as a quote)", raw.replace("&quot;trial&quot;", "&#34;trial&#34;")], ["a value a browser reads differently", raw.replace("mail.cloud.test", "mail&#46;cloud.test")],
-      ["a key twice, the first hidden from a reader", raw.replace("{", "{&quot;origin&quot;:&quot;https://evil.test&quot;,")], ["spaces in it", raw.replace("{", "{ ")], ["not JSON", "x"], ["a list", "[]"]])("%s fails", (_what, content) => {
+      ["a key twice, the first hidden from a reader", "{&quot;origin&quot;:&quot;https://evil.test&quot;," + raw.slice(1)], ["spaces in it", "{ " + raw.slice(1)], ["not JSON", "x"], ["a list", "[]"]])("%s fails", (_what, content) => {
       expect(content).not.toBe(raw);
       const c = check(content);
       expect(c.ok).toBe(false);

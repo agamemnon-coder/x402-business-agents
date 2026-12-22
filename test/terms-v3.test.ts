@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { canonicalTerms, termsHash, TERMS_SCHEMA_V3, type Terms } from "../src/lib/terms.js";
 import { boundOf, TERMS_BINDINGS, termsV3Problem } from "../src/lib/termsBinding.js";
 import { approvalChallengeOf } from "../src/lib/challengeDomain.js";
@@ -132,14 +133,14 @@ function approvedRow(db: DB, terms: Record<string, unknown>): string {
 
 describe("execution: the guard refuses another tenant and a changed policy", () => {
   it("runs v3 terms of this ledger under the policy they were filed under", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approvedRow(db, { ...SAMPLES.dev_test, ...termsEnvelopeV3(db) });
     expect(beginExecution(db, "P-0014", undefined, NOW)).toMatchObject({ kind: "dev_test" });
   });
 
   it("refuses terms signed in another company's ledger, and moves nothing to EXECUTING", () => {
-    const a = openDb(":memory:");
-    const b = openDb(":memory:");
+    const a = permitTypedApprovals(openDb(":memory:"));
+    const b = permitTypedApprovals(openDb(":memory:"));
     expect(ledgerTenant(a)).not.toBe(ledgerTenant(b));
     approvedRow(b, { ...SAMPLES.dev_test, ...termsEnvelopeV3(a), policy_version: policyInForce(b) });
     expect(thrown(() => beginExecution(b, "P-0014", undefined, NOW))).toMatch(/another company/);
@@ -147,14 +148,14 @@ describe("execution: the guard refuses another tenant and a changed policy", () 
   });
 
   it("refuses when the CFO policy in force differs from the one the terms were filed under", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approvedRow(db, { ...SAMPLES.dev_test, ...termsEnvelopeV3(db) });
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '100', ?)").run(NOW.toISOString());
     expect(thrown(() => beginExecution(db, "P-0014", undefined, NOW))).toMatch(/policy in force/);
   });
 
   it("names the rule tightened since filing, and runs after a change that only loosens", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '100.00', ?)").run(NOW.toISOString());
     approvedRow(db, { ...SAMPLES.dev_test, ...termsEnvelopeV3(db) });
     db.prepare("UPDATE settings SET value = '50.00' WHERE key = 'approval.four_eyes_eur'").run();
@@ -164,7 +165,7 @@ describe("execution: the guard refuses another tenant and a changed policy", () 
   });
 
   it("leaves rules enforced at execution against the policy in force to their own gates (the first passkey's post-quantum default)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const t = { ...SAMPLES.dev_test, ...termsEnvelopeV3(db) };
     policyVersion(db, NOW);
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.pq_required', 'on', ?)").run(NOW.toISOString());
@@ -174,7 +175,7 @@ describe("execution: the guard refuses another tenant and a changed policy", () 
   });
 
   it("still runs a policy change that only tightens after the policy moved (the emergency stop must work)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approvedRow(db, { ...SAMPLES.policy_change, ...termsEnvelopeV3(db) });
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.second_key_eur', '500', ?)").run(NOW.toISOString());
     expect(executionRefusal(db, { ...SAMPLES.policy_change, ...termsEnvelopeV3(db), policy_version: POLICY })).toBeNull();
@@ -193,7 +194,7 @@ describe("execution: fee, FX and attempt must be what is about to be sent", () =
   }
 
   it("passes when the attempt, the quote and the fee are what will be sent", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     recordQuote(db);
     const t = supplier(db, { conversion: quote });
     expect(contextDifferences(signedContext(t), sendingNow(db, t, {}))).toEqual([]);
@@ -201,20 +202,20 @@ describe("execution: fee, FX and attempt must be what is about to be sent", () =
   });
 
   it("refuses a changed attempt: the signed attempt is not the one the request id sends", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(executionRefusal(db, supplier(db, { attempt: "2" }), {})).toMatch(/attempt/);
   });
 
   it("refuses a changed FX quote: the bank's recorded quote differs from the signed rate, or is missing", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     recordQuote(db, { ...quote, client_rate: "1.0990", sell_amount: "1318.80" });
     expect(executionRefusal(db, supplier(db, { conversion: quote }), {})).toMatch(/FX/);
-    const none = openDb(":memory:");
+    const none = permitTypedApprovals(openDb(":memory:"));
     expect(executionRefusal(none, supplier(none, { conversion: quote }), {})).toMatch(/FX/);
   });
 
   it("refuses a changed fee: Purser's fee about to be sent differs from the signed one, or a signed fee would not be sent", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('platform.fee_bps', '50', ?)").run(NOW.toISOString());
     const fee = { amount: "6.00", currency: "EUR", bps: "50", to_account: "acct_fee", request_id: "f-1" };
     const on = { AIRWALLEX_PLATFORM: "on", AIRWALLEX_PLATFORM_FEE: "on" };
@@ -225,7 +226,7 @@ describe("execution: fee, FX and attempt must be what is about to be sent", () =
   });
 
   it("the guard itself refuses a changed attempt before anything moves to EXECUTING", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approvedRow(db, supplier(db, { attempt: "2" }));
     expect(thrown(() => beginExecution(db, "P-0001", undefined, NOW))).toMatch(/attempt/);
     expect((db.prepare("SELECT status FROM proposals").get() as { status: string }).status).toBe("APPROVED");
@@ -248,7 +249,7 @@ describe("older terms and receipts verify exactly as before; the challenge is un
   });
 
   it("v3 terms are signed with the same challenge: SHA-256(\"purser/approve/v1\" || terms_sha256)", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const sha = termsHash({ ...SAMPLES.dev_test, ...termsEnvelopeV3(db) } as unknown as Terms);
     const want = createHash("sha256").update(Buffer.concat([Buffer.from("purser/approve/v1"), Buffer.from(sha, "hex")])).digest("base64url");
     expect(await approvalChallengeOf(sha)).toBe(want);

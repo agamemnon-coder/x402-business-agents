@@ -4,7 +4,7 @@
 
 /** The one motion: `mo-in` on what has just changed. */
 export const MOTION_CSS = `
-@media (prefers-reduced-motion: no-preference) { .mo-in { animation: mo-in .16s ease-out both; } }
+@media (prefers-reduced-motion: no-preference) { .mo-in { animation: mo-in .16s cubic-bezier(.2, .7, .2, 1) both; } }
 @keyframes mo-in { from { opacity: 0; } to { opacity: 1; } }`;
 
 /** The tick beside something signed with a passkey (lucide's circle-check, stroke only). */

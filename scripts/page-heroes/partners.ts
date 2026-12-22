@@ -39,7 +39,7 @@ export const FACTS = {
   },
   goLive: {
     // docs/go-live.md's own table: its rows by status.
-    items: 19, done: 6, doneNotExercised: 1, partly: 8, open: 4,
+    items: 19, done: 5, doneNotExercised: 1, partly: 9, open: 4,
     openItems: [
       ["WAF and edge rate limits", "the owner (Cloudflare dashboard)"],
       ["Airwallex production account", "the owner"],

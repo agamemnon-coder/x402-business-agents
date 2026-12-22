@@ -209,13 +209,13 @@ describe("the first screen (section D, 6 Nov)", () => {
   });
 
   // 21 Dec 2026 (the owner's second design, "You hold the pen"): the line, what Purser does in two sentences, the trial as
-  // the one dark button, the awards with their record, and the live demo itself beside them. Until then: the idea, three
+  // a button, the awards with their record, and the live demo itself beside them. Until then: the idea, three
   // figures, Try, Watch and Pilot.
   it("opens Home with the line, what Purser does, one button, the awards with test money said, and the live demo", () => {
     for (const html of [HOME, homePage()]) {
       const h = hero(html), t = words(h);
       expect(t.startsWith(`${HERO} ${HOME_LEAD} ${HOME_CTA} See how it works ${AWARD_WORDS}. Test money only, for now.`.replace(/\. Test/, " . Test"))).toBe(true);
-      expect(h).toContain('<div class="acts"><a class="btn primary" href="/pilot">');
+      expect(h).toContain('<div class="acts"><a class="btn" href="/pilot">'); // 22 Dec 2026: outlined; the one dark button of the first screen's own is the signature
       expect(h).toContain(`id="${DEMO_ID}"`);
       // The three sentences stay in the README, the form and the deck.
       for (const d of DIFFERENTIATORS) expect(words(html)).not.toContain(d);

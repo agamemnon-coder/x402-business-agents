@@ -8,7 +8,7 @@ other product's words, layout or assets. Purser's own content, figures and recor
 
 The owner chose another direction for the site: a bank note's engraving in place of silk and ribbons. A seal is drawn
 from a payment's own SHA-256 (`src/ui/seal.ts`, its motion `src/ui/sealMotion.ts`); Home holds the live demo beside the
-headline (`src/redesign/homeDemo.ts`), the note, the red team's seals and an engraved globe (`src/ui/engravedGlobe.ts`).
+headline (`src/redesign/homeDemo.ts`; since 22 December its seal stands in relief and a pen writes it, `src/ui/plate.ts`), the note, the red team's seals and an engraved globe (`src/ui/engravedGlobe.ts`).
 What follows is the history of the look before it; the files named there that are gone are in the repository's history.
 
 ## 13 December 2026: silk, not ribbons

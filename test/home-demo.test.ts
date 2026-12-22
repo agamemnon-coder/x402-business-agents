@@ -52,6 +52,9 @@ describe("the demo asks before it does anything", () => {
     for (const i of DEMO_INVOICES) { const row = SAMPLES.find((s) => s.key === i.key)!.row!; expect([i.vendor, i.no, i.cents]).toEqual([row.vendor, row.invoice_no, Math.round(Number(row.amount) * 100)]); }
     expect(SIGNED.cents).toBeGreaterThan(DEMO_LIMIT.start * 100);
   });
+  it("does not say it pays while it is still checking: the button says One moment until the engine answers", () => {
+    expect(DEMO_JS).toContain('show("paying", { say: C.payingSay, go: [C.busy] })'); expect(JSON.stringify(DEMO_COPY)).not.toContain('"Paying"');
+  });
   it("says a payment is not signed until it is", () => { expect(DEMO_COPY.seal.waiting).toContain("not signed yet"); expect(home.html).toContain(`aria-label="${DEMO_COPY.seal.waiting}"`); });
 });
 

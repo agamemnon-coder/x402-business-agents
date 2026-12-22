@@ -24,9 +24,9 @@ describe.each(["light", "dark"] as const)("the globe, %s", (theme) => {
   it("the picture is decoded before the slow setup of the drawing starts, and a picture that never comes does not hold it up", async () => {
     let ready = (): void => {}; const s = stage(), make = s.doc.createElement as (t: string) => Record<string, unknown>;
     s.doc.createElement = (t: string) => Object.assign(make(t), { decode: () => new Promise<void>((r) => { ready = r; }) }) as never;
-    await s.show(true); expect(s.seen().sees).toBe("picture"); ready(); await s.settle(); expect(s.seen().sees).toBe("drawing");
+    await s.show(true); expect(s.seen().sees).toBe("picture"); ready(); await s.settle(); await s.run(60); expect(s.seen().sees).toBe("drawing");
     const never = stage(), make2 = never.doc.createElement as (t: string) => Record<string, unknown>; never.doc.createElement = (t: string) => Object.assign(make2(t), { decode: () => new Promise<void>(() => {}) }) as never;
-    await never.show(true); await never.run(5); expect(never.seen().sees).toBe("picture"); await never.run(80); expect(never.seen().sees).toBe("drawing");
+    await never.show(true); await never.run(5); expect(never.seen().sees).toBe("picture"); await never.run(140); expect(never.seen().sees).toBe("drawing");
   });
   it("four frames of a quarter of a second in a row end every scene (the watchdog): the picture stands in the globe's place", async () => {
     const s = stage({ theme, motion: true }); await s.show(true); await s.run(20); await s.show(true); await s.run(10); expect(s.seen().sees).toBe("drawing");

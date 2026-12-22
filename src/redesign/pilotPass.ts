@@ -83,7 +83,7 @@ button.bzx:hover { color: var(--text); background: var(--raise); }
 /* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts); the portal's look. */
 .pr-sso { display: grid; gap: 10px; margin: 22px 0 0; }
 .pr-sso[hidden], .pr-sso a[hidden], .pr-who[hidden] { display: none; }
-.pr-sso a, button.pr-or { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; text-decoration: none; transition: border-color .15s, background .15s; }
+.pr-sso a, button.pr-or { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; text-decoration: none; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .pr-sso a:hover, button.pr-or:hover { border-color: var(--muted); background: var(--raise); }
 .pr-sso svg { flex: none; width: 20px; height: 20px; }
 /* The e-mail way looks like the other three, so nobody without such an account takes it for a line of text; once open it is the fields' heading. */
@@ -178,8 +178,8 @@ ol.pp-next li { counter-increment: pp-n; display: flex; gap: 10px; align-items: 
 ol.pp-next li::before { content: counter(pp-n); flex: none; font-family: var(--mono); font-size: 12px; color: var(--text); }
 /* Sent: the steps stand once, beside the reference (the received screen's list); the pass turns toward the viewer once. */
 .pp-card.stamped ~ ol.pp-next { display: none; }
-@keyframes pp-turn { 0% { transform: rotateY(-22deg) rotateX(8deg) scale(.97); } 55% { transform: rotateY(6deg) rotateX(-2deg) scale(1.01); } 100% { transform: none; } }
-@media (prefers-reduced-motion: no-preference) { .pp-card.turn { animation: pp-turn 1.1s cubic-bezier(.2, .7, .2, 1) 1 both; } }
+@keyframes pp-turn { from { transform: rotateY(-22deg) rotateX(8deg) scale(.97); } to { transform: rotateY(0) rotateX(0) scale(1); } }
+@media (prefers-reduced-motion: no-preference) { .pp-card.turn { animation: pp-turn .9s var(--ease) 1 both; } }
 @media (prefers-reduced-motion: reduce) { .pr-sso a { transition: none; } }
 /* A phone: the pass is a low strip on top; the sign-up first in reach. */
 @media (max-width: 859px) {

@@ -1,7 +1,7 @@
 // A page's whole module script, run as the browser runs it, over a document that has whatever element the script asks
 // for: so a test draws a screen with the page's own functions, none of them copied or stubbed. A request gets what
 // `answer` returns; without it the request stays open. (test/batch-card.test.ts, test/try-sign-unseen.test.ts, test/console-way-on.test.ts)
-import { runInNewContext } from "node:vm";
+import { createContext, runInContext } from "node:vm";
 import { FakeDocument, FakeElement, FakeText } from "./fakeDom.js";
 
 /** An element or document whose querySelector makes what is not there, once. */
@@ -51,5 +51,7 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
   };
   g.window = g; g.self = g;
   const tag = '<script type="module" nonce="n">', from = html.lastIndexOf(tag) + tag.length;
-  return runInNewContext(`(()=>{${html.slice(from, html.indexOf("</script>", from))}\nreturn ${expose}})()`, g) as F;
+  const page = createContext(g);
+  runInContext(html.slice(from, html.indexOf("</script>", from)), page);
+  return runInContext(expose, page) as F;
 }

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:347b18ee-58f4-5395-a2b6-06b11a7dada1",
+  "serialNumber": "urn:uuid:a35bec01-190b-502a-aece-5371610f7087",
   "version": 1,
   "metadata": {
     "component": {
@@ -649,6 +649,9 @@
           },
           {
             "location": "src/try/verify.ts"
+          },
+          {
+            "location": "src/ui/plate.ts"
           },
           {
             "location": "src/ui/railScenes.ts"
