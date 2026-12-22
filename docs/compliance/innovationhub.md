@@ -55,6 +55,6 @@ Purser wil straks met echt geld werken. Er zijn drie wegen. Bij geen ervan staat
 3. Is weg 3 een rekeninginformatiedienst, als Purser dit voor andere bedrijven doet?
 4. Met welke weg kan een klein bedrijf als Purser het eerst beginnen, en wat is daarvoor nodig?
 
-Max Geurtsen<br>
+[naam van de eigenaar]<br>
 Purser, KvK 99470160<br>
 https://purseragent.com
