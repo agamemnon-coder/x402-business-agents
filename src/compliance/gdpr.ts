@@ -83,7 +83,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks"],
+    // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
+    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -124,7 +125,7 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R8", controller: "purser", name: "The hands-on demo", purpose: "Run the public demo with made-up companies and limit its abuse",
     basis: "Art. 6(1)(f) running and protecting a public demo", interests: "Letting anyone try Purser without an account, while keeping one visitor from exhausting the demo or abusing it", subjects: "Visitors of the demo",
     data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters), a one-time second-approver invite's hashes (10 minutes); for the trial (the pilot in 5 minutes, since 21 Dec 2026) also the invoices the visitor uploads and what Purser read of them, a keyed hash of the signed-in account's id at its provider (never the e-mail), the company name typed and the terms version accepted, read by Claude only if the visitor chose it",
-    rows: ["try_companies", "try_second_invites"], recipients: ["cloudflare", "anthropic"], retention: "the demo companies 24 hours; a trial 7 days, its report link with it, or at once on delete (a rate counter a day, D1 Time Travel up to 30 days); the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
+    rows: ["try_companies", "try_second_invites", "pilot_five"], recipients: ["cloudflare", "anthropic"], retention: "the demo companies 24 hours; a trial 7 days, its report link with it, or at once on delete (a rate counter a day, D1 Time Travel up to 30 days); the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R9", controller: "customer", name: "Accounts receivable", purpose: "Send the company's invoices, match the payments that come in, and remind customers who have not paid",
