@@ -106,7 +106,7 @@ describe("the product for small companies, in this repository (decision D29, 12 
     const header = flatCode(read("src/vault/sink.ts").split("\nimport ")[0]!);
     expect(header).toMatch(/A sink to the cloud's own store \(R2; the cloud is in cloud\/\) is not built yet/);
     expect(flat(section(read("docs/vault.md"), /^## Not done yet/))).toMatch(/A sink to the cloud's own store \(R2/);
-  });
+  }, 30_000); // it reads every file of the product: 3 s alone, over 5 s beside the other tests
 
   it("the README, llms.txt and after-the-kit.md say where the code is, and every directory they name exists", () => {
     const DIRS = PRODUCT_DIRS;
