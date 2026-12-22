@@ -22,6 +22,7 @@
 // it is never part of the signed terms: the passkey signs the change exactly as before.
 
 import type { DB } from "../db/open.js";
+import { CLEARED_FINDING } from "../lib/holdClear.js";
 import { aloneLimitInForce } from "./aloneLimit.js";
 import { anomalyReasonsFrom, anomalyThresholdsFrom } from "./anomaly.js";
 import { entityOf, listEntities, mayPayFrom, payFromKey } from "./entities.js";
@@ -70,7 +71,7 @@ export const SIMULATION_DAYS = 30;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Finding codes on an invoice that send it to the CFO whatever the limit (src/ap/checkerCore.ts codeRequires, src/ap/pay.ts payAlone). */
-export const CFO_FINDINGS = new Set(["instructions_in_document", "possible_split", "text_not_read", "unusual_amount", "text_under_picture", "unusual_for_supplier", "text_not_checked"]);
+export const CFO_FINDINGS = new Set(["instructions_in_document", "possible_split", "text_not_read", "unusual_amount", "text_under_picture", "unusual_for_supplier", "text_not_checked", CLEARED_FINDING]);
 /** Who declined to pay alone for a reason that is not the CFO policy (src/ap/pay.ts AloneDeclined); "limit" and "anomaly" are replayed. */
 const FIXED_DECLINES: Record<string, string> = {
   code: "code's checks of the invoice", checker: "the Checker agent", payer: "the Payer agent", cash: "the cash check", mandate: "a task mandate", token: "a task token",

@@ -83,7 +83,7 @@ const engineCall=async(path,o)=>{const r=await api(o&&o.method||'GET',path,o&&o.
 export const PQ_HYBRID_JS = String.raw`${PQ_LEG_JS}
 // A key just created (./console.ts approvalPasskey): hybrid at once when its passkey reported a PRF; else classical, labelled.
 async function pqAfterCreate(credId,made){if(!prfReported(made))return {kind:'classical'};
-  try{await pqEnrol();return {kind:'hybrid'}}catch(e){if(e instanceof Expired)throw e;pqOfferFor=credId;return {kind:'classical',why:e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message}}}
+  try{await pqEnrol();return {kind:'hybrid'}}catch(e){if(e instanceof Expired)throw e;pqOfferFor=credId;return {kind:'classical'}}}
 // Remove the worker leg of a passkey: the leg's own signature (the leg model's revoke), unlocked in one Face ID.
 async function pqRemove(partner){if(!pqLegOf(partner))await pqWraps(true);const rec=pqLegOf(partner);if(!rec)throw new Error(t('cs.pq.none'));const w=pqWorker();try{
   const ch=(await w.call('revoke_challenge',{credential_id:rec.credential_id})).challenge;
@@ -94,5 +94,5 @@ async function pqRemove(partner){if(!pqLegOf(partner))await pqWraps(true);const 
 // The upgrade prompt, once a classical key showed it can hold a post-quantum leg (its ceremony gave a PRF output).
 function pqOffer(){if(!pqOfferFor)return null;const said=el('div','');said.setAttribute('role','status');const b=btn(t('cs.pq.add'),'primary','key-round');b.id='pq-upgrade';
   b.onclick=async()=>{b.disabled=true;try{await pqEnrol();said.replaceChildren(note(t('cs.pq.added'),'ok'));b.remove()}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{b.disabled=false}};
-  return el('div','pq-offer',[note(t('cs.pq.upgrade_q'),'warn'),el('p','sub',t('cs.pq.add_lede')),el('div','row2',[b]),said])}
+  return el('div','pq-offer',[note(t('cs.pq.upgrade_q'),'info'),el('p','sub',t('cs.pq.add_lede')),el('div','row2',[b]),said])}
 `;

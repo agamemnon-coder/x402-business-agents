@@ -501,6 +501,8 @@ describe("enforce: code can only make the agent's decision stricter", () => {
 
   it("codeRequires: what code alone requires, with its reason in words", () => {
     expect(codeRequires(sized("484.00"), [])).toMatchObject({ action: "pay", by: null });
+    // A hold a person ended (src/ap/holdClearance.ts): within the limit, and still the approver's to sign.
+    expect(codeRequires(sized("484.00"), [{ code: "cleared_by_person", level: "warn", detail: "a person looked" }])).toMatchObject({ action: "ask_cfo", by: "cleared_by_person" });
     expect(codeRequires(sized("1850.00"), [])).toEqual({ action: "ask_cfo", by: "above_alone_limit", why: "EUR 1850.00 is above the EUR 500.00 the agent may pay alone, so the CFO decides" });
     expect(codeRequires(sized("484.00"), [warn, block])).toEqual({ action: "hold", by: "possible_fraud", why: block.detail });
   });

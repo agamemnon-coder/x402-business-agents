@@ -113,7 +113,10 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
       // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again; A's signed-in owner is tried
       // below with a correctly bound passkey confirmation of A's own, against B's invoice and payee.
-      "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
+      "POST /v1/engine/invoices/{id}/rejection",
+      // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
+      "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
+      "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
       // 22 Dec 2026 (governance): a supplier's contact person, by its id in the caller's own engine (another company's
       // K-… is not in it: test/governance-contact-person.test.ts).
       "GET /v1/engine/supplier-contacts/{id}/export", "POST /v1/engine/supplier-contacts/{id}/erase",

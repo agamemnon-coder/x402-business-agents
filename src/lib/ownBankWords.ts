@@ -2,7 +2,7 @@
 // ownBankState): the engine, the cloud's pages and the tools say the same. A file that was made is never called paid;
 // the bank's own statement line is the only thing that says it was booked, and then it is the bank that says so.
 
-export type OwnBankStateName = "filed" | "pending" | "booked" | "returned" | "check" | "confirmed";
+export type OwnBankStateName = "filed" | "pending" | "booked" | "returned" | "check" | "confirmed" | "unpaid";
 
 /** What the bank said of a flagged line, as an owner records it with their passkey: it paid the bill, or it did not. */
 export const BANK_ANSWERS = ["paid", "not_paid"] as const;
@@ -21,12 +21,26 @@ export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "book
   en: {
     filed: "File ready, not paid yet", pending: "Your bank has it, not booked yet", booked: "Your bank booked it", booked_on: "Your bank booked it on {day}",
     returned: "Your bank sent the money back", returned_on: "Your bank sent the money back on {day}", check: "Check this line on your bank statement",
-    confirmed: "Your bank paid it, an owner recorded",
+    confirmed: "Your bank paid it, an owner recorded", unpaid: "Your bank did not pay it, an owner recorded",
   },
   nl: {
     filed: "Bestand klaar, nog niet betaald", pending: "Je bank heeft hem, nog niet geboekt", booked: "Je bank heeft hem geboekt", booked_on: "Je bank boekte hem op {day}",
     returned: "Je bank stuurde het geld terug", returned_on: "Je bank stuurde het geld terug op {day}", check: "Controleer deze regel op je bankafschrift",
-    confirmed: "Je bank heeft hem betaald, legde een eigenaar vast",
+    confirmed: "Je bank heeft hem betaald, legde een eigenaar vast", unpaid: "Je bank heeft hem niet betaald, legde een eigenaar vast",
+  },
+};
+
+/** A payment on the bank's statement without Purser's reference, beside a bill it could be of (src/payouts/unmatchedLines.ts). */
+export const UNMATCHED_WORDS: Record<"en" | "nl", Record<"line" | "line_on" | "why" | "why_file", string>> = {
+  en: {
+    line: "A line we could not match: {amount}", line_on: "A line we could not match: {amount} on {day}",
+    why: "Your bank statement shows a payment of this amount to this supplier's account, without Purser's reference. It may be this bill, paid outside Purser. Check that before the bill is paid. Purser changed nothing.",
+    why_file: "Your bank statement shows a payment of this amount without Purser's reference. This may be this payment: ask your bank before you upload the file. Purser changed nothing.",
+  },
+  nl: {
+    line: "Een regel die we niet konden koppelen: {amount}", line_on: "Een regel die we niet konden koppelen: {amount} op {day}",
+    why: "Je bankafschrift toont een betaling van dit bedrag naar de rekening van deze leverancier, zonder het kenmerk van Purser. Het kan deze rekening zijn, buiten Purser betaald. Controleer dat voordat de rekening wordt betaald. Purser heeft niets veranderd.",
+    why_file: "Je bankafschrift toont een betaling van dit bedrag zonder het kenmerk van Purser. Dit kan deze betaling zijn: vraag het je bank voordat je het bestand uploadt. Purser heeft niets veranderd.",
   },
 };
 

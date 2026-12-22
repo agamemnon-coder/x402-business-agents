@@ -26,7 +26,8 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
+import { clearPossibleDuplicate, clearReasons, holdClearRefusal, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -61,7 +62,7 @@ import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
 import type { MoneySli } from "../ops/moneySli.js";
 import { policyValue } from "../policy/rules.js";
-import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
+import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, NEVER_ANEW } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptionRefused } from "../payouts/adoptable.js";
@@ -78,6 +79,7 @@ import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
+import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
@@ -90,7 +92,8 @@ import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
 import { outsideOf } from "../payouts/outside.js";
-import { bankFileFacts, clearOwnBankCheck, FILE_AGAIN_WARNING, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
+import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, fileWarning, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -101,6 +104,7 @@ import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
+import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
 import type { PasskeyProof } from "../guard/undo.js";
 import { signedNote, type SignedNote } from "../policy/signedNote.js";
@@ -395,6 +399,11 @@ export interface InvoiceView {
    */
   own_bank?: OwnBankState;
   /**
+   * 22 Dec 2026: payments on the company's bank statement without Purser's reference, of this amount to this supplier's
+   * account (src/payouts/unmatchedLines.ts): this bill may be paid already, outside Purser. It only tells; absent when there is none.
+   */
+  unmatched_lines?: UnmatchedLine[];
+  /**
    * 16 Nov: the company's limit to pay an invoice alone, and whether this invoice's total is within it (src/ap/checkerCore.ts
    * limitRule); null when the company sets none (the CFO signs every invoice). Within it, Pay lets the agent pay alone
    * when the agents and code's checks say pay (src/ap/pay.ts payAlone).
@@ -409,6 +418,14 @@ export interface InvoiceView {
    */
   would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
   /**
+   * 22 Dec 2026: on an invoice the checks hold, what a person can do (src/lib/holdClear.ts): whether "I checked it, carry
+   * on" is theirs to say (clear), the reasons it would be about and their hash, or why not (refusal) and what ends the hold
+   * instead (next). Every held invoice can be "not paid" (doNotPay). An act is checked again when it is made.
+   */
+  hold?: HoldAsked & { refusal: string | null };
+  /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
+  practice_copy?: { of: string } | { id: string };
+  /**
    * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
    */
@@ -421,6 +438,9 @@ export interface NegotiatedFacts {
   /** The agreement's canonical JSON (its SHA-256 is agreement_sha256), every signed offer's SHA-256 in order, and the agents' key ids: kept with the proof. */
   agreement?: string; offers?: string[]; keys?: { sourcing: string; supplier: string };
 }
+
+/** Where an invoice waits for a person because of its checks. */
+const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "blocked"]);
 
 /** The checks examine() (src/ap/checkerCore.ts) ran on an invoice that left no finding: InvoiceView.checks_passed. */
 function checksPassed(inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> {
@@ -632,6 +652,8 @@ export class EngineHost {
     emergency_stop: StopState;
     /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
     alarm_pause?: AlarmPause;
+    /** A person's stop of all payments, while one stands (src/policy/personStop.ts), and what it does not reach. */
+    person_stop?: PersonStop & { sent: number; files: number; waiting: number };
     /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
     audit_checkpoints: CheckpointHealth;
     /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
@@ -663,6 +685,8 @@ export class EngineHost {
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
       emergency_stop: stopState(db),
+      // A person's stop (src/policy/personStop.ts), only while it stands: nothing is paid until an approval passkey lifts it.
+      ...((s) => (s ? { person_stop: { ...s, ...stopReach(db) } } : {}))(standingPersonStop(db)),
       // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
       ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
       audit_checkpoints: checkpointHealth(db, now),
@@ -792,6 +816,7 @@ export class EngineHost {
   // `practice`: an invoice Purser generated for a pilot, so its read counts apart (cloud/src/pilotReads.ts); nothing else differs.
   // 21 Dec 2026: `task` names the reservation; a written invoice (compose) is "engine.compose:<16 hex>", so a company
   // held to an allowance of Claude's reads spends none on an invoice Purser wrote itself: Claude reads it, uncounted.
+  // A practice copy is both: written by Purser (uncounted), and practice (no card says an invoice came in).
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string } = {}): Promise<UploadResult> {
     const { db } = this.deps;
@@ -801,7 +826,7 @@ export class EngineHost {
     const { practice, task = practice ? "engine.practice" : "engine.upload", ...inbox } = opts;
     const out = await this.withClaude(`${task}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (/\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }) } }, 0, inbox));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (/\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}) } }, 0, inbox));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -915,10 +940,20 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
+      ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...(own ? { own_bank: own } : {}),
+      ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
+      ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.practiceOf(inv.id)) : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
+  }
+
+  /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
+  private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
+    if (inv.status === "paid" || inv.status === "rejected") return [];
+    const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
@@ -949,6 +984,48 @@ export class EngineHost {
     if (cfo) return { route: "ask_cfo", code: cfo.code, reason: cfo.detail };
     const lim = this.aloneLimitOf(inv);
     return lim && lim.within ? { route: "pay_alone", code: null, reason: null } : { route: "ask_cfo", code: null, reason: null };
+  }
+
+  /** The practice copy made of this invoice, or the invoice this copy was made of (ap.practice_copy); null for any other. */
+  private practiceOf(id: string): { of: string } | { id: string } | null {
+    const r = this.deps.db.prepare("SELECT subject, json_extract(payload_json, '$.of') AS of FROM audit_log WHERE event = 'ap.practice_copy' AND (subject = ? OR json_extract(payload_json, '$.of') = ?) ORDER BY seq DESC LIMIT 1").get(id, id) as { subject: string; of: string } | undefined;
+    return r ? (r.subject === id ? { of: r.of } : { id: r.subject }) : null;
+  }
+
+  /**
+   * A practice copy of the company's own invoice (22 Dec 2026; src/lib/practiceCopy.ts, the free trial's test copy from the
+   * same code): a sandbox company only. The original, blocked because its bank account is real, stays exactly as it is and
+   * is never payable here. The copy is an invoice of its own: its own number, a supplier on file with a test IBAN, "Practice
+   * copy" in its number (so in the terms that are signed), on the page and in its note. It goes through the inbox and every
+   * check like any other. An original the checks would hold, were it live, gives no copy. One copy per invoice.
+   */
+  practiceCopy(id: string, by: string): Promise<{ ok: true; copy: InvoiceView; of: string; again: boolean } | { ok: false; code: string; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      const no = (code: string, reason: string) => ({ ok: false as const, code, reason });
+      if (!this.deps.sandbox) return no("not_sandbox", "practice copies are for a sandbox company only: nothing was made");
+      const row = apInvoice(db, id);
+      if (!row) return no("not_found", "no such invoice in this company");
+      const link = this.practiceOf(id);
+      if (link && "of" in link) return no("copy_of_copy", "this is a practice copy already");
+      if (link) return { ok: true as const, copy: this.invoice(link.id)!, of: id, again: true };
+      const inv = this.view(row);
+      if (!inv.would) return no("copy_not_needed", "only an invoice blocked for its real bank account gets a practice copy: nothing was made");
+      if (inv.same_invoice?.held || heldByChecks(inv.would)) return no("copy_held", "the checks hold this invoice, so no practice copy is made of it: decide about the invoice first");
+      const of = { id, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date };
+      const range = copyRangeRefusal(of);
+      if (range) return no(`copy_${range}`, range === "amount" ? "a practice copy takes 100 to 5,000 in the sandbox: nothing was made" : "a practice copy takes euros or dollars in the sandbox: nothing was made");
+      const sup = this.suppliers()[0];
+      if (!sup) return no("no_supplier", "this company has no practice supplier on file yet: nothing was made");
+      let out: UploadResult | ComposeRefusal | null = null;
+      for (const input of copyInputs(of, sup, PRACTICE, now)) {
+        out = await this.write(input, true);
+        if (!("refused" in out) || out.refused.field !== "invoice_no") break;
+      }
+      if (!out || "refused" in out || !out.invoice) return no("copy_refused", out && "refused" in out ? out.refused.message : "the practice copy could not be filed");
+      audit(db, "human", "ap.practice_copy", out.invoice.id, { of: id, by }, now);
+      return { ok: true as const, copy: this.invoice(out.invoice.id)!, of: id, again: false };
+    });
   }
 
   private aloneLimitOf(inv: ApInvoiceRow): { currency: string; amount: string; within: boolean } | null {
@@ -1031,8 +1108,14 @@ export class EngineHost {
     // Round 7 (third review F5): a payment of an invoice held as a possible copy of another supplier's says so where the
     // CFO signs; the execution guard refuses it until a person decides (src/policy/cloneHold.ts).
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
+    // Before it is signed, and while it can still be cancelled: the bank may show this bill paid already, outside Purser.
+    const billId = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? (this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { id: string } | undefined)?.id : undefined;
+    const bill = billId ? apInvoice(this.deps.db, billId) : null, lines = bill ? this.strayLines(bill) : [];
+    // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
+    const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
+    const said = { facts, warnings: [...warnings, ...held, ...strays(other === "en" ? "nl" : "en")] }, saidOther = { facts: inOther.facts, warnings: [...inOther.warnings, ...held, ...strays(other)] };
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(JSON.stringify(inOther) === JSON.stringify({ facts, warnings }) ? {} : { other_language: { lang: other, facts: inOther.facts, warnings: [...inOther.warnings, ...held] } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
 
@@ -1105,6 +1188,31 @@ export class EngineHost {
       if (stopState(db).on === on) return { ok: false as const, reason: on ? "the emergency stop is already on" : "the emergency stop is not on" };
       try {
         const p = proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: on ? "on" : "off" }], reason: on ? "The CFO pulls the emergency stop: nothing is paid until it is lifted" : "The CFO lifts the emergency stop", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
+        return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * "Stop all payments" by a signed-in person (src/policy/personStop.ts), at once and with no signature: it does not wait
+   * for the action under way, whose next ask at the rail then refuses. Stopping while a stop stands is that same stop.
+   */
+  async paymentStop(a: { by: string; by_id: string }): Promise<{ stop: PersonStop; already: boolean; sent: number; files: number; waiting: number }> {
+    const { db } = this.deps;
+    const out = setPersonStop(db, { id: `ps-${randomBytes(16).toString("hex")}`, by: a.by, by_id: a.by_id }, this.now());
+    return { ...out, ...stopReach(db) };
+  }
+
+  /**
+   * Payments started again after a person's stop: a policy change naming exactly that stop, which changes nothing until
+   * it is approved with an approval passkey (approve). `by` as for proposeSecondKey.
+   */
+  paymentStart(by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      if (!standingPersonStop(db)) return { ok: false as const, reason: "no person stopped the payments" };
+      try {
+        const p = proposePolicyChange(db, { changes: [{ key: PERSON_STOP_KEY, to: "off" }], reason: "Payments are started again after a person stopped them", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
@@ -2557,6 +2665,45 @@ export class EngineHost {
     });
   }
 
+  /**
+   * "Do not pay this" (22 Dec 2026): a signed-in person who may handle invoices ends a held invoice for good, with a reason
+   * and no signature: it can only stop money. Refused when it would set another invoice free (that is rejectInvoice's, an
+   * owner's with their passkey): a rejection that loosens something is never this one.
+   */
+  doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, inv = apInvoice(db, a.invoice_id);
+      if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says an invoice is not paid" };
+      if (!inv) return { ok: false as const, code: "not_found" as const, reason: "no invoice" };
+      if (!HELD.has(inv.status)) return { ok: false as const, code: "not_held" as const, reason: `${inv.id} is ${inv.status.replace(/_/g, " ")}, not held` };
+      const frees = freedBy(db, inv.id);
+      if (frees.length) return { ok: false as const, code: "frees_others" as const, reason: `${frees.join(", ")} is held as a possible copy of ${inv.id}: saying no to this one sets it free, so an owner decides it with their passkey` };
+      try {
+        const next = await rejectApInvoice(db, inv.id, a.reason, {}, this.now());
+        audit(db, "human", "ap.do_not_pay", inv.id, { by: a.person.trim().slice(0, 100), was: inv.status, reason: a.reason.trim().slice(0, 300) }, this.now());
+        return { ok: true as const, invoice: this.view(next) };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * "I checked it, carry on" (22 Dec 2026; src/ap/inbox.ts clearReasons): the hold on one invoice ends, for exactly the
+   * reasons and the content `hold_sha256` names. Same route rules as rejectInvoice: a signed-in owner, their passkey over
+   * this one clearance's bound, one-time confirmation. Never while payments are stopped. Its payment then takes the
+   * approver's own signature; nothing is filed, approved or paid here.
+   */
+  clearInvoiceHold(a: { person: string; invoice_id: string; note: string; hold_sha256: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "changed" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, stopped = haltWords(db, this.now());
+      if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says they checked an invoice" };
+      if (stopped) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${stopped}` };
+      try {
+        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearReasons(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
+        return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
   /** The invoices a rejection of this one would set free (holds and clone findings that name it), sorted. */
   rejectionFrees(invoiceId: string): Promise<string[]> {
     return this.act(async () => freedBy(this.deps.db, invoiceId));
@@ -2643,13 +2790,15 @@ export class EngineHost {
    * stays in this company's ledger: it goes to no model outside the engine's own reader and is never logged.
    */
   compose(input: ComposeInput): Promise<UploadResult | ComposeRefusal> {
-    return this.act(async () => {
-      const fields = checkCompose(input, this.suppliers(), this.now());
-      if ("refused" in fields) return fields;
-      // The enterprise layout (src/engine/invoicePdf.ts), billed to this test company.
-      const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: `${this.deps.company.name} · Purser demo` });
-      return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose" });
-    });
+    return this.act(() => this.write(input));
+  }
+
+  /** Inside the queue: the fields checked, the enterprise layout (src/engine/invoicePdf.ts) billed to this company, filed through the inbox. */
+  private async write(input: ComposeInput, practice = false): Promise<UploadResult | ComposeRefusal> {
+    const fields = checkCompose(input, this.suppliers(), this.now());
+    if ("refused" in fields) return fields;
+    const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: practice ? this.deps.company.name : `${this.deps.company.name} · Purser demo`, ...(practice ? { practice } : {}) });
+    return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose", practice });
   }
 
   /**
@@ -2702,22 +2851,22 @@ export class EngineHost {
       if (!filed) return { filed: false, kind: "not_filed", invoice: null };
       const read = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
       if (read) return { filed: true, kind: "invoice", invoice: this.invoice(read.id) };
-      const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task });
+      const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task, practice: filed.practice });
       return { filed: true, kind: out.kind, invoice: out.invoice };
     });
   }
 
   /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict, with the task it was read under; null when none is filed. */
-  private filedDoc(sha: string): { doc: { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string }; task: string } | null {
+  private filedDoc(sha: string): { doc: { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string }; task: string; practice: boolean } | null {
     const { db } = this.deps;
     const d = db.prepare("SELECT filename, mime, path, source, meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { filename: string; mime: string; path: string; source: IncomingDocument["source"]; meta_json: string } | undefined;
     if (!d) return null;
     const bytes = readDoc(db, d.path);
     if (sha256(bytes) !== sha) throw new Error(`the bytes kept for ${d.filename} are not the document filed as ${sha}; nothing was read`);
-    const { sender_auth: auth, read_task } = JSON.parse(d.meta_json) as { sender_auth?: unknown; read_task?: unknown };
+    const { sender_auth: auth, read_task, practice } = JSON.parse(d.meta_json) as { sender_auth?: unknown; read_task?: unknown; practice?: unknown };
     // Read again as what it was (ingest): a written or practice invoice never spends a read kept for the company's own.
     const task = read_task === "engine.compose" || read_task === "engine.practice" ? read_task : "engine.upload";
-    return { doc: { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) }, task };
+    return { doc: { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) }, task, practice: practice === "yes" };
   }
 
   /** The invoices whose PDF a busy isolate did not get to (src/ap/notRead.ts) with a try left, and when it is due. */
@@ -2755,7 +2904,7 @@ export class EngineHost {
       keepNotRead(db, inv, { timed_out: timedOut + 1, again_at: nextRead(tries, timedOut + 1, now) }, now);
       await o.keep?.();
       const filed = this.filedDoc(inv.doc_sha256)!;
-      await this.ingest(filed.doc, { readAgain: { tries, timedOut }, task: filed.task });
+      await this.ingest(filed.doc, { readAgain: { tries, timedOut }, task: filed.task, practice: filed.practice });
       return true;
     }))) n++;
     return n;
@@ -3022,9 +3171,9 @@ export class EngineHost {
     // Read again after the wait: a stop or a block set meanwhile holds.
     const late = await no();
     if (late) return { refused: late };
-    const again = ownBankState(db, proposalId)?.reopened === true;
+    const again = ownBankState(db, proposalId)?.reopened === true, warning = fileWarning(db, proposalId);
     audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
-    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(again ? { warning: FILE_AGAIN_WARNING } : {}) };
+    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(warning ? { warning } : {}) };
   }
 
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
@@ -3092,8 +3241,8 @@ export class EngineHost {
   }
 
   /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
-  ownBankFlags(proposalId: string): FlaggedLine[] {
-    return openFlags(this.deps.db, proposalId);
+  ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean } {
+    return { lines: openFlags(this.deps.db, proposalId, answer), reopens: reopens(this.deps.db, proposalId) };
   }
 
   /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */

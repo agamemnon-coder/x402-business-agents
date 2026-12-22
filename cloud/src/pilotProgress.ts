@@ -39,11 +39,14 @@ const STEPS: readonly { n: number; id: StepId; step: string; kinds: readonly str
 const WALKTHROUGH_HREF: Readonly<Record<string, string>> = { "payment.cancelled": "#/register", "emergency_stop.on": "#/settings?at=estop", "callback.recorded": "#/callbacks" };
 
 export async function pilotProgress(sql: Sql, tenantId: string): Promise<{ steps: ProgressStep[]; done: number; shown_here: number; next: NextStep | null }> {
-  const kinds = [...new Set(STEPS.flatMap((s) => s.kinds ?? []))];
+  const kinds = [...new Set([...STEPS.flatMap((s) => s.kinds ?? []), "payments.stopped"])];
   const events = await sql.all<{ kind: string; n: number; last_at: string }>(
     `SELECT kind, COUNT(*) AS n, MAX(at) AS last_at FROM security_events WHERE tenant_id = ? AND kind IN (${kinds.map(() => "?").join(", ")}) GROUP BY kind`,
     [tenantId, ...kinds]);
   const seen = new Map(events.map((r) => [r.kind, r]));
+  // Stopping all payments as a person (src/policy/personStop.ts) tries the stop as the CFO's signed one does.
+  const stopped = seen.get("payments.stopped");
+  if (stopped && !seen.has("emergency_stop.on")) seen.set("emergency_stop.on", { ...stopped, kind: "emergency_stop.on" });
   // Distinct people with an approval key: counted here, never returned.
   const people = (await sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added'", [tenantId]))
     .map((r) => { try { return String((JSON.parse(r.detail_json) as { person?: unknown }).person ?? ""); } catch { return ""; } })

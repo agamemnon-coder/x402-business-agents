@@ -19,8 +19,8 @@ sandbox, no real money moves.
 4. **You approve:** above your limit, the CFO signs the exact terms with a passkey. One cent changed after that is
    refused. A new or changed supplier account waits for a call-back (Call-backs page).
 5. **Paid on the sandbox:** a cancel window first; then the payment, with a proof bundle you can verify yourself.
-6. **If anything looks wrong:** ask your CFO to pull the emergency stop (Settings; only a signed-in approver can), or
-   tell us.
+6. **If anything looks wrong:** press **Stop all payments**. An owner, or whoever may sign, stops everything at once;
+   starting again takes Face ID. Then tell us.
 
 **Limits:** 100 invoices a month; EUR 5,000 per payment, 20,000 a day, 100,000 a month. At a limit nothing is filed
 or sent, and the console says which limit, when it starts again and what to do; the Pilot programme and Onboarding

@@ -600,24 +600,44 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
 }
 
 /**
- * The CFO's emergency stop (src/policy/emergencyStop.ts) in Settings: the state, a red button with a confirm step that
- * says the stop takes effect only after the CFO's Face ID; nothing changes while the signature is still out; once signed,
- * a banner on every page; lifted the same way, through the same signed path.
+ * "Stop all payments" (src/policy/personStop.ts), from the top bar's button on any page: it works at once, with the
+ * session; the dialog closes when the page changes; a banner on every page; starting again is signed with the passkey,
+ * and nothing starts while that signature is still out.
  */
 async function engineStop(E: EnginePass) {
   const p = E.page;
-  const stopOn = async () => ((await apiAs(E, "/v1/engine")).emergency_stop as { on: boolean } | undefined)?.on;
+  const stopOn = async () => !!(await apiAs(E, "/v1/engine")).person_stop;
+  await p.goto(`${E.origin}/#/invoices`);
+  await p.waitForSelector("#stopbtn:not([hidden])", { timeout: 20_000 });
+  await p.click("#stopbtn");
+  await p.waitForSelector("#stopdlg #estop-ask");
+  await p.evaluate(() => { location.hash = "#/overview"; });
+  await p.waitForSelector("#stopdlg", { state: "detached", timeout: 5_000 });
+  ok(!(await stopOn()), "stop all payments: the dialog closes when the page changes, and nothing has stopped");
   await p.goto(`${E.origin}/#/settings?at=estop`);
   await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
   const card = (await p.textContent("#estop")) ?? "";
-  ok(/Payments running/.test(card) && /only after the CFO's Face ID/.test(card) && (await p.textContent("#estop-ask"))?.trim() === "Emergency stop", `emergency stop: Settings shows the state, says it takes effect only after the CFO's Face ID, and offers "Emergency stop" (${card.slice(0, 200)})`);
-  ok(await p.evaluate(() => getComputedStyle(document.querySelector("#estop-ask")!).backgroundColor !== getComputedStyle(document.querySelector("#estop")!).backgroundColor), "emergency stop: the button is filled (red), not a plain link");
-  ok(await p.isHidden("#stopbar"), "emergency stop: no banner while the stop is off");
+  ok(/Payments are running/.test(card) && /Stopping works at once/.test(card) && (await p.textContent("#estop-ask"))?.trim() === "Stop all payments", `stop all payments: Settings shows the state, says stopping works at once, and offers the button (${card.slice(0, 200)})`);
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector("#estop-ask")!).backgroundColor !== getComputedStyle(document.querySelector("#estop")!).backgroundColor), "stop all payments: the button is filled, not a plain link");
+  ok(await p.isHidden("#stopbar"), "stop all payments: no banner while payments run");
   await p.click("#estop-ask");
-  ok(await p.isVisible("#estop-yes") && /only once the CFO approves it with Face ID/.test((await p.textContent("#estop .estop-confirm")) ?? ""), "emergency stop: a confirm step first, which says it takes effect only once the CFO approves with Face ID");
+  ok(await p.isVisible("#estop-yes") && /Starting again needs Face ID/.test((await p.textContent("#estop .estop-confirm")) ?? ""), "stop all payments: a confirm step first, which says starting again needs Face ID");
   await p.click("#estop-no");
-  ok(await p.isVisible("#estop-ask") && await p.isHidden("#estop-yes") && await stopOn() === false, "emergency stop: Cancel leaves everything as it was");
-  // The signature held back for a moment: the policy change is filed, the stop is not on yet.
+  ok(await p.isVisible("#estop-ask") && await p.isHidden("#estop-yes") && !(await stopOn()), "stop all payments: Cancel leaves everything as it was");
+  await p.click("#estop-ask");
+  await p.click("#estop-yes");
+  await p.waitForSelector("#stopbar:not([hidden])", { timeout: 20_000 });
+  await p.waitForFunction(() => /Start payments again/.test(document.querySelector("#estop-ask")?.textContent ?? ""));
+  const stopped = (await p.textContent("#estop")) ?? "";
+  ok(await stopOn() && /Payments are stopped/.test(stopped) && /Stopped by /.test(stopped) && /Was this not you\?/.test(stopped), `stop all payments: stopped at once, with who and when, and "Was this not you?" (${stopped.slice(0, 260)})`);
+  await engineShot(E, "03a-stopped-settings", 1440, "light");
+  await p.goto(`${E.origin}/#/invoices`);
+  await p.waitForTimeout(800);
+  ok(await p.isVisible("#stopbar"), "stop all payments: the banner stays on the other pages");
+  await engineShot(E, "03-emergency-stop", 390, "light");
+  await p.goto(`${E.origin}/#/settings?at=estop`);
+  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
+  // The signature held back for a moment: filed and signed, payments have not started yet.
   let release: () => void = () => {};
   const held = new Promise<void>((r) => { release = r; });
   await p.route("**/v1/engine/proposals/*/approve", async (r) => { await held; await r.continue(); });
@@ -625,22 +645,11 @@ async function engineStop(E: EnginePass) {
   const signed = p.waitForRequest((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()));
   await p.click("#estop-yes");
   await signed;
-  ok(await stopOn() === false && await p.isHidden("#stopbar"), "emergency stop: filed and signed but not yet approved, nothing has stopped");
+  ok(await stopOn() && await p.isVisible("#stopbar"), "stop all payments: signed but not yet approved, payments have not started");
   release();
-  await p.waitForSelector("#stopbar:not([hidden])", { timeout: 20_000 });
-  await p.unroute("**/v1/engine/proposals/*/approve");
-  ok(await stopOn() === true && /Face ID/.test((await p.textContent("#stopbar")) ?? ""), "emergency stop: once the CFO's Face ID approved it, the engine says it is on, and a banner says so");
-  await p.goto(`${E.origin}/#/invoices`);
-  await p.waitForTimeout(800);
-  ok(await p.isVisible("#stopbar"), "emergency stop: the banner stays on the other pages");
-  await engineShot(E, "03-emergency-stop", 390, "light");
-  await p.goto(`${E.origin}/#/settings?at=estop`);
-  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
-  ok(/Emergency stop on/.test((await p.textContent("#estop")) ?? "") && (await p.textContent("#estop-ask"))?.trim() === "Lift the stop", "emergency stop: on, Settings offers \"Lift the stop\"");
-  await p.click("#estop-ask");
-  await p.click("#estop-yes");
   await p.waitForSelector("#stopbar", { state: "hidden", timeout: 20_000 });
-  ok(await stopOn() === false, "emergency stop: lifted through the same signed path, the banner gone");
+  await p.unroute("**/v1/engine/proposals/*/approve");
+  ok(!(await stopOn()), "stop all payments: started again with the passkey, the banner gone");
 }
 
 /**
@@ -838,7 +847,7 @@ async function engineSetUp(E: EnginePass) {
   ok((await apiAs(E, "/v1/engine")).passkey === null, "engine pass: the engine has no approval passkey yet");
   ok((await p.textContent("#pay .btn"))?.trim() === "Set up approval on this device", "engine pass: so the card's button reads \"Set up approval on this device\"");
   await p.click("#pay .btn");
-  await p.waitForSelector("text=Approval is set up on this device.", { timeout: 20_000 });
+  await p.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   const pk = (await apiAs(E, "/v1/engine")).passkey as { credential_id: string; label: string } | null;
   ok(!!pk && /^[A-Za-z0-9_-]{16,}$/.test(pk.credential_id) && pk.label === "The CFO", `engine pass: the passkey made in the page is the engine's approval passkey now (${JSON.stringify(pk)})`);
   ok((await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "engine pass: the button now reads \"Approve with passkey\"");

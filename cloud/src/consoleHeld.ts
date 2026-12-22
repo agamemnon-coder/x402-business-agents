@@ -11,8 +11,9 @@ import { NO_ALERT_TARGET } from "./alerts.js";
 /** Why it is held, in words, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
 export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
 // Why something signed does not go out when its waiting time (at) ends, so no page names that time then: all payments of the
-// company are stopped, Purser stopped for everybody, or its pilot is over by then. Null: it goes out at that time.
-const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
+// company are stopped, Purser stopped for everybody, or its pilot is over by then. An alarm's pause ends by itself: it only
+// counts when it is still on at that time. Null: it goes out at that time.
+const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on||eng.person_stop||eng.alarm_pause&&!(at&&Date.parse(eng.alarm_pause.until)<=Date.parse(at))?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
 
 export const HELD_JS = String.raw`
 // --- Signed, and not on its way by itself (cloud/src/consoleHeld.ts) ----------------------------------------------------
