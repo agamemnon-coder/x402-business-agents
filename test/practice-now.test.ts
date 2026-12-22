@@ -3,14 +3,16 @@
 // Every other one keeps the ten minutes: an invoice of the owner's own with the same supplier, text and number, the same
 // PDF brought in by a person first, one typed in or sent by an agent, one in a batch, above the cap, planned elsewhere,
 // signed under a window the CFO chose or while payments are stopped, and one a client calls practice. Fakes only.
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { companyStop, PRACTICE_NOT_THERE } from "../cloud/src/engine/awxWire.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
+import { clearPossibleDuplicate } from "../src/ap/inbox.js";
 import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
 import { sandboxPdf } from "../src/engine/sandboxDocs.js";
-import { sha256Hex, termsHash, type Terms } from "../src/lib/terms.js";
+import { termsHash, type Terms } from "../src/lib/terms.js";
 import { cancelWindowOf, COOLDOWN_KEY } from "../src/policy/cooldown.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned } from "../src/policy/practiceNow.js";
@@ -194,7 +196,7 @@ describe("every other payment keeps its wait", () => {
     const hers = await upload(pdf);
     await generate(seed);
     // Purser made exactly these bytes too, and still they are hers.
-    expect((db().prepare("SELECT doc_sha256 AS d FROM ap_invoices WHERE id = ?").get(hers.id) as { d: string }).d).toBe(sha256Hex(Buffer.from(pdf)));
+    expect((db().prepare("SELECT doc_sha256 AS d FROM ap_invoices WHERE id = ?").get(hers.id) as { d: string }).d).toBe(createHash("sha256").update(pdf).digest("hex"));
     expect(((await get<{ items: Bill[] }>("/v1/engine/invoices")).items).filter((i) => made(i.id)).length, "the others of that pack are Purser's").toBeGreaterThan(0);
     expect(made(hers.id)).toBe(0);
     if ((await ready()).some((i) => i.id === hers.id)) await waits(await pay(hers.id));
@@ -344,13 +346,52 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
     db().prepare("UPDATE ap_invoices SET findings_json = '[]' WHERE id = ?").run(bill.id);
     for (const event of ["ap.corrected", "ap.hold_cleared", "ap.duplicate_cleared", "ap.clone_released", "ap.words_released"]) {
       expect(practiceNowIfSigned(db(), p.id, c.clock.now), event).not.toBeNull();
-      db().exec("SAVEPOINT s"); audit(db(), "human", event, bill.id, {}, c.clock.now);
+      db().exec("SAVEPOINT s"); audit(db(), "human", event, bill.id, { other: "AP-9999", twins: ["AP-9999"] }, c.clock.now);
       expect(practiceNowIfSigned(db(), p.id, c.clock.now), event).toBeNull();
+      db().exec("ROLLBACK TO s; RELEASE s");
+    }
+    // About two other invoices it is nothing to this one; about nobody knows which, it waits.
+    for (const [event, payload, goes] of [["ap.clone_released", { other: "AP-9999" }, true], ["ap.duplicate_cleared", { twins: ["AP-9999"] }, true], ["ap.hold_cleared", {}, true], ["ap.clone_released", {}, false], ["ap.duplicate_cleared", {}, false], ["ap.hold_cleared", { twins: "AP-9999" }, false], ["ap.duplicate_cleared", { twins: [7] }, false]] as const) {
+      db().exec("SAVEPOINT s"); audit(db(), "human", event, "AP-9998", payload, c.clock.now);
+      expect(practiceNowIfSigned(db(), p.id, c.clock.now) !== null, `${event} ${JSON.stringify(payload)}`).toBe(goes);
       db().exec("ROLLBACK TO s; RELEASE s");
     }
     db().prepare("UPDATE ap_invoices SET findings_json = 'not json' WHERE id = ?").run(bill.id);
     expect(practiceNowIfSigned(db(), p.id, c.clock.now), "unreadable: it waits").toBeNull();
   });
+
+  // Q is the other invoice, brought in after P: a person answers on Q's page, and that answer is about P as well.
+  const NOTE = "called both suppliers on the numbers in our contracts";
+  const answers = {
+    "two suppliers' copies released": { other: true, event: "ap.clone_released", say: async (q: string, p: string) => {
+      const proof = await boundProof(c, A.session, A.ownerPasskey, { action: "release_copy", target: q, other: p, text: NOTE });
+      const r = await c.req("POST", `/v1/engine/invoices/${q}/release-copy`, { key: A.session, body: { other: p, note: NOTE, ...proof } }); expect(r.status, JSON.stringify(r.json)).toBe(200); } },
+    "a possible duplicate cleared with the passkey": { other: false, event: "ap.hold_cleared", say: async (q: string) => {
+      const proof = await boundProof(c, A.session, A.ownerPasskey, { action: "clear_hold", target: q, text: NOTE });
+      const r = await c.req("POST", `/v1/engine/invoices/${q}/hold-cleared`, { key: A.session, body: { note: NOTE, ...proof } }); expect(r.status, JSON.stringify(r.json)).toBe(200); } },
+    "a possible duplicate cleared by a person's word": { other: false, event: "ap.duplicate_cleared", say: async (q: string, p: string) => {
+      await clearPossibleDuplicate(db(), { now: () => c.clock.now }, q, { by: "Owner", note: NOTE, actor: "human", twins: [p] }); } },
+  };
+  for (const [name, a] of Object.entries(answers)) for (const planned of [false, true]) {
+    it(`${name} from the OTHER invoice, ${planned ? "after" : "before"} the practice one is planned: it waits its ten minutes`, async () => {
+      await company(`andere-${a.event.slice(3).replace("_", "-")}-${planned ? "na" : "voor"}`);
+      const seed = seedWith("twin"), inv = plain(seed)!; await generate(seed);
+      const P = (await get<{ items: Bill[] }>("/v1/engine/invoices")).items.find((i) => i.invoice_no === inv.invoiceNo)!;
+      expect(made(P.id)).toBe(1);
+      const first = planned ? await pay(P.id) : null; if (first) expect(first.practice_now).toBe(true);
+      const Q = await upload(await sandboxPdf(a.other ? { ...inv, supplier: { ...inv.supplier, key: "molen", name: "Molen Bloem B.V.", iban: "NL91ABNA0417164300", bic: "ABNANL2A", vatId: "NL123456789B01", country: "NL", onFile: false } } : { ...inv, invoiceNo: `${inv.invoiceNo.slice(0, -2)}77` }, "Eigen Zaak B.V."), "other.pdf");
+      await a.say(Q.id, P.id);
+      expect(db().prepare("SELECT subject FROM audit_log WHERE event = ?").all(a.event), "the log's row is about Q").toEqual([{ subject: Q.id }]);
+      expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).not.toBe(P.id);
+      const again = async () => (await get<{ proposal: Proposal }>(`/v1/engine/proposals/${first!.id}`)).proposal;
+      const p = first ? await again() : await pay(P.id);
+      if (!first) expect(db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ?").get(PRACTICE_PLANNED, p.id)).toEqual({ n: 0 });
+      // The log says it alone: a correction of Q later deletes the pair's rows, never the log.
+      db().exec("SAVEPOINT s; DELETE FROM ap_duplicate_clearances"); expect(practiceNowIfSigned(db(), p.id, c.clock.now), "from the log alone").toBeNull();
+      expect(recordPracticePlanned(db(), p.id, "simulated", c.clock.now)).toBe(false); db().exec("ROLLBACK TO s; RELEASE s");
+      await waits(p);
+    });
+  }
 
   it("one a person corrected waits too: while it is held, once that is let go, and when a later check no longer says so", async () => {
     for (const [k, findings] of [[{ code: "corrected", level: "warn", detail: "x", cleared: "HC-1" }], [] as object[]].entries()) {

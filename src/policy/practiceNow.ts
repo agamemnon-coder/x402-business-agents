@@ -45,14 +45,32 @@ function only(db: DB, event: string, subject: string): Record<string, unknown> |
 }
 
 /**
- * A person ended a hold on it (src/ap/holdClearance.ts, and the older ways in src/ap/inbox.ts) or corrected what was read of it (src/ap/correct.ts): then it is
- * no longer only what Purser made and checked, so it keeps the wait. From the finding, whatever its level or whether it
- * was let go since, and from the audit log, which a later check does not rewrite.
+ * A person ended a hold on it (src/ap/holdClearance.ts, and the older ways in src/ap/inbox.ts) or corrected what was read
+ * of it (src/ap/correct.ts): then it is no longer only what Purser made and checked, so it keeps the wait. From the
+ * finding, whatever its level or whether it was let go since, and from the audit log, which a later check does not rewrite.
  */
 const PERSON_FINDINGS: ReadonlySet<unknown> = new Set([CLEARED_FINDING, "corrected"]);
 const personActed = (db: DB, invoiceId: string, findingsJson: string): boolean =>
   (JSON.parse(findingsJson) as { code?: unknown }[]).some((f) => PERSON_FINDINGS.has(f.code))
-  || !!db.prepare("SELECT 1 FROM audit_log WHERE subject = ? AND event IN ('ap.corrected', 'ap.hold_cleared', 'ap.duplicate_cleared', 'ap.clone_released', 'ap.words_released') LIMIT 1").get(invoiceId);
+  || !!db.prepare("SELECT 1 FROM audit_log WHERE subject = ? AND event IN ('ap.corrected', 'ap.hold_cleared', 'ap.duplicate_cleared', 'ap.clone_released', 'ap.words_released') LIMIT 1").get(invoiceId)
+  || pairAnswered(db, invoiceId);
+
+/**
+ * An answer about a pair is about both, and its row in the log is about the one the person acted on: the other is named
+ * in it (`other`, `twins`). The pair's own rows count too, from either side; a correction deletes those, never the log.
+ * Throws on a row that does not say which invoices it is about: then nobody knows, and every caller lets it wait.
+ */
+function pairAnswered(db: DB, invoiceId: string): boolean {
+  if (db.prepare("SELECT 1 FROM ap_duplicate_clearances WHERE invoice_id = ? OR twin_id = ? LIMIT 1").get(invoiceId, invoiceId)) return true;
+  const rows = db.prepare("SELECT event, payload_json FROM audit_log WHERE event IN ('ap.clone_released', 'ap.duplicate_cleared', 'ap.hold_cleared')").all() as { event: string; payload_json: string }[];
+  return rows.some((r) => {
+    const v = JSON.parse(r.payload_json) as { other?: unknown; twins?: unknown };
+    // A cleared hold names other invoices only when it was for a possible copy.
+    const named = r.event === "ap.clone_released" ? [v.other] : r.event === "ap.hold_cleared" && v.twins === undefined ? [] : v.twins;
+    if (!Array.isArray(named) || !named.every((x) => typeof x === "string")) throw new Error(`${r.event} does not say which invoices it is about`);
+    return named.includes(invoiceId);
+  });
+}
 
 /** Written by the engine when it made the document itself and read back exactly what it printed. */
 export function recordPracticeMade(db: DB, invoiceId: string, d: PracticeDoc, now: Date): void {
