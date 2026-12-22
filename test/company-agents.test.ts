@@ -26,8 +26,8 @@ describe("what no agent answers", () => {
   it.each(["How does the CFO approve a payment?", "Is Purser secure?", "Hoe veilig is Purser?", "Can you delete an invoice from the list?", "Do you comply with the GDPR?"])("is a question like any other: %s", (text) => expect(caseOf(text)).toBeNull());
 
   it("puts a request about data on top of Today with the law's month, gives no answer, keeps none of its words", async () => {
-    const s = setup(); await s.request("Sanne Visser", "sanne@visser-hout.example");
-    const r = await ask(s, "Hi, what data do you have about me? How does the CFO approve?\nSanne Visser");
+    const s = setup(); await s.request("Sanne Voorbeeld", "sanne@visser-hout.example");
+    const r = await ask(s, "Hi, what data do you have about me? How does the CFO approve?\nSanne Voorbeeld");
     expect(r).toEqual({ case: { kind: "privacy", due: "2027-01-22T09:12:00.000Z" }, answers: [] });
     const t = (await today(s)).today;
     expect(t[0]).toMatchObject({ from: "support", group: "legal", due: r.case!.due, title: { nl: "Iemand vroeg naar zijn gegevens" }, also: { do: "done" } });
@@ -44,7 +44,7 @@ describe("what no agent answers", () => {
     expect((await today(s)).today.filter((i) => i.from === "support")).toHaveLength(1);
   });
   it("stops the answer to a pilot request that asks about data, and opens it as the owner's own", async () => {
-    const s = setup(); await s.request("Sanne Visser", "sanne@visser-hout.example", { comments: "Eerst dit: welke gegevens hebben jullie van mij?" });
+    const s = setup(); await s.request("Sanne Voorbeeld", "sanne@visser-hout.example", { comments: "Eerst dit: welke gegevens hebben jullie van mij?" });
     const item = (await today(s)).today[0]!;
     expect(item).toMatchObject({ from: "support", group: "legal", act: { do: "go", to: "record" } });
     expect((await s.crm({ action: "open", id: (item.act as { id: string }).id })).j.record).toMatchObject({ help: null });
@@ -86,9 +86,9 @@ describe("an answer from the pages", () => {
 
 describe("questions kept as ideas for the site", () => {
   it("are refused with an address, a number or a name of a record in them, and are sealed", async () => {
-    const s = setup(); await add(s); await s.request("Sanne Visser", "sanne@visser-hout.example");
+    const s = setup(); await add(s); await s.request("Sanne Voorbeeld", "sanne@visser-hout.example");
     const keep = (question: string) => desk(s, { action: "idea", question, lang: "nl" });
-    for (const q of ["Kan info@iets.example mee?", "Bel 0612345678 terug?", "Werkt het voor Molenaar Techniek?", "Vraagt Visser een koppeling?"]) expect([q, (await keep(q)).status]).toEqual([q, 400]);
+    for (const q of ["Kan info@iets.example mee?", "Bel 0612345678 terug?", "Werkt het voor Molenaar Techniek?", "Vraagt Voorbeeld een koppeling?"]) expect([q, (await keep(q)).status]).toEqual([q, 400]);
     const ok = await keep("Werkt het met een G-rekening?");
     expect(ok.j.ideas).toEqual([{ id: expect.stringMatching(/^QU-/), question: "Werkt het met een G-rekening?" }]);
     expect(s.dump()).not.toContain("G-rekening");
@@ -98,7 +98,7 @@ describe("questions kept as ideas for the site", () => {
 });
 
 describe("a pilot company", () => {
-  const facts = (o: Partial<PilotFacts> = {}): PilotFacts => ({ name: "Sanne Visser", reference: "PR-ABCDEFGHJK", asked: null, pilot: { started: "2027-01-01", ended: null }, counts: null, done: [], ...o });
+  const facts = (o: Partial<PilotFacts> = {}): PilotFacts => ({ name: "Sanne Voorbeeld", reference: "PR-ABCDEFGHJK", asked: null, pilot: { started: "2027-01-01", ended: null }, counts: null, done: [], ...o });
   const on = (day: string) => Date.parse(`${day}T15:00:00Z`);
 
   it("has words ready for each step that pass the rules, in both languages, and name no invoice", () => {
@@ -123,7 +123,7 @@ describe("a pilot company", () => {
   });
 
   it("goes from the request to the end report by what the owner says was sent; nothing sends itself", async () => {
-    const s = setup(), ref = await s.request("Sanne Visser", "sanne@visser-hout.example"), id = (await s.list()).companies[0]!.id;
+    const s = setup(), ref = await s.request("Sanne Voorbeeld", "sanne@visser-hout.example"), id = (await s.list()).companies[0]!.id;
     const open = async () => (await s.crm({ action: "open", id })).j.record!;
     let r = await open();
     expect(r).toMatchObject({ help: { step: "reply", draft: { refusals: [], subject: { en: `Your pilot request (${ref})` } } }, call: callSheet(false), counts: null });
@@ -143,7 +143,7 @@ describe("a pilot company", () => {
   });
 
   it("keeps the four questions open on its line until each is answered, sealed", async () => {
-    const s = setup(); await s.request("Sanne Visser", "sanne@visser-hout.example"); const id = (await s.list()).companies[0]!.id;
+    const s = setup(); await s.request("Sanne Voorbeeld", "sanne@visser-hout.example"); const id = (await s.list()).companies[0]!.id;
     const line = async () => (await today(s)).today.find((i) => i.from === "pilots");
     expect(FIRM_QUESTIONS).toHaveLength(4);
     expect((await line())!.why.en).toContain("Still to ask: bookkeeping package, direct debits, G-account, second person.");

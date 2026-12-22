@@ -237,8 +237,9 @@ export const PILOT_SIGNIN_LINES: readonly string[] = [
 /** When Purser wrote to you (22 Dec 2026; worker/src/growthDesk.ts and crmDesk.ts, docs/compliance/marketing-outreach.md "How long"). */
 export const WRITTEN_TO_LINES: readonly string[] = [
   "We may write to your company once about a pilot, and follow up twice at most. The message says where we found the address and how to stop.",
-  "What you answer is read once for a request to stop and not kept; if we do keep a message, it is sealed and deleted with the rest.",
-  "Kept 90 days if we never wrote, else 12 months after the last contact. Say stop, and only a sealed fingerprint of the address stays, so that we never write again.",
+  "Before we write, Claude may read a public page of your company's website, without the e-mail addresses and phone numbers on it, to see whether Purser fits.",
+  "What you answer is searched once, by code and not by AI, for a request to stop and for questions, and not kept; if we do keep a message, it is sealed and deleted with the rest.",
+  "Kept 90 days if we never wrote, else 12 months after the last contact. Say stop, and we erase what we hold. What stays is a sealed fingerprint of the address and of your company's website, so that we never write again. A pilot request you sent yourself stays for its own term, unless you ask us to erase it.",
 ];
 /** What Purser's servers log (21 Dec 2026, worker/src/requestLine.ts; every Worker's invocation logs off). */
 export const LOGS_LINE = "Our servers log one line per request: the method, the page's path without its query, the status and the time taken; no network address, no browser, no location. Kept at most 7 days at Cloudflare. Attacks are logged with the network address cut short, a year (security).";
@@ -249,7 +250,7 @@ export const LOGS_LINE = "Our servers log one line per request: the method, the 
 export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
-  "Hebben wij je bedrijf geschreven? Je antwoord lezen we één keer op een verzoek om te stoppen en bewaren we niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en alleen een versleutelde vingerafdruk van het adres blijft over.",
+  "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen locatie; hooguit 7 dagen.",

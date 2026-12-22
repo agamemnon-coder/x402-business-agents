@@ -79,7 +79,7 @@
    "doc": "src/redesign/privacy.ts",
    "title": "Privacy: Hebben wij je bedrijf geschreven",
    "url": "https://purseragent.com/privacy",
-   "text": "Hebben wij je bedrijf geschreven? Je antwoord lezen we één keer op een verzoek om te stoppen en bewaren we niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en alleen een versleutelde vingerafdruk van het adres blijft over.",
+   "text": "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
    "lang": "nl",
    "whole": true
   },
