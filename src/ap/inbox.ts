@@ -35,7 +35,7 @@ import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
-import { isPdf, pdfText, type PdfRead } from "./pdfText.js";
+import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
@@ -195,10 +195,21 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
  * `resumeUnread`: a document filed but never read (its process stopped between filing it and storing its invoice) is
  * read now instead of being called a duplicate (the autopilot, src/ap/autopilot.ts). One document never gets two
  * invoices: ap_invoices.doc_sha256 is unique.
+ * `readAgain`: a document whose invoice is notReadYet is read once more (the cloud engine's alarm, src/engine/host.ts
+ * readAgain). It goes through everything here as a new one does and keeps its number. It counts as received now: a copy
+ * that was read while it waited is the earlier one, and this the duplicate. Not got to again, or no longer waiting when
+ * it was read: nothing changes.
  */
+/** An invoice whose PDF a busy host did not get to, still waiting for a person: the only kind `readAgain` reads. */
+export const notReadYet = (inv: ApInvoiceRow | null): boolean => inv?.status === "needs_review" && inv.doc_kind === "unread" && !inv.proposal_id && inv.findings.some((f) => f.not_read === true);
+
 const envOf = (): Record<string, string | undefined> => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 
-export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: { resumeUnread?: boolean } = {}): Promise<IngestResult> {
+/** What ingestDocument stores of an invoice, in the order it gives them. */
+const INVOICE_COLUMNS = ["id", "doc_sha256", "doc_kind", "classified_by", "vendor", "invoice_no", "issue_date", "due_date", "currency", "subtotal", "tax", "total", "iban_last4", "bic", "reading_json", "read_by",
+  "gl_account", "gl_rule", "cost_centre", "status", "findings_json", "received_at", "updated_at", "period", "lines"] as const;
+
+export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocument, depth = 0, opts: { resumeUnread?: boolean; readAgain?: boolean } = {}): Promise<IngestResult> {
   if (doc.bytes.length > MAX_DOCUMENT_BYTES) throw new Error(`${doc.filename} is larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB; nothing was filed`);
   if (isEml(doc)) {
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
@@ -234,9 +245,12 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const sha = createHash("sha256").update(bytes).digest("hex");
 
   const known = db.prepare("SELECT sha256 FROM ap_documents WHERE sha256 = ?").get(sha);
+  /** The invoice this reads again; null for every other document. */
+  let again: string | null = null;
   if (known) {
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
-    if (inv || !opts.resumeUnread) {
+    if (inv && opts.readAgain && notReadYet(apInvoice(db, inv.id))) again = inv.id;
+    else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
     }
@@ -260,6 +274,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   let layered = false;
   let unchecked = false;
   let noText: string | undefined;
+  let notRead = false;
   let scan: ScanResult | null = null;
   try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
@@ -275,12 +290,17 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
       if (!scan) noText = `needs a person: there is no text in this PDF (a scan)${why ? `; ${why}` : ", and no model reading of it came back"}`;
     }
   } catch (e) {
-    noText = `needs a person: the PDF could not be opened (${(e as Error).message.slice(0, 120)})`;
+    notRead = e instanceof PdfNotRead;
+    if (again && notRead) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+    noText = `needs a person: the PDF ${notRead ? "was not read" : "could not be opened"} (${(e as Error).message.slice(0, 120)})`;
   }
 
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify(peppol ? { ...meta, format: peppol.format } : meta ?? {}), text.length, now.toISOString());
+  } else {
+    // A later check reads the text only when there is any (recheck).
+    db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
   }
   // Points where a test may stop the process (src/policy/saga.ts checkpoint); in a live run they do nothing.
   await checkpoint("ap.ingest:filed");
@@ -315,14 +335,14 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
   if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
-  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}) };
+  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules = readFully ? ruleSignals(checkText) : { credit_note: false, reminder: false };
   /** Code's own checks on what was read (src/ap/checks.ts), with what the inbox knows of the document itself. */
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
-    const findings = c ? [...codeFindings(c)] : [...notAnInvoice(cls.kind).findings];
+    const findings = c ? codeFindings(c).map((f): Finding => (notRead && f.code === "no_text" ? { ...f, not_read: true } : f)) : [...notAnInvoice(cls.kind).findings];
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold));
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(meta?.sender_auth);
@@ -358,7 +378,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const gl = glFor(db, reading, readBy);
   // Task A6: the Coder agent starts now, in parallel with the Checker, on the invoice as it will be stored. Its answer is
   // used only if the invoice is bookable once checked, and is enforced on the stored case then (src/ap/coderAgent.ts).
-  const earlyId = nextApId(db);
+  const earlyId = again ?? nextApId(db);
   // Only when code's own checks would let it be booked: the Checker can make an outcome stricter, never looser, so an
   // invoice code holds is never coded early (and costs nothing).
   const first = agentsFor(deps) && !canary && cls.kind === "invoice" ? codeChecks() : null;
@@ -370,12 +390,15 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const agent = ran ? enforced(ran, checked) : null;
   const findings = agent ? agent.findings : checked.findings;
   const status = agent ? agent.status : statusOf(findings);
-  const id = nextApId(db);
+  // Rejected, or decided otherwise, while it was read again: it stays as the person left it.
+  if (again && !notReadYet(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
+  const id = again ?? nextApId(db);
   // A credit note by any sign (the model's label, its own words, or a total written negative, in brackets or with CR)
   // is stored as one (red team round 4: a negative total kept the "invoice" kind and counted as money owed).
   const kind = findings.some((x) => x.code === "credit_note") && (cls.kind === "invoice" || cls.kind === "credit_note") ? "credit_note" : cls.kind;
-  db.prepare(`INSERT INTO ap_invoices (id, doc_sha256, doc_kind, classified_by, vendor, invoice_no, issue_date, due_date, currency, subtotal, tax, total, iban_last4, bic, reading_json, read_by,
-    gl_account, gl_rule, cost_centre, status, findings_json, received_at, updated_at, period, lines) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  // Read again: every column as the document reads now, and the note about the unread one gone.
+  if (again) db.prepare("UPDATE ap_invoices SET review_note = NULL, review_by = NULL WHERE id = ?").run(again);
+  db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.slice(1).map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
       periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);

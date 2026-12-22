@@ -69,7 +69,8 @@ import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
 
 /** What the host needs of the object: its storage. */
-export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
+/** sync: the writes so far are on disk (absent in tests' storage). */
+export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void>; sync?(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
 export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
@@ -377,6 +378,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
   const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
+    // The PDFs a busy isolate did not get to (22 Dec 2026), then where the payments stand and the read model, as after an upload.
+    readAgain: async () => { if (await host.readAgain({ keep: async () => { await ctx.storage.sync?.(); } })) await kept(host.sync()); },
     reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
   }, checkpoints), { db, sql, tenantId, state });
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
@@ -385,7 +388,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
   // Every action, the resume and the reconciliation run after the sanctions list in force was checked (./sanctionsLoad.ts).
   const screened = withSanctionsList(restart, sanctions);
-  return { api: withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable() };
+  return { api: withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

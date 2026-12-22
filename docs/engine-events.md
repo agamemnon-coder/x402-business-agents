@@ -77,6 +77,7 @@ can be built and tested now against rows made by hand with these exact fields.
 | `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated) |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
 | `ap.duplicate_document` | `invoice_id` |
+| `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
 | `proposal.created` | `kind` |
 | `proposal.approved` | `method` |
 | `proposal.executed` | `status` |

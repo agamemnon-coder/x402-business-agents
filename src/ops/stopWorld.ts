@@ -5,6 +5,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import Database from "better-sqlite3";
+import { oneNameOnly } from "../db/fileId.js";
 import { redactSecrets } from "../lib/redact.js";
 import type { Proc, ProcessTable } from "./processes.js";
 import { lockOf, sameLedger, worldOf, type RunnerLock } from "./runnerLock.js";
@@ -51,6 +52,7 @@ export async function stopWorld(dbPath: string, deps: StopDeps): Promise<StopRes
   if (!existsSync(dbPath)) return done(false, `no ledger at ${dbPath}; nothing stopped`);
   const real = realpathSync(dbPath);
   const world = worldOf(real);
+  try { oneNameOnly(real); } catch (e) { return done(false, `${(e as Error).message}. Nothing signalled.`); }
   const db = new Database(real, { fileMustExist: true });
   try {
     db.pragma("busy_timeout = 5000");

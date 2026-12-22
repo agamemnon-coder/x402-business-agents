@@ -49,6 +49,8 @@ export interface Finding {
   of?: string;
   /** possible_duplicate only: the invoice it matches is another supplier's (round 7, an invoice clone); the inbox holds that one too. */
   other_supplier?: true;
+  /** no_text only: the PDF was not got to (src/ap/pdfText.ts PdfNotRead), so the engine's alarm may read it again (notReadYet). */
+  not_read?: true;
 }
 
 /**

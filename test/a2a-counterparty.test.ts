@@ -866,6 +866,34 @@ describe("third review: a task's state is true whoever asks, and the caps count 
     expect(facts((await rpc(k, "tasks/get", { id: (await rowOf(T, "get")).id })).json)).toMatchObject({ invoice_no: "R4G-10" });
   }, 60_000);
 
+  it("tasks/get reads a document that was filed and never read, so a supplier that only asks gets its answer", async () => {
+    const T = await pilot("a2a-r5-poll");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await neverArrived(k, "R5P-20", "not-filed");
+    for (const [no, mid] of [["R5P-10", "polled"], ["R5P-30", "polled-failed"]] as const) {
+      chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+      try { await submit(k, no, mid); } finally { chaos.at = null; }
+    }
+    await callFailed(T, "polled-failed");
+    const n = await used(T);
+    for (const [no, mid, skill] of [["R5P-10", "polled", "tasks/get"], ["R5P-30", "polled-failed", "invoice_status"]] as const) {
+      const id = (await rowOf(T, mid)).id;
+      const got = skill === "tasks/get" ? await rpc(k, "tasks/get", { id }) : await send(k, { skill, task_id: id });
+      expect(facts(got.json), mid).toMatchObject({ invoice_no: no });
+      expect((await rowOf(T, mid)).state).toBe("filed");
+      expect(await filedAs(T, no)).toBe(1);
+    }
+    expect(await used(T)).toBe(n + 2);
+    // One the engine never got: still submitted, and the answer says how to finish it.
+    const id = (await rowOf(T, "not-filed")).id;
+    const got = (await rpc(k, "tasks/get", { id })).json.result! as { status: { state: string; message: { parts: { text: string }[] } } };
+    expect(got.status.state).toBe("submitted");
+    expect(got.status.message.parts[0]!.text).toMatch(/send the same message again.*same messageId.*safe.*finishes.*never.*twice/i);
+    expect(await filedAs(T, "R5P-20")).toBe(0);
+    expect(facts((await submit(k, "R5P-20", "not-filed")).json)).toMatchObject({ invoice_no: "R5P-20" });
+    expect(await filedAs(T, "R5P-20")).toBe(1);
+  }, 60_000);
+
   it("the engine files a task's document only as the task has it: other bytes are refused, nothing filed", async () => {
     const T = await pilot("a2a-r4-bytes");
     const k = (await supplierKey(T, "Stockline Data GmbH")).key;

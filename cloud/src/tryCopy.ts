@@ -1294,6 +1294,7 @@ export const LIVE = {
     "ap.reading_escalated": "A model's reading did not match the document, so a stronger model read it again.",
     "ap.scan_read": "A scanned invoice was read ({pages} pages).",
     "ap.hidden_text": "The PDF holds text a person does not see on the page. It was not read, and the invoice waits for a person.",
+    "ap.read_again": "A PDF that was not read the first time is being read again.",
     "ap.scan_read_plain": "A scanned invoice was read.",
     "ap.sink_failed": "The entry could not be sent to the bookkeeping package.",
     "ap.attachment_refused": "An e-mail attachment was refused and not filed.",

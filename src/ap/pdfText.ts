@@ -159,6 +159,9 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts). */
 export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true }
 export type PdfReader = (bytes: Uint8Array, maxPages: number) => Promise<PdfRead>;
+/** The host's reader did not get to this PDF (no place in time, or its time ran out): nothing is known against the file, so it may be read again. */
+export class PdfNotRead extends Error {}
+
 let reader: PdfReader | null = null;
 let readerMs = PDF_MAX_MS;
 /**
@@ -211,7 +214,7 @@ async function place(bytes: number): Promise<{ until: number; bytes: number }> {
       places.add(mine);
       return mine;
     }
-    if (now >= giveUp) throw new Error(`other PDFs were being read for ${waitMs / 1000} s; this one was not read`);
+    if (now >= giveUp) throw new PdfNotRead(`other PDFs were being read for ${waitMs / 1000} s; this one was not read`);
     await new Promise((r) => setTimeout(r, 25));
   }
 }
@@ -222,7 +225,7 @@ async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number): 
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([read(bytes, PDF_MAX_PAGES), new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`reading the PDF took longer than ${ms / 1000} s; it was given up`)), ms);
+      timer = setTimeout(() => reject(new PdfNotRead(`reading the PDF took longer than ${ms / 1000} s; it was given up`)), ms);
     })]);
   } finally {
     clearTimeout(timer);

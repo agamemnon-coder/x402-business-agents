@@ -3,6 +3,7 @@
 
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
+import { oneNameOnly } from "../db/fileId.js";
 import type { DB } from "../db/open.js";
 import { chainGate, type ChainRunRecord } from "../evals/chainGate.js";
 import { originsCheck } from "../provenance/check.js";
@@ -11,6 +12,7 @@ const [file, flag, ledger] = process.argv.slice(2);
 if (!file || (flag && (flag !== "--ledger" || !ledger))) { console.error("usage: npm run chain:gate -- <run record.json> [--ledger <ledger.sqlite>]"); process.exit(2); }
 const record = JSON.parse(readFileSync(file, "utf8")) as ChainRunRecord;
 if (ledger) {
+  oneNameOnly(ledger);
   const db = new Database(ledger, { readonly: true, fileMustExist: true }) as unknown as DB;
   record.origins = originsCheck(db);
 }

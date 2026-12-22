@@ -10,6 +10,7 @@
 
 import Database from "better-sqlite3";
 import { existsSync } from "node:fs";
+import { oneNameOnly } from "../db/fileId.js";
 import { retentionApply, retentionCheck, RetentionRefused } from "../compliance/retention.js";
 import { DEFAULT_LEDGER, openDb, type DB } from "../db/open.js";
 
@@ -40,6 +41,7 @@ if (args.includes("--apply")) {
     throw e;
   } finally { w.close(); }
 }
+try { oneNameOnly(ledger); } catch (e) { fail((e as Error).message, 1); }
 const db = new Database(ledger, { readonly: true, fileMustExist: true }) as unknown as DB;
 const found = retentionCheck(db, now);
 db.close();
