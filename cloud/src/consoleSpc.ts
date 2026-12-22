@@ -39,8 +39,9 @@ async function approvalCredential(p,allow,direct,extensions){
   // Cancelled, or a passkey made before it could do this: unless required, the next press signs with the passkey alone.
   catch(e){if(s.required)throw e;spcDeclined.add(p.id);throw new Error(t('cs.spc.fallback'))}}
 // The card's words on how this payment will be signed (empty for anything the browser cannot show).
-function spcLine(p,allow){const n=el('p','fine');n.setAttribute('data-spc','');
-  spcMode(p,allow).then((m)=>{const w={spc:t('cs.spc.spc'),passkey:t('cs.spc.passkey'),needed:t('cs.spc.needed')}[m];if(w)n.textContent=w}).catch(()=>{});return n}
+// needs: where it stands in sight when the company requires the browser's payment window and this browser has none.
+function spcLine(p,allow,needs){const n=el('p','');n.setAttribute('data-spc','');
+  spcMode(p,allow).then((m)=>{const w={spc:t('cs.spc.spc'),passkey:t('cs.spc.passkey'),needed:t('cs.spc.needed')}[m];if(m==='needed'&&needs)needs.replaceChildren(note(w,'warn'));else if(w)n.textContent=w}).catch(()=>{});return n}
 // A new approval passkey: one the browser's payment dialog can use where it has one (the payment extension, on this
 // device, discoverable, user verified: W3C SPC §3), else as before; the engine verifies it like any other.
 async function spcCreate(publicKey){

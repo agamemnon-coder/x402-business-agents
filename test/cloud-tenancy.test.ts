@@ -180,12 +180,15 @@ describe("two companies", () => {
       const contactErase = r.path === "/v1/engine/supplier-contacts/{id}/erase";
       // Letting a held payment go takes one as well (22 Dec 2026): without it the gate refuses before any lookup.
       const release = r.path === "/v1/engine/proposals/{id}/release";
+      // Putting right what was misread takes the field a person typed (22 Dec 2026): a body that fits, so the lookup itself refuses.
+      // Reading it again takes an empty body.
+      const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again";
       const up = recovery || reenrol || contactErase || release ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
-      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
+      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : again ? {} : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
       if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);
-      else if (recovery) expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe(409);
+      else if (recovery || correction || again) expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe(409);
       else expect(signedIn.status, `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toBe((r.path.endsWith("/pay") || r.path.endsWith("/payout/simulate")) && r.path.includes("/proposals/") ? 403 : 404);
       expect(JSON.stringify(signedIn.json)).not.toContain("Bergtex");
     }

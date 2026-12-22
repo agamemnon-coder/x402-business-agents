@@ -83,7 +83,8 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
-import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
+import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
+import { practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
@@ -157,6 +158,8 @@ export interface EngineDeps {
   now?: () => Date;
   /** Why nothing may be paid now, or null: a pilot past its last day (cloud/src/pilotWindow.ts pilotOver). Asked before a retry and a resume begin a payment. */
   over?: () => Promise<string | null>;
+  /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
+  planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
   samples?: readonly Sample[];
   /** At most this many documents in the company's ledger, whatever route brings them (8 for a try company); absent: no limit. */
@@ -305,6 +308,8 @@ export interface ProposalView {
   batch?: string;
   /** Signed, and refused by a check before it began: which one (src/policy/blocked.ts). Nothing was paid on it. */
   blocked?: { check: string };
+  /** While it waits for a signature: signed now, it goes out at once, a practice payment on the made-up bank (src/policy/practiceNow.ts). */
+  practice_now?: true;
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
   copy_held?: true;
   /**
@@ -718,6 +723,8 @@ export class EngineHost {
     emergency_stop: StopState;
     /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
     alarm_pause?: AlarmPause;
+    /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/policy/practiceNow.ts practiceFirst). */
+    practice_first?: string;
     /** A person's stop of all payments, while one stands (src/policy/personStop.ts), and what it does not reach. */
     person_stop?: PersonStop & { sent: number; files: number; waiting: number };
     /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
@@ -755,6 +762,7 @@ export class EngineHost {
       ...((s) => (s ? { person_stop: { ...s, ...stopReach(db) } } : {}))(standingPersonStop(db)),
       // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
       ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
+      ...this.practiceStart(now),
       audit_checkpoints: checkpointHealth(db, now),
       cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })), held: this.holds() },
     };
@@ -1014,7 +1022,7 @@ export class EngineHost {
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
-      ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.practiceOf(inv.id)) : {}),
+      ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
       ...this.fixOf(inv),
@@ -1074,7 +1082,7 @@ export class EngineHost {
   }
 
   /** The practice copy made of this invoice, or the invoice this copy was made of (ap.practice_copy); null for any other. */
-  private practiceOf(id: string): { of: string } | { id: string } | null {
+  private copyLinkOf(id: string): { of: string } | { id: string } | null {
     const r = this.deps.db.prepare("SELECT subject, json_extract(payload_json, '$.of') AS of FROM audit_log WHERE event = 'ap.practice_copy' AND (subject = ? OR json_extract(payload_json, '$.of') = ?) ORDER BY seq DESC LIMIT 1").get(id, id) as { subject: string; of: string } | undefined;
     return r ? (r.subject === id ? { of: r.of } : { id: r.subject }) : null;
   }
@@ -1093,7 +1101,7 @@ export class EngineHost {
       if (!this.deps.sandbox) return no("not_sandbox", "practice copies are for a sandbox company only: nothing was made");
       const row = apInvoice(db, id);
       if (!row) return no("not_found", "no such invoice in this company");
-      const link = this.practiceOf(id);
+      const link = this.copyLinkOf(id);
       if (link && "of" in link) return no("copy_of_copy", "this is a practice copy already");
       if (link) return { ok: true as const, copy: this.invoice(link.id)!, of: id, again: true };
       const inv = this.view(row);
@@ -1142,6 +1150,8 @@ export class EngineHost {
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
         const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
+        // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
+        if (!from && !out.alone && this.deps.sandbox) recordPracticePlanned(db, out.proposal.proposal_id, this.planBankOf(out.proposal.terms_json), this.now());
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
         const proposal = this.proposal(out.proposal.proposal_id);
@@ -1155,6 +1165,18 @@ export class EngineHost {
         this.deps.afterMoney?.();
       }
     });
+  }
+
+  /** Where a pilot's first signature is best spent: the first practice invoice that can be paid at once and that nothing holds. */
+  private practiceStart(now: Date): { practice_first?: string } {
+    if (!this.deps.sandbox) return {};
+    const id = practiceFirst(this.deps.db, now, (b) => this.deps.planBank?.(b) ?? null).find((x) => { const i = this.invoice(x); return !!i && (i.payable || i.proposal !== null) && !i.same_invoice?.held; });
+    return id ? { practice_first: id } : {};
+  }
+
+  /** The bank this payment is planned at, as the rail says it now; null when nobody can say. */
+  private planBankOf(termsJson: string): string | null {
+    try { const id = (JSON.parse(termsJson) as { beneficiary_id?: unknown }).beneficiary_id; return typeof id === "string" ? this.deps.planBank?.(id) ?? null : null; } catch { return null; }
   }
 
   /** What an approved payment's page needs beside its terms: its batch, and the check that refused it (or its batch). */
@@ -1208,6 +1230,7 @@ export class EngineHost {
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+      ...(p.status === "PENDING_APPROVAL" && practiceNowIfSigned(this.deps.db, p.proposal_id, this.now()) ? { practice_now: true as const } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
 
@@ -2968,11 +2991,28 @@ export class EngineHost {
       if (expectSha !== undefined && sha256(pdf) !== expectSha) throw new Error(`${filename} is not the document it was; nothing was filed`);
       // An A2A task's own document (its key printed in it: cloud/src/a2aCounterparty.ts) filed by an earlier try that
       // stopped before it was read is read now, never answered as a duplicate with no invoice (money-path review A3).
-      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) });
-      const eml = sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename);
+      const { db } = this.deps, eml = inv.email ? sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename) : null;
+      // Asked before it is filed: a document somebody brought in first is theirs, also when Purser would make the same bytes.
+      const brought = [pdf, ...(eml ? [eml] : [])].some((b) => !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(b)));
+      const made = (out: UploadResult): UploadResult => { if (practice && !brought && out.filed === 1) this.practiceMade(inv, sha256(pdf)); return out; };
+      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
       const auth = senderAuthOf(inv);
-      return this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice });
+      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice }));
     });
+  }
+
+  /**
+   * Purser made this document itself, a practice invoice for a sandbox company: written down with its full SHA-256 when
+   * what was read is exactly what was printed, on a published test IBAN (src/policy/practiceNow.ts reads it, and only it).
+   */
+  private practiceMade(inv: SandboxInvoice, docSha: string): void {
+    const { db, sandbox } = this.deps;
+    if (!sandbox || inv.fraud || inv.doc !== "invoice" || inv.scenario === "submitted" || !sandbox.ibanAllowed(inv.supplier.iban)) return;
+    const row = db.prepare("SELECT id, vendor, invoice_no, total, currency, reading_json FROM ap_invoices WHERE doc_sha256 = ?").get(docSha) as { id: string; vendor: string; invoice_no: string; total: string; currency: string; reading_json: string } | undefined;
+    if (!row) return;
+    const iban = (JSON.parse(row.reading_json) as { iban?: unknown }).iban, iban_sha256 = ibanSha(inv.supplier.iban), amount = fromCents(totalOf(inv));
+    if (typeof iban !== "string" || ibanSha(iban) !== iban_sha256 || row.vendor !== inv.supplier.name || row.invoice_no !== inv.invoiceNo || row.total !== amount || row.currency !== inv.currency) return;
+    recordPracticeMade(db, row.id, { doc_sha256: docSha, vendor: row.vendor, invoice_no: row.invoice_no, amount, currency: row.currency, iban_sha256 }, this.now());
   }
 
   /**

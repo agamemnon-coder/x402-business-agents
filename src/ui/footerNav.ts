@@ -23,15 +23,30 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot", "Try your invoices"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Book a pilot"]] },
 ];
 
+/**
+ * The same list in Dutch, for a page with a Dutch version (22 Dec 2026, /pilot): the titles by column, the labels by
+ * address. A name stays a name and is not listed; test/footer-nav.test.ts wants every other label here.
+ */
+const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
+export const FOOTER_NL: Readonly<Record<string, string>> = {
+  "/home": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
+  "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
+  "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
+  "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan",
+};
+export type FooterLang = "en" | "nl";
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** The columns as one <nav>; the Legal column ends with the region the Worker fills with /terms and /dpa once they are live. */
-export function footerNavHtml(): string {
-  const a = ([href, label]: readonly [string, string]) => {
+export function footerNavHtml(lang: FooterLang = "en"): string {
+  const nl = lang === "nl";
+  const a = ([href, english]: readonly [string, string]) => {
+    const label = (nl && FOOTER_NL[href]) || english;
     const out = /^https?:/.test(href);
     return `<li><a class="flink" href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${out ? " ↗" : ""}</a></li>`;
   };
-  return `<nav class="fnav" aria-label="Footer">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc(c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
+  return `<nav class="fnav" aria-label="${nl ? "Voettekst" : "Footer"}">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc((nl && NL_TITLES[c.id]) || c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
 }
 
 /** The footer's style: one quiet row, the full list of pages and "What's real?" folded, the page's own tokens in both themes. */
