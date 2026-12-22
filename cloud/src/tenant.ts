@@ -94,6 +94,8 @@ const COLUMNS = {
 
 /** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */
 export interface A2aCaps { day: string; since: string; perDay: number; perPeriod: number; total: number }
+/** filed_kind of a task still filing that was sent again: the stage "open" (cloud/src/a2aCounterparty.ts, the stages). */
+export const A2A_RETRIED = "retried";
 /** The caps as one condition, the task itself (by id) left out of its counts. */
 function a2aCapSql(t: string, counterparty: string, id: string, caps: A2aCaps): Stmt {
   for (const n of [caps.perDay, caps.perPeriod, caps.total]) if (!Number.isSafeInteger(n) || n < 0) throw new Error("bad cap");
@@ -430,15 +432,34 @@ export class TenantDb {
   }
 
   /**
-   * A failed A2A task tried again (money-path review A2): back to filing only while it is still failed and the supplier's
-   * caps hold with it counted today and in this period (created_at becomes now), in one statement. False: capped, or
-   * another request took it first.
+   * An A2A task reserved again before it is tried again (money-path review A2), in one statement: only while the supplier's
+   * caps hold with it counted today and in this period (created_at becomes now), with the document as it is now, so a
+   * later try finds the invoice by it. From `failed` to a new first try; from `filing`, one reserved before today, to open
+   * (A2A_RETRIED). False: capped, or the row is no longer as said.
    */
-  async rereserveA2aTask(id: string, counterparty: string, at: string, caps: A2aCaps): Promise<boolean> {
+  async rereserveA2aTask(task: { id: string; counterparty: string; from: "failed" | "filing"; doc_sha256: string }, at: string, caps: A2aCaps): Promise<boolean> {
     const t = this.tenantId;
-    const cond = a2aCapSql(t, counterparty, id, caps);
-    const r = await this.sql.run(`UPDATE a2a_tasks SET state = 'filing', failure = NULL, created_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND counterparty = ? AND state = 'failed' AND ${cond.sql}`, [at, at, t, id, counterparty, ...cond.params]);
+    const cond = a2aCapSql(t, task.counterparty, task.id, caps);
+    const stale = task.from === "filing";
+    const r = await this.sql.run(`UPDATE a2a_tasks SET state = 'filing', failure = NULL, filed_kind = ?, doc_sha256 = ?, created_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND counterparty = ? AND state = ?${stale ? " AND created_at < ?" : ""} AND ${cond.sql}`,
+      [stale ? A2A_RETRIED : null, task.doc_sha256, at, at, t, task.id, task.counterparty, task.from, ...(stale ? [caps.day] : []), ...cond.params]);
     return r.changes === 1;
+  }
+
+  /**
+   * An A2A task's invoice found in the engine (a lost answer, a crash): the task filed, and the invoice counted once in
+   * the quota of the month it was filed in (`quota`: the company has one; the try that filed it gave its slot back), in
+   * one transaction. Whoever writes "filed" first counts it; a second finds nothing to change and counts nothing.
+   */
+  async adoptA2aTask(task: { id: string; created_at: string }, invoiceId: string, at: string, quota: boolean): Promise<void> {
+    const t = this.tenantId, month = task.created_at.slice(0, 7);
+    await this.apply([
+      ...(quota ? [
+        { sql: "INSERT OR IGNORE INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, 'upload', 0, ?)", params: [t, month, at] },
+        { sql: "UPDATE intake_counts SET n = n + 1, updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = 'upload' AND EXISTS (SELECT 1 FROM a2a_tasks WHERE tenant_id = ? AND id = ? AND state <> 'filed')", params: [at, t, month, t, task.id] },
+      ] : []),
+      { sql: "UPDATE a2a_tasks SET state = 'filed', invoice_id = ?, filed_kind = 'adopted', failure = NULL, updated_at = ? WHERE tenant_id = ? AND id = ? AND state <> 'filed'", params: [invoiceId, at, t, task.id] },
+    ]);
   }
 
   // Guard rows: a statement put first in a batch whose NOT NULL column is filled by a condition read at commit time.

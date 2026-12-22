@@ -161,6 +161,12 @@ export interface Bindings {
   /** Cloudflare Turnstile's secret key for the /try start (cloud/src/try/turnstile.ts); a secret set by hand, read only by that check. */
   TURNSTILE_SECRET?: string;
   /**
+   * The pilot in 5 minutes (cloud/src/try/pilotFive.ts): the ticket's secret shared with the site's Worker (the same
+   * value as kit11's PILOT_TICKET_KEY) and the share links' own secret; both set by hand, at least 32 characters.
+   */
+  PILOT_TICKET_KEY?: string;
+  PILOT_SHARE_KEY?: string;
+  /**
    * Connecting a company's own accounts by OAuth (cloud/src/connect.ts, docs/real-customers.md), off unless
    * PURSER_OAUTH_CONNECT is "on": the sealing key (32 bytes, base64) and, per provider, the OAuth application Purser
    * registered there. All secrets (wrangler secret put); the redirect URI is <ORIGIN>/v1/connect/<provider>/callback.
@@ -356,7 +362,7 @@ function envOf(b: Bindings): CloudEnv {
       if (path === "/assets/inter.woff2" && b.SITE) return b.SITE.fetch(new Request(new URL(path, "https://kit11.site")));
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}) } } : {}) } : {}),
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}), ...(b.PILOT_TICKET_KEY ? { pilotTicketKey: b.PILOT_TICKET_KEY } : {}), ...(b.PILOT_SHARE_KEY ? { pilotShareKey: b.PILOT_SHARE_KEY } : {}) } } : {}) } : {}),
     // 21 Dec 2026: every Claude call through the fallback chain (../../src/lib/aiChain.ts): bounded retries on 429/5xx/529,
     // a breaker a hop, and Claude on Bedrock next where the owner configured it. The negotiation keeps its own deterministic
     // fallback (the recorded negotiation, labelled); it gets no other model.

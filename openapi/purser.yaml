@@ -7653,6 +7653,121 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/state":
+    get:
+      operationId: getV1PilotState
+      tags:
+        - Company
+      summary: "The trial's state (a trial company's session): its company, limit, reader, and each of the visitor's invoices as Purser read and decided it (would pay, needs you, held, with why in plain words), and the test copies with their signature and the one-cent change's outcome. Test money only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/reader":
+    post:
+      operationId: postV1PilotReader
+      tags:
+        - Company
+      summary: "Read the trial's invoices with Claude or with Purser's parser alone: { claude: boolean }, while nothing is filed yet (409 after). Answers { reader }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/standin":
+    post:
+      operationId: postV1PilotStandin
+      tags:
+        - Company
+      summary: "A test copy of one of the trial's invoices: { invoice_id }. The same amount, currency, due date and reference, re-filed for a supplier on file with a published test IBAN, so it can be signed in the sandbox (a real IBAN is never paid). It is an ordinary invoice: pay, approve with the passkey and pay go through the engine's own routes. Answers { standin, original_id, due_date_moved, again }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/share":
+    post:
+      operationId: postV1PilotShare
+      tags:
+        - Company
+      summary: "A read-only link to the trial's report until the trial ends (signed; no PDF, IBAN, supplier name, invoice number or e-mail in it; deleted with the trial). A new link replaces the one before. Answers { path, expires_at }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/delete":
+    post:
+      operationId: postV1PilotDelete
+      tags:
+        - Company
+      summary: "Delete the trial now: { confirm: \"delete\" }. Its engine, documents, rows and shared report are erased; its sessions answer 410 from then on. Answers { deleted: true }."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/try/start":
     post:
       operationId: postV1TryStart
@@ -7729,6 +7844,27 @@ paths:
         - platformAdmin: []
       x-purser-needs: platform
       x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/start":
+    post:
+      operationId: postV1PilotStart
+      tags:
+        - Company
+      summary: "The pilot in 5 minutes (a trial: sandbox, test money, 7 days, then erased): { ticket (from the site's sign-in), company, limit_cents (EUR 50.00 to 5,000.00, in whole euros: the most Purser's agents may pay alone, set once), claude? (false: Purser's parser alone, nothing sent to Anthropic), terms_accepted? (the SHA-256 of the terms, while they are live), resume? }. Answers 201 { tenant, session, visitor_token, expires_at, session_expires_at, company, limit, reader, resumed }; 401 { code: ticket } for a ticket that is missing, tampered or expired; 409 { code: pilot_exists } for a second trial of the same person (resume: true continues it); 429 { code: limit } over a limit per address, person or day; 503 while the switch pilot_five is off."
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK

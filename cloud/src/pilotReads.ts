@@ -111,18 +111,29 @@ async function markParser(sql: Sql, tenantId: string, doc: string, now: Date, re
   await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) VALUES (?, ?, 'parser', ?, ?, NULL, ?)", [tenantId, doc, reason, now.toISOString(), practice ? 1 : 0]);
 }
 
+/** A company's allowance of reads by Claude: how many, and what a document read after them says. */
+export interface ReadAllowance { limit: number; usedWords: string }
+export const PILOT_ALLOWANCE: ReadAllowance = { limit: PILOT_CLAUDE_READS, usedWords: ALLOWANCE_USED };
+
 /**
  * The company's Claude, held to its pilot allowance: for a pilot company each invoice read is counted, and after 100
  * every reservation is refused (pilot_allowance), so the parser and the checks read on. Any other company: unchanged.
+ * 21 Dec 2026: `allowanceOf` names the allowance (the pilot in 5 minutes has its own, cloud/src/try/pilotFiveCompany.ts);
+ * null is no allowance (unchanged). By default the pilot programme's 100.
  */
-export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: string, now: () => Date = () => new Date()): ClaudeAccess {
+export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: string, now: () => Date = () => new Date(),
+  allowanceOf: () => Promise<ReadAllowance | null> = async () => ((await isPilot(sql, tenantId)) ? PILOT_ALLOWANCE : null)): ClaudeAccess {
   return {
     ...access,
     reserve: async (opts) => {
       // A company whose mode cannot be read: Claude is not asked (fail closed), the parser reads.
-      let pilot: boolean;
-      try { pilot = await isPilot(sql, tenantId); } catch { return { ok: false, reason: "switch_off" }; }
-      if (!pilot) return access.reserve(opts);
+      let allowance: ReadAllowance | null;
+      try { allowance = await allowanceOf(); } catch { return { ok: false, reason: "switch_off" }; }
+      if (!allowance) return access.reserve(opts);
+      // An invoice Purser wrote itself (the compose path: a practice invoice or the trial's test copy) is read by the
+      // parser: it never spends one of the company's reads, nor Claude's time (21 Dec 2026, the owner: practice never
+      // uses up the visitor's own reads).
+      if (/^engine\.compose:/.test(opts?.task ?? "")) return { ok: false, reason: "pilot_allowance" };
       const read = READ_TASK.exec(opts?.task ?? ""), doc = read?.[2] ?? null, practice = read?.[1] === "practice";
       // The company said no (companyClaudeOff): Claude is not asked for anything, and a new invoice is marked as the parser's.
       if (await companyClaudeOff(sql, tenantId)) {
@@ -132,13 +143,13 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       if (!doc) {
         // Not a read of a new invoice (a payment's review note, a duplicate cleared, the Payer early): never counted,
         // and no more of Claude once the allowance is used.
-        if ((await claudeReadsUsed(sql, tenantId)) >= PILOT_CLAUDE_READS) return { ok: false, reason: "pilot_allowance" };
+        if ((await claudeReadsUsed(sql, tenantId)) >= allowance.limit) return { ok: false, reason: "pilot_allowance" };
         return access.reserve(opts);
       }
-      const claim = await claimRead(sql, tenantId, doc, now(), PILOT_CLAUDE_READS, practice);
+      const claim = await claimRead(sql, tenantId, doc, now(), allowance.limit, practice);
       if (claim === "used") {
-        const all = (await claudeReadsUsed(sql, tenantId)) >= PILOT_CLAUDE_READS;
-        await markParser(sql, tenantId, doc, now(), all ? ALLOWANCE_USED : PRACTICE_USED, practice);
+        const all = (await claudeReadsUsed(sql, tenantId)) >= allowance.limit;
+        await markParser(sql, tenantId, doc, now(), all ? allowance.usedWords : PRACTICE_USED, practice);
         return { ok: false, reason: "pilot_allowance" };
       }
       const got = await access.reserve(opts);

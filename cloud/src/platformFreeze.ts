@@ -64,6 +64,8 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/agents/passports/{id}/revoke", "POST /v1/agents/delegations/{sha256}/revoke", "POST /v1/headless/delegations/{id}/revoke", "POST /v1/headless/auditor-links/{id}/revoke",
   "POST /v1/cards/actions", "POST /v1/cards/actions/{id}/sign",
+  // A trial's "Delete now" (./try/pilotFive.ts; re-review, 21 Dec 2026): an erasure the visitor asked for moves no money.
+  "POST /v1/pilot/delete",
 ]);
 
 /**

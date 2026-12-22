@@ -98,6 +98,9 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
   // 21 Dec 2026 (surface review): the pilot form's sign-in sends the request only when this tab started it.
   { keys: ["purser.pilot-signin"], store: "sessionStorage", what: "which sign-in button you pressed on the pilot form, and when, so the form sends your request only for a sign-in this tab started (this tab only, read once, ten minutes)" },
+  // 21 Dec 2026: the trial (/pilot, cloud/src/try/pilotFivePage.ts): its session and visitor token, its one-time ticket,
+  // and the name and e-mail the sign-in gave, handed once to the pilot form on /business.
+  { keys: ["purser.trial", "purser.trial-profile", "purser.pilot-prefill"], store: "sessionStorage", what: "your trial's session, your sign-in's one-time ticket, and your name and e-mail for the pilot form if you go on to book a pilot (this tab only)" },
 ];
 /** The approval relay's sign-in cookie (worker/src/core.ts SESSION_COOKIE), set only when an operator signs in with a passkey. */
 export const RELAY_COOKIE = "__Host-kit11_session";

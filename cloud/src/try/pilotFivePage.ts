@@ -1,0 +1,530 @@
+// The pilot in 5 minutes' pages (21 Dec 2026; ./pilotFive.ts): /pilot, five steps with a side list (on a phone "Step 3 of
+// 5: Your invoices"), and /pilot/r/<link>, a shared report, read-only and printable. The owner's design (21 Dec 2026):
+// flat neutral cards, a row is a label and a plain line left with its value right, Inter, one solid button a screen, the
+// accent only on what can be changed or signed, amber only for held or refused (always with an icon and words). The
+// tokens are the site's new ones, kept here until the shared layer has them.
+//
+// Words: a TRIAL (sandbox, test money, 7 days, erased; a real pilot runs under a written agreement: /business). "Would
+// pay" wherever nothing was paid; a real IBAN is never paid; the signed one is a "test copy". Before any upload the page
+// says who reads the invoices (Claude, by Anthropic in the United States, reads their text) and offers Purser's parser
+// alone instead. The page's script talks to this deployment's routes and to the site's sign-in (/api/pilot-signin,
+// /auth/pilot/<provider>/start?to=pilot) on the same host; it holds the trial's visitor token in sessionStorage only.
+import { ICON_LINKS } from "../brand.js";
+import { consoleCsp } from "../console.js";
+import { SITE_HEADER_CSS, SITE_ORIGIN, TRY_HEADER_LINKS } from "../siteHeader.js";
+import { header } from "../../../src/redesign/ui.js";
+import { SIGN_JS } from "../tryPage.js";
+import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
+import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
+import { SEAL_CSS, SEAL_JS } from "../../../src/ui/seal.js";
+import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
+import { PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
+
+export const PILOT_PATH = "/pilot";
+export const REPORT_PATH = /^\/pilot\/r\/([A-Za-z0-9_.-]{20,200})$/;
+export const STEPS = ["Sign in", "Your limit", "Your invoices", "Sign one", "Report"] as const;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+/** The words the page says, in one place (the browser walk and the tests read them from here). */
+export const COPY = {
+  title: "Try Purser on your own invoices",
+  lede: `A ${PILOT_FIVE_DAYS}-day trial in a sandbox. Test money only: nothing is ever paid to a real account, and everything is deleted after ${PILOT_FIVE_DAYS} days.`,
+  whatIs: "What this is",
+  whatIsLine: `A trial, not a pilot: a sandbox company of your own, no bank connection, no contract. Deleted after ${PILOT_FIVE_DAYS} days, or now if you ask.`,
+  realPilot: "What a real pilot adds",
+  realPilotLine: "Your own bank account in Airwallex's sandbox, your team, 30 days with us, under a written agreement.",
+  signIn: "Sign in to start",
+  signInLine: "We use your sign-in only to keep one trial per account. Purser keeps a keyed hash of your account's id at Google, Microsoft or GitHub, never your e-mail.",
+  signinFailed: "That sign-in didn't finish. Please try again.",
+  noProviders: "Sign-in isn't available here. Open purseragent.com/pilot.",
+  limitHead: "Your limit",
+  limitLine: "Purser's agents pay invoices up to this amount alone. Anything above waits for your Face ID.",
+  limitOnce: "You set it once. Raising it later needs your Face ID, as in every Purser company.",
+  company: "Company name",
+  companyHint: "Shown on your report. Nothing else about you is.",
+  readerHead: "Who reads your invoices",
+  readerClaude: "Read with Claude",
+  readerClaudeLine: `Claude, by Anthropic in the United States, reads each invoice's text to find the supplier, amount, due date and bank account. Up to ${PILOT_FIVE_READS} invoices.`,
+  readerParser: "Read without AI",
+  readerParserLine: "Purser's own parser reads the text. Nothing leaves Purser. It reads plain invoices well and holds what it can't read.",
+  create: "Create my sandbox",
+  exists: "You already have a trial running.",
+  resume: "Continue it",
+  invoicesHead: `Drop up to ${PILOT_FIVE_DOCUMENTS} invoices`,
+  invoicesLine: `PDF, up to 15 MB each. They're deleted after ${PILOT_FIVE_DAYS} days.`,
+  choose: "Choose PDFs",
+  dropHere: "or drop them here",
+  reading: "Reading the invoice",
+  readingTime: "About 10 seconds",
+  readNow: "Read just now",
+  parserNote: "Read by Purser's parser: the checks ran as always. What the parser can't read, Purser holds for a person.",
+  next: "Next: sign one",
+  signHead: "Sign one with Face ID",
+  signLine: "A real bank account is never paid in the sandbox. So Purser makes a test copy: the same amount, currency and due date, your invoice's number marked T-, to a test supplier with a test account.",
+  pick: "Make a test copy",
+  heldNoCopy: "Held invoices aren't signed: a person looks at them first.",
+  noneAbove: "Everything you dropped is under your limit, so Purser would pay it alone. Drop one above your limit to sign it.",
+  setUp: "Set up Face ID",
+  sign: "Sign with Face ID",
+  signing: "Waiting for your Face ID",
+  signedLine: "You signed exactly these terms.",
+  cheat: "Now someone changes one cent",
+  refused: "Refused. Nothing was paid.",
+  paidLine: "Then your exact terms were paid on the simulated bank: test money.",
+  signHow: "Your Face ID signs a fingerprint of exactly these terms. Where your device allows it, a post-quantum key (ML-DSA-87) signs the same fingerprint in the same tap.",
+  pqMade: "Face ID and a post-quantum key are set up on this device. Both sign every approval.",
+  pqNone: "This device's passkey can't hold a post-quantum key, so you'll sign with Face ID alone.",
+  signedBoth: "You signed exactly these terms with Face ID and a post-quantum key.",
+  signedPasskey: "You signed exactly these terms with Face ID (no post-quantum key on this device).",
+  likedIt: "Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.",
+  askPilot: "Ask for a pilot",
+  aloneLine: "This test copy is under your limit, so the agent paid it alone on the simulated bank: test money, no Face ID needed.",
+  toReport: "See your report",
+  reportHead: "What Purser would have done",
+  share: "Copy link for your CFO",
+  copied: "Link copied",
+  linkEnds: `The link works until your trial is deleted, after ${PILOT_FIVE_DAYS} days or when you delete it.`,
+  print: "Print",
+  dataHead: "Your data",
+  deleteNow: "Delete now",
+  deleted: "Your trial is deleted. Thank you for trying Purser.",
+  deleteSure: "Delete everything now? Your PDFs, the results and the report link.",
+  sandbox: "Purser. Sandbox and test money only.",
+} as const;
+
+export const PILOT_CSS = `
+@font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Mona Sans";src:url(/assets/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%;font-display:swap}
+:root{color-scheme:light dark;
+  /* Every colour of the page, here and only here (the public site's palette, 21 Dec 2026: paper and ink; night in the
+     dark). The shared layer on the site's branch carries the same values. */
+  --face:"Mona Sans",Inter,system-ui,sans-serif;--paper:#eef3f4;--ink:#0b1c2c;--soft:#46596a;--rule:#c5d1d6;--night:#0a1826;--teal:#007f78;--cobalt:#1f3fd6;--violet:#7429cf;--rose:#cc1f73;--refused:#d1320a;
+  --bg:var(--paper);--card:#fbfdfd;--raise:#e2eaec;--line:var(--rule);--text:var(--ink);--muted:var(--soft);--accent:var(--cobalt);--on:#fbfdfd;--solid:var(--ink);--solid-t:var(--paper);--warn:#b42a07;--track:#b3c2c8;--thumb:#fbfdfd;--print-bg:#fff;--print-ink:#000;--print-line:#ccc}
+@media(prefers-color-scheme:dark){:root{--paper:#eef3f4;--teal:#2ec4b6;--cobalt:#8ea2ff;--violet:#b48cff;--rose:#ff6aa8;--refused:#ff7a52;
+  --bg:var(--night);--card:#10243a;--raise:#173049;--line:#26425c;--text:var(--paper);--muted:#a9bac6;--accent:var(--cobalt);--on:var(--night);--solid:var(--paper);--solid-t:var(--ink);--warn:var(--refused);--track:#3a5670;--thumb:var(--paper)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.5 var(--face);-webkit-font-smoothing:antialiased}
+a{color:inherit}h1,h2,h3,p{margin:0}h2{font-family:var(--face);font-stretch:112%;font-weight:720;font-size:32px;line-height:1.12;letter-spacing:-.045em}
+/* The payment's seal (the site's seal module, branch site-new): drawn into this slot from the exact terms' SHA-256; the
+   page writes only the slot and its words. Empty until the module is on the page. */
+.seal-slot{width:96px;height:96px;flex:none}.row>.seal-slot{flex:0 0 96px}.row>.seal-slot+div{flex:1;min-width:0}
+h2:focus{outline:none}.m{color:var(--muted)}.s{font-size:14px}.w{max-width:1200px;margin:0 auto;padding:0 32px}
+.b{font:600 15px/1 var(--face);min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}.b.p{background:var(--solid);color:var(--solid-t);border-color:var(--solid)}.b.big{min-height:54px;border-radius:12px;padding:0 24px;font-size:16px}.b[disabled]{opacity:.55;cursor:default}
+/* The payment note (the site's seal-and-note module draws it into this slot); until then its words, plainly. */
+.note-card{padding:18px}.note-card .purser-note{width:100%}.note-card details{margin-top:12px;font-size:14px;color:var(--muted)}.note-card summary{cursor:pointer;width:fit-content}.note-card dl{margin:10px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.note-card dt{color:var(--muted)}.note-card dd{margin:0;color:var(--text);overflow-wrap:anywhere}
+.b:focus-visible,input:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h2:focus,input[type=range]:focus{outline:none}input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+@media(pointer:coarse){.drop-hint{display:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}details.fp{margin-top:4px;font-size:14px;color:var(--muted)}details.fp summary{cursor:pointer;width:fit-content}.lab{color:var(--muted);font-size:14px;margin:24px 4px 8px;display:flex;justify-content:space-between;gap:12px}
+.row{display:flex;gap:20px;align-items:center;padding:18px 22px;min-height:76px}.row+.row,.row+.x,.x+.row,.x+.x{border-top:1px solid var(--line)}.row>div:first-child{flex:1;min-width:0}.row b{font-weight:600;display:block;overflow-wrap:anywhere}
+.amt{font-weight:600;font-size:17px;white-space:nowrap}.st{min-width:150px;display:flex;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;align-items:center;gap:7px}.st.w1{color:var(--warn)}
+.ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lim{display:grid;grid-template-columns:1fr auto;gap:4px 20px;padding:20px 22px}.lim output{font-size:24px;font-weight:600;letter-spacing:-.02em}.lim input{grid-column:1/-1;margin:14px 0 2px}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;background:none;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--f,10%),var(--track) var(--f,10%))}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--thumb);border:1px solid var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--thumb);border:1px solid var(--line)}
+input[type=text]{font:400 16px/1.4 var(--face);width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+label.opt{display:flex;gap:14px;align-items:flex-start;padding:18px 22px;cursor:pointer}label.opt+label.opt{border-top:1px solid var(--line)}label.opt input{margin:4px 0 0;width:18px;height:18px;accent-color:var(--accent);flex:none}label.opt b{font-weight:600;display:block}
+label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-size:14px;color:var(--muted)}label.tick input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);flex:none}
+.x{padding:18px 22px;background:color-mix(in srgb,var(--raise) 45%,transparent);display:flex;gap:18px;align-items:center;justify-content:space-between}.x b{font-weight:600}.x>div:not(.seal-slot){flex:1;min-width:0}.x.w1 b{color:var(--warn)}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:14px;display:flex;gap:24px;flex-wrap:wrap}footer a{text-decoration:none}footer span{margin-right:auto}
+.pilot{display:grid;grid-template-columns:250px minmax(0,1fr);gap:56px;padding:36px 0 90px;min-height:70vh}
+.side button{display:flex;width:100%;gap:12px;align-items:center;height:48px;padding:0 14px;border-radius:12px;border:0;background:none;font:400 16px var(--face);color:var(--muted);text-align:left;cursor:default}.side button.on{background:var(--raise);color:var(--text);font-weight:600}.side button.done{color:var(--text);cursor:pointer}.side .n{width:20px;text-align:center;font-size:14px;display:inline-flex;justify-content:center}.side p{display:none}
+.pt{display:flex;justify-content:space-between;align-items:end;margin-bottom:22px;gap:20px}.pt p{margin-top:6px;max-width:38em}
+.sum{display:grid;grid-template-columns:repeat(3,1fr)}.sum div{padding:22px}.sum div+div{border-left:1px solid var(--line)}.sum b{display:block;font-size:26px;letter-spacing:-.02em;font-weight:600}
+.drop{border-style:dashed;padding:34px;text-align:center;position:relative}.drop.over{border-color:var(--accent)}.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px}.note{margin-top:12px;font-size:14px;color:var(--muted)}.note.w1{color:var(--warn)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.row{transition:background-color .18s}}
+@media(max-width:760px){.w{padding:0 18px}h2{font-size:24px}.pilot{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:12px}.side button{display:none}.side p{display:block;color:var(--muted);font-size:14px}
+.row{padding:16px;gap:8px 12px;flex-wrap:wrap}.row>div:first-child{flex:1 1 55%}.st{width:100%;justify-content:flex-start;min-width:0}.lim{padding:16px}.x{padding:16px;flex-direction:column;align-items:stretch}.x .b{justify-content:center}.sum b{font-size:19px}.sum div{padding:16px 12px}.pt{flex-direction:column;align-items:flex-start}.acts .b{flex:1 1 auto}}
+@media print{header.top,footer,.side,.acts,.noprint{display:none!important}.pilot{display:block;padding:0}body{background:var(--print-bg);color:var(--print-ink)}.card{border-color:var(--print-line)}}
+`;
+
+const site = (p: string) => `${SITE_ORIGIN}${p}`;
+// The site's own header (src/redesign/ui.ts header, the shared layer): the same links and main button as every page.
+const HEADER = header(null, TRY_HEADER_LINKS);
+const FOOTER = `<footer><span>${esc(COPY.sandbox)}</span><a href="${site("/privacy")}">Privacy</a><a href="${site("/terms")}">Terms</a><a href="${site("/status")}">Status</a><a href="${site("/privacy#contact")}">Contact</a></footer>`;
+
+const I = {
+  ok: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
+  hold: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.01"/><circle cx="12" cy="12" r="9"/></svg>',
+  face: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0"/></svg>',
+};
+
+/** The same icons as node specs for the page's script. */
+const I_NODES = {
+  ok: [["path", { d: "m5 12 5 5L20 7" }]],
+  hold: [["path", { d: "M12 8v5M12 16.5v.01" }], ["circle", { cx: "12", cy: "12", r: "9" }]],
+  face: [["path", { d: "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0" }]],
+} as const;
+
+/** The page's script: the five steps, drawn from the routes' answers. Every answer's text goes in as text, never markup. */
+const SCRIPT = String.raw`
+__SIGN__
+const C=__COPY__,CFG=__CFG__,I=__ICONS__;
+const {fromB64u,b64u}=signKit;
+// Face ID and a post-quantum key (the console's own helper, ./pqHybridUi.ts, unchanged): the passkey (ES256, as the
+// owner set it: the device's passkey and an ML-DSA-87 leg beside it, not an ML-DSA passkey) asks for its PRF
+// output in each ceremony; a dedicated worker holds the ML-DSA-87 key wrapped under it and signs the same challenge.
+// What the helper needs of its page: the engine's call (its JSON, or an Error with the refusal's code), its words.
+class Expired extends Error{}
+const T=__PQWORDS__;const t=(k)=>T[k]||k;const engineStale=()=>{};
+async function engineCall(path,o){const r=await api((o&&o.method)||'GET',path,o&&o.body);if(r.status>=200&&r.status<300)return r.json;const e=new Error(words(r.json,'That didn\'t work.'));e.code=r.json.code;e.body=r.json;throw e}
+__PQ__
+// What a passkey made or signed, as the engine reads it; never the PRF output (noPrfResults keeps prf.enabled only).
+const credOf=(c,response)=>Object.assign({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults())},c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{});
+const registrationOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),attestationObject:b64u(r.attestationObject),transports:typeof r.getTransports==='function'?r.getTransports():[]})};
+const signedOf=(c)=>{const r=c.response;return credOf(c,Object.assign({clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature)},r.userHandle?{userHandle:b64u(r.userHandle)}:{}))};
+const $=(s)=>document.querySelector(s);
+const el=(tag,cls,kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;for(const k of [].concat(kids==null?[]:kids)){if(k==null)continue;n.append(typeof k==='string'?document.createTextNode(k):k)}return n};
+// Icons built as SVG nodes (the page's Trusted Types policy allows no HTML from strings).
+const icon=(k)=>{const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ic');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  for(const [tag,attrs] of I[k]){const n=document.createElementNS(NS,tag);for(const [a,v] of Object.entries(attrs))n.setAttribute(a,v);svg.append(n)}return svg};
+const btn=(cls,text,fn,ic)=>{const b=el('button','b '+cls,ic?[icon(ic),text]:text);b.type='button';if(fn)b.addEventListener('click',fn);return b};
+const money=(cur,amt)=>{if(!amt)return 'Total not read';const n=Number(amt);if(!isFinite(n))return cur+' '+amt;const s=n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return cur==='EUR'?'€'+s:cur==='USD'?'$'+s:cur+' '+s};
+const eur0=(c)=>'€'+(c/100).toLocaleString('en-US',{minimumFractionDigits:c%100?2:0});
+const day=(iso)=>{if(!iso)return '';const d=new Date(String(iso).length===10?iso+'T00:00:00Z':iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})};
+const KEY='purser.trial',PKEY='purser.trial-profile';
+const read=(k)=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch(e){return null}};
+const write=(k,v)=>{try{v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let S=read(KEY)||{},P=read(PKEY),view=null,state=null,busy=false,providers=null,failed=/[?&]signin=failed(?:&|$)/.test(location.search);
+const main=$('#step'),side=$('#side'),say=$('#say');
+const tell=(t)=>{say.textContent=t};
+
+async function call(method,path,body){
+  const h={'accept':'application/json'};if(S.session)h.authorization='Bearer '+S.session;if(body!==undefined)h['content-type']='application/json';
+  let r;try{r=await fetch(path,{method,headers:h,credentials:'same-origin',body:body===undefined?undefined:JSON.stringify(body)})}catch(e){return {status:0,json:{message:'The network did not answer. Please try again.'}}}
+  let j={};try{j=await r.json()}catch(e){}return {status:r.status,json:j||{}};
+}
+async function api(method,path,body){
+  let r=await call(method,path,body);
+  if(r.status===401&&S.tenant&&S.visitor_token){const n=await call('POST','/v1/try/session',{tenant_id:S.tenant,visitor_token:S.visitor_token});
+    if(n.status===200){S.session=n.json.session;write(KEY,S);r=await call(method,path,body)}else if(n.status===410||n.status===401){gone();}}
+  if(r.status===410)gone();
+  return r;
+}
+const words=(j,fb)=>j&&typeof j.message==='string'&&j.message?j.message:j&&typeof j.error==='string'&&j.error?j.error:fb;
+function gone(){S={};write(KEY,null);write(PKEY,null)}
+
+function drawSide(k){
+  side.replaceChildren(el('p','',${"`Step ${k+1} of 5: ${CFG.steps[k]}`"}));
+  CFG.steps.forEach((s,i)=>{const done=i<k&&i>=1&&!!S.tenant,b=el('button',i===k?'on':i<k?'done':'',[el('span','n',i<k?icon('ok'):String(i+1)),s]);b.type='button';
+    if(i===k)b.setAttribute('aria-current','step');
+    if(done||(i>2&&S.tenant&&state&&state.invoices.length)){b.className=i===k?'on':'done';b.addEventListener('click',()=>go(i))}else b.disabled=i!==k;
+    side.append(b)});
+}
+// The payment's seal (the site's seal module draws it): a named slot with the exact terms' SHA-256, the signatures it
+// really carried and its state; the state is always in words beside it.
+function sealSlot(sha,state,sigs,asked){const d=el('div','seal-slot');d.dataset.purserSeal='payment';d.dataset.termsSha256=sha;d.dataset.state=state;d.dataset.signatures=sigs;if(asked)d.dataset.askedSha256=asked;d.setAttribute('role','img');d.setAttribute('aria-label',state==='refused'?'Seal: the change does not match what you signed':'Seal of the exact terms you signed');return d}
+// The payment note: the reward of the five minutes. The site's module draws the note and its seal into this slot from
+// the data it carries (branch site-new); until it is on the page, the same facts as plain words.
+const atWords=(iso)=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC'};
+function noteCard(n){const card=el('div','card note-card'),paper=el('div','purser-note');paper.dataset.purserNote='payment';
+  const ask=el('a','b p',C.askPilot);ask.href=CFG.site+'/business#pilot';
+  const row=(k,v)=>[el('dt','',k),el('dd','',v)];
+  card.append(paper,el('details','',[el('summary','','The note in words'),el('dl','',[].concat(row('Amount',money(n.currency,n.amount)),row('Payee',n.payee),row('Invoice',n.invoice),n.account?row('Account','ending '+n.account):[],row('Signed with',n.sigs==='passkey,pq'?'Face ID and a post-quantum key':'Face ID'),n.at?row('Signed',atWords(n.at)):[],row('Fingerprint',n.sha),row('Money','Sandbox. Test money, not legal tender.')))]),
+    el('div','x',[el('div','',[el('b','',C.askPilot),el('div','m s',C.likedIt)]),ask]));
+  // The site's module draws the note (src/ui/seal.ts): what a proof file shows, always marked test money.
+  try{PurserSeal.note(paper,{sha:n.sha,signatures:n.sigs,amount:money(n.currency,n.amount),payee:n.payee,invoice:n.invoice,...(n.account?{account:n.account}:{}),at:atWords(n.at)})}catch(e){paper.remove()}
+  return card}
+// The engine's own word on which signatures a paid test copy carried (pq_leg.signed for that payment), never the page's.
+const sigsOf=(sg)=>sg&&sg.signatures==='passkey_and_pq'?'passkey,pq':'passkey';
+function head(h,p,extra){const d=el('div','pt',[el('div','',[el('h2','',h),p?el('p','m',p):null])]);if(extra)d.append(extra);return d}
+function note(t,warn){return el('p','note'+(warn?' w1':''),t)}
+
+async function go(k){view=k;drawSide(k);main.replaceChildren();
+  if(k>=2&&S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200)state=r.json;else if(!S.tenant){return go(0)}}
+  drawSide(k);
+  [step1,step2,step3,step4,step5][k]();
+  const h=main.querySelector('h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
+}
+
+// 1. Sign in.
+function step1(){
+  main.append(head(C.title,C.lede));
+  const acts=el('div','acts');acts.style.marginTop='0';
+  if(providers&&providers.length){for(const p of providers){const a=el('a','b big'+(p===providers[0]?' p':''),'Continue with '+CFG.labels[p]);a.href='/auth/pilot/'+p+'/start?to=pilot';acts.append(a)}}
+  else acts.append(el('p','m',providers?C.noProviders:'…'));
+  main.append(acts);if(failed)main.append(note(C.signinFailed,true));main.append(note(C.signInLine));
+  const card=el('div','card',[el('div','row',[el('div','',[el('b','',C.whatIs),el('span','m s',C.whatIsLine)])]),el('div','row',[el('div','',[el('b','',C.realPilot),el('span','m s',C.realPilotLine)]),(()=>{const a=el('a','b',${"'For companies'"});a.href=CFG.site+'/business#pilot';return a})()])]);
+  main.append(el('div','lab'),card);
+}
+
+// 2. Your limit (and who reads), once.
+function step2(){
+  main.append(head(C.limitHead,C.limitLine));
+  const L=CFG.limit;let cents=L.def;
+  const out=el('output','',eur0(cents)),range=el('input');range.type='range';range.min=String(L.min/100);range.max=String(L.max/100);range.step=String(L.step/100);range.value=String(cents/100);range.setAttribute('aria-label','Limit in euro');
+  const fill=()=>{range.style.setProperty('--f',((cents-L.min)*100/(L.max-L.min))+'%');out.textContent=eur0(cents)};
+  range.addEventListener('input',()=>{cents=Math.round(Number(range.value))*100;fill()});fill();
+  main.append(el('div','card lim',[el('div','',[el('b','','Agents pay alone up to'),el('div','m s',C.limitOnce)]),out,range]));
+  const name=el('input');name.type='text';name.id='company';name.maxLength=60;name.autocomplete='organization';name.required=true;
+  main.append(el('div','lab',[el('label','',C.company)]),name,note(C.companyHint));
+  main.querySelector('.lab label').htmlFor='company';
+  const opt=(val,b,line,checked)=>{const i=el('input');i.type='radio';i.name='reader';i.value=val;i.checked=checked;return el('label','opt',[i,el('div','',[el('b','',b),el('span','m s',line)])])};
+  main.append(el('div','lab',[el('span','',C.readerHead)]),el('div','card',[opt('claude',C.readerClaude,C.readerClaudeLine,true),opt('parser',C.readerParser,C.readerParserLine,false)]));
+  let tick=null;
+  if(P&&P.terms){tick=el('input');tick.type='checkbox';const a=el('a','','terms of service');a.href=CFG.site+'/terms';a.target='_blank';a.rel='noopener';
+    main.append(el('label','tick',[tick,el('span','',['I accept Purser\'s ',a,' (version '+P.terms.version+') for this trial.'])]))}
+  if(P&&CFG.labels[P.provider])main.append(note('Signed in with '+CFG.labels[P.provider]+'.'));
+  const msg=el('div','');const create=btn('p big',C.create,()=>start(false));
+  main.append(el('div','acts',[create]),msg);
+  async function start(resume){
+    if(busy)return;const company=name.value.trim();
+    if(!resume&&company.length<2){msg.replaceChildren(note('Type your company\'s name first.',true));name.focus();return}
+    if(tick&&!tick.checked){msg.replaceChildren(note('Please accept the terms first.',true));return}
+    if(!P||!P.ticket){msg.replaceChildren(note(C.signinFailed,true));return}
+    busy=true;create.disabled=true;
+    const r=await call('POST','/v1/pilot/start',{ticket:P.ticket,company:company||'x',limit_cents:cents,claude:main.querySelector('input[name=reader]:checked').value==='claude',...(tick?{terms_accepted:P.terms.sha256}:{}),...(resume?{resume:true}:{})});
+    busy=false;create.disabled=false;
+    if(r.status===201){S={tenant:r.json.tenant,session:r.json.session,visitor_token:r.json.visitor_token,expires_at:r.json.expires_at,company:r.json.company.name,limit:r.json.limit.cents};write(KEY,S);if(P.name||P.email)write('purser.pilot-prefill',{name:P.name||'',email:P.email||''});
+      // The ticket is spent: the sign-in's profile leaves this tab's storage at once.
+      P=null;write(PKEY,null);return go(2)}
+    if(r.json.code==='pilot_exists'){msg.replaceChildren(el('div','x',[el('div','',[el('b','',C.exists),el('div','m s',words(r.json,''))]),btn('',C.resume,()=>start(true))]));return}
+    if(r.json.code==='ticket'||r.json.code==='ticket_used'){P=null;write(PKEY,null);msg.replaceChildren(note(words(r.json,C.signinFailed),true),btn('',C.signIn,()=>go(0)));return}
+    msg.replaceChildren(note(words(r.json,'That didn\'t work. Please try again.'),true));
+  }
+}
+
+// 3. Your invoices.
+const verdictStatus=(v,wds)=>{const warn=v==='held';const s=el('span','st'+(warn?' w1':''),[v==='needs_you'?null:icon(warn?'hold':'ok'),wds]);return s};
+function invoiceRow(i,sub){return el('div','row',[el('div','',[el('b','',i.vendor||i.label),el('span','m s',sub)]),el('span','amt',money(i.currency,i.total)),verdictStatus(i.verdict,i.verdict_words)])}
+function step3(){
+  const st=state;main.append(head(C.invoicesHead,C.invoicesLine));
+  if(st){const parser=st.reader.mode==='parser';
+    const line=parser?C.readerParserLine:C.readerClaudeLine;
+    const row=el('div','row',[el('div','',[el('b','',parser?C.readerParser:C.readerClaude),el('span','m s',line)])]);
+    if(!st.invoices.length)row.append(btn('',parser?C.readerClaude:C.readerParser,async()=>{const r=await api('POST','/v1/pilot/reader',{claude:parser});if(r.status===200)go(2);else tell(words(r.json,''))}));
+    main.append(el('div','card',row),el('div','lab'))}
+  const input=el('input');input.type='file';input.accept='application/pdf,.pdf';input.multiple=true;input.setAttribute('aria-label',C.choose);
+  const drop=el('div','card drop',[input,el('span','b p',C.choose),el('p','m s drop-hint',C.dropHere)]);drop.querySelector('p').style.marginTop='12px';
+  ['dragenter','dragover'].forEach((t)=>input.addEventListener(t,()=>drop.classList.add('over')));['dragleave','drop'].forEach((t)=>input.addEventListener(t,()=>drop.classList.remove('over')));
+  const msg=el('div','');
+  const list=el('div','card');const lab=el('div','lab',[el('span','',C.readNow),el('span','',st?st.documents.own+' of '+st.documents.max:'')]);
+  const draw=()=>{list.replaceChildren();for(const i of (state?state.invoices:[])){const sub=i.verdict==='would_pay'||i.verdict==='needs_you'?[i.due_date?'Due '+day(i.due_date):'',i.account_ending?'account ending '+i.account_ending:''].filter(Boolean).join(', '):i.why;
+      const r=invoiceRow(i,sub);list.append(r);if(i.verdict==='held'||i.verdict==='needs_you'){}}
+    lab.hidden=list.hidden=!list.children.length};
+  draw();
+  main.append(drop,msg,lab,list);
+  if(state&&state.invoices.some((i)=>i.read_by!=='claude'))main.append(note(C.parserNote));
+  const next=btn('p big',C.next,()=>go(3));next.hidden=!(state&&state.invoices.length);main.append(el('div','acts',[next]));
+  input.addEventListener('change',async()=>{
+    const room=state?state.documents.max-state.documents.own:CFG.docs;const all=[...input.files];const files=all.slice(0,Math.max(0,room));input.value='';msg.replaceChildren();
+    if(all.length>files.length)msg.append(note('Your trial takes '+CFG.docs+' invoices. The first '+files.length+' were taken.',true));
+    for(const f of files){
+      const row=el('div','row',[el('div','',[el('b','',f.name.slice(0,80)),el('span','m s',C.reading)]),el('span','st',C.readingTime)]);list.hidden=lab.hidden=false;list.append(row);
+      const fail=(t)=>{row.replaceChildren(el('div','',[el('b','',f.name.slice(0,80)),el('span','m s',t)]),el('span','st w1',[icon('hold'),'Not read']))};
+      if(f.size>15*1024*1024){fail('Larger than 15 MB.');continue}
+      const buf=new Uint8Array(await f.arrayBuffer());
+      if(String.fromCharCode(...buf.subarray(0,5))!=='%PDF-'){fail('Not a PDF.');continue}
+      let s='';for(let i=0;i<buf.length;i+=32768)s+=String.fromCharCode(...buf.subarray(i,i+32768));
+      const r=await api('POST','/v1/engine/documents',{filename:f.name.slice(0,200),mime:'application/pdf',base64:btoa(s)});
+      if(r.status!==200){fail(words(r.json,'It couldn\'t be read.'));continue}
+      const sr=await api('GET','/v1/pilot/state');if(sr.status===200){state=sr.json}
+      const inv=r.json.invoice&&state?state.invoices.find((x)=>x.id===r.json.invoice.id):null;
+      if(inv){const sub=inv.verdict==='would_pay'||inv.verdict==='needs_you'?[inv.due_date?'Due '+day(inv.due_date):'',inv.account_ending?'account ending '+inv.account_ending:''].filter(Boolean).join(', '):inv.why;row.replaceWith(invoiceRow(inv,sub));tell(inv.vendor+': '+inv.verdict_words)}
+      else if(r.json.kind==='duplicate_document')fail('You dropped this one already.');else fail('No invoice found in it.');
+      lab.lastChild.textContent=state?state.documents.own+' of '+state.documents.max:'';
+      next.hidden=!(state&&state.invoices.length);
+    }
+  });
+}
+
+// 4. Sign one: a test copy, Face ID, one cent changed, the exact terms paid.
+function step4(){
+  const st=state;main.append(head(C.signHead,C.signLine));
+  if(!st||!st.invoices.length){main.append(note('Drop an invoice first.'));return}
+  const done=st.standins.find((s)=>s.paid||s.alone);
+  const box=el('div','');
+  const pickList=el('div','card');
+  for(const i of st.invoices){
+    if(i.verdict==='held'){pickList.append(invoiceRow(i,i.why+'. '+(i.next||'')));continue}
+    const r=invoiceRow(i,i.why);if(i.verdict==='needs_you'||i.verdict==='would_pay')r.append(btn('',C.pick,()=>copy(i)));pickList.append(r)}
+  if(!st.invoices.some((i)=>i.verdict==='needs_you'))main.append(note(C.noneAbove));
+  main.append(pickList,box);
+  if(done){const orig=st.invoices.find((i)=>i.id===done.original_id);showDone(done,orig)}
+  async function copy(i){
+    if(busy)return;busy=true;box.replaceChildren(note('Making the test copy…'));
+    const r=await api('POST','/v1/pilot/standin',{invoice_id:i.id});busy=false;
+    if(r.status!==200){box.replaceChildren(note(words(r.json,'The test copy couldn\'t be made.'),true));return}
+    const s=r.json.standin;
+    const row=el('div','row',[el('div','',[el('b','','Test copy of '+(i.vendor||i.label)),el('span','m s','To '+s.vendor+' (test supplier)'+(s.account_ending?', account ending '+s.account_ending:'')+(r.json.due_date_moved?', due date moved into the sandbox\'s 60 days':''))]),el('span','amt',money(s.currency,s.total))]);
+    const card=el('div','card',row);box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),card);
+    const p=await api('POST','/v1/engine/invoices/'+encodeURIComponent(s.id)+'/pay');
+    if(p.status!==200){card.append(el('div','x w1',[el('div','',[el('b','','Not proposed'),el('div','m s',words(p.json,''))])]));return}
+    if(p.json.alone){card.append(el('div','x',[el('div','',[el('b','','Paid by the agent'),el('div','m s',C.aloneLine)])]));return finish()}
+    const prop=p.json.proposal;
+    const eng=await api('GET','/v1/engine');let pk=eng.status===200&&eng.json.passkey?eng.json.passkey.credential_id:null;
+    const x=el('div','x',[el('div','',[el('b','',C.signedLine.replace('You signed','You sign')),el('div','m s',money(s.currency,s.total)+' to '+s.vendor+'. '+C.signHow)])]);
+    const act=btn('p',pk?C.sign:C.setUp,null,'face');x.append(act);const kind=el('div','');card.append(x,kind);
+    act.addEventListener('click',async()=>{
+      if(busy)return;busy=true;act.disabled=true;
+      try{
+        if(!pk){const q=await api('POST','/v1/engine/passkey/start');
+          const made=await navigator.credentials.create({publicKey:{rp:{id:q.json.rp.id,name:q.json.rp.name},user:{id:new TextEncoder().encode(q.json.user.id),name:q.json.user.name,displayName:q.json.user.displayName},challenge:fromB64u(q.json.challenge),
+            pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(q.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
+            authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()}});
+          const f=await api('POST','/v1/engine/passkey/finish',{code:q.json.code,credential:registrationOf(made)});
+          if(f.status!==200)throw new Error(words(f.json,'Face ID couldn\'t be set up.'));
+          pk=f.json.credential_id;
+          // A passkey with a PRF gets its post-quantum key now (one more Face ID); one without stays Face ID alone, said so.
+          const k=await pqAfterCreate(pk,made);
+          const hyb=k.kind==='hybrid';kind.className='x'+(hyb?'':' w1');
+          kind.replaceChildren(el('div','',[el('b','',hyb?'Face ID and a post-quantum key':'Face ID alone'),el('div','m s',hyb?C.pqMade:C.pqNone)]));
+          act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell(k.kind==='hybrid'?C.pqMade:C.pqNone);return}
+        tell(C.signing);
+        // One Face ID: the passkey signs the unchanged challenge and, where it holds one, unlocks the post-quantum key,
+        // which signs the same challenge (approvalBody, ./pqHybridUi.ts).
+        const c=await pqCeremony(pk,prop.challenge);
+        const body=await approvalBody(c,prop);const cred=body.credential,pq=body.pq;
+        const a=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/approve',body);
+        if(a.status!==200||a.json.status!=='approved')throw new Error(words(a.json,'The signature was refused.'));
+        kind.remove();
+        const fp=el('details','fp',[el('summary','','Details'),el('div','','Fingerprint of the exact terms: '+prop.terms_sha256)]);
+        const said=el('b','',C.signedLine);
+        x.replaceChildren(sealSlot(prop.terms_sha256,'signed','passkey'),el('div','',[said,fp]),el('span','st',[icon('ok'),'Signed']));
+        const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/terms');
+        const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
+        changed.amount=Number(changed.amount).toFixed(2);
+        const one=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
+        const refused=one.status===200&&one.json.outcome==='refused';
+        card.append(el('div','x'+(refused?' w1':''),[refused&&one.json.sent_sha256?sealSlot(prop.terms_sha256,'refused','passkey',one.json.sent_sha256):null,el('div','',[el('b','',refused?C.refused:'Not refused: '+(one.json.outcome||one.status)),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),el('span','st w1',[icon('hold'),'Refused'])]));
+        const paid=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
+        card.append(el('div','x',[el('div','',[el('b','',paid.json.outcome==='paid'?'Paid in sandbox':'Not paid: '+words(paid.json,paid.json.outcome||'')),el('div','m s',C.paidLine)])]));
+        // Which signatures the engine recorded for this payment: the seals' rings, the words and the note follow it.
+        const now=await api('GET','/v1/pilot/state');if(now.status===200)state=now.json;
+        const sg=state&&state.standins.find((z)=>z.id===s.id);const sigs=sigsOf(sg);
+        said.textContent=sigs==='passkey,pq'?C.signedBoth:C.signedPasskey;
+        for(const d of card.querySelectorAll('[data-purser-seal]'))d.dataset.signatures=sigs;
+        try{PurserSeal.slots(card)}catch(e){}
+        if(paid.json.outcome==='paid')box.append(el('div','lab',[el('span','','Your payment note: a test copy of '+(i.vendor||i.label)+'\'s invoice')]),noteCard({sha:prop.terms_sha256,amount:signed.amount,currency:signed.currency,payee:s.vendor+' (test supplier)',invoice:s.invoice_no,account:s.account_ending,sigs,at:sg&&sg.paid?sg.paid.at:new Date().toISOString()}));
+        tell(C.refused);finish();
+      }catch(e){act.disabled=false;tell(e&&e.message?e.message:'Face ID didn\'t finish.');box.append(note(e&&e.name==='NotAllowedError'?'Face ID was cancelled. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.',true))}
+      finally{busy=false}
+    });
+  }
+  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),el('div','card',[el('div','row',[el('div','',[el('b','','Test copy of '+(orig?orig.vendor||orig.label:'your invoice')),el('span','m s',s.alone?C.aloneLine:(s.signatures==='passkey_and_pq'?'Signed with Face ID and a post-quantum key. ':s.signatures==='passkey'?'Signed with Face ID alone. ':'')+(s.one_cent&&s.one_cent.outcome==='refused'?'The one-cent change was refused. ':'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),s.alone?'Paid alone':'Signed'])])]));finish()}
+  function finish(){if(!main.querySelector('#toReport'))main.append(el('div','acts',[Object.assign(btn('p big',C.toReport,()=>go(4)),{id:'toReport'})]))}
+}
+
+// 5. Report.
+function step5(){
+  const st=state;if(!st){main.append(note('Nothing to report yet.'));return}
+  const share=btn('p',C.share,async()=>{const r=await api('POST','/v1/pilot/share');if(r.status!==200){msg.replaceChildren(note(words(r.json,'The link couldn\'t be made.'),true));return}
+    const url=location.origin+r.json.path;try{await navigator.clipboard.writeText(url);share.replaceChildren(icon('ok'),C.copied);tell(C.copied+'. '+C.linkEnds);setTimeout(()=>share.replaceChildren(C.share),4000)}catch(e){const i=el('input');i.type='text';i.value=url;i.readOnly=true;msg.replaceChildren(note('Copy this link. '+C.linkEnds),i);i.select()}});
+  main.append(head(C.reportHead,(st.invoices.length===1?'One invoice':st.invoices.length+' invoices')+' from '+st.company+', '+day(new Date().toISOString()),share));
+  const msg=el('div','noprint');msg.style.marginBottom='16px';main.append(msg);
+  const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',money('EUR',(T.would_pay.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Needs your signature'),el('b','',money('EUR',(T.needs_you.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Held'),el('b','',money('EUR',(T.held.cents/100).toFixed(2)))])]));
+  main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
+  const sg=st.standins.find((x)=>x.paid);
+  const so=sg?st.invoices.find((i)=>i.id===sg.original_id):null;
+  if(sg&&sg.paid&&sg.paid.signed_sha256)main.append(el('div','lab',[el('span','','Your payment note: a test copy of '+(so?so.vendor||so.label:'your')+'\'s invoice')]),noteCard({sha:sg.paid.signed_sha256,amount:sg.total,currency:sg.currency,payee:sg.vendor+' (test supplier)',invoice:sg.invoice_no,account:sg.account_ending,sigs:sigsOf(sg),at:sg.paid.at}));
+  if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[sg.paid&&sg.paid.signed_sha256?sealSlot(sg.paid.signed_sha256,'signed',sigsOf(sg),sg.one_cent&&sg.one_cent.sent_sha256):null,el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
+  main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
+  main.append(el('div','lab',[el('span','',C.dataHead)]));
+  const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
+  main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link. '+C.linkEnds)]),del])));
+  // One way to a pilot: the note's own "Ask for a pilot"; without a note (nothing signed yet), here.
+  const ask=el('a','b big',C.askPilot);ask.href=CFG.site+'/business#pilot';
+  main.append(el('div','acts',[sg&&sg.paid?null:ask,btn('',C.print,()=>print())]));
+  try{PurserSeal.slots(main)}catch(e){}
+}
+
+(async()=>{
+  try{const r=await fetch('/api/pilot-signin',{credentials:'same-origin'});const j=r.ok?await r.json():null;providers=j&&Array.isArray(j.providers)?j.providers.filter((p)=>CFG.labels[p]):[];
+    if(j&&j.profile&&typeof j.profile.pilot_ticket==='string'){P={ticket:j.profile.pilot_ticket,provider:j.profile.provider,email:j.profile.email,name:j.profile.name,terms:j.profile.terms||null};write(PKEY,P)}}catch(e){providers=[]}
+  if(S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200){state=r.json;return go(state.standins.some((s)=>s.paid||s.alone)?4:state.invoices.length?2:2)}gone()}
+  go(P&&P.ticket?1:0);
+})();
+`;
+
+export interface PilotPageCfg { rpId: string }
+
+/** The console helper's words (./pqHybridUi.ts asks t() for these), in the trial's plain English. */
+const PQ_WORDS: Record<string, string> = {
+  "cs.pq.no_worker": "This browser can't run the post-quantum key here.",
+  "cs.pq.needs_vouch": "Another post-quantum key must vouch for this one first.",
+  "cs.pq.no_prf": "This device's passkey gave no key material for a post-quantum key.",
+  "cs.pq.no_prf_here": "Your post-quantum key needs Face ID on the device that made it.",
+  "cs.pq.none": "No post-quantum key on this passkey.",
+  "cs.eng.cancelled": "Face ID was cancelled.",
+};
+
+export function pilotPage(n: string, cfg: PilotPageCfg): string {
+  const config = { docs: PILOT_FIVE_DOCUMENTS, steps: STEPS, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
+  // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
+  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(PQ_WORDS)).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
+<meta name="color-scheme" content="light dark"><meta name="description" content="${esc(COPY.lede)}"><meta name="robots" content="noindex">
+<title>Try Purser on your invoices</title>
+<style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}</style></head><body>${HEADER}<div class="w">
+<main class="pilot" id="main"><nav class="side" id="side" aria-label="Trial steps"><p>Step 1 of 5: ${esc(STEPS[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h2>${esc(COPY.title)}</h2><p class="m">${esc(COPY.lede)}</p></div></div><noscript><p class="m">This page needs JavaScript.</p></noscript></section></main>
+${FOOTER}</div><p class="sr" id="say" role="status" aria-live="polite"></p>
+<script type="module" nonce="${n}">${script}</script>
+</body></html>`;
+}
+
+const money = (cur: string, amt: string) => { if (!amt) return "Total not read"; const v = Number(amt); const s = Number.isFinite(v) ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : amt; return cur === "EUR" ? `€${s}` : cur === "USD" ? `$${s}` : `${cur} ${s}`; };
+const eur0 = (c: number) => `€${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
+const longDay = (iso: string) => { const d = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); };
+
+/** The shared report: server-drawn, read-only, printable; its script only prints. */
+export function reportPage(n: string, r: { body: ReportBody; expires_at: string }): string {
+  const b = r.body;
+  const rows = b.invoices.map((i) => {
+    const warn = i.verdict === "held";
+    const st = `<span class="st${warn ? " w1" : ""}">${i.verdict === "needs_you" ? "" : warn ? I.hold : I.ok}${esc(VERDICT_WORDS[i.verdict])}</span>`;
+    return `<div class="row"><div><b>${esc(i.label)}</b><span class="m s">${esc(i.why)}</span></div><span class="amt">${esc(money(i.currency, i.total))}</span>${st}</div>`;
+  }).join("");
+  const seal = b.signed ? `<div class="seal-slot" data-purser-seal="payment" data-terms-sha256="${esc(b.signed.terms_sha256)}" data-state="signed" data-signatures="${b.signed.signatures === "passkey_and_pq" ? "passkey,pq" : "passkey"}"${b.signed.asked_sha256 ? ` data-asked-sha256="${esc(b.signed.asked_sha256)}"` : ""} role="img" aria-label="Seal of the exact terms signed"></div>` : "";
+  const s = b.signed;
+  const dl = (rows: [string, string][]) => `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  const at = s?.signed_at ? `${new Date(s.signed_at).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC` : "";
+  const noteFields = s ? { sha: s.terms_sha256, signatures: s.signatures === "passkey_and_pq" ? "passkey,pq" : "passkey", amount: money(s.currency, s.total), payee: "A test supplier", invoice: `${s.of.replace(/^Invoice /, "")}, a test copy`, ...(s.account_ending ? { account: s.account_ending } : {}), at } : null;
+  const paperNote = s ? `<div class="lab"><span>The payment note: a test copy of ${esc(s.of)}</span></div><div class="card note-card"><div class="purser-note" id="note" data-purser-note="payment"></div><details><summary>The note in words</summary>${dl([["Amount", money(s.currency, s.total)], ["Payee", "A test supplier"], ["Invoice", `${s.of}, a test copy`], ...(s.account_ending ? [["Account", `ending ${s.account_ending}`] as [string, string]] : []), ["Signed with", s.signatures === "passkey_and_pq" ? "Face ID and a post-quantum key" : "Face ID"], ...(at ? [["Signed", at] as [string, string]] : []), ["Fingerprint", s.terms_sha256], ["Money", "Sandbox. Test money, not legal tender."]])}</details><div class="x"><div><b>Ask for a pilot</b><div class="m s">Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.</div></div><a class="b p" href="${site("/business#pilot")}">Ask for a pilot</a></div></div>` : "";
+  const signed = b.signed ? `${paperNote}<div class="lab"><span>The signature</span></div><div class="card"><div class="row">${seal}<div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.terms_sha256.slice(0, 12))}…${b.signed.one_cent_refused ? " One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with Face ID and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with Face ID alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
+<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>What Purser would have done</title>
+<style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}.pilot{grid-template-columns:minmax(0,1fr)}</style></head><body>${HEADER}<div class="w">
+<main class="pilot" id="main"><section>
+<div class="pt"><div><h2>What Purser would have done</h2><p class="m">${b.invoices.length === 1 ? "One invoice" : `${b.invoices.length} invoices`} from ${esc(b.company)}, ${esc(longDay(b.made_at))}. A ${PILOT_FIVE_DAYS}-day trial in a sandbox: nothing was paid to a real account.</p></div><button class="b p" type="button" id="print">Print</button></div>
+<div class="card sum"><div><span class="m s">Would pay itself</span><b>${esc(money("EUR", (b.totals.would_pay / 100).toFixed(2)))}</b></div><div><span class="m s">Needs your signature</span><b>${esc(money("EUR", (b.totals.needs_you / 100).toFixed(2)))}</b></div><div><span class="m s">Held</span><b>${esc(money("EUR", (b.totals.held / 100).toFixed(2)))}</b></div></div>
+<div class="lab"><span>Why</span><span>Limit to pay alone ${esc(eur0(Math.round(Number(b.limit) * 100)))}</span></div><div class="card">${rows}</div>
+${signed}
+<p class="note">Read by ${b.reader === "claude" ? "Claude (Anthropic) and Purser's checks" : "Purser's parser and checks, without AI"}. This page shows no supplier, invoice number, bank account or file. It works until ${esc(longDay(r.expires_at))}, when the trial is deleted, or sooner if it is deleted before.</p>
+<div class="acts">${s ? "" : `<a class="b big" href="${site("/business#pilot")}">Ask for a pilot</a>`}<a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
+</section></main>${FOOTER}</div>
+<script nonce="${n}">${ttDefaultJs()}${SEAL_JS}
+document.getElementById('print').addEventListener('click',function(){print()});
+try{PurserSeal.slots(document);const n=document.getElementById('note'),f=${json(noteFields)};if(n&&f)PurserSeal.note(n,f)}catch(e){}</script>
+</body></html>`;
+}
+
+/** The report link that does not open: one plain page, no detail of why. */
+export function reportGonePage(): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Report not found</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:40em;margin:64px auto;padding:0 18px"><h1 style="font-size:24px">This report isn't available</h1><p>The link has expired, was changed, or its trial was deleted. A report's link ends with its trial (${PILOT_FIVE_REPORT_DAYS} days at most).</p><p><a href="${site("/pilot")}">Try Purser on your own invoices</a></p></body></html>`;
+}
+
+const PAGE_HEADERS = {
+  "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+  "cross-origin-opener-policy": "same-origin", "permissions-policy": "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "strict-transport-security": "max-age=31536000; includeSubDomains", "x-frame-options": "DENY",
+};
+const nonce = (): string => { let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(18))) s += String.fromCharCode(x); return btoa(s); };
+
+/** GET /pilot and GET /pilot/r/<link> on the hands-on deployment; null for any other path. */
+export async function pilotFivePageResponse(url: URL, env: { rpId: string; tryIt?: { pilotShareKey?: string } | undefined; sql: import("../store.js").Sql }, now: Date, shared: (token: string) => Promise<{ body: ReportBody; expires_at: string } | null>): Promise<Response | null> {
+  if (!env.tryIt) return null;
+  const n = nonce();
+  if (url.pathname === PILOT_PATH) return new Response(pilotPage(n, { rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+  const m = REPORT_PATH.exec(url.pathname);
+  if (!m) return null;
+  void now;
+  const r = await shared(m[1]!);
+  if (!r) return new Response(reportGonePage(), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+  return new Response(reportPage(n, r), { status: 200, headers: { ...PAGE_HEADERS, "x-robots-tag": "noindex", "content-security-policy": consoleCsp(n) } });
+}
