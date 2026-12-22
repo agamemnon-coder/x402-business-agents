@@ -1450,7 +1450,8 @@ function payCard(o){
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
     const keyNext=keyStep(p,myIds())==='mine';
     const mine=myKey();
-    const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+    if(keyNext&&!keyIds(p,eng).length){engineStale();eng=await engineStatus()}
+    const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
     // Changed or cancelled while this page stood open (./consoleSignCard.ts): the card says how it is now, and only a new press signs.
     const other=await timingChanged(p,async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal);
@@ -1477,7 +1478,7 @@ function payCard(o){
     // One key of a high-risk payment: the page says why and asks for the other one.
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));sealOf(q.proposal).to(sealStateOf(q.proposal,myIds()));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
     // The first of two people: their signature is stored, and the card says who is next, not that it was refused.
-    if(st==='cosigned'){proposal(Object.assign({},p,{cosigned_by:(p.cosigned_by||[]).concat(c.id)}));said.replaceChildren(note(r.message,'info'));return}
+    if(st==='cosigned'){proposal(Object.assign({},p,{cosigned_by:(p.cosigned_by||[]).concat(mine.credential_id)}));said.replaceChildren(note(r.message,'info'));return}
     // The engine's own words, for a refusal as for an approval.
     if(r.status!=='approved'){said.replaceChildren(note(r.message,'bad'));return}
     // Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment.
@@ -1778,7 +1779,7 @@ function securityKeyButton(){
         const made=await navigator.credentials.create({publicKey:{rp:{id:s.rp.id,name:s.rp.name},user:{id:new TextEncoder().encode(s.user.id),name:s.user.name,displayName:s.user.displayName},challenge:fromB64u(s.challenge),
           pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
           authenticatorSelection:{authenticatorAttachment:'cross-platform',userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}});
-        await engineCall('/v1/engine/security-key/finish',{method:'POST',body:{credential:registrationOf(made)}});keyMsg.replaceChildren(note(t('cs.sec.key_added'),'ok'))}
+        await engineCall('/v1/engine/security-key/finish',{method:'POST',body:{credential:registrationOf(made)}});engineStale();keyMsg.replaceChildren(note(t('cs.sec.key_added'),'ok'))}
       catch(e){if(!(e instanceof Expired))keyMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{add.disabled=false}};
   return [add,keyMsg]}
 // The approver's security key on its own card: for a CFO, who has no settings of the company to manage.
@@ -2202,7 +2203,7 @@ async function settingsView(q){
     const qr=el('img','qr');qr.alt=t('cs.qr_alt',{name:p.display_name});qr.width=180;qr.height=180;qr.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(e.qr_svg);
     const link=el('code','cmd',e.link);link.id='invite-link';
     const copy=btn(t('cs.copy_link'),'primary r','copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(e.link);copy.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){const r=document.createRange();r.selectNodeContents(link);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}};
-    invites.replaceChildren(el('div','once invite',[qr,el('div','',[el('b','',t('cs.invite_for',{name:p.display_name})),el('p','',t('cs.invite_until',{when:stamp(e.expires_at)})),link,el('div','row2',[copy])])]));
+    invites.replaceChildren(el('div','once invite',[qr,el('div','',[el('b','',t('cs.invite_for',{name:p.display_name})),el('p','',t('cs.invite_until',{when:stamp(e.expires_at)})),(e.accounts_unlinked||[]).length?note(t('cs.invite_unlinked',{name:p.display_name,list:e.accounts_unlinked.map(provName).join(', ')}),'warn'):null,link,el('div','row2',[copy])])]));
     invites.scrollIntoView({block:'nearest'});
   }
   // A person's passkeys, each removable by an owner (red team round 5: a passkey planted with a leaked starter key was
@@ -2215,7 +2216,13 @@ async function settingsView(q){
       rm.onclick=async()=>{if(!confirm(t('cs.remove_passkey_q',{name:p.display_name})))return;rm.disabled=true;
         try{await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id),{method:'DELETE'});await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
       list.append(el('li','',[el('span','mono',k.credential_id.slice(0,10)+'…'),' '+t('cs.enrolled',{when:stamp(k.created_at)})+' ',rm]))}
-    keysOf.replaceChildren(el('div','once',[el('b','',t('cs.passkeys_of',{name:p.display_name})),r.items.length?list:el('p','',t('cs.no_passkey_yet'))]));
+    // The Google, Microsoft, GitHub and Apple accounts that sign in as this person: one that is not theirs goes here.
+    const accts=el('ul','plain');
+    for(const pr of p.linked_accounts||[]){const rm=btn(t('cs.remove'),'danger','x');
+      rm.onclick=async()=>{if(!confirm(t('cs.remove_account_q',{name:p.display_name,provider:provName(pr)})))return;rm.disabled=true;
+        try{await api('/v1/users/'+encodeURIComponent(p.id)+'/identities/'+pr,{method:'DELETE'});p.linked_accounts=p.linked_accounts.filter((x)=>x!==pr);await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
+      accts.append(el('li','',[el('span','',provName(pr)),' ',rm]))}
+    keysOf.replaceChildren(el('div','once',[el('b','',t('cs.passkeys_of',{name:p.display_name})),r.items.length?list:el('p','',t('cs.no_passkey_yet')),...(accts.childElementCount?[el('b','',t('cs.accounts_of',{name:p.display_name})),accts]:[])]));
     keysOf.scrollIntoView({block:'nearest'});
   }
   async function drawPeople(){
@@ -2225,7 +2232,7 @@ async function settingsView(q){
     // passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
     const personAct=async(b,path,body)=>{b.disabled=true;try{await api(path,{method:'POST',body});await drawPeople()}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
     for(const p of u.items){const acts=el('td','r acts');const off=!!p.deactivated_at;
-      const st=p.erased_at?null:off?'deactivated':p.passkeys>0?'active':'invited';
+      const st=p.erased_at?null:off?'deactivated':p.passkeys>0||(p.linked_accounts||[]).length?'active':'invited';
       if(!p.erased_at){const tog=btn(t(off?'cs.reactivate':'cs.deactivate'),off?'':'danger',off?'circle-check':'ban');
         tog.onclick=async()=>{if(!off&&!confirm(t('cs.deactivate_q',{name:p.display_name})))return;await personAct(tog,'/v1/users/'+encodeURIComponent(p.id)+(off?'/reactivate':'/deactivate'),{})};
         acts.append(tog,' ')}

@@ -392,6 +392,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/users/{id}/enrolment": "startPasskeyEnrolment",
   "GET /v1/users/{id}/passkeys": "listUserPasskeys",
   "DELETE /v1/users/{id}/passkeys/{credential}": "removeUserPasskey",
+  "DELETE /v1/users/{id}/identities/{provider}": "removeUserIdentity",
   "POST /v1/users": "addUser",
   "POST /v1/users/{id}/erase": "eraseUser",
   "POST /v1/users/{id}/profile": "correctUser",

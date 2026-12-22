@@ -45,7 +45,7 @@ const STATUS: EngineStatus = { mode: "test_money", passkey: null, balances: { EU
 
 describe("the nightly digest", () => {
   it("counts the invoices by status, lists the overdue ones most overdue first, and the ones due within a week", () => {
-    const pending = { id: "P-1", kind: "invoice_payment", status: "PENDING_APPROVAL", terms_sha256: "", challenge: "", facts: [], warnings: [] };
+    const pending = { id: "P-1", kind: "invoice_payment", status: "PENDING_APPROVAL", terms_sha256: "", challenge: "", facts: [], warnings: [], payees: [] };
     const d = digestOf("2026-11-20", [
       VIEW({ id: "AP-0001", due_date: "2026-11-16" }),
       VIEW({ id: "AP-0002", due_date: "2026-11-01", status: "waiting_cfo", proposal: pending }),

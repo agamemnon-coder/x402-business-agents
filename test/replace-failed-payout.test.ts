@@ -204,7 +204,7 @@ describe("anything less certain: no replacement, a person decides", () => {
   for (const what of ["freeze", "hold"] as const) {
     const guard = (proposalId: string, payee: string) => (what === "freeze"
       ? void expect(setPayeeFreeze(w.db, { payee: payeeKey(payee)!, on: true, by: "purser-guard" }, new Date())).toBe(true)
-      : setSetting(w.db, "human", guardKeys.hold(proposalId), "on"));
+      : void w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', '')").run(guardKeys.hold(proposalId)));
     const WHY = /(payee frozen|held) by Sentinel Guard/;
 
     it(`${what}, set before the replacement: the follow-up that replaces by itself sends nothing`, async () => {

@@ -183,7 +183,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   it("sets up the approval passkey of the signed-in person", async () => {
     const start = await req("POST", "/v1/engine/passkey/start", { key: A.session });
     expect(start.status, JSON.stringify(start.json)).toBe(200);
-    expect(start.json).toMatchObject({ rp: { id: RP, name: "Purser" }, user: { id: A.owner, name: "Owner", displayName: "Owner" }, exclude: [] });
+    expect(start.json).toMatchObject({ rp: { id: RP, name: "Purser" }, user: { id: expect.stringMatching(/^[\w-]{22}$/) as string, name: "Owner", displayName: "Owner" }, exclude: [] });
     const done = await req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
     expect(done.status, JSON.stringify(done.json)).toBe(200);
     // The company's first approval key: nothing more is asked, and it does not cool off (review finding 2).

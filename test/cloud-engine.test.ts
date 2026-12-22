@@ -211,7 +211,7 @@ describe("one supplier invoice, from upload to paid, booked and archived, over H
     expect(start.status, JSON.stringify(start.json)).toBe(200);
     expect(start.json).toEqual({
       challenge: expect.stringMatching(/^[A-Za-z0-9_-]{20,}$/), code: expect.any(String), rp: { id: RP, name: "Purser" },
-      user: { id: A.owner, name: "Owner", displayName: "Owner" }, exclude: [],
+      user: { id: expect.stringMatching(/^[\w-]{22}$/), name: "Owner", displayName: "Owner" }, exclude: [],
     });
     // A passkey made for another challenge is refused, in the engine's words.
     const other = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: new FakeAuthenticator().register({ challenge: "bm90LXRoZS1jaGFsbGVuZ2U", origin: ORIGIN, rpId: RP }) } });

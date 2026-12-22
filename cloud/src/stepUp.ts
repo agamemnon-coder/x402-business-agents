@@ -60,7 +60,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   // A supplier's agent key for A2A (./a2aCounterparty.ts, 21 Dec 2026): an owner's, with a fresh assertion.
   "POST /v1/a2a/counterparties",
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys",
-  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
+  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
   "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
@@ -88,7 +88,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
  */
 export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/keys/{id}/pq-channel",
-  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
+  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role",
   "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
   // The Security settings area (src/policy/securitySettings.ts): a tightening at once after this check; a loosening

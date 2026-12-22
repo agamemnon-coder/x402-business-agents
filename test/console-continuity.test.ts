@@ -99,6 +99,18 @@ describe("the continuity card", () => {
     expect(find(render(CFO, three)!, (n) => n.id === "cont-add")[0]!.disabled).toBe(true);
   });
 
+  it("one's own security key is shown and removed, also with no approval key left (a lost phone) and without the approve scope", async () => {
+    const usb = { credential_id: "k-usb", label: "Carla CFO" };
+    expect(ids(render(CFO, { ...ENG, my_security_keys: [usb] })!)).toEqual(["cont-remove-k-usb", "cont-add", "cont-stop-k-sock", "cont-rec-rr_1"]);
+    const lost = render(CFO, { ...ENG, my_passkeys: [], my_security_keys: [usb] })!;
+    expect(ids(lost)).toEqual(["cont-remove-k-usb", "cont-add"]);
+    expect(text(lost)).toMatch(/You have no approval key yet/);
+    expect(ids(render(VIEWER, { ...ENG, my_passkeys: [], my_security_keys: [usb] })!)).toEqual(["cont-remove-k-usb"]);
+    calls.length = 0;
+    await find(lost, (n) => n.id === "cont-remove-k-usb")[0]!.onclick!();
+    expect(calls).toEqual(["revoke k-usb", "reload"]);
+  });
+
   it("the veto and recoveries: an owner sees them; a viewer does not; an approver whose own key still cools off does not; never one's own key", async () => {
     calls.length = 0;
     const card = render(OWNER)!;

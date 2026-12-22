@@ -311,7 +311,10 @@ describe("every other payment keeps its wait", () => {
     await pilotWindow(c.env.sql, A.id, c.clock.now);
     await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(c.clock.now.getTime() - 1_000).toISOString(), A.id]);
     expect((await approve(p)).status).toBe(403);
-    await c.env.engine!(A.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) });
+    // As the key's own person, so what stops it is the last day, not whose key it is.
+    const { person } = db().prepare("SELECT person FROM engine_passkey_people").get() as { person: string };
+    const signed = await c.env.engine!(A.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }), person });
+    expect(signed).not.toMatchObject({ code: "not_your_key" });
     expect(db().prepare("SELECT t.status FROM transfers t JOIN proposals p ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ? AND t.status NOT IN ('FAILED', 'CANCELLED')").all(p.id)).toEqual([]);
     expect((await get<{ items: Bill[] }>("/v1/engine/invoices")).items.some((i) => i.id && i.status === "paid" && made(i.id))).toBe(false);
   });

@@ -108,7 +108,7 @@ describe("a /try company's engine through its interface", { timeout: 60_000 }, (
     expect(p).not.toHaveProperty("alone");
     expect(await api.proposal(p.proposal.id)).toMatchObject({ id: p.proposal.id, status: "PENDING_APPROVAL" });
     const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true })).toMatchObject({ status: "approved", held: true });
+    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_visitor", hold: true })).toMatchObject({ status: "approved", held: true });
     const terms = (await api.terms(p.proposal.id))!;
     const paid = await api.paySigned(p.proposal.id, terms.terms as unknown as Record<string, unknown>, credential);
     expect(paid).toMatchObject({ outcome: "paid", airwallex_payout: { source: "airwallex-sandbox", status: "IN_APPROVAL", amount: "1850.00", currency: "EUR", terms_sha256: p.proposal.terms_sha256 } });
@@ -221,8 +221,8 @@ describe("a /try company's engine through its interface", { timeout: 60_000 }, (
     expect(await api.addSupplier("AP-0001", { by: "Visitor", how: "called them on the number we have on file", address: { street: "Main St 1", city: "Utrecht", postcode: "3511 AA" } })).toMatchObject({ ok: false });
     expect(await api.proposeBatch(["AP-0042"])).toMatchObject({ ok: false });
     expect(await api.proposeSecondKey([{ key: "approval.second_key_eur", to: "5000" }])).toHaveProperty("ok");
-    expect(await api.securityKeyStart({ label: "Visitor", rp: { rpId: RP, origin: ORIGIN } })).toMatchObject({ ok: false });
-    expect(await api.securityKeyFinish({ label: "Visitor", credential: {} })).toMatchObject({ ok: false });
+    expect(await api.securityKeyStart({ label: "Visitor", person: "u_visitor", rp: { rpId: RP, origin: ORIGIN } })).toMatchObject({ ok: false });
+    expect(await api.securityKeyFinish({ label: "Visitor", person: "u_visitor", credential: {} })).toMatchObject({ ok: false });
     // Money in on the simulated bank (no gateway): recorded and booked.
     expect(await api.depositIn({ amountCents: 2_500, reference: "PURSER-IN-TEST", payer: "Test customer (simulation)" })).toMatchObject({ ok: true, amount: "25.00", currency: "USD" });
     // No transfer at the sandbox for a proposal that was never paid there.

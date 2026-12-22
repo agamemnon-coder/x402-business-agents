@@ -108,7 +108,7 @@ async function fileSmall(api: Api, no: string) {
 /** The CFO approves with the passkey and the one pay route sends it (the /try flow: approved, held, then paid). */
 async function approveAndPay(api: Api, p: { id: string; terms_sha256: string; challenge: string }) {
   const sig = sign(p);
-  const a = await api.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sig, hold: true });
+  const a = await api.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sig, person: "u_cfo", hold: true });
   if (a.status !== "approved") return { approve: a, pay: null };
   const terms = (await api.terms(p.id))!;
   return { approve: a, pay: await api.paySigned(p.id, terms.terms as unknown as Record<string, unknown>, sig) };
@@ -156,7 +156,7 @@ describe("the engine's gates in Purser Cloud, with the list from D1", { timeout:
     const big = await fileBig(api);
     if (!big.ok) throw new Error(big.reason);
     const sig = sign(big.proposal);
-    expect(await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: sig, hold: true })).toMatchObject({ status: "approved", held: true });
+    expect(await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: sig, person: "u_cfo", hold: true })).toMatchObject({ status: "approved", held: true });
     // The owner uploads a list that now names the payee; the engine reads it at its next check.
     seedCleanSanctionsListSync(w.cloud, listOf(["Bergtex Textil"]));
     later();
@@ -178,7 +178,7 @@ describe("the engine's gates in Purser Cloud, with the list from D1", { timeout:
     const before = w.transfers(R);
     seedCleanSanctionsListSync(w.cloud, listOf(["Bergtex Textil"]));
     later();
-    const a = await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: sign(big.proposal) });
+    const a = await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: sign(big.proposal), person: "u_cfo" });
     expect(JSON.stringify(a)).toMatch(/sanctions_hit/);
     expect(w.transfers(R)).toBe(before);
     expect(w.audit(R, "sanctions.refused")).toEqual([expect.objectContaining({ subject: big.proposal.id, where: "before execution", list_version: expect.stringMatching(/test fixture/) })]);

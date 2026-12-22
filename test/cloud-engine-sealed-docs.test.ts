@@ -97,7 +97,7 @@ describe("a whole invoice with every file encrypted", { timeout: 60_000 }, () =>
     const p = await api.propose(id);
     if (!p.ok) throw new Error(p.reason);
     const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_cfo", hold: true })).toMatchObject({ status: "approved" });
     const terms = (await api.terms(p.proposal.id))!.terms as unknown as Record<string, unknown>;
     expect(await api.paySigned(p.proposal.id, { ...terms, amount: "1850.01" }, credential)).not.toMatchObject({ outcome: "paid" });
     expect(await api.paySigned(p.proposal.id, terms, credential)).toMatchObject({ outcome: "paid" });
@@ -178,7 +178,7 @@ describe("a document that does not open is never paid on", { timeout: 60_000 }, 
     const terms = (await api.terms(p.proposal.id))!.terms as unknown as Record<string, unknown>;
     spoil[0]![1](w, s);
     const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_cfo", hold: true })).toMatchObject({ status: "approved" });
     expect(await api.paySigned(p.proposal.id, { ...terms, amount: "1850.01" }, credential)).not.toMatchObject({ outcome: "paid" });
     expect(await api.paySigned(p.proposal.id, terms, credential)).toMatchObject({ outcome: "paid" });
     const payouts = () => w.object.prepare("SELECT request_id, amount FROM transfers").all() as { amount: string }[];

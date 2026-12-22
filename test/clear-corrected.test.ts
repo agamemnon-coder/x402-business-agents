@@ -17,7 +17,7 @@ import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
-import { CLEARABLE_HOLDS, CLEARED_FINDING, holdWays, type HoldReason } from "../src/lib/holdClear.js";
+import { CLEARABLE_HOLDS, holdWays, type HoldReason } from "../src/lib/holdClear.js";
 import type { CorrectionFields } from "../src/lib/correctionFields.js";
 import { approveWithinLimit } from "../src/policy/approvals.js";
 import { cancelWindowOf } from "../src/policy/cooldown.js";

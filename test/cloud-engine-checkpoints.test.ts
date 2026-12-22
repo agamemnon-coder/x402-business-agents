@@ -112,7 +112,7 @@ async function toProposal(api: Awaited<ReturnType<typeof open>>, phone = new Fak
 }
 async function pay(api: Awaited<ReturnType<typeof open>>, at: { phone: FakeAuthenticator; proposal: { id: string; challenge: string; terms_sha256: string } }) {
   const credential = at.phone.sign({ challenge: at.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-  return api.approve({ proposal_id: at.proposal.id, terms_sha256: at.proposal.terms_sha256, credential });
+  return api.approve({ proposal_id: at.proposal.id, terms_sha256: at.proposal.terms_sha256, credential, person: "u_visitor" });
 }
 
 describe("without PURSER_CLOUD_CHECKPOINT_KEY: the hosted engine fails closed, and says why (L1, 5 Dec)", () => {

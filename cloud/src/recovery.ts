@@ -147,7 +147,7 @@ export async function approveRecovery(sql: Sql, a: { tenantId: string; id: strin
 }
 
 /** An engine able to revoke a recovered owner's earlier approval keys (cloud/src/engine/api.ts forgetPasskey). */
-type RevokingEngine = (tenantId: string) => { forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }> };
+type RevokingEngine = (tenantId: string) => { forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; security_keys?: number; voided?: string[] }> };
 
 /**
  * P08-030: a completed owner recovery revokes the owner's approval keys from before it (cloud/src/app.ts, /v1/auth/enrol).
@@ -168,10 +168,10 @@ export async function retryRecoveryRevocations(env: OwnerNoticeEnv & { engine?: 
       const d = JSON.parse(p.detail_json) as { person?: string; recovered_at?: string };
       if (!d.person || !d.recovered_at || done.some((x) => x.person === d.person && x.recovered_at === d.recovered_at)) continue;
       tried++;
-      let gone: { revoked: number; voided?: string[] };
+      let gone: { revoked: number; security_keys?: number; voided?: string[] };
       try { gone = await env.engine(tenant_id).forgetPasskey(d.person, { why: "recovery", enrolledBefore: d.recovered_at }); } catch { continue; }
       revoked++;
-      await tellEveryOwner(env, tenant_id, { kind: "approval_key.removed", actor: d.person, hook: "security.approval_key_removed", detail: { person: d.person, reason: "owner recovery", revoked: String(gone.revoked), recovered_at: d.recovered_at } }, now);
+      await tellEveryOwner(env, tenant_id, { kind: "approval_key.removed", actor: d.person, hook: "security.approval_key_removed", detail: { person: d.person, reason: "owner recovery", revoked: String(gone.revoked), ...(gone.security_keys ? { security_keys: String(gone.security_keys) } : {}), recovered_at: d.recovered_at } }, now);
       if (gone.voided?.length) await tellEveryOwner(env, tenant_id, { kind: "approval.voided", actor: d.person, hook: "security.approval_voided", detail: { person: d.person, reason: "owner recovery", proposals: gone.voided.join(" ") } }, now);
     }
   }

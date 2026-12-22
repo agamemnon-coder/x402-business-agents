@@ -172,17 +172,19 @@ export async function changeRole(sql: Sql, a: { tenantId: string; userId: string
 }
 
 /** One person in the access review. */
-export interface AccessRow { id: string; person: string; role: Role; created: string; last_sign_in: string | null; passkeys: number; status: "active" | "deactivated" | "invited" | "erased" }
+export interface AccessRow { id: string; person: string; role: Role; created: string; last_sign_in: string | null; passkeys: number; linked_accounts: string[]; status: "active" | "deactivated" | "invited" | "erased" }
 
 /** The company's people as an access review: each person's role, when they were added, last sign-in, passkeys and status. */
 export async function accessReview(sql: Sql, tenantId: string): Promise<AccessRow[]> {
-  const rows = await sql.all<{ id: string; display_name: string; role: Role; created_at: string; erased_at: string | null; deactivated_at: string | null; last_sign_in_at: string | null; passkeys: number }>(
+  const rows = await sql.all<{ id: string; display_name: string; role: Role; created_at: string; erased_at: string | null; deactivated_at: string | null; last_sign_in_at: string | null; passkeys: number; linked: string | null }>(
     `SELECT u.id, u.display_name, u.role, u.created_at, u.erased_at, pa.deactivated_at, pa.last_sign_in_at,
-       (SELECT COUNT(*) FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) AS passkeys
+       (SELECT COUNT(*) FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) AS passkeys,
+       (SELECT GROUP_CONCAT(l.provider, ' ') FROM identity_links l WHERE l.tenant_id = u.tenant_id AND l.user_id = u.id) AS linked
      FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? ORDER BY u.created_at, u.id LIMIT 1000`, [tenantId]);
   return rows.map((r) => ({
-    id: r.id, person: r.erased_at ? "[erased]" : r.display_name, role: r.role, created: r.created_at, last_sign_in: r.last_sign_in_at, passkeys: Number(r.passkeys),
-    status: r.erased_at ? "erased" : r.deactivated_at ? "deactivated" : Number(r.passkeys) === 0 ? "invited" : "active",
+    id: r.id, person: r.erased_at ? "[erased]" : r.display_name, role: r.role, created: r.created_at, last_sign_in: r.last_sign_in_at, passkeys: Number(r.passkeys), linked_accounts: (r.linked ?? "").split(" ").filter(Boolean).sort(),
+    // Someone who accepted with an account reads the books already, with a passkey or not.
+    status: r.erased_at ? "erased" : r.deactivated_at ? "deactivated" : Number(r.passkeys) === 0 && !r.linked ? "invited" : "active",
   }));
 }
 
@@ -193,19 +195,20 @@ const cell = (v: string | number | null): string => {
   return `"${safe.replace(/"/g, '""')}"`;
 };
 
-/** The access review as CSV (person, role, created, last sign-in, passkeys, status), one person a line. */
+/** The access review as CSV (person, role, created, last sign-in, passkeys, status, linked accounts), one person a line. */
 export function accessReviewCsv(rows: AccessRow[]): string {
-  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status"].join(",");
-  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status].map(cell).join(","))].join("\r\n") + "\r\n";
+  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status", "linked_accounts"].join(",");
+  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" ")].map(cell).join(","))].join("\r\n") + "\r\n";
 }
 
-/** The people a GET /v1/users page lists, with their last sign-in, passkeys and whether they are deactivated. */
+/** The people a GET /v1/users page lists, with their last sign-in, passkeys, linked accounts and whether they are deactivated. */
 export async function withAccess(sql: Sql, tenantId: string, items: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
   const ids = items.map((i) => String(i.id));
   if (!ids.length) return items;
   const marks = ids.map(() => "?").join(", ");
   const acc = await sql.all<{ user_id: string; deactivated_at: string | null; last_sign_in_at: string | null }>(`SELECT user_id, deactivated_at, last_sign_in_at FROM people_access WHERE tenant_id = ? AND user_id IN (${marks})`, [tenantId, ...ids]);
   const pks = await sql.all<{ user_id: string; n: number }>(`SELECT user_id, COUNT(*) AS n FROM credentials WHERE tenant_id = ? AND user_id IN (${marks}) GROUP BY user_id`, [tenantId, ...ids]);
+  const links = await sql.all<{ user_id: string; provider: string }>(`SELECT user_id, provider FROM identity_links WHERE tenant_id = ? AND user_id IN (${marks}) ORDER BY provider`, [tenantId, ...ids]);
   const a = new Map(acc.map((r) => [r.user_id, r])), k = new Map(pks.map((r) => [r.user_id, Number(r.n)]));
-  return items.map((i) => ({ ...i, deactivated_at: a.get(String(i.id))?.deactivated_at ?? null, last_sign_in_at: a.get(String(i.id))?.last_sign_in_at ?? null, passkeys: k.get(String(i.id)) ?? 0 }));
+  return items.map((i) => ({ ...i, deactivated_at: a.get(String(i.id))?.deactivated_at ?? null, last_sign_in_at: a.get(String(i.id))?.last_sign_in_at ?? null, passkeys: k.get(String(i.id)) ?? 0, linked_accounts: links.filter((l) => l.user_id === String(i.id)).map((l) => l.provider) }));
 }

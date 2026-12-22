@@ -171,7 +171,8 @@ describe("a payee Sentinel Guard froze (22 Dec)", () => {
   it("by the creditor's name or its account on file, whatever the vendor line says: nothing is initiated", async () => {
     db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('b-1', 'Bergtex Textil GmbH', '3000', ?, 'X', 'EUR', 'SWIFT')").run(ibanSha(IBAN));
     expect(setPayeeFreeze(db, { payee: "bergtex-textil-gmbh", on: true, by: "purser-guard" }, NOW)).toBe(true);
-    for (const [i, over] of [{ vendor: "Nova Handel B.V.", creditor_iban: "DE75512108001245126199" }, { vendor: "Nova Handel B.V.", creditor_name: "Nova Handel B.V." }].entries()) {
+    const overs: Record<string, string>[] = [{ vendor: "Nova Handel B.V.", creditor_iban: "DE75512108001245126199" }, { vendor: "Nova Handel B.V.", creditor_name: "Nova Handel B.V." }];
+    for (const [i, over] of overs.entries()) {
       const id = await approved(db, phone, { ...over, invoice_no: `BTX-2026-4${i}` });
       await expect(initiatePisPayment(db, id, bank, NOW)).rejects.toThrow(/payee frozen by Sentinel Guard/);
       expect(status(id)).toBe("APPROVED");

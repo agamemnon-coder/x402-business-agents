@@ -267,6 +267,8 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const alternative = args.decision === "APPROVED" ? approvedAlternative(db, p) : null;
     if (alternative) throw new Error(`another option, ${alternative}, was already approved`);
     let approver = args.approver;
+    // Whose signature a first of two is: the passkey's, also when the person's security key signed last.
+    let signer = passkey;
     const factor = args.passkey?.factor ?? "passkey";
     // A high-risk payment (src/policy/secondKey.ts, off until the CFO switches a trigger on): the same person signs its
     // exact terms with two different keys, their passkey and a security key. With one of them it keeps waiting. A
@@ -274,13 +276,15 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const highRisk = args.decision === "APPROVED" ? secondKeyReasons(db, p, now) : [];
     if (highRisk.length) {
       if (args.method !== "passkey" || !passkey) throw new Error(`${p.proposal_id} is high-risk (${highRisk.join("; ")}): it needs your Face ID and your security key`);
-      const person = personName(args.approver);
-      const both = recordFactor(db, { proposalId: p.proposal_id, termsSha256: p.terms_sha256, person, credentialId: passkey.credential_id, factor, assertionSha256: passkey.assertion_sha256 }, now);
+      const who = personName(args.approver);
+      const both = recordFactor(db, { proposalId: p.proposal_id, termsSha256: p.terms_sha256, person: who, credentialId: passkey.credential_id, factor, assertionSha256: passkey.assertion_sha256 }, now);
       if (!both) {
-        audit(db, "human", "proposal.factor_signed", p.proposal_id, { terms_sha256: p.terms_sha256, approver: args.approver, person, factor, high_risk: highRisk, of: "1 of 2 keys", passkey }, now);
+        audit(db, "human", "proposal.factor_signed", p.proposal_id, { terms_sha256: p.terms_sha256, approver: args.approver, person: who, factor, high_risk: highRisk, of: "1 of 2 keys", passkey }, now);
         return "PENDING_APPROVAL";
       }
-      approver = `${person} (passkey and security key)`;
+      signer = both;
+      const label = (db.prepare("SELECT label FROM passkeys WHERE credential_id = ?").get(both.credential_id) as { label: string }).label;
+      approver = `${personName(label)} (passkey and security key)`;
     } else if (args.decision === "APPROVED" && factor === "security_key") {
       throw new Error(`${p.proposal_id} is not high-risk: a security key alone never approves; approve with your passkey (Face ID)`);
     }
@@ -304,18 +308,18 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     if (args.decision === "APPROVED" && fourEyes(db, p, undefined, now)) {
       // E1, four eyes: two different people, each with their own passkey, and never the one who proposed it. The
       // first signature is kept and the proposal waits; the second approves. One person's rejection stops it.
-      if (args.method !== "passkey" || !passkey) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
+      if (args.method !== "passkey" || !passkey || !signer) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
       const person = personName(approver);
       if (samePerson(person, p.created_by)) throw new Error(`${person} proposed ${p.proposal_id}, so ${person} cannot approve it (${rule})`);
       const signed = db.prepare("SELECT credential_id, person, approver FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string; person: string; approver: string }[]; // only a first signature over these exact terms counts: one made before the stored terms changed signed other terms (zero-trust matrix, 12 November)
       // Different people on both signals (./samePeople.ts): the same account (Purser Cloud's engine_passkey_people) OR
       // the same name is one person. One person's second key, however it is labelled, is the same person; two accounts
       // under one name are one person too, as the execution guard counts them.
-      const me = { name: person, account: accountOf(db, passkey.credential_id) };
+      const me = { name: person, account: accountOf(db, signer.credential_id) };
       const same = signed.find((x) => sameSigner({ name: x.person, account: accountOf(db, x.credential_id) }, me));
       if (same) throw new Error(`${samePerson(same.person, person) ? person : `${person} (the same account as ${same.person})`} already approved ${p.proposal_id}; a second person must approve it with their own passkey${sodWhy ? ` (${rule})` : ""}`);
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(p.proposal_id, passkey.credential_id, person, approver, p.terms_sha256, passkey.assertion_sha256, now.toISOString());
+        .run(p.proposal_id, signer.credential_id, person, approver, p.terms_sha256, signer.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
         audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { unusual_amount: unusual } : {}) }, now);
         return "PENDING_APPROVAL";

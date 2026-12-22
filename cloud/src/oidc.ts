@@ -21,7 +21,7 @@
 // The flow is the authorization code flow with state and nonce, and PKCE (S256) where the provider documents it (Google,
 // Microsoft; Apple documents no PKCE for its REST flow, so its code is bound by state, nonce and its client secret). The
 // state is good once, for ten minutes, and only in the browser that started it (the hash of a browser secret the console
-// keeps in its tab). The ID token is checked here: RS256 only, the signature against the provider's JWKS (fetched on
+// keeps in its tab). A sign-in's state is sealed and stored nowhere; a link's and an invite's are rows. The ID token is checked here: RS256 only, the signature against the provider's JWKS (fetched on
 // first use and cached, never at module load), the issuer, the audience, the expiry, the issue time and the nonce.
 //
 // How long ago the person signed in to the provider (max_age, auth_time; ASVS V3.6.1): Apple always says. Google says
@@ -42,12 +42,12 @@
 //              in with Apple key (a Worker secret), five minutes long, made for each token request.
 // Off unless the cloud has a client for the provider (OIDC_GOOGLE_*, OIDC_MICROSOFT_*, OIDC_GITHUB_*, OIDC_APPLE_*; cloud/src/worker.ts).
 
-import { fromB64, randomToken, sha256Hex, toB64u } from "./crypto.js";
+import { fromB64, hmacB64u, randomToken, sameString, sha256Hex, toB64u } from "./crypto.js";
 import { egressAllowed } from "./egress.js";
 import { logEvent } from "./log.js";
-import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
 import { isDeactivated } from "./people.js";
+import { ensureSessionsTable } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 export const IDPS = ["google", "microsoft", "github", "apple"] as const;
@@ -165,62 +165,112 @@ export const offered = (env: OidcEnv | undefined): IdpName[] => IDPS.filter((p) 
 const b64uText = (s: string) => toB64u(new TextEncoder().encode(s));
 
 /**
- * Starts a link (a signed-in person, for their own membership) or a sign-in (anyone, for a company). Answers the
- * provider's URL and the browser secret the console keeps in its tab until it finishes.
+ * Starts a link (a signed-in person, for their own membership) or the acceptance of an invite (whoever holds its secret).
+ * Answers the provider's URL and the browser secret the console keeps in its tab until it finishes. Each start is a row
+ * for ten minutes, a few at once per person, so nobody else's starts can use up theirs.
  */
 export async function startOidc(sql: Sql, env: OidcEnv | undefined, a: Start): Promise<Started> {
-  return begin(sql, env, a, true);
+  const { client, idp } = providerFor(env, a.provider);
+  const ms = a.now.getTime();
+  const state = randomToken(32), nonce = randomToken(24), browser = randomToken(32);
+  const verifier = idp.pkce ? randomToken(32) : null;
+  await sql.run("DELETE FROM oidc_states WHERE expires_at < ?", [ms]);
+  const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states WHERE tenant_id = ? AND user_id = ? AND purpose = ?", [a.tenantId, a.userId, a.purpose]))?.n ?? 0;
+  if (open >= OPEN_STARTS) throw new OidcRefused(409, "too many sign-ins are open at once; try again in a few minutes", "busy");
+  await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, enrolment_id, provider, nonce, verifier, browser_sha256, replaces, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [await sha256Hex(state), a.purpose, a.tenantId, a.userId, a.enrolmentId ?? null, a.provider, nonce, verifier, await sha256Hex(browser), a.replaces ? 1 : 0, ms + STATE_TTL_MS]);
+  return started(client, idp, a, { state, nonce, verifier, browser });
 }
 
 type Purpose = "link" | "sign-in" | "invite";
-/** `tenantId` "" (a sign-in only): the company is left out, and the identity's own links say which one. */
-interface Start { provider: IdpName; purpose: Purpose; tenantId: string; userId: string | null; enrolmentId?: string; replaces?: boolean; from?: string | null; origin: string; now: Date }
+interface Start { provider: IdpName; purpose: Exclude<Purpose, "sign-in">; tenantId: string; userId: string; enrolmentId?: string; replaces?: boolean; origin: string; now: Date }
 interface Started { url: string; browser_secret: string; expires_at: string }
-/** Open starts at once: per company, for sign-ins that name none, and from one network (an office shares one). */
-const OPEN_STARTS = 200;
-const OPEN_STARTS_ANY = 2_000;
-export const OPEN_STARTS_FROM = 40;
-
-/** Whose start it is, for that limit: a keyed hash of the network (an IPv6 address by its /64), never the address. */
-export async function startFrom(secret: string, ip: string | null): Promise<string | null> {
-  return ip ? sha256Hex(`purser/oidc-start-from/v1|${secret}|${edgeKey(ip)}`) : null;
-}
+/** A person's own links, or acceptances of their invite, open at once. */
+const OPEN_STARTS = 20;
 
 /**
- * A sign-in start for a company that does not exist, is closed or is the demo (production review, 3 Dec: these answered
- * 404, so the address listed which companies exist): the same answer as startOidc's after the same reads, a provider
- * URL with a fresh state and a browser secret, but the state is stored nowhere, so finishing it fails as an unknown or
- * expired state does. Nothing is created and nothing new can be done with it.
+ * Starts a sign-in, for anyone. Nothing is stored (22 Dec 2026): starts were rows under caps that everyone shared, so a
+ * flood from a few networks stopped every other person's sign-in with an account. The state itself carries what the
+ * finish needs, sealed (sealState), and only a sign-in that finishes writes a row, which says the state is used.
+ *
+ * `tenantId` "": the company is left out, and the identity's own links say which one. NO_SUCH_COMPANY: a name that is no
+ * company, a closed one or the demo (production review, 3 Dec: a 404 here listed which companies exist). It gets the
+ * same answer after the same work, and its state can never finish.
  */
-export async function decoyOidcStart(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; origin: string; now: Date; from?: string | null }): Promise<Started> {
-  return begin(sql, env, { ...a, purpose: "sign-in", tenantId: "", userId: null }, false);
+export async function startSignIn(env: OidcEnv | undefined, a: { provider: IdpName; tenantId: string; secret: string; origin: string; now: Date }): Promise<Started> {
+  const { client, idp } = providerFor(env, a.provider);
+  const browser = randomToken(32);
+  const s = await sealState(a.secret, { provider: a.provider, tenantId: a.tenantId, browser: (await sha256Hex(browser)).slice(0, 32), expiresAt: a.now.getTime() + STATE_TTL_MS });
+  return started(client, idp, a, { state: s.state, nonce: s.nonce, verifier: idp.pkce ? s.verifier : null, browser });
 }
 
-async function begin(sql: Sql, env: OidcEnv | undefined, a: Start, store: boolean): Promise<Started> {
-  const client = clientOf(env, a.provider);
-  const idp = idpOf(a.provider, client);
-  const state = randomToken(32), nonce = randomToken(24), browser = randomToken(32);
-  const verifier = idp.pkce ? randomToken(32) : null;
-  await sql.run("DELETE FROM oidc_states WHERE expires_at < ?", [a.now.getTime()]);
-  // Each address has its own share, counted first, so a few addresses cannot use up the starts of everyone who names no
-  // company (review of 21 Dec 2026). Only a keyed hash of the network, for the ten minutes the start lives.
-  if (a.from && ((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states WHERE from_sha256 = ?", [a.from]))?.n ?? 0) >= OPEN_STARTS_FROM) throw new OidcRefused(409, "too many sign-ins are open from your network at once; try again in a few minutes", "busy");
-  // At most a few open starts per company: an unauthenticated sign-in start must not fill the table.
-  const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
-  if (open >= (a.tenantId ? OPEN_STARTS : OPEN_STARTS_ANY)) throw new OidcRefused(409, "too many sign-ins are open at once; try again in a few minutes", "busy");
-  if (store) await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, enrolment_id, provider, nonce, verifier, browser_sha256, replaces, from_sha256, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [await sha256Hex(state), a.purpose, a.tenantId, a.userId, a.enrolmentId ?? null, a.provider, nonce, verifier, await sha256Hex(browser), a.replaces ? 1 : 0, a.from ?? null, a.now.getTime() + STATE_TTL_MS]);
-  const q = new URLSearchParams({ response_type: "code", client_id: client.clientId, redirect_uri: redirectUriOf(a.origin, a.provider), state });
+/** Of no company: a tenant id is "t_" and more. */
+export const NO_SUCH_COMPANY = "-";
+
+function providerFor(env: OidcEnv | undefined, p: IdpName): { client: IdpClient; idp: ReturnType<typeof idpOf> } {
+  const client = clientOf(env, p);
+  return { client, idp: idpOf(p, client) };
+}
+
+async function started(client: IdpClient, idp: ReturnType<typeof idpOf>, a: { provider: IdpName; origin: string; now: Date }, s: { state: string; nonce: string; verifier: string | null; browser: string }): Promise<Started> {
+  const q = new URLSearchParams({ response_type: "code", client_id: client.clientId, redirect_uri: redirectUriOf(a.origin, a.provider), state: s.state });
   if (idp.scope) q.set("scope", idp.scope);
-  if (!idp.userApi) q.set("nonce", nonce);
-  if (verifier) { q.set("code_challenge", toB64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))); q.set("code_challenge_method", "S256"); }
+  if (!idp.userApi) q.set("nonce", s.nonce);
+  if (s.verifier) { q.set("code_challenge", toB64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.verifier))))); q.set("code_challenge_method", "S256"); }
   if (idp.formPost) q.set("response_mode", "form_post");
   if (!idp.userApi) q.set("max_age", String(MAX_AUTH_AGE_S));
   // Google's own way to ask for auth_time (its Security bundle); left out of the token where the app is not set up for it.
   if (a.provider === "google") q.set("claims", JSON.stringify({ id_token: { auth_time: { essential: true } } }));
   if (a.provider !== "apple") q.set("prompt", "select_account");
   if (a.provider === "github") q.set("allow_signup", "false");
-  return { url: `${idp.authorize}?${q.toString()}`, browser_secret: browser, expires_at: new Date(a.now.getTime() + STATE_TTL_MS).toISOString() };
+  return { url: `${idp.authorize}?${q.toString()}`, browser_secret: s.browser, expires_at: new Date(a.now.getTime() + STATE_TTL_MS).toISOString() };
+}
+
+// --- A sign-in's sealed state -----------------------------------------------------------------------------------------
+
+/** What a sign-in's state says once opened. The nonce and the PKCE verifier are derived from it, so they are not in it. */
+interface SealedStart { provider: IdpName; tenantId: string; /** The first 32 hex characters of the browser secret's SHA-256. */ browser: string; expiresAt: number }
+/** Room for a tenant id: every state is as long as every other, so its length says nothing about the company. */
+const TENANT_ROOM = 66;
+const SEALED_LEN = 12 + 1 + 6 + 16 + 1 + TENANT_ROOM + 16;
+
+async function stateKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", fromB64(await hmacB64u(secret, "purser/oidc-state/v1/key")), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+const derived = async (secret: string, state: string) => ({ nonce: await hmacB64u(secret, `purser/oidc-state/v1/nonce|${state}`), verifier: await hmacB64u(secret, `purser/oidc-state/v1/verifier|${state}`) });
+
+/** AES-256-GCM under a key only this cloud has: the provider and the browser carry the state, and read nothing in it. */
+async function sealState(secret: string, s: SealedStart): Promise<{ state: string; nonce: string; verifier: string }> {
+  const tenant = new TextEncoder().encode(s.tenantId);
+  if (tenant.length > TENANT_ROOM) throw new Error("the tenant id is longer than a sign-in state has room for");
+  const plain = new Uint8Array(1 + 6 + 16 + 1 + TENANT_ROOM);
+  plain[0] = IDPS.indexOf(s.provider);
+  let t = s.expiresAt;
+  for (let i = 6; i >= 1; i--) { plain[i] = t % 256; t = Math.floor(t / 256); }
+  for (let i = 0; i < 16; i++) plain[7 + i] = parseInt(s.browser.slice(2 * i, 2 * i + 2), 16);
+  plain[23] = tenant.length;
+  plain.set(tenant, 24);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await stateKey(secret), plain));
+  const out = new Uint8Array(SEALED_LEN);
+  out.set(iv);
+  out.set(sealed, 12);
+  const state = toB64u(out);
+  return { state, ...(await derived(secret, state)) };
+}
+
+/** What a sealed state says, or null when this cloud did not seal it. */
+async function openState(secret: string, state: string): Promise<(SealedStart & { nonce: string; verifier: string }) | null> {
+  let raw: Uint8Array<ArrayBuffer>, p: Uint8Array;
+  try { raw = fromB64(state); } catch { return null; }
+  if (raw.length !== SEALED_LEN || toB64u(raw) !== state) return null;
+  try { p = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, await stateKey(secret), raw.slice(12))); } catch { return null; }
+  const provider = IDPS[p[0]!];
+  if (!provider) return null;
+  let expiresAt = 0;
+  for (let i = 1; i <= 6; i++) expiresAt = expiresAt * 256 + p[i]!;
+  const browser = [...p.slice(7, 23)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return { provider, expiresAt, browser, tenantId: new TextDecoder().decode(p.slice(24, 24 + p[23]!)), ...(await derived(secret, state)) };
 }
 
 // --- The ID token -----------------------------------------------------------------------------------------------------
@@ -359,20 +409,35 @@ async function githubPerson(env: OidcEnv, accessToken: string): Promise<{ subjec
 
 interface Finished { purpose: Purpose; tenantId: string; userId: string | null; enrolmentId: string | null; replaces: boolean; issuer: string; subject: string; email: string | null; account: string | null }
 
+const START_LOST = () => new OidcRefused(400, "this sign-in was not started in this browser, or it expired; start again", "start_lost");
+
+/** What a state was started for, spent: a sign-in's sealed one (a row says it is used), or a link's or an invite's row. */
+async function spend(sql: Sql, a: { provider: IdpName; state: string; browserSecret: string; secret: string; pkce: boolean; now: Date }): Promise<{ purpose: Purpose; tenant_id: string; user_id: string | null; enrolment_id: string | null; nonce: string; verifier: string | null; replaces: number }> {
+  const hash = await sha256Hex(a.state), browser = await sha256Hex(a.browserSecret), now = a.now.getTime();
+  const s = await openState(a.secret, a.state);
+  if (s) {
+    if (s.expiresAt <= now || s.expiresAt > now + STATE_TTL_MS || s.tenantId === NO_SUCH_COMPANY) throw START_LOST();
+    await sql.run("DELETE FROM oidc_states WHERE expires_at < ?", [now]);
+    // Used once, whatever follows: of two finishes at once, one writes the row.
+    const used = await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, provider, nonce, browser_sha256, expires_at) VALUES (?, 'sign-in', '', ?, '', '', ?) ON CONFLICT(state_sha256) DO NOTHING", [hash, a.provider, s.expiresAt]);
+    if (used.changes !== 1 || s.provider !== a.provider || !sameString(s.browser, browser.slice(0, 32))) throw START_LOST();
+    return { purpose: "sign-in", tenant_id: s.tenantId, user_id: null, enrolment_id: null, nonce: s.nonce, verifier: a.pkce ? s.verifier : null, replaces: 0 };
+  }
+  const st = await sql.first<{ purpose: Purpose; tenant_id: string; user_id: string | null; enrolment_id: string | null; provider: string; nonce: string; verifier: string | null; browser_sha256: string; replaces: number; expires_at: number }>(
+    "SELECT purpose, tenant_id, user_id, enrolment_id, provider, nonce, verifier, browser_sha256, replaces, expires_at FROM oidc_states WHERE state_sha256 = ?", [hash]);
+  const spent = st ? (await sql.run("DELETE FROM oidc_states WHERE state_sha256 = ?", [hash])).changes : 0;
+  if (!st || spent !== 1 || st.provider !== a.provider || st.expires_at < now || st.browser_sha256 !== browser) throw START_LOST();
+  return st;
+}
+
 /**
  * Spends the state (once, whatever follows), checks it is this provider's and this browser's and still fresh, exchanges
  * the code and checks the ID token. Answers what the state was for and the provider's claims.
  */
-async function finish(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; now: Date })
+async function finish(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; secret: string; origin: string; now: Date })
   : Promise<Finished> {
   const client = clientOf(env, a.provider);
-  const hash = await sha256Hex(a.state);
-  const st = await sql.first<{ purpose: Purpose; tenant_id: string; user_id: string | null; enrolment_id: string | null; provider: string; nonce: string; verifier: string | null; browser_sha256: string; replaces: number; expires_at: number }>(
-    "SELECT purpose, tenant_id, user_id, enrolment_id, provider, nonce, verifier, browser_sha256, replaces, expires_at FROM oidc_states WHERE state_sha256 = ?", [hash]);
-  const spent = st ? (await sql.run("DELETE FROM oidc_states WHERE state_sha256 = ?", [hash])).changes : 0;
-  if (!st || spent !== 1 || st.provider !== a.provider || st.expires_at < a.now.getTime() || st.browser_sha256 !== (await sha256Hex(a.browserSecret))) {
-    throw new OidcRefused(400, "this sign-in was not started in this browser, or it expired; start again", "start_lost");
-  }
+  const st = await spend(sql, { ...a, pkce: idpOf(a.provider, client).pkce });
   const token = await tokenFor(env!, a.provider, client, a.code, st.verifier, a.origin, a.now);
   const base = { purpose: st.purpose, tenantId: st.tenant_id, userId: st.user_id, enrolmentId: st.enrolment_id, replaces: st.replaces === 1 };
   if (a.provider === "github") {
@@ -387,22 +452,33 @@ async function finish(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName
 
 const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
 
-/** The identity on this person's membership, replacing the one of the same provider they had; refused when it is another person's. */
-async function linkStatements(db: TenantDb, provider: IdpName, r: Finished, userId: string, iso: string, via: "settings" | "invite"): Promise<Stmt[]> {
+/**
+ * Ends the person's sessions, but `keep` (the one asking): a session does not say which account opened it, so an account
+ * that stops signing in takes every other session along (review of 22 Dec 2026: they read on for up to eight hours).
+ */
+function endOtherSessions(db: TenantDb, userId: string, keep: string | null, iso: string): Stmt {
+  return { sql: "UPDATE sessions SET ended_at = ? WHERE tenant_id = ? AND user_id = ? AND ended_at IS NULL AND id <> ?", params: [iso, db.tenantId, userId, keep ?? ""] };
+}
+
+/** The identity on this person's membership, replacing the one of the same provider they had (whose sessions end); refused when it is another person's. */
+async function linkStatements(db: TenantDb, provider: IdpName, r: Finished, userId: string, iso: string, via: "settings" | "invite", session: string | null): Promise<Stmt[]> {
   const taken = await db.one<{ user_id: string }>("identity_links", { provider, issuer: r.issuer, subject: r.subject });
   if (taken && taken.user_id !== userId) throw new OidcRefused(409, "this account is already linked to another person in this company", "linked_elsewhere");
-  return [db.delete("identity_links", { user_id: userId, provider }),
+  const had = await db.one<{ issuer: string; subject: string }>("identity_links", { user_id: userId, provider });
+  const replaced = had && (had.issuer !== r.issuer || had.subject !== r.subject);
+  return [db.delete("identity_links", { user_id: userId, provider }), ...(replaced ? [endOtherSessions(db, userId, session, iso)] : []),
     db.insert("identity_links", { provider, issuer: r.issuer, subject: r.subject, user_id: userId, email: r.email, account: r.account, linked_at: iso }),
     db.insert("security_events", { id: eventId(), at: iso, kind: "identity.linked", actor: userId, detail_json: JSON.stringify({ provider, via }) })];
 }
 
 /** Finishes a link for the signed-in person who started it: their identity, on their membership, in their company. */
-export async function finishLink(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; tenantId: string; userId: string; now: Date }): Promise<{ provider: IdpName; email: string | null; account: string | null; linked_at: string }> {
+export async function finishLink(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; secret: string; origin: string; tenantId: string; userId: string; session?: string | null; now: Date }): Promise<{ provider: IdpName; email: string | null; account: string | null; linked_at: string }> {
   const r = await finish(sql, env, a);
   if (r.purpose !== "link" || r.tenantId !== a.tenantId || r.userId !== a.userId) throw new OidcRefused(400, "this link was started by someone else, or for another company; start again", "wrong_person");
   const db = new TenantDb(sql, a.tenantId);
   const iso = a.now.toISOString();
-  await db.apply(await linkStatements(db, a.provider, r, a.userId, iso, "settings"));
+  await ensureSessionsTable(sql);
+  await db.apply(await linkStatements(db, a.provider, r, a.userId, iso, "settings", a.session ?? null));
   logEvent("info", "identity.linked", { tenant: a.tenantId, provider: a.provider }, a.now);
   return { provider: a.provider, email: r.email, account: r.account, linked_at: iso };
 }
@@ -457,7 +533,8 @@ async function finishInvite(sql: Sql, provider: IdpName, r: Finished, privacyVer
   // changes and the invite stays good.
   const had = await db.one<{ issuer: string; subject: string }>("identity_links", { user_id: e.user_id, provider });
   if (had && !r.replaces && (had.issuer !== r.issuer || had.subject !== r.subject)) throw new OidcRefused(409, `you already linked another ${provider} account: confirm that this one replaces it, then open your invite again`, "replaces_link");
-  const links = await linkStatements(db, provider, r, e.user_id, iso, "invite");
+  await ensureSessionsTable(sql);
+  const links = await linkStatements(db, provider, r, e.user_id, iso, "invite", null);
   const id = `n${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x"), token = randomToken(32);
   try {
     await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso),
@@ -479,7 +556,7 @@ async function finishInvite(sql: Sql, provider: IdpName, r: Finished, privacyVer
 }
 
 /** Finishes what a visitor without a session started: a sign-in with a linked account, or an invite accepted with one. */
-export async function finishVisitor(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; privacyVersion: string; now: Date }): Promise<{ tenantId: string; userId: string; passkey?: PasskeyNext }> {
+export async function finishVisitor(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; secret: string; origin: string; privacyVersion: string; now: Date }): Promise<{ tenantId: string; userId: string; passkey?: PasskeyNext }> {
   const r = await finish(sql, env, a);
   if (r.purpose === "link") throw new OidcRefused(400, "this was a link, not a sign-in; start again", "wrong_person");
   return r.purpose === "invite" ? finishInvite(sql, a.provider, r, a.privacyVersion, a.now) : finishSignIn(sql, a.provider, r);
@@ -490,10 +567,28 @@ export async function identitiesOf(sql: Sql, env: OidcEnv | undefined, tenantId:
   return { offered: offered(env), linked: rows.map((r) => ({ provider: r.provider, email: r.email, account: r.account, linked_at: r.linked_at })) };
 }
 
-export async function unlink(sql: Sql, tenantId: string, userId: string, provider: IdpName, now: Date): Promise<{ unlinked: boolean }> {
-  const db = new TenantDb(sql, tenantId);
-  if (!(await db.one("identity_links", { user_id: userId, provider }))) return { unlinked: false };
-  await db.apply([db.delete("identity_links", { user_id: userId, provider }),
-    db.insert("security_events", { id: eventId(), at: now.toISOString(), kind: "identity.unlinked", actor: userId, detail_json: JSON.stringify({ provider }) })]);
+/** Takes one's own linked account away: it signs in no more, one's open invites stop, and one's other sessions end (`session`, the one asking, goes on). */
+export async function unlink(sql: Sql, a: Unlink & { session: string | null }): Promise<{ unlinked: boolean }> {
+  return takeAway(sql, a, a.session, {});
+}
+/** An owner takes another person's linked account away: that person's open invites stop and all of their sessions end, whoever holds them. */
+export async function removeIdentity(sql: Sql, a: Unlink): Promise<{ unlinked: boolean }> {
+  return takeAway(sql, a, null, { person: a.userId });
+}
+interface Unlink { tenantId: string; userId: string; provider: IdpName; by: { kind: "key" | "session"; principal: string }; now: Date }
+
+async function takeAway(sql: Sql, a: Unlink, keep: string | null, detail: Record<string, string>): Promise<{ unlinked: boolean }> {
+  const db = new TenantDb(sql, a.tenantId);
+  if (!(await db.one("identity_links", { user_id: a.userId, provider: a.provider }))) return { unlinked: false };
+  const iso = a.now.toISOString();
+  await ensureSessionsTable(sql);
+  await db.apply([db.callerGuard(a.by, iso), db.delete("identity_links", { user_id: a.userId, provider: a.provider }),
+    // A link of theirs that is open at the provider cannot finish afterwards.
+    { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, a.userId] },
+    // Nor can the passkey still be made that an invite accepted with that account goes on to (finishInvite), or any open
+    // invite of theirs: whoever used it first may be the stranger this is about (review of 22 Dec 2026).
+    db.update("enrolments", { user_id: a.userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    endOtherSessions(db, a.userId, keep, iso),
+    db.insert("security_events", { id: eventId(), at: iso, kind: "identity.unlinked", actor: a.by.principal, detail_json: JSON.stringify({ provider: a.provider, ...detail }) })]);
   return { unlinked: true };
 }

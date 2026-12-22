@@ -69,6 +69,41 @@ describe("an insider owner deactivates the CFO", () => {
   });
 });
 
+describe("an owner who also signs in as a CFO they added (finding 4)", () => {
+  it("cannot make their old approval key the CFO's by enrolling it again: refused, and it approves nothing in that session", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const p = await filed();
+    const id = ownerPhone.credentialId;
+    const claimed = await c.req("POST", "/v1/engine/passkey/finish", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey),
+      body: { code: "x", credential: { id, rawId: id, type: "public-key", clientExtensionResults: {}, response: { clientDataJSON: "AA", attestationObject: "AA" } } } });
+    expect(claimed.status, JSON.stringify(claimed.json)).toBe(409);
+    expect(claimed.json.error).toMatch(/not yours/);
+    const engine = await c.req("GET", "/v1/engine", { key: A.session });
+    expect((engine.json as unknown as { passkeys: { credential_id: string; person: string }[] }).passkeys).toMatchObject([{ credential_id: id, person: A.owner }]);
+    const out = await approve(cfo.session, ownerPhone, p);
+    expect(out.status).toBe(403);
+    expect(out.json).toMatchObject({ code: "not_your_key" });
+    expect(await statusOf(p.id)).toBe("PENDING_APPROVAL");
+  });
+
+  it("cannot finish, as the CFO, a registration the owner started", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const s = await c.req("POST", "/v1/engine/passkey/start", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) });
+    // With a CFO in the company an owner may not even start one; a CFO's registration is another CFO's to finish as little.
+    const starter = s.status === 200 ? { session: A.session, passkey: A.ownerPasskey, s } : await (async () => {
+      const dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+      return { ...dana, s: await c.req("POST", "/v1/engine/passkey/start", { key: dana.session, headers: await stepUpHeaders(c, dana.session, dana.passkey) }) };
+    })();
+    expect(starter.s.status, JSON.stringify(starter.s.json)).toBe(200);
+    const body = { code: starter.s.json.code, credential: new FakeAuthenticator("platform").register({ challenge: starter.s.json.challenge as string, origin: ORIGIN, rpId: RP }) };
+    const other = await c.req("POST", "/v1/engine/passkey/finish", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body });
+    expect(other.status, JSON.stringify(other.json)).toBe(409);
+    expect(other.json.error).toMatch(/started by someone else/);
+    expect((await c.req("POST", "/v1/engine/passkey/finish", { key: starter.session, headers: await stepUpHeaders(c, starter.session, starter.passkey), body })).status).toBe(200);
+  });
+});
+
 describe("a role change into the CFO role", () => {
   it("revokes the owner's earlier approval keys: self-promoted to CFO, the old key approves nothing", async () => {
     const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
@@ -213,5 +248,41 @@ describe("the company's last CFO keeps a passkey (DELETE /v1/users/{id}/passkeys
     const db = new TenantDb(c.env.sql, A.id);
     await expect(db.apply([db.delete("credentials", { user_id: cfo.id }), db.cfoRemainsGuard(c.clock.now.toISOString())])).rejects.toBeInstanceOf(WriteConflict);
     expect(await db.count("credentials", { user_id: cfo.id })).toBe(1);
+  });
+});
+
+// Review of 22 Dec 2026: the route asked whether the signed-in person may approve, and the engine whether the key is
+// one of the company's, but nobody asked whether the key is this person's.
+describe("an approval is the signed-in person's, with their own key", () => {
+  it("the owner's pre-CFO key sent in the CFO's session is refused, 403 not_your_key, and nothing is stored; the CFO's own key then pays", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const p = await filed();
+    const borrowed = await approve(cfo.session, ownerPhone, p);
+    expect(borrowed.status, JSON.stringify(borrowed.json)).toBe(403);
+    expect(borrowed.json).toMatchObject({ code: "not_your_key", status: "refused" });
+    expect(await statusOf(p.id)).toBe("PENDING_APPROVAL");
+    const seen = (await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: A.session })).json.proposal as { cosigned_by?: string[] };
+    expect(seen.cosigned_by ?? []).toEqual([]);
+  });
+
+  it("a person removes their own lost security key; nobody else's is listed or removed", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    await enrolApprovalKey({ session: cfo.session, passkey: cfo.passkey });
+    const yubi = new FakeAuthenticator("cross-platform");
+    const up = async (who: typeof cfo) => stepUpHeaders(c, who.session, who.passkey);
+    const s = await c.req("POST", "/v1/engine/security-key/start", { key: cfo.session, headers: await up(cfo) });
+    expect(s.status, JSON.stringify(s.json)).toBe(200);
+    const f = await c.req("POST", "/v1/engine/security-key/finish", { key: cfo.session, headers: await up(cfo), body: { credential: yubi.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
+    expect(f.status, JSON.stringify(f.json)).toBe(200);
+    const mine = async (who: typeof cfo) => ((await c.req("GET", "/v1/engine", { key: who.session })).json.my_security_keys as { credential_id: string }[]);
+    const id = (await mine(cfo))[0]!.credential_id;
+    expect(await mine(dana)).toEqual([]);
+    const path = `/v1/engine/passkeys/${encodeURIComponent(id)}/revoke`;
+    expect((await c.req("POST", path, { key: dana.session, headers: await up(dana) })).status).toBe(404);
+    const gone = await c.req("POST", path, { key: cfo.session, headers: await up(cfo) });
+    expect(gone.json, JSON.stringify(gone.json)).toMatchObject({ revoked: id, kind: "security_key", person: cfo.id });
+    expect(await mine(cfo)).toEqual([]);
+    expect(await c.env.sql.first("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'security_key.removed'", [A.id])).not.toBeNull();
   });
 });

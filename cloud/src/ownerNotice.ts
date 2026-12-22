@@ -20,7 +20,7 @@ import { TenantDb } from "./tenant.js";
 
 export interface OwnerNoticeEnv { sql: Sql; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined }
 
-const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey or key there. A new or recovered approval key approves nothing before its cooling-off ends.";
+const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey, the key or the linked account there. A new or recovered approval key approves nothing before its cooling-off ends.";
 /** What an owner does when a notice surprises them, where it is not NEXT. */
 const NOTICE_NEXT: Record<string, string> = {
   "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
@@ -52,6 +52,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
   "security_key.added": "A security key was added",
+  "security_key.removed": "A security key was removed by its own person",
+  "security_key.stopped": "A security key from before an update was switched off: its person adds it again",
   "security_settings.tightened": "A security setting was tightened",
   "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
   "starter_link.renewed": "Purser made a new start link for your company; the older one stopped",
@@ -98,6 +100,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "pilot.ended": "Your Purser pilot has ended",
   "pilot.closed": "Your Purser pilot is closed and its data will be deleted",
   "identity.linked": "An account was linked to a person's sign-in",
+  "identity.unlinked": "An account linked to a person's sign-in was removed",
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",

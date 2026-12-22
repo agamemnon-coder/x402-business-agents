@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { OIDC_WRITES } from "../cloud/src/auth.js";
-import { forgetJwks, GITHUB_ISSUER, OPEN_STARTS_FROM } from "../cloud/src/oidc.js";
+import { forgetJwks, GITHUB_ISSUER } from "../cloud/src/oidc.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { oidcOf } from "../cloud/src/worker.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -297,8 +297,10 @@ describe("an invite accepted with an account", () => {
   });
 
   it("that would replace an account linked before asks first: on the start, and at the finish, with the invite left good", async () => {
-    const first = await invite(a);
-    expect((await finish("github", await atProvider("github", await start("github", inviteBody(first))))).status).toBe(200);
+    // Somebody with a passkey: a person without one starts over with a new invite (below), and has nothing to replace.
+    const first = await addPerson(c, "company-a", a.session, "accountant");
+    const own = await c.req("POST", "/v1/me/identities/github/start", { key: first.session });
+    expect((await c.req("POST", "/v1/me/identities/github/finish", { key: first.session, body: await atProvider("github", own.json as unknown as Started) })).status).toBe(201);
     const again = await c.req("POST", `/v1/users/${first.id}/enrolment`, { key: a.session });
     const i = { id: first.id, enrolment_id: again.json.enrolment_id as string, token: again.json.token as string };
     const links = () => c.env.sql.all("SELECT subject FROM identity_links WHERE tenant_id = ? AND user_id = ? AND provider = 'github'", [a.id, first.id]);
@@ -387,23 +389,183 @@ describe("the company", () => {
   });
 });
 
-describe("a few addresses cannot take the sign-in of everyone who names no company", () => {
-  const from = (ip: string, path: string, body: unknown = {}) => c.req("POST", path, { headers: { "cf-connecting-ip": ip }, body });
-  it("an account's sign-in: each network has its own share, an IPv6 network as one; the next network still starts", async () => {
-    let ok = 0, refused = 0;
-    for (let n = 0; n < OPEN_STARTS_FROM + 5; n++) {
-      // One /64: a different host each time is still one network. The clock moves so that the per-minute limit is not what refuses.
-      c.clock.now = new Date(c.clock.now.getTime() + 5_000);
-      const r = await from(`2001:db8:1:2::${(n + 1).toString(16)}`, "/v1/auth/oidc/google/start");
-      if (r.status === 200) ok++; else { refused++; expect(r.status).toBe(409); expect(r.json.code).toBe("busy"); }
+describe("an account that must stop signing in", () => {
+  const me = async (session: unknown) => (await c.req("GET", "/v1/me", { key: session as string })).status;
+
+  it("an invite a stranger used first: inviting the person again ends the stranger's session and his account's sign-in", async () => {
+    const i = await invite(a, "accountant", "Fleur");
+    const stranger = await finish("github", await atProvider("github", await start("github", inviteBody(i))));
+    expect(await me(stranger.json.session)).toBe(200);
+    // The owner sees it: an account reads the books, with no passkey yet.
+    const row = ((await c.req("GET", "/v1/users?limit=200", { key: a.session })).json.items as { id: string; linked_accounts: string[] }[]).find((x) => x.id === i.id)!;
+    expect(row.linked_accounts).toEqual(["github"]);
+    const mails: { to: string; subject: string; text: string }[] = [];
+    c.env.alerts = { testMoney: true, email: { name: "stand-in", async send(m) { mails.push(m); return { ok: true, status: 200, retryable: false, providerRef: "em_1" }; } } };
+    await c.env.sql.run("UPDATE users SET email = ? WHERE id = ?", ["owner@example.com", a.owner]);
+    const again = await c.req("POST", `/v1/users/${i.id}/enrolment`, { key: a.session });
+    expect(again.json, JSON.stringify(again.json)).toMatchObject({ accounts_unlinked: ["github"] });
+    // Every owner is told, as when one removes an account by hand; an invite that unlinks nothing tells nobody.
+    expect(mails.filter((m) => m.to === "owner@example.com")).toMatchObject([{ subject: "[Purser] An account linked to a person's sign-in was removed", text: expect.stringContaining("why: a new invite") as string }]);
+    expect(await me(stranger.json.session)).toBe(401);
+    expect(await signIn("github")).toMatchObject({ status: 401, json: { code: "not_linked" } });
+    // Nor can the passkey of the invite he spent still be made.
+    expect((await makePasskey("company-a", stranger.json.passkey as { enrolment_id: string; token: string })).r.status).toBe(401);
+    // The person themselves gets in with the new one.
+    const { r } = await makePasskey("company-a", again.json as unknown as { enrolment_id: string; token: string });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  });
+
+  it.each(["just before the new invite is made", "just before his session is opened"])("the stranger finishes %s: his account is unlinked all the same, and he reads nothing", async (when) => {
+    const i = await invite(a, "accountant", "Fleur");
+    const back = await atProvider("github", await start("github", inviteBody(i)));
+    const again = () => c.req("POST", `/v1/users/${i.id}/enrolment`, { key: a.session });
+    const sql = c.env.sql;
+    const other: { r?: Awaited<ReturnType<typeof finish>> } = {};
+    let first: Awaited<ReturnType<typeof finish>>;
+    // The other request runs right before, or right after, the one write that decides.
+    const beside = (mark: string, run: () => Promise<Awaited<ReturnType<typeof finish>>>, after: boolean) => {
+      c.env.sql = { ...sql, batch: async (stmts) => {
+        const here = stmts.some((s) => s.sql.includes(mark) && s.sql.startsWith("INSERT"));
+        if (here) c.env.sql = sql;
+        if (here && !after) other.r = await run();
+        await sql.batch(stmts);
+        if (here && after) other.r = await run();
+      } };
+    };
+    if (when === "just before the new invite is made") {
+      beside("INTO enrolments", () => finish("github", back), false);
+      first = await again();
+      expect(first.json, JSON.stringify(first.json)).toMatchObject({ accounts_unlinked: ["github"] });
+      expect(other.r!.status, JSON.stringify(other.r!.json)).toBe(200);
+      expect(await me(other.r!.json.session)).toBe(401);
+    } else {
+      beside("INTO identity_links", again, true);
+      first = await finish("github", back);
+      expect(other.r!.json, JSON.stringify(other.r!.json)).toMatchObject({ accounts_unlinked: ["github"] });
+      expect(first).toMatchObject({ status: 401, json: { code: "not_linked" } });
+      expect(first.json.session).toBeUndefined();
+      expect(await c.env.sql.all("SELECT id FROM sessions WHERE tenant_id = ? AND user_id = ? AND ended_at IS NULL", [a.id, i.id])).toEqual([]);
     }
-    expect([ok, refused]).toEqual([OPEN_STARTS_FROM, 5]);
-    expect((await from("192.0.2.7", "/v1/auth/oidc/google/start")).status).toBe(200);
-    // Kept as a keyed hash, never the address.
-    expect(JSON.stringify(await c.env.sql.all("SELECT * FROM oidc_states"))).not.toMatch(/2001:db8|192\.0\.2/);
-    // Ten minutes later the first network starts again.
-    c.clock.now = new Date(c.clock.now.getTime() + 11 * 60_000);
-    expect((await from("2001:db8:1:2::1", "/v1/auth/oidc/google/start")).status).toBe(200);
+    expect(await signIn("github")).toMatchObject({ status: 401, json: { code: "not_linked" } });
+    expect(await c.env.sql.all("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'identity.unlinked'", [a.id]))
+      .toEqual([{ kind: "identity.unlinked", detail_json: JSON.stringify({ person: i.id, providers: ["github"], why: "a new invite" }) }]);
+  });
+
+  it("someone with a passkey keeps their account when an owner invites them for another device", async () => {
+    await linkOwner(a, "google");
+    const again = await c.req("POST", `/v1/users/${a.owner}/enrolment`, { key: a.session });
+    expect(again.status).toBe(201);
+    expect(again.json.accounts_unlinked).toBeUndefined();
+    expect(await c.env.sql.all("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'identity.unlinked'", [a.id])).toEqual([]);
+    expect((await signIn("google")).json.user_id).toBe(a.owner);
+  });
+
+  it("an owner removes another person's account: its sessions end, it signs in no more; nobody else can, and not across companies", async () => {
+    const i = await invite(a, "accountant", "Fleur");
+    const s = await finish("github", await atProvider("github", await start("github", inviteBody(i))));
+    await makePasskey("company-a", s.json.passkey as { enrolment_id: string; token: string });
+    const path = `/v1/users/${i.id}/identities/github`;
+    expect((await c.req("DELETE", path, { key: s.json.session as string })).status).toBe(403);
+    expect((await c.req("DELETE", path, { key: b.session })).status).toBe(404);
+    expect((await c.req("DELETE", path, { key: a.key })).status).toBe(403);
+    expect(await me(s.json.session)).toBe(200);
+    expect((await c.req("DELETE", path, { key: a.session })).json).toEqual({ removed: "github", sessions_ended: i.id });
+    expect(await me(s.json.session)).toBe(401);
+    expect((await signIn("github")).status).toBe(401);
+    expect((await c.req("DELETE", path, { key: a.session })).status).toBe(404);
+    const kinds = (await c.env.sql.all<{ kind: string; actor: string }>("SELECT kind, actor FROM security_events WHERE tenant_id = ? AND kind = 'identity.unlinked'", [a.id]));
+    expect(kinds).toEqual([{ kind: "identity.unlinked", actor: a.owner }]);
+  });
+
+  it.each(["cfo", "owner"])("a %s's invite a stranger accepted: once an owner removes his account, the passkey of that invite is refused too, and an open invite of the person", async (role) => {
+    const i = await invite(a, role, "Cleo"), other = await invite(a, "accountant", "Fleur");
+    const stranger = await finish("github", await atProvider("github", await start("github", inviteBody(i))));
+    const next = stranger.json.passkey as { enrolment_id: string; token: string };
+    expect(next.token, JSON.stringify(stranger.json)).toBeTruthy();
+    // Company B's owner removes nothing here, so the invite goes on holding until company A's owner does.
+    expect((await c.req("DELETE", `/v1/users/${i.id}/identities/github`, { key: b.session })).status).toBe(404);
+    expect(await c.env.sql.all("SELECT id FROM enrolments WHERE tenant_id = ? AND user_id = ? AND used_at IS NULL AND cancelled_at IS NULL", [a.id, i.id])).toEqual([{ id: next.enrolment_id }]);
+    expect((await c.req("DELETE", `/v1/users/${i.id}/identities/github`, { key: a.session })).json).toEqual({ removed: "github", sessions_ended: i.id });
+    const { r, passkey } = await makePasskey("company-a", next);
+    expect(r.status, JSON.stringify(r.json)).toBe(401);
+    expect(r.json.session).toBeUndefined();
+    expect(await c.env.sql.all("SELECT credential_id FROM credentials WHERE tenant_id = ? AND user_id = ?", [a.id, i.id])).toEqual([]);
+    await expect(signInWithPasskey(c, "company-a", passkey)).rejects.toThrow();
+    // Only this person's: a colleague's invite still works, and so does the new one the owner makes for them.
+    expect((await makePasskey("company-a", other)).r.status).toBe(201);
+    const again = await c.req("POST", `/v1/users/${i.id}/enrolment`, { key: a.session });
+    expect((await makePasskey("company-a", again.json as unknown as { enrolment_id: string; token: string })).r.status).toBe(201);
+  });
+
+  it("someone who unlinks an account a stranger linked with their invite for another device stops that invite's passkey as well", async () => {
+    const e = await c.req("POST", `/v1/users/${a.owner}/enrolment`, { key: a.session });
+    const stranger = await finish("github", await atProvider("github", await start("github", inviteBody(e.json as unknown as { enrolment_id: string; token: string }))));
+    expect(stranger.json.passkey, JSON.stringify(stranger.json)).toBeTruthy();
+    expect((await c.req("DELETE", "/v1/me/identities/github", { key: a.session })).json).toEqual({ unlinked: true });
+    expect((await makePasskey("company-a", stranger.json.passkey as { enrolment_id: string; token: string })).r.status).toBe(401);
+    expect(await c.env.sql.all("SELECT credential_id FROM credentials WHERE tenant_id = ? AND user_id = ?", [a.id, a.owner])).toEqual([{ credential_id: a.ownerPasskey.credential_id }]);
+  });
+
+  it("unlinking one's own account ends the sessions it opened, and leaves the one asking", async () => {
+    await linkOwner(a, "google");
+    const thief = (await signIn("google")).json.session, elsewhere = await signInWithPasskey(c, "company-b", b.ownerPasskey);
+    expect(await me(thief)).toBe(200);
+    expect((await c.req("DELETE", "/v1/me/identities/google", { key: a.session })).json).toEqual({ unlinked: true });
+    expect(await me(thief)).toBe(401);
+    expect(await me(a.session)).toBe(200);
+    expect(await me(elsewhere)).toBe(200);
+  });
+
+  it("another account of the same provider in its place ends them too; linking the same one again does not", async () => {
+    await linkOwner(a, "google");
+    const old = (await signIn("google")).json.session;
+    await linkOwner(a, "google");
+    expect(await me(old)).toBe(200);
+    await linkOwner(a, "google", "g-222");
+    expect(await me(old)).toBe(401);
+    expect(await me(a.session)).toBe(200);
+  });
+});
+
+describe("a few addresses cannot take the sign-in of everyone else", () => {
+  const from = (ip: string, path: string, body: unknown = {}) => c.req("POST", path, { headers: { "cf-connecting-ip": ip }, body });
+  const rows = async () => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states"))!.n;
+  it("an account's sign-in: a flood of starts from many networks fills no table, and the next person, an invite and a link all start", async () => {
+    // 210 for one company and 210 that name none, 30 a network: past what one company's starts were capped at.
+    for (let n = 0; n < 420; n++) {
+      if (n % 30 === 0) c.clock.now = new Date(c.clock.now.getTime() + 1_000);
+      const r = await from(`2001:db8:${Math.floor(n / 30).toString(16)}::1`, "/v1/auth/oidc/google/start", n % 2 ? {} : { tenant: "company-a" });
+      expect(r.status, `start ${n}`).toBe(200);
+    }
+    expect(await rows()).toBe(0);
+    const i = await invite(a);
+    expect((await from("192.0.2.7", "/v1/auth/oidc/google/start", { tenant: "company-a" })).status).toBe(200);
+    expect((await from("192.0.2.7", "/v1/auth/oidc/google/start", inviteBody(i))).status).toBe(200);
+    expect((await linkOwner(a, "google")).status).toBe(201);
+    expect((await signIn("google")).json.user_id).toBe(a.owner);
+  });
+
+  it("one person's own starts are bounded, and only theirs", async () => {
+    const i = await invite(a), other = await invite(a, "viewer", "Noor");
+    const codes: number[] = [];
+    for (let n = 0; n < 25; n++) codes.push((await c.req("POST", "/v1/auth/oidc/google/start", { body: inviteBody(i) })).status);
+    expect([codes.filter((x) => x === 200).length, codes.at(-1)]).toEqual([20, 409]);
+    expect((await c.req("POST", "/v1/auth/oidc/google/start", { body: inviteBody(other) })).status).toBe(200);
+    expect((await linkOwner(a, "github")).status).toBe(201);
+  });
+
+  it("a sealed state says nothing to who carries it, is as long for a name that is no company, and one bit changed is lost", async () => {
+    await linkOwner(a, "google");
+    const stateOf = (x: Started) => new URL(x.url).searchParams.get("state")!;
+    const s = await start("google", { tenant: "company-a" }), none = await start("google", { tenant: "nobody-here" });
+    expect(stateOf(s)).toHaveLength(stateOf(none).length);
+    expect(Buffer.from(stateOf(s), "base64url").toString("latin1")).not.toContain(a.id);
+    const back = await atProvider("google", s);
+    const bytes = Buffer.from(back.state, "base64url");
+    bytes[bytes.length - 20]! ^= 1;
+    expect((await finish("google", { ...back, state: bytes.toString("base64url") })).json.code).toBe("start_lost");
+    expect((await finish("google", back)).status).toBe(200);
+    expect((await finish("google", back)).json.code).toBe("start_lost");
   });
 
   it("a passkey's sign-in: its challenge fills no table, and one address meets its own limit, not everyone's", async () => {

@@ -205,7 +205,7 @@ describe("the relying party a passkey is made for", () => {
     const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     for (const rp of [undefined, { rpId: "evil.example", origin: "https://evil.example" }]) {
-      expect(await api.securityKeyStart({ label: "Max", rp })).toEqual({ ok: false, reason: "add your passkey (Face ID) first: a security key is your second key" });
+      expect(await api.securityKeyStart({ label: "Max", person: "u_max", rp })).toEqual({ ok: false, reason: "add your passkey (Face ID) first: a security key is your second key" });
     }
     expect(w.storage.sql.exec("SELECT COUNT(*) AS n FROM security_key_windows").toArray()[0]).toEqual({ n: 0 });
   });

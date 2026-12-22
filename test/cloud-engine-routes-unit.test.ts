@@ -198,8 +198,11 @@ describe("the approval passkey", () => {
   it("start: a key is refused; a person whose row is gone is refused; the relying party and the person otherwise", async () => {
     await expect(run({ method: "POST", path: "/v1/engine/passkey/start", caller: key(), engine: {} })).rejects.toThrow(/a key cannot/);
     await expect(run({ method: "POST", path: "/v1/engine/passkey/start", rows: { users: [] }, engine: {} })).rejects.toThrow(/no longer valid/);
-    const s = await run({ method: "POST", path: "/v1/engine/passkey/start", engine: { passkeyStart: async () => ({ challenge: "ch", code: "c1", exclude: [] }) } as unknown as Partial<EngineApi> });
-    expect(s.json).toEqual({ challenge: "ch", code: "c1", rp: { id: "cloud.test", name: "Purser" }, user: { id: "u_cfo", name: "Carla CFO", displayName: "Carla CFO" }, exclude: [] });
+    const asked: unknown[][] = [];
+    const s = await run({ method: "POST", path: "/v1/engine/passkey/start", engine: { passkeyStart: async (...a: unknown[]) => { asked.push(a); return { challenge: "ch", code: "c1", exclude: [], user_id: "uh" }; } } as unknown as Partial<EngineApi> });
+    expect(s.json).toEqual({ challenge: "ch", code: "c1", rp: { id: "cloud.test", name: "Purser" }, user: { id: "uh", name: "Carla CFO", displayName: "Carla CFO" }, exclude: [] });
+    // Whose registration it is goes with it: only they finish it.
+    expect(asked).toEqual([[{ rpId: "cloud.test", origin: "https://cloud.test" }, undefined, { person: "u_cfo" }]]);
   });
 
   it("finish: endorsement required is a 409 with the challenge; a refused endorsement a 403 told to the owners; any other refusal a 409", async () => {

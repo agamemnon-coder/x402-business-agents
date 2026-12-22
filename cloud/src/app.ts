@@ -105,7 +105,7 @@ import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatch
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
-import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startFrom, startOidc, decoyOidcStart, unlink, type IdpName, type OidcEnv } from "./oidc.js";
+import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, NO_SUCH_COMPANY, removeIdentity, startOidc, startSignIn, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
@@ -670,7 +670,7 @@ async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{
   if (!c.env.engine) return { revoked: 0, voided: [] };
   try {
     const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id, { why: "deactivation" });
-    if (gone.revoked) await tellOwners(c, "approval_key.removed", { person: id, reason, revoked: String(gone.revoked) });
+    if (gone.revoked || gone.security_keys) await tellOwners(c, "approval_key.removed", { person: id, reason, revoked: String(gone.revoked), security_keys: gone.security_keys ? String(gone.security_keys) : null });
     if (gone.voided?.length) await tellOwners(c, "approval.voided", { person: id, reason, proposals: gone.voided.join(" ") });
     return { revoked: gone.revoked, voided: gone.voided ?? [] };
   } catch (e) {
@@ -1408,7 +1408,7 @@ export const ROUTES: Route[] = [
     const recoveredAt = c.now.toISOString();
     try {
       const gone = await c.env.engine(t.id).forgetPasskey(r.user_id, { why: "recovery", enrolledBefore: recoveredAt });
-      await tellEveryOwner(c.env, t.id, { kind: "approval_key.removed", actor: r.user_id, hook: "security.approval_key_removed", detail: { person: r.user_id, reason: "owner recovery", revoked: String(gone.revoked), recovered_at: recoveredAt } }, c.now);
+      await tellEveryOwner(c.env, t.id, { kind: "approval_key.removed", actor: r.user_id, hook: "security.approval_key_removed", detail: { person: r.user_id, reason: "owner recovery", revoked: String(gone.revoked), ...(gone.security_keys ? { security_keys: String(gone.security_keys) } : {}), recovered_at: recoveredAt } }, c.now);
       if (gone.voided?.length) await tellEveryOwner(c.env, t.id, { kind: "approval.voided", actor: r.user_id, hook: "security.approval_voided", detail: { person: r.user_id, reason: "owner recovery", proposals: gone.voided.join(" ") } }, c.now);
       return json(201, { ...r, approval_keys_revoked: gone.revoked });
     } catch (e) {
@@ -1428,7 +1428,7 @@ export const ROUTES: Route[] = [
     json(200, { providers: idpsOffered(c.env.oidc), read_only: true, note: "Signing in with Google, Microsoft, GitHub or Apple reads only. Settings and approving money need your passkey." }) },
   { method: "POST", path: "/v1/auth/oidc/{provider}/start", summary: "Start signing in with a linked account: { tenant }, or {} to let the account say which company. Or accept an invite with an account: { invite: { enrolment_id, token }, privacy_notice, replace }, which links it to the person the invite is for. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes.", need: "public", run: async (c) => {
     const b = await body(c, z.union([z.object({ tenant: SLUG.optional() }).strict(), z.object({ invite: z.object({ enrolment_id: z.string().max(80), token: z.string().min(40).max(80) }).strict(), privacy_notice: z.string().max(40).optional(), replace: z.literal(true).optional() }).strict()]), 1_000);
-    const start = { provider: idpOf(c), origin: c.env.origin, now: c.now, from: await startFrom(c.env.sessionSecret, c.req.headers.get("cf-connecting-ip")) };
+    const start = { provider: idpOf(c), origin: c.env.origin, now: c.now };
     if ("invite" in b) {
       if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the invite`);
       const i = await openInvite(c.env.sql, { enrolmentId: b.invite.enrolment_id, token: b.invite.token, now: c.now });
@@ -1438,12 +1438,12 @@ export const ROUTES: Route[] = [
       if (!b.replace && (await new TenantDb(c.env.sql, i.tenantId).one("identity_links", { user_id: i.userId, provider: start.provider }))) return json(409, { error: `you already linked a ${start.provider} account; accepting with one again replaces it, and the old one stops signing you in. Confirm with replace: true`, code: "replaces_link" });
       return json(200, await startOidc(c.env.sql, c.env.oidc, { ...start, purpose: "invite", replaces: b.replace === true, tenantId: i.tenantId, userId: i.userId, enrolmentId: b.invite.enrolment_id }));
     }
-    if (b.tenant === undefined) return json(200, await startOidc(c.env.sql, c.env.oidc, { ...start, purpose: "sign-in", tenantId: "", userId: null }));
+    if (b.tenant === undefined) return json(200, await startSignIn(c.env.oidc, { ...start, secret: c.env.sessionSecret, tenantId: "" }));
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    // No such company, a closed one or the demo: the same answer as a company's, a state stored nowhere (./oidc.ts
-    // decoyOidcStart), so its finish fails as an expired one does. Not hidden: a flood past a company's cap (its 409).
-    if (!t || t.closed_at || isDemoTenant(t.id)) return json(200, await decoyOidcStart(c.env.sql, c.env.oidc, start));
-    return json(200, await startOidc(c.env.sql, c.env.oidc, { ...start, purpose: "sign-in", tenantId: t.id, userId: null }));
+    // No such company, a closed one or the demo: the same answer as a company's, a state that can never finish
+    // (./oidc.ts NO_SUCH_COMPANY).
+    const tenantId = !t || t.closed_at || isDemoTenant(t.id) ? NO_SUCH_COMPANY : t.id;
+    return json(200, await startSignIn(c.env.oidc, { ...start, secret: c.env.sessionSecret, tenantId }));
   } },
   { method: "GET", path: "/v1/auth/oidc/{provider}/callback", summary: "Where Google, Microsoft or GitHub sends the browser back: forwards the code and state to the console (in the address's fragment, which no server sees), where the page that started it finishes. Stores nothing.", need: "public", run: async (c) =>
     oidcBack(c, idpOf(c), c.url.searchParams) },
@@ -1454,10 +1454,15 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/auth/oidc/{provider}/finish", summary: "Finish signing in with a linked account, or accepting an invite with one: { code, state, browser_secret }. Answers a read-only session (read_only: true) for the person the account is linked to; after an invite also passkey: a one-time enrolment for the person's own passkey (POST /v1/auth/enrol). 401 not_linked when it is linked to no one; 409 choose_company, with the person's own companies, when it is linked in several and the start named none. Each refusal carries a code.", need: "public", run: async (c) => {
     const b = await body(c, OidcFinish, 4_000);
-    const r = await finishVisitor(c.env.sql, c.env.oidc, { provider: idpOf(c), code: b.code, state: b.state, browserSecret: b.browser_secret, origin: c.env.origin, privacyVersion: PRIVACY_NOTICE.version, now: c.now });
+    const r = await finishVisitor(c.env.sql, c.env.oidc, { provider: idpOf(c), code: b.code, state: b.state, browserSecret: b.browser_secret, secret: c.env.sessionSecret, origin: c.env.origin, privacyVersion: PRIVACY_NOTICE.version, now: c.now });
     c.audit.tenant = r.tenantId;
     c.audit.actor = r.userId;
     const s = await oidcSession(c.env.sql, c.env.sessionSecret, r.tenantId, r.userId, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
+    // Asked again now that the session exists: an account an owner took away, or a new invite, in between opens nothing.
+    if (!(await new TenantDb(c.env.sql, r.tenantId).count("identity_links", { user_id: r.userId, provider: idpOf(c) }))) {
+      await endSession(c.env.sql, r.tenantId, r.userId, s.session_id, c.now);
+      throw new OidcRefused(401, "this account was unlinked meanwhile: sign in with your passkey, or ask an owner for a new invite", "not_linked");
+    }
     if (r.passkey) await tellEveryOwner(c.env, r.tenantId, { kind: "identity.linked", actor: r.userId, hook: "security.identity_linked", detail: { person: r.userId, provider: idpOf(c), with: "an invite" }, event: false, person: r.userId }, c.now);
     const slug = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [r.tenantId]);
     return json(200, { session: s.token, role: s.role, user_id: s.user_id, tenant: slug?.slug ?? null, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000, read_only: true, ...(r.passkey ? { passkey: r.passkey } : {}) });
@@ -1476,16 +1481,16 @@ export const ROUTES: Route[] = [
     personOnly(c);
     if (c.caller!.via) throw new AuthError(403, "link an account while signed in with your passkey");
     const b = await body(c, OidcFinish, 4_000);
-    const linked = await finishLink(c.env.sql, c.env.oidc, { provider: idpOf(c), code: b.code, state: b.state, browserSecret: b.browser_secret, origin: c.env.origin, tenantId: c.caller!.tenantId, userId: c.caller!.user!, now: c.now });
+    const linked = await finishLink(c.env.sql, c.env.oidc, { provider: idpOf(c), code: b.code, state: b.state, browserSecret: b.browser_secret, secret: c.env.sessionSecret, origin: c.env.origin, tenantId: c.caller!.tenantId, userId: c.caller!.user!, session: c.caller!.sessionId ?? null, now: c.now });
     // A new way to sign in is told as a passkey is: every owner, and the person themselves (ASVS V2.5.5).
     await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "identity.linked", actor: c.caller!.user!, hook: "security.identity_linked", detail: { person: c.caller!.user!, provider: linked.provider }, event: false, person: c.caller!.user! }, c.now);
     return json(201, linked);
   } },
-  { method: "DELETE", path: "/v1/me/identities/{provider}", summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more.", need: "read", run: async (c) => {
+  { method: "DELETE", path: "/v1/me/identities/{provider}", summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more, your other sessions end (the one asking goes on), and your open invites stop.", need: "read", run: async (c) => {
     personOnly(c);
     const p = c.params[0]!;
     if (!isIdp(p)) return notFound("such provider");
-    return json(200, await unlink(c.env.sql, c.caller!.tenantId, c.caller!.user!, p, c.now));
+    return json(200, await unlink(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user!, provider: p, by: c.caller!, session: c.caller!.sessionId ?? null, now: c.now }));
   } },
 
   { method: "POST", path: "/v1/auth/step-up/start", summary: "Start a fresh passkey check for sensitive settings (a signed-in person only): a one-time challenge for five minutes.", need: "read", run: async (c) => {
@@ -1954,11 +1959,11 @@ export const ROUTES: Route[] = [
       t.update("enrolments", { created_by: { in: [c.params[0]!, ...children] }, used_at: null, cancelled_at: null }, { cancelled_at: iso })]);
     return json(200, { id: c.params[0], revoked: true, also_revoked: children });
   } },
-  { method: "GET", path: "/v1/users", summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count) and deactivated_at (null: active); paginated (limit, cursor).", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/users", summary: "The company's people and their roles, each with their last sign-in, their passkeys (a count), their linked accounts (linked_accounts: the providers) and deactivated_at (null: active); paginated (limit, cursor).", need: "admin", run: async (c) => {
     const page = await paged<Record<string, unknown>>(db(c), "users", "id", {}, c.url.searchParams, (r) => r);
     return json(200, { ...page, items: await withAccess(c.env.sql, c.caller!.tenantId, page.items as Record<string, unknown>[]) });
   } },
-  { method: "GET", path: "/v1/access-review.csv", summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys and their status (active, invited, deactivated, erased).", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/access-review.csv", summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys, their linked accounts and their status (active, invited, deactivated, erased).", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "exports the access review");
     const rows = await accessReview(c.env.sql, c.caller!.tenantId);
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
@@ -2050,8 +2055,10 @@ export const ROUTES: Route[] = [
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
-  { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG. A person without a passkey starts over: accounts linked with an earlier invite stop signing in and their sessions end (accounts_unlinked names them).", need: "admin", run: async (c) => {
     const e = await startEnrolment(db(c), c.caller!, c.params[0]!, c.now);
+    // The security event is written with the unlinking itself (./auth.ts); the person and every owner hear of it too.
+    if (e.accounts_unlinked) await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "identity.unlinked", actor: c.caller!.principal, hook: "security.identity_unlinked", detail: { person: c.params[0]!, provider: e.accounts_unlinked.join(" "), why: "a new invite" }, event: false, person: c.params[0]! }, c.now);
     // The link names no company or person (red team round 5): the page asks the server what the secret is for. Only the
     // language it opens in: the person's own, else the company's (the page can still switch).
     const lang = (await db(c).one<{ language: string | null }>("users", { id: c.params[0]! }))?.language ?? (await c.env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.language;
@@ -2092,6 +2099,14 @@ export const ROUTES: Route[] = [
     }
     return json(200, { removed: c.params[1], sessions_ended: c.params[0] });
   } },
+  { method: "DELETE", path: "/v1/users/{id}/identities/{provider}", summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, all of the person's sessions end, and their open invites stop, the passkey an accepted invite still had to make included: invite them again if they need one. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "removes a person's linked account");
+    const [id, p] = [c.params[0]!, c.params[1]!];
+    if (!isIdp(p)) return notFound("such provider");
+    if (!(await removeIdentity(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, provider: p, by: c.caller!, now: c.now })).unlinked) return notFound("linked account");
+    await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "identity.unlinked", actor: c.caller!.principal, hook: "security.identity_unlinked", detail: { person: id, provider: p }, event: false, person: id }, c.now);
+    return json(200, { removed: p, sessions_ended: id });
+  } },
   { method: "POST", path: "/v1/users", summary: "Add a person (owner, cfo, accountant, viewer); they then enrol a passkey with an enrolment an owner starts.", need: "admin", run: async (c) => {
     const b = await body(c, UserBody);
     const id = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -2119,7 +2134,7 @@ export const ROUTES: Route[] = [
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
-        if (gone.revoked) await tellOwners(c, "approval_key.removed", { person: id, reason: "erased", revoked: String(gone.revoked) });
+        if (gone.revoked || gone.security_keys) await tellOwners(c, "approval_key.removed", { person: id, reason: "erased", revoked: String(gone.revoked), security_keys: gone.security_keys ? String(gone.security_keys) : null });
         // What they signed that had not run went back for a new signature by someone still at the company.
         if (gone.voided?.length) await tellOwners(c, "approval.voided", { person: id, reason: "erased", proposals: gone.voided.join(" ") });
       } catch (e) {

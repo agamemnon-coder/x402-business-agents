@@ -219,9 +219,9 @@ describe("signing in with a linked account", () => {
   });
 
   it("ASVS V3.6.1: asks every provider for a sign-in no older than MAX_AUTH_AGE_S (max_age)", async () => {
-    const { MAX_AUTH_AGE_S, startOidc } = await import("../cloud/src/oidc.js");
+    const { MAX_AUTH_AGE_S, startSignIn } = await import("../cloud/src/oidc.js");
     for (const provider of ["google", "microsoft", "apple"] as const) {
-      const r = await startOidc(c.env.sql, c.env.oidc, { provider, purpose: "sign-in", tenantId: "t", userId: null, origin: "https://cloud.example", now: new Date() });
+      const r = await startSignIn(c.env.oidc, { provider, tenantId: "t_company", secret: "a test secret", origin: "https://cloud.example", now: new Date() });
       expect(new URL(r.url).searchParams.get("max_age"), provider).toBe(String(MAX_AUTH_AGE_S));
     }
   });
@@ -274,8 +274,9 @@ describe("a sign-in start for a company that does not exist", () => {
     const ku = new URL(known.json.url as string), uu = new URL(unknown.json.url as string);
     expect(uu.origin + uu.pathname).toBe(ku.origin + ku.pathname);
     expect([...uu.searchParams.keys()].sort()).toEqual([...ku.searchParams.keys()].sort());
-    // Only the real company's start was kept.
-    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states", []))!.n).toBe(before + 1);
+    // Neither is kept (22 Dec 2026): the state is sealed, as long for both.
+    expect(uu.searchParams.get("state")).toHaveLength(ku.searchParams.get("state")!.length);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states", []))!.n).toBe(before);
     const code = idp.issue("google", unknown.json.url as string, claimsFor("google", "sub-nobody"));
     const fin = await c.req("POST", "/v1/auth/oidc/google/finish", { body: { code, state: uu.searchParams.get("state"), browser_secret: unknown.json.browser_secret } });
     expect(fin.status).toBe(400);
