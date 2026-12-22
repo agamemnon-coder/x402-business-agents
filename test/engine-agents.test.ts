@@ -165,6 +165,22 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     }
   });
 
+  // 22 Dec 2026: the freeze reached no payment the agents pay alone (cloud/src/guard.ts freezePayee).
+  it("a payee Sentinel Guard froze is never paid alone: the payment waits, unsigned by code, and nothing reaches the bank", async () => {
+    const s = standInClaude();
+    const { db, host: h } = host(access({ client: s.client }).access, { aloneLimit: { ...TRY_ALONE_LIMIT } });
+    await h.seed();
+    const small = SAMPLE_SOURCES.find((x) => x.key === ALONE_SAMPLE)!;
+    const up = await h.upload({ bytes: await samplePdf(small), filename: small.filename });
+    expect(await h.guardFreeze({ payee: "bergtex-textil-gmbh", on: true, by: "purser-guard" })).toEqual({ ok: true });
+    expect(await h.guardFreeze({ payee: "Bergtex Textil GmbH", on: true, by: "purser-guard" })).toEqual({ ok: false, reason: "not a payee's key" });
+    const p = await h.propose(up.invoice!.id) as { ok: true; proposal: { id: string; status: string; payee_frozen?: true }; alone?: unknown };
+    expect(p).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL", payee_frozen: true }, alone_declined: { by: "guard", why: expect.stringMatching(/payee frozen by Sentinel Guard/) } });
+    expect(p).not.toHaveProperty("alone");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE proposal_id = ?").get(p.proposal.id)).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+
   // Owner, 16 Nov: with a limit to pay alone (a /try test company's, EUR 500.00), the agents pay a small invoice on their
   // own: the Checker decides pay, the Payer proposes it, code approves the exact terms within the limit and the payment
   // runs on the simulated bank and is booked; no passkey. Above the limit, the CFO still signs.

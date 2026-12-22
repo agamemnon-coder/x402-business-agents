@@ -140,6 +140,14 @@ components:
         challenge:
           type: string
           description: "What the CFO's passkey signs over the terms"
+        payees:
+          type: array
+          items:
+            type: string
+          description: "Every payee name in the terms, as written there and on file; a batch's lines included"
+        payee_frozen:
+          type: boolean
+          description: "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise"
         facts:
           type: array
           items:

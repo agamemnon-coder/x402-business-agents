@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
           "release": null
         },
         {
@@ -275,7 +275,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
           "release": null
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
           "release": null
         },
         {
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "9a512edbf520c6e72cf2979e9484dc3635471c03",
+          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
           "release": null
         },
         {
@@ -865,6 +865,67 @@
         {
           "file": "src/payouts/statementRecon.ts",
           "last_commit": "fb545926d3135cd16c11b6be0e0d0b01256af35c",
+          "release": null
+        }
+      ],
+      "shipped": false
+    },
+    {
+      "invariant": "A payee Sentinel Guard froze is not signed for and gets no money.",
+      "enforced": [
+        {
+          "fn": "frozenPayee",
+          "file": "src/policy/guardHold.ts"
+        },
+        {
+          "fn": "guardHoldRefusal",
+          "file": "src/policy/guardHold.ts"
+        },
+        {
+          "fn": "beginExecution",
+          "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "approveWithinLimit",
+          "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "fileReadRefusal",
+          "file": "src/payouts/ownBank.ts"
+        },
+        {
+          "fn": "reserveSpend",
+          "file": "src/policy/holds.ts"
+        }
+      ],
+      "tests": [
+        "test/guard-freeze-payee.test.ts",
+        "test/submit-seal.test.ts",
+        "test/engine-agents.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "src/payouts/ownBank.ts",
+          "last_commit": "a399f7fbdd999c3d7f097670f156b01ad7501c0b",
+          "release": null
+        },
+        {
+          "file": "src/policy/approvals.ts",
+          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "release": null
+        },
+        {
+          "file": "src/policy/guardHold.ts",
+          "last_commit": "4ad2b25dd16ba72fef3c2a9a79d277ef1d88a610",
+          "release": "v1.8.0"
+        },
+        {
+          "file": "src/policy/holds.ts",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
           "release": null
         }
       ],

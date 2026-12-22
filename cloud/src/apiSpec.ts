@@ -38,6 +38,8 @@ export const API_SCHEMAS: Record<string, Schema> = {
       status: { type: "string", description: "PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED" },
       terms_sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
       challenge: { type: "string", description: "What the CFO's passkey signs over the terms" },
+      payees: { type: "array", items: S, description: "Every payee name in the terms, as written there and on file; a batch's lines included" },
+      payee_frozen: { type: "boolean", description: "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise" },
       facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 }, description: "[label, value] pairs a person reads" },
       warnings: { type: "array", items: S },
       other_language: {

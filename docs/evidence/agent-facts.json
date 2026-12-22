@@ -112,7 +112,7 @@
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
+      "record_sha256": "e666adf5c85abbb32af5e0128f70e3269394222801d5c74660250f6d49c6b5f8"
     },
     {
       "id": "awards",
@@ -133,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
+      "record_sha256": "e666adf5c85abbb32af5e0128f70e3269394222801d5c74660250f6d49c6b5f8"
     }
   ],
-  "bundle_sha256": "fc9bcb2325335144a4656cfa0a99a3cef487eeac87f03c8e265cb785a2a0216e"
+  "bundle_sha256": "0ed56ccdea8fe484d7c834cd7900608fe3e6c7cd267d476e6f1e2c00e2ac5238"
 }

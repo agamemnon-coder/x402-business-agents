@@ -39,6 +39,7 @@ import { authorize } from "../policy/principals.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
@@ -251,7 +252,8 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
   // The submit seal first (src/policy/submitSeal.ts, 21 Dec): the terms about to be sent, the ledger's proposal and
   // approval, and the signed payee on file, checked again independently of the execution guard.
   const sealed = submitSealRefusal(db, t, sha);
-  const held = sealed ?? holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
+  // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -582,7 +584,7 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       const late = now().getTime() >= expires ? `the approved terms expired at ${t.expires_at} during the wait` : null;
       // The submit seal too (src/policy/submitSeal.ts): the terms, the approval and the signed payee, again before the resend.
       const sealed = submitSealRefusal(db, t, sha);
-      const held = late ?? sealed ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
+      const held = late ?? sealed ?? holdReason(db, t, now()) ?? guardHoldRefusal(db, t.proposal_id, t) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
       if (held) {
         audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha, ...(sealed && held === sealed ? { code: SUBMIT_SEAL, proposal_id: t.proposal_id } : {}) });
         throw err;

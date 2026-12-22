@@ -14,6 +14,7 @@ import { SUBMIT_SEAL, submitSealRefusal, type SealedTerms } from "../src/policy/
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
+import { guardKeys, payeeKey } from "../src/policy/guardHold.js";
 
 const text = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
 const FAST = { delaysMs: [], sleep: async () => {} };
@@ -70,6 +71,16 @@ describe("the submit seal at the create", () => {
     expect(await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST))).toMatch(/^submit_seal: the signed payee .* is no longer the active account on file \(REPLACED\)/);
     expect(w.awx.transfers).toEqual([]);
     expect(sealRows(w.db)).toMatchObject([{ code: SUBMIT_SEAL }]);
+  });
+
+  it("refuses when Sentinel Guard froze the payee, or held the payment, while the payout was under way", async () => {
+    for (const what of ["freeze", "hold"]) {
+      const w = await approved(), payee = payeeKey((w.terms as unknown as { beneficiary_name: string }).beneficiary_name)!;
+      w.awx.midFlight = () => { w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', '')").run(what === "hold" ? guardKeys.hold(w.id) : guardKeys.freeze(payee)); };
+      expect(await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST))).toMatch(/(payee frozen|held) by Sentinel Guard/);
+      expect(w.awx.transfers).toEqual([]);
+      expect(sealRows(w.db)).toHaveLength(1);
+    }
   });
 
   it("refuses when the payee's account was swapped in place mid-flow (same id, other IBAN)", async () => {

@@ -193,7 +193,7 @@ describe("the limit's alert in Purser Cloud goes out once per window", () => {
   it("alarm_pause|limited|<window_ends>: two limited alarms in one window page once; a new window pages again", async () => {
     c.clock.now = new Date();
     let windowEnds = "2026-12-11T09:00:00.000Z";
-    const engine = () => ({ alarmPause: async () => ({ ok: true as const, outcome: "limited" as const, pause_id: null, until: windowEnds }), guardHold: async () => ({ ok: true as const, cooldown_until: null }), status: async () => ({}) as never });
+    const engine = () => ({ alarmPause: async () => ({ ok: true as const, outcome: "limited" as const, pause_id: null, until: windowEnds }), guardHold: async () => ({ ok: true as const, cooldown_until: null }), guardFreeze: async () => ({ ok: true as const }), status: async () => ({}) as never });
     const port = cloudPort({ sql: c.env.sql, engine: engine as never, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: 0 }, () => c.clock.now);
     const f = (id: string): GuardFinding => ({ id, kind: "pq-verify-disagreement", tenant: A.id, severity: "critical", at: c.clock.now.toISOString(), subject: {}, count: 1, evidence: ["audit:1"], summary: "s", synthetic: false });
     const plan = { kind: "emergency_stop" as const, tenant: A.id, finding: "f", why: "w" };

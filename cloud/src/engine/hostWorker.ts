@@ -48,6 +48,7 @@ import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
+import { reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
@@ -275,6 +276,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
   // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
   const keptStops = await reapplyKeptStops({ db, sql, tenantId });
+  // And so does every payee Sentinel Guard froze (./freezesKept.ts).
+  await reapplyKeptFreezes({ db, sql, tenantId });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -324,6 +327,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
+    guardFreeze: async (a) => host.guardFreeze(a),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),

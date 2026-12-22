@@ -434,6 +434,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
       return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
     }
+    // Sentinel Guard (src/policy/guardHold.ts): a held payment, or one to a payee it froze, is never approved by code.
+    const guarded = guardHoldRefusal(db, p.proposal_id, terms);
+    if (guarded) return no(`${p.proposal_id}: ${guarded}`, "guard");
     // Sanctions screening (src/compliance/sanctions/gate.ts): a payee close to a listed name, or a stale list where the
     // CFO policy holds every payment then (sanctions.stale_hold "all"), is never paid alone: a person decides.
     const sanctioned = sanctionsWithinLimitHold(db, p, now);
@@ -499,7 +502,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions" | "guard" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own

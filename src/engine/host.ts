@@ -106,7 +106,8 @@ import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
-import { guardKeys, isGuardKey } from "../policy/guardHold.js";
+import { frozenPayee, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
+import { payeeNamesOf } from "../policy/payeeNames.js";
 import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
 import type { PasskeyProof } from "../guard/undo.js";
@@ -281,6 +282,10 @@ export interface ProposalView {
   read_by_ai?: true;
   /** Once a person signed it: what the payment's note shows (src/policy/signedNote.ts). Absent when code approved it, or nobody yet. */
   signed_note?: SignedNote;
+  /** Every payee name in these terms, as written there and on file, a batch's lines included; empty when they pay nobody. */
+  payees: string[];
+  /** Sentinel Guard froze a payee of these terms, by its name or its account (src/policy/guardHold.ts): it is not signed or paid until an owner undoes that. */
+  payee_frozen?: true;
   /** What the phone's approval page shows of the terms, in the company's language. */
   facts: [string, string][];
   /** What the phone's approval page warns about (a payee that is not the supplier, an amount that is not on the invoice). */
@@ -1175,7 +1180,7 @@ export class EngineHost {
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
     const said = { facts, warnings: [...warnings, ...held, ...strays(other === "en" ? "nl" : "en")] }, saidOther = { facts: inOther.facts, warnings: [...inOther.warnings, ...held, ...strays(other)] };
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenPayee(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.status === "PENDING_APPROVAL" && practiceNowIfSigned(this.deps.db, p.proposal_id, this.now()) ? { practice_now: true as const } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
@@ -1424,6 +1429,19 @@ export class EngineHost {
       // Lifted: an approved payment is due when its window ends, or now when it has (the alarm asks every check again).
       const until = !a.on && p?.status === "APPROVED" ? (cancelWindowOf(db, a.proposal_id)?.not_before ?? now.toISOString()) : null;
       return { ok: true as const, cooldown_until: until };
+    });
+  }
+
+  /**
+   * Sentinel Guard's freeze of one payee (`payee`: its key), inside this company's engine as its hold is: on, no payment
+   * to it begins, whatever route or agent asks (beginExecution, src/policy/guardHold.ts frozenPayee). Off only by an
+   * owner's undo. A payment it refused stays approved: a person tries it again, with every check asked again.
+   */
+  guardFreeze(a: { payee: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (payeeKey(a.payee) !== a.payee) return { ok: false as const, reason: "not a payee's key" };
+      if (setPayeeFreeze(this.deps.db, a, this.now())) await this.tell();
+      return { ok: true as const };
     });
   }
 

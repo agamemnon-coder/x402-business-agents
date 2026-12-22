@@ -29,6 +29,7 @@
 import { audit, type Actor } from "../../audit/log.js";
 import type { DB } from "../../db/open.js";
 import { aloneLimitInForce } from "../../policy/aloneLimit.js";
+import { payeeNamesOf } from "../../policy/payeeNames.js";
 import { policyValue } from "../../policy/rules.js";
 import { SANCTIONS_MAX_AGE_DEFAULT, SANCTIONS_MAX_AGE_KEY, SANCTIONS_STALE_HOLD_DEFAULT, SANCTIONS_STALE_HOLD_KEY, SANCTIONS_THRESHOLD_DEFAULT, SANCTIONS_THRESHOLD_KEY } from "./rule.js";
 import { hitWords, listedAddress, listState, screenName, type Hit, type ListState, type NameScreening } from "./screen.js";
@@ -59,25 +60,6 @@ export function sanctionsSettings(db: DB): SanctionsSettings {
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim().slice(0, 300) : null);
-
-/** The payee names a payment's terms carry (and a batch's lines), with the beneficiary's account holder name on file. */
-export function payeeNamesOf(db: DB, terms: unknown, depth = 0): string[] {
-  if (!terms || typeof terms !== "object" || Array.isArray(terms) || depth > 2) return [];
-  const t = terms as Record<string, unknown>;
-  if (t.kind === "policy_change") return [];
-  const creditor = (t.creditor && typeof t.creditor === "object" ? t.creditor : {}) as Record<string, unknown>;
-  const names = [t.vendor, t.beneficiary_name, t.payee, t.merchant, t.supplier_name, creditor.name].map(str).filter((n): n is string => n !== null && !/^0x[0-9a-fA-F]{40}$/.test(n));
-  const beneficiary = str(t.beneficiary_id) ?? str(creditor.beneficiary_id);
-  if (beneficiary) {
-    try {
-      const row = db.prepare("SELECT name FROM beneficiaries WHERE beneficiary_id = ?").get(beneficiary) as { name: string | null } | undefined;
-      const n = str(row?.name);
-      if (n) names.push(n);
-    } catch { /* a ledger without beneficiaries: the terms' own names */ }
-  }
-  if (Array.isArray(t.lines)) for (const l of t.lines) names.push(...payeeNamesOf(db, (l as { terms?: unknown })?.terms, depth + 1));
-  return [...new Set(names)];
-}
 
 /** The EVM addresses a payment names as its payee (an Alta payment's to/payee/pay_to). */
 function payeeAddressesOf(terms: unknown): string[] {
