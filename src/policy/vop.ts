@@ -183,8 +183,8 @@ function beneficiaryOf(db: DB, kind: string, t: Record<string, unknown>): { who:
  * It is no answer: it never counts as the bank's "not possible" (which the CFO may allow), so it holds whatever
  * payee.vop_not_possible says and the bank is asked again next time.
  */
-// The reason counts only on a not possible: a no match with an odd reason is a no match (eighth review, item 1).
-const NOT_ASKED = "(provider = 'stand-in' OR (result = 'not_possible' AND COALESCE(reason, '') IN ('BANK_NOT_ASKED', 'EXTERNAL_SERVICE_UNAVAILABLE')))";
+// The reason never counts on a no match: that stays a no match (eighth review, item 1). On any other row it is no answer.
+const NOT_ASKED = "(provider = 'stand-in' OR (result <> 'no_match' AND COALESCE(reason, '') IN ('BANK_NOT_ASKED', 'EXTERNAL_SERVICE_UNAVAILABLE')))";
 
 /** The latest answer of the payee's bank on record for this name and account (a row where it was not asked is none), or undefined. */
 function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
