@@ -50,7 +50,7 @@ describe("Claude in the United States (finding 2)", () => {
     expect(faqs().find((f) => f.id === "data")!.a).toContain("Claude (Anthropic, United States) reads the invoices of a pilot and the trial, unless the company switches it off.");
     expect(DUTCH_SUMMARY.join(" ")).toContain("Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet");
     expect(flat(read("docs/compliance/dpia-purser-cloud.md"))).toContain("Claude reads the invoices of a pilot and the trial unless the company switches it off");
-    expect(saying(/Claude[^.|]{0,80}only when switched on|Claude is off for a company unless|read by Claude only if the visitor chose it|yours only if switched on/)).toEqual([]);
+    expect(saying(/Claude[^.|]{0,80}only when switched on|Claude is off for a company unless|read by Claude only if the visitor chose it|yours only if switched on|only when the company switches Claude on/)).toEqual([]);
     expect(privacy).not.toMatch(/opt-in/i);
   });
 });
