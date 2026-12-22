@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { timeline } from "../src/ap/detail.js";
 import { READ_AGAIN_MS } from "../src/ap/notRead.js";
-import { payApInvoice, rejectApInvoice } from "../src/ap/pay.js";
+import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import { PDF_READS_AT_ONCE, PdfNotRead, pdfText, usePdfReader } from "../src/ap/pdfText.js";
 import { publicInvoice } from "../src/ap/public.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
@@ -410,6 +410,89 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     works();
     await c.host.releaseCopyMatch({ invoice_id: genuine.id, other_id: other.id, person: "Mila Bakker", note: "called both suppliers on the numbers on file" });
     expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+  });
+
+  it("the same supplier's lookalike number was found beside a copy from another supplier while its PDF could not be read: held for both, never payable before a full check (joined review, finding 29)", async () => {
+    for (const [lookalike, no] of [["BTX-2026-021", "BTX-2026-21"], ["BTX-2026-2I", "BTX-2026-21"], ["BTX/2026/21", "BTX-2026-21"]] as const) {
+      const c = await company();
+      noPlace();
+      const early = await c.upload(await pdfOf(EN.replaceAll(no, lookalike)));
+      works();
+      c.after(60_000);
+      const inv = await c.upload(await pdfOf(EN));
+      expect(inv.status).toBe("ready");
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, early.id), lookalike).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "possible_duplicate", of: inv.id })]) });
+      expect(apInvoice(c.db, inv.id)!.status).toBe("ready");
+      // The copy's own PDF is read; the invoice it copies is not got to when it is checked again.
+      let reads = 0;
+      usePdfReader(async (...a) => { if (reads++ === 0) return readPdfInline(...a); throw new PdfNotRead("other PDFs were being read for 30 s", false); });
+      const copy = await c.upload(await pdfOf(CLONE));
+      expect(copy.status).toBe("needs_review");
+      const both = expect.arrayContaining([expect.objectContaining({ code: "possible_duplicate", of: early.id }), expect.objectContaining({ of: copy.id, other_supplier: true })]);
+      expect(apInvoice(c.db, inv.id), lookalike).toMatchObject({ status: "needs_review", findings: both });
+      expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      // Its PDF opens again: still held until it is checked in full, and that check finds both too.
+      works();
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, inv.id), lookalike).toMatchObject({ status: "needs_review", findings: both });
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      // One of the two rejected leaves the other: it is not payable on half an answer.
+      await rejectApInvoice(c.db, copy.id, "a copy under another name", {}, c.clock.now, { person: "a person", stepUp: () => {} });
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      expect(c.n("SELECT COUNT(*) AS n FROM proposals")).toBe(0);
+    }
+  }, 120_000);
+
+  it("the ledger paid it meanwhile, outside the inbox, and its PDF cannot be read when it is checked again: held, never paid twice (joined review, finding 29)", async () => {
+    const c = await company();
+    works();
+    const inv = await c.upload(await pdfOf(EN));
+    expect(inv.status).toBe("ready");
+    c.db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES ('BTX-2026-21 · Bergtex Textil GmbH', 'Bergtex Textil GmbH', '1850.00', 'EUR', '2026-12-10', 'h', 'COBADEFFXXX', 'd', 'PAID')").run();
+    c.db.prepare("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES ('tr-x', 'rq-x', 'BTX-2026-21 · Bergtex Textil GmbH', '1850.00', 'EUR', 'LOCAL', '0.00', 'PAID', 'h', ?)").run(T0.toISOString());
+    noPlace();
+    await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, [inv.id]);
+    expect(apInvoice(c.db, inv.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", level: "block" })]) });
+    expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+    works();
+    await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+  });
+
+  it("given back as a possible copy after its payment expired or failed, the other rejected while its PDF is not got to: it says why, is checked again by itself, and only then is ready (joined review, finding 49)", async () => {
+    for (const how of ["EXPIRED", "FAILED"] as const) {
+      const c = await company();
+      works();
+      const inv = await c.upload(await pdfOf(EN));
+      const filed = await payApInvoice(c.db, c.bank, inv.id, c.clock.now);
+      if (filed.kind !== "proposed") throw new Error(filed.reason);
+      c.after(60_000);
+      const copy = await c.upload(await pdfOf(CLONE));
+      expect(openCloneHolds(c.db, inv.id)).toHaveLength(1);
+      if (how === "FAILED") c.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(filed.proposal.proposal_id);
+      else c.after(3 * 24 * 3_600_000);
+      await syncPayments(c.db, { now: () => c.clock.now });
+      const why = expect.objectContaining({ code: "possible_duplicate", level: "review", of: copy.id, other_supplier: true, detail: expect.stringContaining("the same invoice number BTX-2026-21 and the same total EUR 1850.00") });
+      expect(apInvoice(c.db, inv.id), how).toMatchObject({ status: "needs_review", proposal_id: null, findings: expect.arrayContaining([why]) });
+      noPlace();
+      await rejectApInvoice(c.db, copy.id, "a copy under another name", {}, c.clock.now, { person: "a person", stepUp: () => {} });
+      expect(openCloneHolds(c.db, inv.id)).toEqual([]);
+      expect(apInvoice(c.db, inv.id)!.status).toBe("needs_review");
+      expect(c.host.readAgainAt(), how).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+      works();
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, inv.id)!.status, how).toBe("ready");
+      expect(c.host.readAgainAt()).toBeNull();
+      // Paid only as a new payment, which the CFO signs again.
+      const again = await payApInvoice(c.db, c.bank, inv.id, c.clock.now);
+      expect(again.kind === "proposed" && again.proposal.proposal_id !== filed.proposal.proposal_id).toBe(true);
+    }
   });
 
   it("refused still: a copy of an invoice a person rejected for itself, whatever the copy was held for", async () => {

@@ -324,9 +324,11 @@ before or after this one, not rejected and not itself refused as a copy, dated w
 to a person (`possible_duplicate`, level review, `other_supplier`, naming the other). The fraudster's copy may arrive
 first, so when a new invoice matches, the inbox ([inbox.ts](../../src/ap/inbox.ts) `ingestDocument`) checks the other
 one again (audited `ap.clone_matched`): a ready or held one is held too, also when its own PDF cannot be read at that
-moment (`recheckUnread`, on what was read before). A check that could not read the document only ever holds: no hold ends
-on it, also not when the other invoice is rejected or the pair released. Purser Cloud then checks the held invoice again by
-itself, in full, after 2 minutes, 10 minutes and an hour (`checkHeldAgain`, audited `ap.check_again`); after that a
+moment (`recheckUnread`, on what was read before; the same supplier's own number, written the same or differently, holds
+it there too). An invoice held for its own supplier's number written differently is still compared with other
+suppliers' invoices, and both matches are named. A check that could not read the document only ever holds: no hold ends
+on it, also not when the other invoice is rejected or the pair released. Purser Cloud then checks the held invoice again
+by itself, in full, after 2 minutes, 10 minutes and an hour (`checkHeldAgain`, audited `ap.check_again`); after that a
 person does. It is a number match, so
 `clearPossibleDuplicate` never clears it as a twin. Two suppliers' own numbering (the same number, another total) is
 not held.
@@ -347,8 +349,8 @@ and is not yet synced back (third review F6). Every match is held, not only the 
 - a payment being planned when the match arrives stops: `payApInvoice` reads the invoice again right before code
   decides, in the same synchronous step as the link to the proposal, and closes the proposal when the invoice changed
   or is held (third review F4);
-- a payment that expires or fails goes back to a person (needs review), not to ready, and is not filed again while the
-  hold stands (`preparePayment`);
+- a payment that expires or fails goes back to a person (needs review), not to ready, with the match as its reason, and
+  is not filed again while the hold stands (`preparePayment`);
 - a payment that runs or failed sends nothing new: the executors ask for the hold right before every create at the bank
   (`invoiceRefusal` in [letGo.ts](../../src/policy/letGo.ts)). One that failed after its send got no answer may be at
   the bank, so "try again" still looks it up by its request id and adopts exactly that payout (audited

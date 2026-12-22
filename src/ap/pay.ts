@@ -27,7 +27,7 @@ import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { halt } from "../policy/rules.js";
 import { invoiceCase } from "./checks.js";
-import { codeRequires, limitRule } from "./checkerCore.js";
+import { cloneFinding, codeRequires, limitRule } from "./checkerCore.js";
 import { CHECKER_DECISION } from "./checkerAgent.js";
 import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
@@ -381,7 +381,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       changed.push(next);
     } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
-      const held = openCloneHolds(db, inv.id)[0];
+      const holds = openCloneHolds(db, inv.id), held = holds[0];
       const [was, pid] = [p.status, inv.proposal_id!];
       // A conversion whose answer was lost still holds its money (src/policy/payoutLock.ts): only this payment's own
       // re-run looks it up, so it is not closed and the invoice is not offered again before its time is over.
@@ -390,8 +390,12 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         // Finding 18 (22 Dec): given back, the failed payment is closed with it. Its signature would else stay good for
         // "try again" until it expired, whatever a person decided about the invoice since. Paying it is a new signature.
         if (was === "FAILED") closeAsStale(db, pid, { error: `${inv.id} was given back after this payment failed: paying it is a new proposal and a new signature` }, {}, now);
+        // Each match goes with it as a finding (22 Dec, finding 49): a person reads why it is held, and a check that has to
+        // wait for its PDF has a finding to be kept on (./notRead.ts keepCheckAgain), so it is never held for good.
+        const mine = apInvoice(db, inv.id)?.findings ?? inv.findings;
+        const matches = holds.filter((h) => !mine.some((f) => f.other_supplier && f.of === h.other_invoice_id)).map((h) => apInvoice(db, h.other_invoice_id)).filter((x): x is ApInvoiceRow => !!x);
         return held
-          ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, reason: `${pid} ${was.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
+          ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...mine, ...matches.map((x) => cloneFinding({ id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no }, inv))], reason: `${pid} ${was.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
           : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${pid} ${was.toLowerCase()}; it can be filed again` }, now);
       }).immediate());
       clearStaleNote(db, inv.id);

@@ -409,6 +409,10 @@ function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FI
     : { code, level: "review", detail: `${detail}; a person reads it before anything is paid` };
 }
 
+/** The finding that another supplier's invoice carries this one's number and total; also what an invoice given back while held for it says (src/ap/pay.ts syncPayments). */
+export const cloneFinding = (other: { id: string; vendor: string; invoiceNo: string }, mine: { currency: string; total: string }): Finding =>
+  ({ code: "possible_duplicate", level: "review", of: other.id, other_supplier: true, detail: `${other.id} from another supplier, ${other.vendor}, carries the same invoice number ${other.invoiceNo} and the same total ${mine.currency} ${mine.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
+
 /** The checks, with what they worked out on the way (the tools show it). */
 function examine(c: InvoiceCase): Examined {
   const { reading: r, text } = c.invoice;
@@ -503,16 +507,16 @@ function examine(c: InvoiceCase): Examined {
     // copy may come first, so the genuine invoice is not the only one held (the inbox checks the other again when a
     // later one matches it: src/ap/inbox.ts). A number match, so it is never cleared as a twin (clearPossibleDuplicate):
     // a person rejects it or pays it by hand. It only holds.
-    if (!f.some((x) => x.code === "duplicate" || x.code === "possible_duplicate") && MONEY.test(r.total)) {
+    // Looked for beside the same supplier's number written differently too (joined review of 22 Dec, finding 29): the one
+    // must not hide the other, or the invoice this one matches is not held.
+    if (!f.some((x) => x.code === "duplicate") && MONEY.test(r.total)) {
       const asked = toCents(r.total);
       // Every match, not only the first (third review F6): each one is named, and each filed one is held by the inbox.
       const clones = others
         .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x) && !c.clearedTwins.includes(x.id))
         .filter((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
           && Math.abs(day(x.issueDate || x.receivedAt) - day(r.issue_date || c.today)) <= win.twinDays * DAY_MS);
-      for (const clone of clones) {
-        f.push({ code: "possible_duplicate", level: "review", of: clone.id, other_supplier: true, detail: `${clone.id} from another supplier, ${clone.vendor}, carries the same invoice number ${clone.invoiceNo} and the same total ${r.currency} ${r.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
-      }
+      for (const clone of clones) f.push(cloneFinding(clone, r));
     }
     // A copy of an invoice a person rejected goes back to a person, citing that rejection (red team round 4: resent with
     // one line more, it came back ready to pay as if never rejected).

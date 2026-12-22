@@ -80,6 +80,13 @@ describe("an invoice another supplier sent with the same number and total", () =
     expect(held(caseOf([other(), other({ id: "AP-0003", vendor: "Faber Stoffe GmbH", accountKey: "DE75512108001245126199" })])).map((x) => x.of)).toEqual(["AP-0001", "AP-0003"]);
   });
 
+  it("is named beside the same supplier's own number written differently, which holds it too: one never hides the other (joined review of 22 Dec, finding 29)", () => {
+    const own = other({ id: "AP-0003", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-021", accountKey: BERGTEX_IBAN });
+    expect(held(caseOf([other(), own])).map((x) => [x.of, x.other_supplier === true])).toEqual([["AP-0003", false], ["AP-0001", true]]);
+    // The supplier's own second copy stays blocked as before: it is never paid, and the first one is the one compared.
+    expect(codeFindings(caseOf([other(), other({ id: "AP-0003", vendor: "Bergtex Textil GmbH", accountKey: BERGTEX_IBAN })])).map((x) => x.code)).toEqual(["duplicate"]);
+  });
+
   it("is held when the other arrived after it too: the fraudster's copy may come first, and then the genuine one is not the only one held", () => {
     expect(held(caseOf([other({ receivedAt: "2026-11-05T09:00:00.000Z" })]))).toMatchObject([{ of: "AP-0001", other_supplier: true }]);
   });

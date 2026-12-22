@@ -614,15 +614,17 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
 }
 
 /**
- * An invoice checked again while its document cannot be read now (a busy isolate, a PDF that does not open). The match
- * with another supplier's invoice needs only what was read before and what is on file, so it is looked for all the same
- * (joined review of 22 Dec, finding 29: the first of two copies stayed ready to pay). It only ever holds: what was found
- * before stays, also a match that is gone, because a check that found it did not look further (the same supplier's own
- * second copy is not looked for beside it). Held, it is checked again in full once its document can be read
+ * An invoice checked again while its document cannot be read now (a busy isolate, a PDF that does not open). A match by
+ * number, with another supplier's invoice or the same supplier's, and one already in the ledger, need only what was read
+ * before and what is on file, so they are looked for all the same (joined review of 22 Dec, finding 29: the first of two
+ * copies stayed ready to pay). A match by total only (twin_of) needs the months it prints: that waits. It only ever
+ * holds: what was found before stays, also a match that is gone, because a check that found it did not look further (a
+ * match by total is not looked for beside it). Held, it is checked again in full once its document can be read
  * (checkHeldAgain); `byAlarm`: this is that check, and its next time is set already.
  */
 async function recheckUnread(db: DB, inv: ApInvoiceRow, now: Date, o: { wasRead: boolean; byAlarm: boolean }): Promise<ApInvoiceRow> {
-  const found = codeFindings(invoiceCase(db, inv.reading, "", { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) })).filter((x) => x.other_supplier && !inv.findings.some((y) => y.other_supplier && y.of === x.of));
+  const found = codeFindings(invoiceCase(db, inv.reading, "", { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) }))
+    .filter((x) => (x.code === "duplicate" || (x.code === "possible_duplicate" && !!x.of)) && !inv.findings.some((y) => y.code === x.code && y.of === x.of));
   let next = inv;
   if (found.length) {
     const findings = [...inv.findings, ...found];
