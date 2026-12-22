@@ -216,6 +216,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `MAIL_ROUTE_TOKEN` | A Cloudflare API token that may only edit the Email Routing rules of the purseragent.com zone (cloud/src/mailRoute.ts): a new company's address `<slug>@in.purseragent.com` is routed to the Worker when it is made; it only lists rules and adds one, never changes or deletes one | Worker secret (purser-cloud) | maintainer | 1 year; at once on suspicion |
 | `OPERATOR_NTFY_TOKEN` | Its bearer token (ntfy access token), when the topic needs one | Worker secret (purser-cloud) | maintainer | 1 year; at once on suspicion |
 | `PILOT_SEAL_KEY` | Seals the pilot desk's sample invoices and optional fields at rest, and everything of a company or a person on the Growth desk (`growth_leads`, `growth_drafts`, `growth_sent`, `growth_blocked`; worker/src/growthDesk.ts) (AES-256-GCM, a key per row by HKDF; worker/src/pilotSeal.ts), while it is set; at least 32 characters, else nothing is sealed and /inbox says so, and the Growth desk stores no company at all | Worker secret (kit11) | maintainer | 1 year, with a previous key (Rotation); at once on suspicion |
+| `GITHUB_READ_TOKEN` | Optional, since 22 December: a fine-grained GitHub token that reads public repositories only, so Watch (src/company/watchReads.ts) can ask which scheduled checks failed without being turned away; sent to api.github.com only | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `PILOT_SEAL_KEY_PREVIOUS` | The seal key before a rotation: opens what it sealed until the hourly job has sealed it again under `PILOT_SEAL_KEY`; set only while rotating | Worker secret (kit11) | maintainer | deleted once every count in `sealing.under_previous_key` is 0: `files`, `fields` and `growth` |
 | `PILOT_TICKET_KEY` | Since 21 December: HMAC key of the short-lived ticket with which a visitor signed in on the site starts the pilot in 5 minutes on purser-try (`src/business/pilotTicket.ts`): kit11 signs it, purser-try checks it, so both hold the same value; at least 32 characters, else no pilot starts | Worker secret (kit11 and purser-try) | maintainer | 1 year; at once on suspicion, on both Workers together |
 | `PILOT_INBOX_KEY` | The owner's key to /inbox (worker/src/pilotDesk.ts): reads the pilot requests and sets their status; at least 32 characters, else it opens nothing | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
@@ -342,3 +343,13 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_NOTARY_GENESIS` | Not a secret: the SHA-256 of the first version of the company's notary policy (src/notary/policyChain.ts), the anchor the execution guard verifies the policy's chain of versions from; held outside the ledger so a writer of the database cannot replace the policy | runner environment (in Purser Cloud a Worker secret, not wired yet); a copy with the notary key backup | company owner | for the life of the policy chain; a new genesis is a new chain |
 | `NOTARY_KEYS` | Each approval notary's own hybrid key pair (Ed25519 PKCS#8 PEM and a 32-byte ML-DSA-65 seed; docs/security/approval-notary.md), made on the notary's machine at first start from its OS CSPRNG, never derived from a Purser key; public halves pinned in the company's notary policy | the notary's data folder: NTFS ACL (only its service account and Administrators) on Windows, 0600 files of its own user on Linux; backed up as `npm run key-split` shares; N3's only as shares | the owner | until the notary is replaced: a new key pair is a new notary in a CFO-signed policy change |
 | `PASSKEYS` | People's passkeys: the private key on their device, the public key in `credentials` | the person's authenticator | the person | until removed or lost |
+
+## When each was last set
+
+One row per secret of the inventory, with the day its present value was set; never the value, nor a part of it. The
+company desk ([company-desk.md](../growth/company-desk.md)) counts each key's crypto-period from this day and says 30 days
+ahead that it is time. Change the date with every rotation.
+
+| Name | Set on |
+|---|---|
+| *none yet* | |

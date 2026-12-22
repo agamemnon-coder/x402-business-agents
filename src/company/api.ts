@@ -1,0 +1,68 @@
+// The company desk behind /inbox (22 Dec 2026, the owner: "make agents to run our business"): what its agents hand to the
+// start page, and the one path it is served on. An agent hands over items and nothing else: a warning, or a draft, for
+// the owner to act on. No item, action or answer here sends, posts, pays, approves, deletes, changes a setting or merges.
+import { z } from "zod";
+
+export const COMPANY_PATH = "/api/company";
+
+/** The owner's two languages; each word on the desk is written in both. */
+export interface Words { en: string; nl: string }
+
+/** The order of Today, most urgent first (./today.ts); an item's group is set by the code that makes it, never by a model. */
+export const GROUPS = ["legal", "security", "person", "other"] as const;
+export type Group = (typeof GROUPS)[number];
+export const AGENTS = ["watch", "deadlines", "pilots", "support", "costs", "growth"] as const;
+export type AgentName = (typeof AGENTS)[number];
+
+/** What the owner's one button does: opens a page, copies the words to use elsewhere, or opens a part of the desk. */
+export type Act =
+  | { do: "open"; url: string; label: Words }
+  | { do: "copy"; text: string; label: Words }
+  | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth"; label: Words };
+
+export interface Item {
+  /** The same while the matter is the same; a matter that gets worse has another id, so "not now" never hides the worse one. */
+  id: string;
+  from: AgentName; group: Group;
+  title: Words; why: Words;
+  /** Until when, ISO; null when there is no moment. */
+  due: string | null;
+  act: Act;
+  /** A second way, such as the command for a computer beside the page for a phone. */
+  also?: Act;
+}
+
+export type CheckState = "good" | "bad" | "soon" | "unknown" | "off";
+/** One thing Watch looked at. "unknown" says it could not look: never shown as good. */
+export interface Check { id: string; name: Words; state: CheckState; says: Words }
+export interface WatchReport { at: string; checks: Check[]; items: Item[] }
+
+export type DeadlineKind = "sanctions" | "review" | "access" | "key" | "expiry" | "exception" | "law" | "legal_clock";
+export interface Deadline {
+  id: string; kind: DeadlineKind; title: Words;
+  /** YYYY-MM-DD, or a whole ISO time for a clock that runs in hours; null when the source names no date. */
+  due: string | null;
+  /** What the source says of when, word for word. */
+  when: string;
+  /** The file in the repository it stands in, with its section where there is one: the only place it is kept. */
+  source: string;
+}
+
+export interface CompanyState {
+  now: string;
+  /** At most three. */
+  today: Item[];
+  /** What else waits, most urgent first. */
+  waiting: Item[];
+  /** What the owner put off, and until when: still in reach, never gone. */
+  later: { item: Item; until: string }[];
+  watch: { at: string | null; checks: Check[] };
+  deadlines: Deadline[];
+}
+
+export const CompanyAction = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("later"), id: z.string().min(1).max(200) }),
+  z.strictObject({ action: z.literal("back"), id: z.string().min(1).max(200) }),
+  z.strictObject({ action: z.literal("look") }),
+]);
+export type CompanyAction = z.infer<typeof CompanyAction>;

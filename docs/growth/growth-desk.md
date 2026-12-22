@@ -12,7 +12,8 @@
 
 </div>
 
-Since 21 December 2026. Open `/inbox` on the phone (Cloudflare Access asks who you are) and tap **Growth**. The rules it
+Since 21 December 2026. Open `/inbox` on the phone (Cloudflare Access asks who you are) and tap **Growth**. The start page
+beside it, and every setting with its command, is [the company desk](company-desk.md). The rules it
 holds are the ones in [marketing-outreach.md](../compliance/marketing-outreach.md), written as code in
 [`src/growth/rules.ts`](../../src/growth/rules.ts).
 

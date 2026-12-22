@@ -282,6 +282,17 @@ words of the one page the owner asked for go to Anthropic with e-mail addresses,
 out, and the company's name; the address, the messages and the answers never do. A person's rights: the export and the
 erasure by e-mail address above cover this desk too.
 
+## The company desk (the site's Worker)
+
+Since 22 December 2026, in the same store and behind the same sign-in: the owner's start page
+([docs/growth/company-desk.md](../growth/company-desk.md), [worker/src/companyDesk.ts](../../worker/src/companyDesk.ts)).
+It holds nothing of a person, and its log lines hold counts.
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `company_watch` | What the last look read: the health of Purser's own Workers, alarm names, failed scheduled checks, dates of the domain and certificate, names of missing settings (never a value) | Technical | Seeing what is wrong | One row, replaced every hour | By the next look |
+| `company_later` | The id of an item the owner put off, and when it comes back | Technical | *Not now* | Until it comes back, a week at most | `prune` |
+
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 
 Since 20 December 2026 the site's Worker (kit11, [worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)) can

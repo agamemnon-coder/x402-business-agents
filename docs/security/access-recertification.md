@@ -12,3 +12,12 @@
 **Separation-of-duties conflicts** to look for: the same person adding a supplier contact, confirming its call-back
 and approving the payment (allowed today, an open decision); one person holding every approval key of a company.
 Record the review: date, reviewer, what was removed.
+
+## Reviews
+
+One row per review, the newest last. The company desk counts a quarter from the last date here
+([company-desk.md](../growth/company-desk.md)). No names of people who were removed: how many, and from what.
+
+| Date | Reviewer | What was removed |
+|---|---|---|
+| *none yet* | | |

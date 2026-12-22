@@ -20,6 +20,7 @@
 //     (localStorage), never a request or the key.
 import { esc, icon, page } from "../redesign/ui.js";
 import { GROWTH_CSS, GROWTH_HTML, GROWTH_JS } from "./inboxGrowth.js";
+import { LANG_HTML, TODAY_CSS, TODAY_HTML, TODAY_JS } from "./inboxToday.js";
 import { PILOT_INVOICE_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
 export const INBOX_PATH = "/inbox";
@@ -82,7 +83,7 @@ main { padding: 28px 0 48px; }
   .ib-tools:last-of-type { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ib-tools:last-of-type .btn { padding: 0 6px; font-size: 12.5px; justify-content: center; }
   .ib-chan .btn { flex: 1; justify-content: center; } .ib-acts .ib-done { margin-left: 0; } .ib-ref { margin-left: 0; }
 }
-${GROWTH_CSS}`;
+${GROWTH_CSS}${TODAY_CSS}`;
 
 const JS = `
 (function () {
@@ -252,9 +253,9 @@ const JS = `
     if (!on || !("Notification" in window) || Notification.permission !== "granted") return;
     try { new Notification(fresh.length === 1 ? "New pilot request" : fresh.length + " new pilot requests", { body: fresh.map(function (r) { return String(r.name) + " · " + String(r.reference); }).join("\\n"), tag: "purser-inbox" }); } catch (e) {}
   };
-${GROWTH_JS}
+${GROWTH_JS}${TODAY_JS}
   var lock = function (why, bad) {
-    growthClear(); growthShow(false);
+    growthClear(); deskClose();
     key = ""; session = false; rows = []; known = null; if (timer) clearInterval(timer); timer = null;
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle;
@@ -276,7 +277,7 @@ ${GROWTH_JS}
       funnel(Array.isArray(x.j.funnel) ? x.j.funnel : []);
       var first = app.hidden;
       keyBox.hidden = true; app.hidden = false;
-      if (first && location.hash === "#growth") growthShow(true);
+      if (first) deskShow(location.hash === "#growth" ? "growth" : location.hash === "#requests" ? "req" : "today"); else if (desk === "today") tdLoad();
       channels(x.j);
       draw();
       say((session && !key ? "Opened with your Cloudflare login. " : "") + "Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Looks again every minute while this tab is open. Kept " + (x.j.kept_days || 365) + " days.");
@@ -344,11 +345,11 @@ const stat = (id: string, label: string) => `<div class="card ib-stat"><b id="${
 const tab = (v: string, label: string, on = false) => `<button class="btn ib-tab" type="button" id="ib-t-${v}" aria-pressed="${on}">${label}</button>`;
 
 export function inboxPage(): string {
-  const body = `<main><div class="wrap ib-wrap">
+  const body = `<main><div class="wrap ib-wrap on-req">
 <section class="ib-head"><div>
-  <h1 class="h-sec">Pilot inbox</h1>
+  <h1 class="h-sec" id="ib-title">Pilot inbox</h1>
   <p>Pilot requests from <a href="/business">/business</a>, newest first.</p>
-</div></section>
+</div>${LANG_HTML}</section>
 <section class="card ib-key" id="ib-keybox" aria-label="Open the inbox" hidden>
   <label class="sr" for="ib-key">Inbox key</label>
   <input type="password" id="ib-key" placeholder="Your inbox key" autocomplete="current-password" spellcheck="false" autocapitalize="none">
@@ -356,9 +357,10 @@ export function inboxPage(): string {
 </section>
 <p class="ib-status" id="ib-status" role="status" aria-live="polite"></p>
 <div class="ib-app" id="ib-app" hidden>
-  <div class="ib-desk" role="group" aria-label="Desk"><button type="button" id="ib-d-req" aria-pressed="true">Requests</button><button type="button" id="ib-d-growth" aria-pressed="false">Growth</button></div>
+  <div class="ib-desk" id="ib-desk" role="group" aria-label="Desk"><button type="button" id="ib-d-today" aria-pressed="true">Today</button><button type="button" id="ib-d-req" aria-pressed="false">Requests</button><button type="button" id="ib-d-growth" aria-pressed="false">Growth</button></div>
+  ${TODAY_HTML}
   ${GROWTH_HTML}
-  <div class="ib-req" id="ib-req">
+  <div class="ib-req" id="ib-req" hidden>
   <div class="ib-stats">${stat("ib-n-new", "New")}${stat("ib-n-replied", "Replied")}${stat("ib-n-done", "Done")}${stat("ib-n-week", "This week")}</div>
   <p class="ib-funnel" id="ib-funnel"></p>
   <section class="card ib-chan" aria-label="Where new requests are announced">

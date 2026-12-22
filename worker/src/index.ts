@@ -41,6 +41,7 @@ import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
+import { settingsFrom } from "../../src/company/watchReads.js";
 import { growthAgentSource, growthSender } from "./growthDesk.js";
 import { pageReader } from "../../src/growth/readPage.js";
 import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
@@ -113,6 +114,8 @@ export interface Env extends GatewayEnv {
   PILOT_INBOX_KEY?: string;
   /** /inbox's Growth desk (./growthDesk.ts): "on" lets its agents ask Claude, within their own small daily budget; off when missing. */
   GROWTH_AGENTS?: string;
+  /** Optional: a GitHub token that can only read public repositories, so Watch (./companyDesk.ts) is not turned away when it asks which scheduled checks failed. Sent to api.github.com only. */
+  GITHUB_READ_TOKEN?: string;
   /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. */
   PILOT_OWNER_EMAILS?: string;
   /**
@@ -277,13 +280,18 @@ export class RelayObject extends DurableObject<Env> {
     const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
     return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), ...(this.env.PILOT_SEAL_KEY_PREVIOUS ? { sealKeyPrevious: this.env.PILOT_SEAL_KEY_PREVIOUS } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
       // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
-      growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] } }));
+      growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] },
+      // The company desk: Watch asks the public health pages, GitHub and the registers, and this Worker's own probes.
+      company: { get: (url, init) => fetch(url, init), uptime: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeStatus(), deadlines: PAGES.deadlines ?? [], ...(this.env.GITHUB_READ_TOKEN ? { githubToken: this.env.GITHUB_READ_TOKEN } : {}),
+        settings: settingsFrom(this.env as unknown as Record<string, unknown>, pilotChannelReport(this.env as unknown as Record<string, unknown>).channels.length) } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number; failed: number; growth?: number } }> {
     const desk = this.pilotDesk();
     const pruned = desk.prune();
-    return { ...pruned, sealed: await desk.sealPending() };
+    const sealed = await desk.sealPending();
+    await desk.watchRun();
+    return { ...pruned, sealed };
   }
 
   /** The "status" instance's desk (./statusDesk.ts): the hourly checks' rows, in this instance's own tables. */

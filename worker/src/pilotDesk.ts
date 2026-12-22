@@ -36,6 +36,8 @@ import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, t
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { GROWTH_PATH } from "../../src/growth/api.js";
+import { COMPANY_PATH } from "../../src/company/api.js";
+import { CompanyDesk, type CompanyOptions } from "./companyDesk.js";
 import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
@@ -126,7 +128,7 @@ const MAX_BODY_BYTES = 3_000_000;
 export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH || path === COMPANY_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
 export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; terms_accepted?: { version: string; sha256: string; at: string } }
@@ -168,6 +170,8 @@ export interface PilotOptions {
    * instance's, its one path is behind this desk's own key check. Missing (the local relay): the path answers 404.
    */
   growth?: GrowthOptions;
+  /** The company desk (22 Dec 2026, ./companyDesk.ts): Today, Watch and Deadlines, on the same terms as the Growth desk. */
+  company?: CompanyOptions;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
   /**
@@ -207,6 +211,7 @@ export class PilotDesk {
   private readonly now: () => Date;
   private readonly reference: () => string;
   private readonly growth: GrowthDesk | null;
+  private readonly company: CompanyDesk | null;
   private readonly sealer: PilotSealer;
 
   constructor(private readonly sql: Sql, private readonly o: PilotOptions) {
@@ -241,6 +246,7 @@ export class PilotDesk {
     // only while the terms are live, deleted with its request.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
     this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting(), sealer: this.sealer }) : null;
+    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l) }) : null;
   }
 
   /** For the Growth desk's Monday brief: the pilot requests not answered yet, and this week's. Counts only. */
@@ -268,6 +274,7 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
     // The Growth desk's own deletions: a fault there never stops a pilot request.
     try { this.growth?.prune(); } catch { (this.o.log ?? ((l) => console.error(JSON.stringify(l))))({ level: "error", event: "growth_desk", action: "prune", ok: false, status: 500 }); }
+    try { this.company?.prune(); } catch { this.logLine({ level: "error", event: "company_desk", action: "prune" }); }
     return { requests: old.n };
   }
 
@@ -350,6 +357,9 @@ export class PilotDesk {
     }
   }
 
+  /** The company desk's hourly look (the cron's, ./index.ts pilotPrune). */
+  async watchRun(): Promise<void> { await this.company?.look(); }
+
   private logLine(l: Record<string, unknown>): void { (this.o.log ?? ((x: Record<string, unknown>) => console.log(JSON.stringify(x))))(l); }
 
   async fetch(req: Request): Promise<Response> {
@@ -363,6 +373,7 @@ export class PilotDesk {
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === PILOT_SUBJECT_PATH) return req.method === "POST" ? this.subject(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === GROWTH_PATH) return this.growth ? (await this.refuseUnlessOwner(req)) ?? this.growth.fetch(req) : json(404, { error: "not found" });
+    if (url.pathname === COMPANY_PATH) return this.company ? (await this.refuseUnlessOwner(req)) ?? this.company.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });

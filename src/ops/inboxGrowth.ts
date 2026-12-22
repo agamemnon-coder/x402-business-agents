@@ -93,7 +93,7 @@ export const GROWTH_HTML = `<section class="gw" id="gw" aria-label="Growth" hidd
   <template id="gw-warn">${warnIcon}</template>
 </section>`;
 
-/** Runs inside the inbox's own function: `$`, `el` and `api` are its helpers, `growthShow` its switch. */
+/** Runs inside the inbox's own function: `$`, `el` and `api` are its helpers, `deskShow` (./inboxToday.ts) its switch. */
 export const GROWTH_JS = `
   var GROWTH = ${JSON.stringify(GROWTH_PATH)}, gwState = null, gwOpen = {}, gwBusy = false, gwTimer = null;
   var gwSay = function (t) { var e = $("gw-toast"); e.textContent = t; if (gwTimer) clearTimeout(gwTimer); gwTimer = setTimeout(function () { e.textContent = ""; }, 6000); };
@@ -116,7 +116,7 @@ export const GROWTH_JS = `
     if (body.action === "check" || body.action === "write" || body.action === "week") gwSay("Working on it…");
     api(GROWTH, { method: "POST", body: body }).then(function (x) {
       gwBusy = false;
-      if (x.res.status === 401) { growthShow(false); load(false); return; }
+      if (x.res.status === 401) { deskShow("req"); load(false); return; }
       if (!x.res.ok) { if (x.j && x.j.lead) { gwOpen[x.j.lead] = 1; gwDraw(); } gwSay((x.j && x.j.error) || "That did not work (" + x.res.status + ")."); return; }
       gwState = x.j.state; if (x.j.lead) gwOpen[x.j.lead] = 1; if (done) done(x.j); gwDraw(); gwSay(x.j.say || "Done.");
     }, function () { gwBusy = false; gwSay("No connection."); });
@@ -221,7 +221,7 @@ export const GROWTH_JS = `
   };
 
   var gwGo = function (n) {
-    if (n.go === "requests") { growthShow(false); return; }
+    if (n.go === "requests") { deskShow("req"); return; }
     if (n.go === "check") { $("gw-company").focus(); return; }
     if (n.go === "week") { if (!gwState.week) { gwDo({ action: "week" }, function () { gwOpen["w-post"] = 1; }); return; } gwOpen["w-post"] = 1; gwDraw(); $("gw-w-post").focus(); $("gw-w-post").scrollIntoView({ block: "start" }); return; }
     gwOpen[n.lead] = 1; gwDraw(); var h = $("gw-" + n.lead); if (h) { h.focus(); h.scrollIntoView({ block: "start" }); }
@@ -254,16 +254,8 @@ export const GROWTH_JS = `
       gwState = x.j; gwDraw();
     }, function () { gwSay("No connection."); });
   };
-  var growthShow = function (on) {
-    $("gw").hidden = !on; $("ib-req").hidden = on;
-    $("ib-d-req").setAttribute("aria-pressed", String(!on)); $("ib-d-growth").setAttribute("aria-pressed", String(on));
-    try { history.replaceState(null, "", on ? "#growth" : location.pathname); } catch (e) {}
-    if (on) gwLoad();
-  };
   /** Locked: nothing of a lead stays on the page. */
   var growthClear = function () { gwState = null; gwOpen = {}; ["gw-brief", "gw-leads", "gw-week", "gw-agents", "gw-toast"].forEach(function (i) { $(i).textContent = ""; }); ["gw-check", "gw-block"].forEach(function (i) { $(i).reset(); }); };
-  $("ib-d-req").addEventListener("click", function () { growthShow(false); });
-  $("ib-d-growth").addEventListener("click", function () { growthShow(true); });
   $("gw-check").addEventListener("submit", function (e) {
     e.preventDefault(); var pasted = $("gw-paste").value.trim(), f = this;
     var body = { action: "check", company: $("gw-company").value, website: $("gw-site").value, lang: $("gw-lang").value }; if (pasted) body.pasted = pasted;

@@ -100,12 +100,12 @@ describe("/inbox", () => {
     expect(INBOX_PAGE).toContain('api("/api/pilot-requests/test", { method: "POST" })');
     expect(INBOX_PAGE).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write|eval\(|new Function/);
     // The key is a password field, kept in this tab only: sessionStorage, never localStorage (which keeps only the time
-    // of the last look and the alerts switch).
+    // of the last look, the alerts switch and the language).
     expect(INBOX_PAGE).toContain('type="password" id="ib-key"');
     expect(INBOX_PAGE).toContain("sessionStorage.setItem(KEY, key)");
     expect(INBOX_PAGE).not.toMatch(/localStorage\.setItem\(KEY/);
     expect([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1])).toEqual(expect.arrayContaining(["SEEN", "ALERTS"]));
-    expect(new Set([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1]))).toEqual(new Set(["SEEN", "ALERTS"]));
+    expect(new Set([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1]))).toEqual(new Set(["SEEN", "ALERTS", "LANG"]));
   });
 
   it("has the Growth tab: buttons to copy and to say it was sent, never one that sends, and Copy only on a draft the Worker calls ready", () => {
