@@ -4064,11 +4064,13 @@ paths:
       operationId: getAccessReview
       tags:
         - Company
-      summary: "The access review (an owner): everyone who can reach the company now (people with their role, status, passkeys and last sign-in; live API keys with their last use; outside agents: AI connector tokens and agent passports), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it)."
+      summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it)."
       security:
-        - bearer:
+        - session:
             - admin
       x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
