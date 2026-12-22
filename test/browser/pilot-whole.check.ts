@@ -127,7 +127,7 @@ try {
   ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);
   ok(await paidInLedger() === 0, "nothing is paid before she signs");
   // What only explains is in one closed fold; amount, payee, terms, the sentence, the button and the bank stand in that order.
-  const inSight = await page.evaluate(`(() => { const card = document.querySelector("#pay"), said = [...card.querySelectorAll("p")].find((x) => x.checkVisibility() && x.innerText.includes(${JSON.stringify(promise.slice(0, 30))}));
+  const inSight = await page.evaluate(`(() => { const card = document.querySelector("#pay"), said = [...card.querySelectorAll("p")].find((x) => x.checkVisibility() && x.innerText.includes(${JSON.stringify(promise.slice(0, 30)).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}));
     return { order: [card.querySelector("dl.facts"), said, card.querySelector(".acts .btn"), card.querySelector("#pay-bank"), card.querySelector("#about-sign")].map((e) => (e ? e.getBoundingClientRect().top + scrollY : -1)), text: card.innerText }; })()`) as { order: number[]; text: string };
   ok(inSight.order.every((y, k, all) => y >= 0 && (k === 0 || y > all[k - 1]!)) && !/PRF|SHA|Secure Payment|classical|klassiek/i.test(inSight.text), `the card on the phone, in order, with nothing technical in sight: ${inSight.order.map(Math.round).join(" ")}`);
   await page.click("#about-sign > summary"); await seen("05a2-about-open"); await page.click("#about-sign > summary");

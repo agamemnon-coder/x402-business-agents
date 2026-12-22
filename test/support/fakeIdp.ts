@@ -69,7 +69,7 @@ export class FakeIdp {
     const c = this.codes.get(form.code ?? "");
     this.codes.delete(form.code ?? "");
     // GitHub answers a code it does not take with 200 and an error; the others with a 400.
-    if (!c) return url.includes("github.com") ? json(200, { error: "bad_verification_code" }) : json(400, { error: "invalid_grant" });
+    if (!c) return new URL(url).hostname === "github.com" ? json(200, { error: "bad_verification_code" }) : json(400, { error: "invalid_grant" });
     if (c.challenge) {
       const want = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(form.code_verifier ?? ""))));
       if (want !== c.challenge) return json(400, { error: "invalid_grant" });

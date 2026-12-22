@@ -150,6 +150,8 @@ function todayTop(m,items,H,o){
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
+  // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
+  const news=items.length&&!over&&!off?newsLine(m):null;if(news)out.push(news);
   if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));
   if(H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,

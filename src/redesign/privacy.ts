@@ -95,6 +95,7 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
   { keys: ["purser.oidc"], store: "sessionStorage", what: "a sign-in or a link with Google, Microsoft or GitHub that is under way (this tab only, ten minutes at most, removed when you come back)" },
   { keys: ["purser.cloud.wg.*", "purser.cloud.rest"], store: "localStorage", what: "how your Home page is laid out, on this device only" },
+  { keys: ["purser.cloud.news.*"], store: "localStorage", what: "the day of the newest update you were told about, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },

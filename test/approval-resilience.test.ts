@@ -25,7 +25,7 @@ import { processAssertion, processRegistration, type InboxItem } from "../src/pa
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
 import { ANOTHER_PAYMENT, CANNOT_RUN_AS_SIGNED, NEVER_ANEW, recordBlocked, recordLookupClear } from "../src/policy/blocked.js";
-import { refuseIfFiled, type OutsidePayouts } from "../src/payouts/outside.js";
+import { refuseIfFiled, SENT_WORDS, type OutsidePayouts } from "../src/payouts/outside.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
@@ -374,6 +374,39 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
     recordBlocked(c.db, p.id, "EUR would now drop under its floor", at);
     recordBlocked(c.db, p.id, "the look-up gave no answer", at, "payment_unchecked");
     expect(host.proposal(p.id)!.again).toMatchObject({ state: "dead", check: "filed_at_own_bank" });
+  });
+
+  it("a finding that was ended is not the last word: with nothing recorded after it the payment is stopped, not dead, and a retry pays it once", async () => {
+    const c = company(), p = await waitingForCfo(c), { host, bank } = await neverBegan(c, p), at = new Date();
+    recordBlocked(c.db, p.id, "a file exists", at, "filed_at_own_bank");
+    expect(host.proposal(p.id)!.again).toMatchObject({ state: "dead", check: "filed_at_own_bank" });
+    recordLookupClear(c.db, p.id, ["filed_at_own_bank"], at);
+    expect(host.proposal(p.id)!.again).toMatchObject({ state: "stopped", check: "other", why: expect.stringMatching(/asked again, it found none/) });
+    // An earlier refusal that was never ended stands again, a tamper first of all.
+    const d = company(), q = await waitingForCfo(d), w = await neverBegan(d, q);
+    recordBlocked(d.db, q.id, "the hash differs", at, "terms_changed");
+    recordBlocked(d.db, q.id, "a file exists", at, "filed_at_own_bank");
+    recordLookupClear(d.db, q.id, ["filed_at_own_bank"], at);
+    expect(w.host.proposal(q.id)!.again).toMatchObject({ state: "dead", check: "terms_changed" });
+    // Past its time it only needs a new signature: nothing says it was paid elsewhere.
+    expect(await host.retry(p.id)).toMatchObject({ status: "retried", settled: { transfer_status: "PAID" } });
+    expect(bank.transfers).toHaveLength(1);
+  });
+
+  it("past its time after a finding was ended: a new signature, not 'do not pay the invoice again'", async () => {
+    const c = company(), p = await waitingForCfo(c), { host } = await neverBegan(c, p), was = Date.now();
+    recordBlocked(c.db, p.id, "a file exists", new Date(), "filed_at_own_bank");
+    recordLookupClear(c.db, p.id, ["filed_at_own_bank"]);
+    vi.setSystemTime(was + 20 * 86_400_000);
+    try { expect((await host.retry(p.id)).message).toMatch(/it needs a new signature/); } finally { vi.setSystemTime(was); }
+  });
+
+  it("a finding ended by its words ends only the one its source said", async () => {
+    const c = company(), p = await waitingForCfo(c), { host } = await neverBegan(c, p), at = new Date();
+    recordBlocked(c.db, p.id, "Airwallex holds one", at, "paid_before_restore");
+    recordBlocked(c.db, p.id, SENT_WORDS, at, "paid_before_restore");
+    recordLookupClear(c.db, p.id, [{ check: "paid_before_restore", reason: SENT_WORDS }], at);
+    expect(host.proposal(p.id)!.again).toMatchObject({ state: "dead", why: "Airwallex holds one" });
   });
 
   it("a finding repeated twice keeps the time it was first found", async () => {

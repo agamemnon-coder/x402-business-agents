@@ -102,6 +102,9 @@ describe("the chain: one supplier invoice from upload to paid, booked and archiv
       checks_passed: ["not_paid_before", "bank_on_file", "known_supplier"],
       // No limit to pay alone in this company (only a /try test company sets one): the CFO signs every invoice.
       alone_limit: null,
+      // What was read beside the fields above, and whether a person may correct it (22 Dec 2026, src/ap/correct.ts): nothing corrected yet.
+      reading: { bic: "COBADEFFXXX", reference: "BTX-2026-21", subtotal: "1554.62", tax: "295.38" },
+      fix: { can: true, again: false, unread: false, fields: [], times: [] },
     });
 
     // The passkey: created against the engine's own challenge, and confirmed by the host itself.

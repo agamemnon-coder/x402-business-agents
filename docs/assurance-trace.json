@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -275,7 +275,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -340,7 +340,7 @@
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         }
       ],
@@ -494,7 +494,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "d445149cb851a6457add47612b906d7f48932541",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -859,7 +859,7 @@
       "files": [
         {
           "file": "src/payouts/ownBank.ts",
-          "last_commit": "a399f7fbdd999c3d7f097670f156b01ad7501c0b",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
@@ -910,22 +910,22 @@
       "files": [
         {
           "file": "src/payouts/ownBank.ts",
-          "last_commit": "a399f7fbdd999c3d7f097670f156b01ad7501c0b",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "1e0b5225c2ec4e85d14a93a6ade5ac6e067d1524",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {
           "file": "src/policy/guardHold.ts",
-          "last_commit": "4ad2b25dd16ba72fef3c2a9a79d277ef1d88a610",
-          "release": "v1.8.0"
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
+          "release": null
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         }
       ],
@@ -1027,7 +1027,7 @@
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "last_commit": "1805da7acc5f0ac2be3994b360bcfc6847fb39a7",
           "release": null
         },
         {

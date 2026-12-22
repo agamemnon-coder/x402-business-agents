@@ -15,7 +15,7 @@ import REGISTER from "../../docs/compliance/third-parties.json" with { type: "js
 import { IDEMPOTENCY_HOURS } from "./idempotency.js";
 import { CLOSE_DAYS } from "./pilotEnd.js";
 import { PILOT_FIVE_DAYS } from "./try/pilotFiveCompany.js";
-import { ARCHIVE_YEARS, KEPT_PAST_PURGE, legalHold, OFFBOARD_GRACE_DAYS, STATUTORY_TABLES } from "./privacy.js";
+import { ARCHIVE_YEARS, legalHold, OFFBOARD_GRACE_DAYS, STATUTORY_TABLES } from "./privacy.js";
 import { RECOVERY_APPROVED_KEEP_DAYS, RECOVERY_REQUEST_TTL_MS } from "./recovery.js";
 import { SECURITY_LOG_KEEP_DAYS } from "./securityLog.js";
 import { SESSION_ROW_KEEP_MS } from "./sessions.js";

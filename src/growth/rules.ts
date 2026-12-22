@@ -35,6 +35,8 @@ export interface Sender { name: string; kvk: string }
 export interface Refusal { rule: string; why: string }
 
 export const PRIVACY_URL = "https://purseragent.com/privacy";
+/** That page's own address in a text, not one that only starts with it (…/privacy-x, …/privacy.example). */
+const PRIVACY_LINK = /(?:^|[\s(<"'])https:\/\/purseragent\.com\/privacy(?![\w/%-]|\.\w)/;
 export const MAX_FOLLOW_UPS = 2;
 /** The days between a message and the next follow-up. */
 export const FOLLOW_UP_DAYS = 7;
@@ -180,7 +182,7 @@ export function textRefusals(subject: string, text: string, ctx: TextContext): R
   if (!body.includes("purser") || !body.includes(plain(sender.name))) out.push({ rule: "Do 3", why: `Say who writes: Purser and ${sender.name}.` });
   if (!new RegExp(String.raw`\bkvk\b[^\d\n]{0,12}${sender.kvk}\b`, "i").test(text)) out.push({ rule: "Do 3", why: `The KvK number is missing: KvK ${sender.kvk}.` });
   if (!/\b(?:reply|answer|antwoord)\b[^.\n]{0,20}["']?\bstop\b/i.test(body)) out.push({ rule: "Do 4", why: "There is no easy way to stop: keep the line that says to reply \"stop\"." });
-  if (!body.includes(PRIVACY_URL)) out.push({ rule: "Do 6", why: `The link to the privacy page is missing: ${PRIVACY_URL}` });
+  if (!PRIVACY_LINK.test(body)) out.push({ rule: "Do 6", why: `The link to the privacy page is missing: ${PRIVACY_URL}` });
   if (ctx.kind === "first" && !body.includes(plain(foundLine(contact, lang)))) out.push({ rule: "Do 6", why: `Say where you found their details: "${foundLine(contact, lang)}"` });
   if (!/\bsandbox\b/i.test(body) || !/\btest ?(?:money|geld)\b/i.test(body)) out.push({ rule: "Do 7", why: "Say that Purser runs in a sandbox with test money only." });
   if (/^\s*(?:re|fwd?|aw|antw|doorst?)\s*:/i.test(subject)) out.push({ rule: "Don't 3", why: "The subject may not look like an answer to something they wrote." });

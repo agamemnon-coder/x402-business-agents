@@ -63,6 +63,6 @@ describe("the Checker's paid_claim", () => {
 
   it("is one of the screen's word findings, code's own: not in the Checker agent's codes (its tools stay as evaluated)", () => {
     expect(WORDS_FINDINGS).toContain("paid_claim");
-    expect(FINDING_CODES).not.toContain("paid_claim");
+    for (const own of ["paid_claim", "bic_unclear", "reference_wrong"]) expect(FINDING_CODES, own).not.toContain(own);
   });
 });

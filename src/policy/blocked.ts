@@ -101,6 +101,10 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
 
 /** What a look-up can find and a later, clear one can end: a file whose note was dropped because it was never made, say. */
 export type LookupFinding = "filed_at_own_bank" | "paid_before_restore";
+/** A finding a clear look-up ends: whatever said so, or only the one with exactly these words, when only its source was asked. */
+export type LookupEnd = LookupFinding | { check: LookupFinding; reason: string };
+const isEnd = (e: unknown, b: { check: string; reason: string }): boolean =>
+  e === b.check || (typeof e === "object" && e !== null && (e as { check?: unknown }).check === b.check && String((e as { reason?: unknown }).reason).slice(0, 400) === b.reason);
 
 /**
  * Records that the look-up for another payment was answered and found nothing, while an earlier one had found `ends` and
@@ -108,12 +112,12 @@ export type LookupFinding = "filed_at_own_bank" | "paid_before_restore";
  * names only what this look-up really asked. A payment in this ledger (already_paid, payout_underway) and a possible
  * tamper are not its to end. Nothing standing: nothing is written. Never throws, as recordBlocked; unwritten, the finding stands.
  */
-export function recordLookupClear(db: DB, proposalId: string, ends: readonly LookupFinding[], now = new Date()): void {
+export function recordLookupClear(db: DB, proposalId: string, ends: readonly LookupEnd[], now = new Date()): void {
   try {
     db.transaction(() => {
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
       if (p?.status !== "APPROVED") return;
-      const over = [...new Set(blocksOf(db, proposalId).filter((b) => !b.ended).map((b) => b.check))].filter((c) => (ends as readonly string[]).includes(c));
+      const live = blocksOf(db, proposalId).filter((b) => !b.ended), over = ends.filter((e) => live.some((b) => isEnd(e, b)));
       if (over.length) audit(db, "system", LOOKUP_CLEAR_EVENT, proposalId, { ends: over, terms_sha256: p.terms_sha256 }, now);
     }).immediate();
   } catch {
@@ -129,15 +133,21 @@ function blocksOf(db: DB, proposalId: string): Block[] {
   const out: Block[] = [];
   for (const r of rows) {
     const p = JSON.parse(r.payload_json) as { reason?: unknown; check?: unknown; first_found?: unknown; ends?: unknown };
-    if (r.event === LOOKUP_CLEAR_EVENT) { for (const b of out) if (Array.isArray(p.ends) && p.ends.includes(b.check)) b.ended = true; continue; }
+    if (r.event === LOOKUP_CLEAR_EVENT) { for (const b of out) if (Array.isArray(p.ends) && p.ends.some((e) => isEnd(e, b))) b.ended = true; continue; }
     out.push({ ts: r.ts, reason: String(p.reason ?? ""), check: String(p.check ?? "other"), ...(typeof p.first_found === "string" ? { first_found: p.first_found } : {}), ended: false });
   }
   return out;
 }
 
+const FOUND_NOTHING = "an earlier look-up had found another payment of this bill; asked again, it found none";
+
+/** The refusal that stands: the newest one no clear look-up ended. All of them ended: the newest, with `ended` set, so it is shown and never taken as the reason it can't run. */
 export function lastBlock(db: DB, proposalId: string): Block | null {
-  return blocksOf(db, proposalId).at(-1) ?? null;
+  const all = blocksOf(db, proposalId);
+  return all.findLast((b) => !b.ended) ?? all.at(-1) ?? null;
 }
+/** Whether what stands keeps these terms from ever running: another payment of the invoice, or a possible tamper, that no clear look-up ended. */
+export const neverAnew = (b: Block | null): b is Block => !!b && !b.ended && NEVER_ANEW.has(b.check);
 
 export interface Blocked {
   proposal_id: string;
@@ -166,7 +176,9 @@ export function blockedApprovals(db: DB, now = new Date()): Blocked[] {
     const expires = earlier(r.expires_at, r.terms_json);
     if (Date.parse(expires) <= now.getTime()) continue;
     const first = db.prepare("SELECT MIN(ts) AS ts FROM audit_log WHERE event = ? AND subject = ?").get(BLOCKED_EVENT, r.proposal_id) as { ts: string };
-    const last = lastBlock(db, r.proposal_id)!;
+    const stood = lastBlock(db, r.proposal_id)!;
+    // A clear look-up since found nothing of it: still for a person to try again, and no longer said to be paid elsewhere.
+    const last = stood.ended ? { ...stood, check: "other", reason: FOUND_NOTHING } : stood;
     out.push({ proposal_id: r.proposal_id, kind: r.kind, reason: last.reason, check: last.check, severity: CRITICAL.has(last.check) ? "critical" : "warning", since: first.ts, last: last.ts, expires_at: expires });
   }
   return out;

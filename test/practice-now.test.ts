@@ -8,11 +8,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { companyStop, PRACTICE_NOT_THERE } from "../cloud/src/engine/awxWire.js";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
-import { clearPossibleDuplicate } from "../src/ap/inbox.js";
+import { clearPossibleDuplicate, recheck } from "../src/ap/inbox.js";
 import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
 import { sandboxPdf } from "../src/engine/sandboxDocs.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
+import { placeCloneHold, releaseCloneHolds } from "../src/policy/cloneHold.js";
 import { cancelWindowOf, COOLDOWN_KEY } from "../src/policy/cooldown.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACTICE_PLANNED, practiceNowIfSigned, recordPracticePlanned } from "../src/policy/practiceNow.js";
@@ -392,6 +393,60 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
       await waits(p);
     });
   }
+
+  // Q matched P, so P was held; then Q goes away and P's own checks are clean again. That is no answer about P.
+  const gone: Record<string, (q: string, p: string) => Promise<void>> = {
+    rejected: async (q) => {
+      const proof = await boundProof(c, A.session, A.ownerPasskey, { action: "reject", target: q, text: NOTE });
+      const r = await c.req("POST", `/v1/engine/invoices/${q}/rejection`, { key: A.session, body: { reason: NOTE, ...proof } }); expect(r.status, JSON.stringify(r.json)).toBe(200); },
+    corrected: async (q, p) => {
+      const r = await c.req("POST", `/v1/engine/invoices/${q}/correction`, { key: A.session, body: { invoice_no: "EIGEN-4711" } }); expect(r.status, JSON.stringify(r.json)).toBe(200);
+      // A correction frees nobody by itself: the next check of the practice one finds no match any more.
+      await recheck(db(), { now: () => c.clock.now }, [p]); },
+  };
+  for (const [how, end] of Object.entries(gone)) for (const planned of [false, true]) {
+    it(`the other supplier's copy is ${how} ${planned ? "after" : "before"} the practice one is planned: it was held, so it waits its ten minutes`, async () => {
+      await company(`weg-${how}-${planned ? "na" : "voor"}`);
+      const seed = seedWith("gone"), inv = plain(seed)!; await generate(seed);
+      const find = async () => (await get<{ items: Bill[] }>("/v1/engine/invoices")).items.find((i) => i.invoice_no === inv.invoiceNo && made(i.id))!;
+      const P = await find(), first = planned ? await pay(P.id) : null; expect(P.status).toBe("ready"); if (first) expect(first.practice_now).toBe(true);
+      const Q = await upload(await sandboxPdf({ ...inv, supplier: { ...inv.supplier, name: "Molen Bloem B.V.", iban: "NL91ABNA0417164300", bic: "ABNANL2A", vatId: "NL123456789B01", country: "NL" } }, "Eigen Zaak B.V."), "other.pdf");
+      expect((await find()).status, "held by its own row, or by a hold on its payment").toBe(planned ? "waiting_cfo" : "needs_review");
+      await end(Q.id, P.id);
+      expect((await find()).status, "free again").toBe(planned ? "waiting_cfo" : "ready");
+      expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).not.toBe(P.id);
+      const p = first ? (await get<{ proposal: Proposal & { copy_held?: unknown } }>(`/v1/engine/proposals/${first.id}`)).proposal : await pay(P.id);
+      if (!first) expect(db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ?").get(PRACTICE_PLANNED, p.id)).toEqual({ n: 0 });
+      // A hold on a payment stands until a person ends it, also once the other one is corrected: nothing is signed, or said to go at once.
+      if (planned && how === "corrected") { expect(p).toHaveProperty("copy_held"); expect(p.practice_now).toBeUndefined(); expect((await approve(p)).status).toBe(409); expect(sent(p.id)).toBe(0); return; }
+      await waits(p);
+    });
+  }
+
+  it("ever held, by any row of its own, is enough; ready, waiting for the signature and paid are not; no row on how it came in is", async () => {
+    await company("ooit-vast"); await generate(seedWith("ever"));
+    const bill = (await small()).find((i) => made(i.id))!, p = await pay(bill.id), now = () => practiceNowIfSigned(db(), p.id, c.clock.now) !== null;
+    expect(p.practice_now).toBe(true);
+    const row = (event: string, payload: object, about = bill.id) => () => { audit(db(), "system", event, about, payload as never, c.clock.now); };
+    const hold = (id: string, other: string) => () => {
+      const h = placeCloneHold(db(), { invoiceId: id, otherInvoiceId: other, proposalId: null }, c.clock.now); expect(h).toBe("held");
+      expect(releaseCloneHolds(db(), { invoiceId: other, by: "Owner", how: "x" }, c.clock.now)).toHaveLength(1); };
+    const cases: [string, () => void, boolean][] = [
+      ...["blocked", "needs_review", "needs_vendor", "rejected", "something new"].flatMap((s): [string, () => void, boolean][] => [
+        [`to ${s}`, row("ap.status", { from: "ready", to: s }), false], [`from ${s}`, row("ap.status", { from: s, to: "ready" }), false], [`came in ${s}`, row("ap.received", { status: s, read_again: true }), false]]),
+      ["expired and filed again", row("ap.status", { from: "waiting_cfo", to: "ready" }), true], ["paid", row("ap.status", { from: "waiting_cfo", to: "paid" }), true],
+      ["a status row that says nothing", row("ap.status", {}), false], ["another invoice's hold", row("ap.status", { from: "ready", to: "blocked" }, "AP-9998"), true],
+      ["a hold on its payment, released", hold(bill.id, "AP-9999"), false], ["a hold on another payment", hold("AP-9998", "AP-9999"), true],
+      ["matched while its payment was under way", row("ap.clone_not_held", { other_invoice_id: "AP-9999" }), false],
+      ["no row on how it came in", () => {
+        for (const { name } of db().prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'audit_log'").all() as { name: string }[]) db().exec(`DROP TRIGGER "${name}"`);
+        db().prepare("UPDATE audit_log SET subject = 'AP-0' WHERE event = 'ap.received' AND subject = ?").run(bill.id); }, false],
+    ];
+    for (const [what, change, goes] of cases) {
+      expect(now(), `before: ${what}`).toBe(true);
+      db().exec("SAVEPOINT s"); change(); expect(now(), what).toBe(goes); db().exec("ROLLBACK TO s; RELEASE s");
+    }
+  });
 
   it("one a person corrected waits too: while it is held, once that is let go, and when a later check no longer says so", async () => {
     for (const [k, findings] of [[{ code: "corrected", level: "warn", detail: "x", cleared: "HC-1" }], [] as object[]].entries()) {

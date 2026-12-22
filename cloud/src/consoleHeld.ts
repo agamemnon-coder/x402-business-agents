@@ -9,7 +9,7 @@
 import { NO_ALERT_TARGET } from "./alerts.js";
 
 /** Why it is held, in words, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
-export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
+export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
 // Why something signed does not go out when its waiting time (at) ends, so no page names that time then: all payments of the
 // company are stopped, Purser stopped for everybody, or its pilot is over by then. An alarm's pause ends by itself: it only
 // counts when it is still on at that time. Null: it goes out at that time.
@@ -31,7 +31,8 @@ function decidedParts(q,o){
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
     try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
-  const terms=()=>[...(factsIn(q).warnings||[]).map((w)=>note(w,'warn')),facts(fs.slice(0,4)),fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),facts(fs.slice(4))]):null];
+  // A batch whole: its totals and every line, never the first four of them (./batchCard.ts).
+  const terms=()=>[...warningsOf(q).map((w)=>note(w,'warn')),...(factsIn(q).batch_card?[batchView(q)]:[facts(fs.slice(0,4)),fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),facts(fs.slice(4))]):null])];
   const print=()=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),q.terms_sha256,'mono'],[t('cs.eng.proposal_id'),q.id,'mono']])]);
   const cancel=()=>{if(!o.approve)return null;const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall(path+'/cancel',{method:'POST'});engineStale();o.draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
   return {path,act,terms,print,cancel,draw:(kids)=>o.draw([o.batch?el('p','sub',t('cs.eng.in_batch')):null,...kids,said,...(o.foot?o.foot():[]),print()])}}
@@ -57,7 +58,7 @@ function heldView(q,eng,h,o,P){
     const yes=btn(q.kind===OB_KIND?obw('yes_file'):t('cs.eng.held_yes'),'primary','scan-face'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldView(q,eng,h,o,P);
     P.act(yes,async()=>{const r=await engineCall(P.path+'/release',{method:'POST'});await decidedAfter(q,r,o)});
     yes.disabled=true;setTimeout(()=>{yes.disabled=false},900);
-    P.draw([el('p','lead',t('cs.eng.held_what')),...P.terms(),el('div','acts',[no,yes])])};
+    const unseen=noSign(q);P.draw([el('p','lead',t('cs.eng.held_what')),...P.terms(),unseen?note(unseen,'bad'):null,el('div','acts',unseen?[no]:[no,yes])])};
   P.draw([note(heldText(h.reason),'warn'),el('div','acts',[look,eng.alert_channels?null:channelLink('btn')].filter(Boolean)),P.cancel()])}
 // After it was let go, or tried again: what the engine says now, never more than that.
 async function decidedAfter(q,r,o){

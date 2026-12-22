@@ -60,7 +60,7 @@ export async function accessList(sql: Sql, tenantId: string, now: Date): Promise
   const suppliers = keys.filter((k) => k.purpose && SUPPLIER_AGENT.test(k.purpose)).map((k) => ({ kind: "supplier_agent" as const, id: k.id, name: k.name, can: `ask as ${k.purpose!.slice("a2a-supplier:".length).slice(0, 60)}`, since: k.created_at, until: k.expires_at, last_used_at: k.last_used_at }));
   const passports = (await t.select<{ passport_id: string; agent_id: string; issued_at: string; revoked_at: string | null; body_json: string }>("agent_passports", { revoked_at: null }, { order: ["issued_at", "passport_id"] }))
     .map((p) => {
-      let until: string | null = null;
+      let until: string | null;
       try { const v = (JSON.parse(p.body_json) as { mandate?: { valid_until?: unknown } }).mandate?.valid_until; until = typeof v === "string" ? v : null; } catch { until = null; }
       return { kind: "passport" as const, id: p.passport_id, name: p.agent_id, can: "pay within its passport's limits", since: p.issued_at, until, last_used_at: null };
     })

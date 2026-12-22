@@ -158,6 +158,8 @@ async function sane(page: Page, what: string): Promise<void> {
   // The passkey: made on the first tap (one prompt a tap), the terms signed on the second.
   await page.getByRole("button", { name: C.sign }).click();
   await page.locator("ol.steps li").nth(1).waitFor({ timeout: 30_000 });
+  const pays = await page.locator("#pays").innerText();
+  ok(pays.includes("EUR 1,813.00") && pays.split("\n").length >= 4, `the amount and who is paid stand there before the signature: ${pays.replace(/\n/g, " ")}`);
   await page.waitForFunction(() => { const b = document.getElementById("sign") as HTMLButtonElement | null; return !!b && !b.disabled; }, undefined, { timeout: 30_000 });
   await page.getByRole("button", { name: C.sign }).click();
   await page.getByRole("heading", { name: C.paidHead }).waitFor({ timeout: 30_000 });

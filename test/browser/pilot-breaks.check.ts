@@ -189,6 +189,15 @@ const walks: Record<string, () => Promise<void>> = {
     await w.put(p, invoice); await w.setUp(p);
     const pay = p.page.locator("#pay"), promise = words["cs.eng.practice_now"]!;
     ok(!(await pay.innerText()).includes(promise), "drawn while it would wait: the page does not say at once");
+    ok((await pay.innerText()).includes(words["cs.spc.check"]!), "in sight by the button: check the payee and amount");
+    // The reading right before the prompt fails, and then says it was cancelled: no prompt, nothing signed, and the page says so.
+    const one = (u: URL) => /^\/v1\/engine\/proposals\/P-\d+$/.test(u.pathname);
+    await p.ctx.route(one, (r) => r.abort()); await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(1500);
+    const failed_ = flat(await pay.innerText()); ok(failed_.includes(flat(words["cs.eng.not_checked"]!)) && !failed_.includes(flat(words["cs.eng.no_answer"]!)), "it could not be read again: the page says this press signed nothing");
+    await p.ctx.unroute(one); await p.ctx.route(one, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replaceAll("PENDING_APPROVAL", "REJECTED") }); });
+    await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(2000);
+    ok(flat(await pay.innerText()).includes(flat(words["cs.eng.changed_open"]!)) && !w.calls.some((x) => x.endsWith("/approve")), "it was cancelled meanwhile: said, and no passkey asked");
+    await p.ctx.unroute(one); await p.page.reload(); await pay.locator(".btn:visible").first().waitFor(); await p.page.waitForTimeout(800);
     await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(2500);
     const now = flat(await pay.innerText());
     ok(!w.calls.some((x) => x.endsWith("/approve")) && await w.paid() === 0, "it changed since: nothing was signed or sent on that press");

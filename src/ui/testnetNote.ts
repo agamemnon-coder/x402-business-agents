@@ -8,12 +8,13 @@ export const TESTNET_NOTE = "Alta's testnet no longer returned these transaction
 
 const TX_LINK = /href="https:\/\/testnet\.metalntwx\.com\/(?:tx|address)\//;
 
-const EXPLORER = "https://testnet.metalntwx.com/";
+/** The same explorer as a script or its data writes it: at the start of a quoted text. */
+const DRAWN_LINK = /["'`]https:\/\/testnet\.metalntwx\.com\//;
 
 /** A page's body with the sentence at the end of its main, when it links such a transaction or account (`also`: the page's
  * script and data, which draw such links themselves on /replay). */
 export function withTestnetNote(body: string, also = ""): string {
-  if (!TX_LINK.test(body) && !also.includes(EXPLORER)) return body;
+  if (!TX_LINK.test(body) && !DRAWN_LINK.test(also)) return body;
   const at = body.lastIndexOf("</main>");
   if (at < 0) throw new Error("a page that links a testnet transaction has no main to say so in");
   return `${body.slice(0, at)}<p class="wrap tnote" role="note" id="testnet-note" data-rec="${TESTNET_READ}">${TESTNET_NOTE.replace(/'/g, "&#39;")}</p>\n${body.slice(at)}`;

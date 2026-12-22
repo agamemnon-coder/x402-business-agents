@@ -14,6 +14,7 @@ import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { SITE_HEADER_CSS, siteHeader } from "../siteHeader.js";
 import { SIGN_JS } from "../tryPage.js";
+import { KEY_STEP_JS } from "../keyStep.js";
 import { PQ_API_JS, PQ_LEG_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
 import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { VERIFY_YOURSELF } from "../tryCopy.js";
@@ -221,12 +222,14 @@ const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 const cancelled=(e)=>e&&typeof e.name==='string'&&/^(NotAllowedError|AbortError|InvalidStateError|SecurityError|NotSupportedError)$/.test(e.name);
 async function withTimeout(fn){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),30000);try{return await fn(ac.signal)}finally{clearTimeout(t)}}
 const words=(j,fb)=>j&&typeof j.message==='string'&&j.message?j.message:j&&typeof j.error==='string'&&j.error?j.error:fb;
+// What the proposal pays, as the engine reads it in the terms that are signed (../keyStep.ts, ../batchCard.ts).
+__FACTS__
 const F={inv:null,p:null,eng:null,cred:null};
 
 async function sign(go){
   const out=$('out');out.replaceChildren();
   if(!hasPasskeys()){out.append(el('p','note',C.noPasskey));return}
-  go.disabled=true;
+  go.disabled=true;let shown=true;
   try{
     if(!F.inv){
       const f=await api('POST','/v1/try/negotiate/agreed',{agreement_sha256:N.sha256,compose:N.compose,turns:N.turns.length,agreement:N.agreement,keys:N.keys,offers:N.turns.map((t)=>({offer:t.offer,signature:t.signature}))});
@@ -238,6 +241,9 @@ async function sign(go){
       const pr=await api('POST','/v1/engine/invoices/'+encodeURIComponent(F.inv.id)+'/pay');
       const p=pr.json&&pr.json.proposal;
       if(pr.status!==200||!p||!p.id){out.append(el('p','note',words(pr.json,C.failed)));go.disabled=false;return}
+      // The amount and who is paid stand here before anything is signed; without both, there is no button.
+      const unseen=noSign(p,'en');if(unseen){out.append(el('p','note',unseen));go.hidden=true;return}
+      const dl=el('dl','inv');dl.id='pays';for(const [k,v] of factsIn(p,'en').facts.slice(0,2))dl.append(el('dt','',k),el('dd','',v));$('steps').before(dl);shown=false;
       F.p=p;step([C.steps.propose,el('br'),el('span','mono',fill(C.signsSha,{sha:String(p.terms_sha256||'').slice(0,16)}))],'done');
     }
     if(!F.eng||!F.eng.passkey){const st=await api('GET','/v1/engine');F.eng=st.status===200?st.json:{}}
@@ -253,6 +259,8 @@ async function sign(go){
       F.eng=Object.assign({},F.eng,{passkey:{credential_id:fin.json.credential_id}});
       go.textContent=C.sign;go.disabled=false;say(C.sign);return;
     }
+    // Just shown: the person reads it, then signs with a click of their own.
+    if(!shown){go.textContent=C.sign;go.disabled=false;say(C.sign);return}
     say(C.waiting);
     const c=await withTimeout((signal)=>navigator.credentials.get({signal,publicKey:{challenge:fromB64u(F.p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(F.eng.passkey.credential_id)}],userVerification:'required',timeout:30000,extensions:pqExt()}}));
     // Both signatures from the one confirmation, where a post-quantum key is bound (./pqHybridUi.ts).
@@ -298,7 +306,7 @@ export function negotiatePage(n: string, cfg: NegotiatePageCfg): string {
   // The rails with the seeded scene's own figures, as the negotiation will check them (today, as the route's today).
   const today = new Date().toISOString().slice(0, 10), sc = sceneOf(today);
   const script =SCRIPT.replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ ...cfg, proofFile: VERIFY_YOURSELF.file }))
-    .replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`).replace("__SOLVER__", () => BOT_SOLVER_JS).replace("__NEG__", () => negKitJs());
+    .replace("__SIGN__", () => SIGN_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`).replace("__SOLVER__", () => BOT_SOLVER_JS).replace("__NEG__", () => negKitJs());
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark">

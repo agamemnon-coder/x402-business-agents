@@ -473,6 +473,6 @@ describe("GET /v1/pq and the console's Post-quantum page", { timeout: 30_000 }, 
     const { PQ_JS } = await import("../cloud/src/consolePq.js");
     expect(PQ_JS).not.toMatch(/\.style\b|style=|setAttribute\('style'/);
     const { NAV_GROUPS } = await import("../cloud/src/consoleShell.js");
-    expect(NAV_GROUPS.find((g) => g[0] === "security")![1]).toEqual(["security", "register", "pq"]);
+    expect(NAV_GROUPS.find((g) => g[0] === "security")![1]).toEqual(["security", "register", "pq", "records"]);
   });
 });

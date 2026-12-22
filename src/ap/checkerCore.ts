@@ -1089,12 +1089,17 @@ export function numberForm(no: string): string {
   return lead + t.slice(lead.length).replace(/\p{L}+/gu, "A").replace(/\d+/g, "9").replace(/\s+/g, " ");
 }
 
+/**
+ * What the Checker agent may name in its answer. Codes that only code's own checks give (paid_claim, bic_unclear,
+ * reference_wrong) are not here: they hold the invoice without the agent, and the agent's tools stay as evaluated
+ * (docs/evals/manifest.json). A new code here lands with a new run of npm run ap-agent-evals.
+ */
 export const FINDING_CODES = [
   "no_text", "missing_fields", "no_bank_details", "iban_invalid", "bank_details_invalid", "country_not_paid", "currency_not_paid",
   "sum_mismatch", "totals_mismatch", "credit_note", "ambiguous_total", "duplicate", "possible_duplicate", "rejected_before",
   "negotiated_before", "possible_fraud", "new_supplier", "payee_blocked", "account_currency", "unusual_amount", "overdue",
   "bank_details_changed", "lookalike_vendor", "mixed_scripts", "account_name_mismatch", "bank_change_language", "pressure_language",
-  "instructions_in_document", "amount_not_expected", "reminder", "possible_split", "text_not_read", "unusual_for_supplier", "reference_wrong", "other",
+  "instructions_in_document", "amount_not_expected", "reminder", "possible_split", "text_not_read", "unusual_for_supplier", "other",
 ] as const;
 /** The most findings one decision names. */
 export const MAX_FINDINGS = 12;

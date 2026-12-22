@@ -185,7 +185,7 @@ describe("the console", () => {
     // 12 Dec 2026, later (the owner: "cluster the tabs together"): six groups. Suppliers in Money beside the invoices
     // they read (13 Dec 2026: Shadow mode out of the menu, linked from Settings), Passports & asks in Agents, the pilot report in the pilot's own group, the security
     // centre, the approvals register and Post-quantum with Settings under Security.
-    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"]);
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "records", "connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"]);
     // 21 Dec 2026 (the owner's design): Home, Money, Agents, Security and Connect; on a phone the last is More.
     expect([...html.matchAll(/data-sg="([a-z]+)"/g)].map((m) => m[1])).toEqual(["money", "agents", "security", "connect"]);
     expect([...html.matchAll(/data-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "money", "agents", "security", "more"]);

@@ -101,7 +101,8 @@ const GONE = "that company is not on the desk any more";
 export class Refused extends Error { constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) { super(message); } }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-export const newId = (kind = "GL"): string => { const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return `${kind}-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join("")}`; };
+/** Eight of 32 letters and digits, five bits each: every one as likely as the next. */
+export const newId = (kind = "GL"): string => { const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return `${kind}-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b & 31]).join("")}`; };
 const sha256 = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /** What stands on the do-not-contact list for a contact: the address, and the company's domain (never a free mailbox's). */

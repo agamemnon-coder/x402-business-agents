@@ -50,6 +50,8 @@ describe("the checker refuses, and says which rule", () => {
     expect(rules(good.replace(stopLine("en"), ""))).toEqual(["Do 4"]);
     expect(why(good.replace(`I found this address on https://${SITE}/contact.`, ""))).toContain("Say where you found their details");
     expect(why(good.replace("https://purseragent.com/privacy", ""))).toContain("privacy page is missing");
+    // An address that only starts like the privacy page is not the privacy page.
+    for (const x of ["https://purseragent.com/privacy.example.org", "https://purseragent.com/privacy-old", "https://other.example/?to=https://purseragent.com/privacy"]) expect(why(good.replace("https://purseragent.com/privacy", x)), x).toContain("privacy page is missing");
   });
   it("one that does not say sandbox and test money", () => {
     expect(why(good.replace("Purser runs in a sandbox with test money only: no real payments are made.", ""))).toContain("sandbox with test money only");

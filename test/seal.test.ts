@@ -107,6 +107,6 @@ describe("the module keeps to itself", () => {
     const own = "Its proof file is on this payment's page";
     expect(S.noteSvg(NOTE)).toContain(NOTE_CHECK);
     const other = S.noteSvg({ ...NOTE, check: own });
-    expect(other).toContain(own.replace("'", "&#39;")); expect(other).not.toContain(NOTE_CHECK); expect(other).toContain(NOTE_SANDBOX);
+    expect(other).toContain(own.replaceAll("'", "&#39;")); expect(other).not.toContain(NOTE_CHECK); expect(other).toContain(NOTE_SANDBOX);
   });
 });

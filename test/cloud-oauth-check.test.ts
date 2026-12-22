@@ -52,8 +52,8 @@ describe("the check of the sign-in providers", () => {
 
   it("names a redirect URI or a client id the provider does not know", async () => {
     provider = (url) => {
-      if (url.startsWith("https://accounts.google.com")) return new Response(null, { status: 302, headers: { location: `https://accounts.google.com/signin/oauth/error?authError=${encodeURIComponent(Buffer.from("\n\u0015redirect_uri_mismatch").toString("base64"))}` } });
-      if (url.startsWith("https://login.microsoftonline.com")) return new Response("<p>AADSTS700016: Application was not found</p>");
+      if (new URL(url).origin === "https://accounts.google.com") return new Response(null, { status: 302, headers: { location: `https://accounts.google.com/signin/oauth/error?authError=${encodeURIComponent(Buffer.from("\n\u0015redirect_uri_mismatch").toString("base64"))}` } });
+      if (new URL(url).origin === "https://login.microsoftonline.com") return new Response("<p>AADSTS700016: Application was not found</p>");
       return new Response("not found", { status: 404 });
     };
     const lines = await run();

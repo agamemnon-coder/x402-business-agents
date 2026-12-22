@@ -22,6 +22,7 @@ import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { SENT_WORDS } from "../src/payouts/outside.js";
 
 const OWN = { name: "Northwind Outdoor B.V.", iban: "BE68539007547034", bic: "GKCCBEBB" };
 
@@ -320,10 +321,10 @@ describe("a file made for the own bank, then the ledger restored", () => {
       expect(rows(s.w, s.p)).toHaveLength(1);
     }, 60_000);
 
-    it.each([["plain", "d1", false], ["airwallex", "awx", true]] as const)("own bank, %s bill: a payment found at Airwallex is over only when Airwallex was asked and has none", async (bill, silent, over) => {
+    it.each([["plain", "d1", false, "Airwallex already holds a payment of this bill"], ["airwallex", "awx", true, "Airwallex already holds a payment of this bill"], ["plain", "d1", true, SENT_WORDS]] as const)("own bank, %s bill, %s silent: over %s: a payment found at Airwallex only when Airwallex was asked again, one in Purser's own record when that is empty (%s)", async (bill, silent, over, words) => {
       const s = await signedUnread(["own", bill, silent]);
       s.quiet(false);
-      recordBlocked(s.w.db(), s.p.id, "Airwallex already holds a payment of this bill", new Date(), "paid_before_restore");
+      recordBlocked(s.w.db(), s.p.id, words, new Date(), "paid_before_restore");
       stop(s.w, true);
       await retry(s.w, s.p);
       expect((await shownOf(s.w, s.p)).blocked).toMatchObject({ check: "policy_hold" });

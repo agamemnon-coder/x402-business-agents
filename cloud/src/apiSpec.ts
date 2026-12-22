@@ -42,6 +42,14 @@ export const API_SCHEMAS: Record<string, Schema> = {
       payee_frozen: { type: "boolean", description: "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise" },
       facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 }, description: "[label, value] pairs a person reads" },
       warnings: { type: "array", items: S },
+      batch_card: {
+        type: "object", required: ["count", "totals", "lines"],
+        description: "For a batch: the total of each currency and every payment in it, read from the signed terms, each with its own warnings. With `problem` the lines and the total disagree or one can't be read, and the batch can't be signed",
+        properties: {
+          problem: S, count: { type: "integer" }, totals: { type: "array", items: S },
+          lines: { type: "array", items: { type: "object", required: ["id", "invoice_no", "payee", "account", "amount", "warnings"], properties: { id: S, invoice_no: S, payee: S, account: S, amount: S, fee: S, warnings: { type: "array", items: S } } } },
+        },
+      },
       other_language: {
         type: "object", required: ["lang", "facts", "warnings"], description: "The same facts and warnings in the other of the two languages (facts are in the company's); absent when they are the same",
         properties: { lang: { type: "string", enum: ["en", "nl"] }, facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 } }, warnings: { type: "array", items: S } },

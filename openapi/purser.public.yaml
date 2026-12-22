@@ -162,6 +162,50 @@ components:
           type: array
           items:
             type: string
+        batch_card:
+          type: object
+          required:
+            - count
+            - totals
+            - lines
+          description: "For a batch: the total of each currency and every payment in it, read from the signed terms, each with its own warnings. With `problem` the lines and the total disagree or one can't be read, and the batch can't be signed"
+          properties:
+            problem:
+              type: string
+            count:
+              type: integer
+            totals:
+              type: array
+              items:
+                type: string
+            lines:
+              type: array
+              items:
+                type: object
+                required:
+                  - id
+                  - invoice_no
+                  - payee
+                  - account
+                  - amount
+                  - warnings
+                properties:
+                  id:
+                    type: string
+                  invoice_no:
+                    type: string
+                  payee:
+                    type: string
+                  account:
+                    type: string
+                  amount:
+                    type: string
+                  fee:
+                    type: string
+                  warnings:
+                    type: array
+                    items:
+                      type: string
         other_language:
           type: object
           required:
