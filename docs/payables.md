@@ -248,8 +248,13 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   amounts, IBAN, BIC, payment reference, or that it is a credit note. What was read stays beside what the person made of
   it, with who and when, in `ap_corrections` and the audit log (`ap.corrected`); the file is never changed. Every check
   then runs again on the new values, and the invoice is held for a person: a correction never clears a hold. Another
-  account counts as changed bank details, so it is held for a call to the supplier. It is refused once the payment waits
-  for a signature or is under way. A scan nobody could read is kept and typed, or read again when a model is available.
+  account counts as changed bank details, so it is held for a call to the supplier. An account that was wrong for the
+  supplier first read stays held under another supplier's name too; only a mistaken name may end, since its account is
+  then compared with the file under the right one. A person's word that the invoice is no copy ends with a correction, and
+  a new supplier asked for on the old values is closed (`payee.add_closed`) and asked for again. It is refused once the
+  payment waits for a signature or is under way, and while a new supplier from this invoice is before the CFO, approved
+  or failed. The CFO's approval shows every corrected field as it was read and as it is now, from the signed terms
+  (`document_corrected`). A scan nobody could read is kept and typed, or read again when a model is available.
 - **Payment references** are read whole, also without a colon, and no further than the reference (`src/ap/paymentRef.ts`).
   The Dutch 16-digit betalingskenmerk, the Belgian +++ message and RF (ISO 11649) have a check of their own; when it
   fails the invoice is held: "The payment reference does not add up.", with what is wrong; a person who compared it types it

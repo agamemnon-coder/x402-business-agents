@@ -136,7 +136,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   return {
     invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256,
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
-      ...(mine?.changed.includes("reference") ? { typedReference: true as const } : {}) },
+      ...(mine?.typedReference ? { typedReference: true as const } : {}) },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),

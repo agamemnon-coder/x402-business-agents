@@ -37,7 +37,7 @@ import { writeReviewNote } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
 import { scanTotalLine, scanView } from "./detail.js";
-import { correctionOf } from "./correct.js";
+import { correctionOf, correctionView } from "./correct.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -119,7 +119,8 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
   // One a person typed goes as they typed it.
   const printed = text || (db.prepare("SELECT transcription AS t FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { t: string | null } | undefined)?.t || "";
-  const reference = r.reference && (!inv.read_by.startsWith("claude") || correctionOf(db, id)?.changed.includes("reference") || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
+  const fixed = correctionOf(db, id);
+  const reference = r.reference && (!inv.read_by.startsWith("claude") || fixed?.typedReference || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
   if (refWrong) throw new Error(`${id}: ${refWrong}`);
   // The supplier's own total line and its currency go with the terms, so the CFO sees them beside the amount.
@@ -127,16 +128,17 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   const scan = text ? null : scanView(db, id);
   // 22 Dec 2026 (src/ap/correct.ts): typed for a document nobody could read, or changed by a person: the terms say so,
   // with what the document's own line says beside it, so the CFO signs knowing whose figure it is.
-  const fixed = correctionOf(db, id);
   const money = `${inv.currency} ${inv.total}`;
   const own = scan ? scanTotalLine(fixed?.first.reading ?? inv, scan) : totalLine(text);
-  const document = fixed?.unread
+  const line = fixed?.unread
     ? { total_line: `typed by a person: ${money}`, currency: inv.currency, reason: transferReason(inv.gl_account) }
     : fixed && (fixed.changed.includes("total") || fixed.changed.includes("currency"))
     ? { total_line: `changed by a person to ${money}; the document: ${own || "no total line"}`.slice(0, 120), currency: inv.currency, reason: transferReason(inv.gl_account) }
     : scan
     ? { total_line: scanTotalLine(inv, scan), currency: inv.currency, reason: transferReason(inv.gl_account) }
     : { total_line: totalLine(text), currency: totalLineCurrency(text), reason: transferReason(inv.gl_account) };
+  // Every field a person changed goes into the terms as it was read and as it is now: the CFO sees each beside the payment.
+  const document = { ...line, ...(fixed ? { corrected: correctionView(fixed).fields.map((x) => ({ field: x.field, read: x.read.slice(0, 140), now: x.now.slice(0, 140) })) } : {}) };
   // An invoice agreed by negotiation carries what was agreed into the signed terms (red team round 2, finding D: on /try
   // the bill as issued was paid again, as no guard could link its number to the agreed invoice's).
   const negotiated = negotiatedFacts(db, id);
@@ -200,7 +202,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
-  const c = invoiceCase(db, inv.reading, text, { docSha: inv.doc_sha256, now, selfId: inv.id });
+  // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.
+  const c = invoiceCase(db, inv.reading, text, { docSha: inv.doc_sha256, now, selfId: inv.id, ...(text.trim() ? {} : { scan: true as const }) });
   const need = codeRequires(c, inv.findings);
   if (need.action !== "pay") return { by: "code", why: need.by === "scan_needs_person" ? need.why : `code's checks require ${need.action.replace(/_/g, " ")}` };
   if (payer) {

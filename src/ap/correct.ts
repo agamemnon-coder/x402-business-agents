@@ -7,7 +7,9 @@
 //     of it: the ledger's ap_corrections (added to, never rewritten) and the audit log (ap.corrected), with who and when.
 //   - Every check runs again on the new values (src/ap/inbox.ts recheck). A correction clears no hold by itself: the
 //     invoice waits for a person (finding "corrected"), what the values first read were held for as a copy, a refused
-//     invoice or another account is still held, and another account is a changed account (withCorrection below).
+//     invoice or another account is still held whichever field was corrected, and another account is a changed account
+//     (withCorrection below). What people said or began on the old values ends with them: their word that it is no copy,
+//     and a new supplier asked for with the old name or account. One already before the CFO is decided there first.
 //
 // This file: what may be typed, the refusals, the record, and what the checks add for a corrected invoice.
 import { z } from "zod";
@@ -115,6 +117,9 @@ function made(was: Kept, f: CorrectionFields): Kept {
 /** Where a proposal of it is over and nothing went out: only then may what it was filed on be corrected. */
 const OVER = new Set(["REJECTED", "EXPIRED", "SUPERSEDED"]);
 
+/** A new supplier from this invoice that the CFO is deciding on, approved, or that may still run on what was signed. */
+const ADDING = "SELECT a.add_id, p.status FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'FAILED') LIMIT 1";
+
 /** Why this invoice cannot be corrected (any more), in words; null: it can. */
 export function correctionRefused(db: DB, inv: ApInvoiceRow): string | null {
   if (inv.status === "waiting_cfo") return `${inv.id} waits for a signature: what is being signed is never changed; the CFO rejects it first`;
@@ -122,6 +127,8 @@ export function correctionRefused(db: DB, inv: ApInvoiceRow): string | null {
   if (!["invoice", "credit_note", "reminder", "unread"].includes(inv.doc_kind)) return `${inv.id} is no invoice or credit note, so there is nothing of it to correct`;
   const p = inv.proposal_id ? (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined) : undefined;
   if (p && !OVER.has(p.status)) return ["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) ? `a payment of ${inv.id} was sent: what it was paid on is never changed` : `${inv.id} is filed for payment: what is being signed is never changed`;
+  const add = db.prepare(ADDING).get(inv.id) as { add_id: string; status: string } | undefined;
+  if (add) return add.status === "PENDING_APPROVAL" ? `the new supplier of ${inv.id} (${add.add_id}) waits for a signature with the name and account as they were read; the CFO rejects it first` : `the new supplier of ${inv.id} (${add.add_id}) was approved with the name and account as they were read, so they are not changed here`;
   return null;
 }
 
@@ -146,7 +153,7 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
     if (!changed.length) throw new Error("nothing was changed: these are the values as they stand");
     const n = (db.prepare("SELECT COUNT(*) AS n FROM ap_corrections WHERE invoice_id = ?").get(id) as { n: number }).n + 1;
     db.prepare("INSERT INTO ap_corrections (invoice_id, n, by_person, note, at, before_json, after_json, changed_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, n, by, (a.note ?? "").trim().slice(0, 500), now.toISOString(), JSON.stringify(flat(was)), JSON.stringify(flat(next)), JSON.stringify(changed));
+      .run(id, n, by, (a.note ?? "").trim().slice(0, 500), now.toISOString(), JSON.stringify(flat(was)), JSON.stringify({ ...flat(next), typed: ORDER.filter((k) => fits.data[k] !== undefined) }), JSON.stringify(changed));
     const r = next.reading;
     // A credit note a person accepted was accepted for the amount it had: that word does not carry over to another.
     db.prepare(`UPDATE ap_invoices SET doc_kind = ?, vendor = ?, invoice_no = ?, issue_date = ?, due_date = ?, currency = ?, subtotal = ?, tax = ?, total = ?, iban_last4 = ?, bic = ?, reading_json = ?, credits_no = ?,
@@ -154,7 +161,15 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
       .run(next.kind, r.vendor, r.invoice_no, r.issue_date, r.due_date, r.currency, r.subtotal, r.tax, r.total, r.iban.slice(-4), r.bic, JSON.stringify(r), next.credits_no, now.toISOString(), id);
     // What it drew on a purchase order is drawn again on the corrected values, when it is checked (src/ap/purchaseOrders.ts).
     db.prepare("DELETE FROM purchase_order_invoices WHERE invoice_id = ?").run(id);
-    audit(db, "human", "ap.corrected", id, { by, ...(a.user ? { user: a.user.slice(0, 100) } : {}), n, fields: changed.map((k) => ({ field: k, from: shown(k, value(was, k)).slice(0, 200), to: shown(k, value(next, k)).slice(0, 200) })), doc_sha256: inv.doc_sha256, ...(was.kind === "unread" ? { typed: true } : {}) }, now);
+    // A person said it is no copy of another as both stood then: that word ends, on both sides, and the pair is asked about again.
+    const pairs = (db.prepare("SELECT twin_id AS id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(id, id) as { id: string }[]).map((x) => x.id);
+    db.prepare("DELETE FROM ap_duplicate_clearances WHERE invoice_id = ? OR twin_id = ?").run(id, id);
+    // A new supplier asked for with what was read and not filed yet is asked for again: it is never filed with the old name or account.
+    for (const add of db.prepare("SELECT add_id, vendor, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED')").all(id) as { add_id: string; vendor: string; status: string }[]) {
+      db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ?").run(add.add_id);
+      audit(db, "human", "payee.add_closed", add.add_id, { vendor: add.vendor, was: add.status.toLowerCase(), invoice_id: id, by, reason: "a person corrected the invoice it was asked for from" }, now);
+    }
+    audit(db, "human", "ap.corrected", id, { by, ...(a.user ? { user: a.user.slice(0, 100) } : {}), n, fields: changed.map((k) => ({ field: k, from: shown(k, value(was, k)).slice(0, 200), to: shown(k, value(next, k)).slice(0, 200) })), doc_sha256: inv.doc_sha256, ...(was.kind === "unread" ? { typed: true } : {}), ...(pairs.length ? { clearances_ended: pairs } : {}) }, now);
     // Before a person from this moment, whatever the checks take: nothing of it is payable meanwhile.
     const c = correctionOf(db, id)!;
     const status: ApStatus = inv.status === "blocked" ? "blocked" : "needs_review";
@@ -163,7 +178,7 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
 }
 /** As the ledger keeps it: the fields themselves, with the kind and the credited invoice beside them. */
 const flat = (k: Kept) => ({ ...k.reading, doc_kind: k.kind, credits_no: k.credits_no });
-const unflat = (json: string): Kept => { const { doc_kind, credits_no, ...reading } = JSON.parse(json) as ApReading & { doc_kind: string; credits_no: string | null }; return { kind: doc_kind, reading: reading as ApReading, credits_no }; };
+const unflat = (json: string): Kept => { const { doc_kind, credits_no, typed: _typed, ...reading } = JSON.parse(json) as ApReading & { doc_kind: string; credits_no: string | null; typed?: unknown }; return { kind: doc_kind, reading: reading as ApReading, credits_no }; };
 
 /** An invoice's corrections, read together: what was read first, which fields people changed, and who when. */
 export interface Correction {
@@ -175,17 +190,21 @@ export interface Correction {
   unread: boolean;
   changed: CorrectedField[];
   times: { by: string; at: string }[];
+  /** The payment reference as it stands was typed by a person: it did not only go along with a corrected invoice number. */
+  typedReference: boolean;
   /** When it last became another invoice by its number, supplier, account or amount; null: never. */
   identityAt: string | null;
 }
 const hasTable = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_corrections'").get();
+/** The fields the person sent, beside the reading they made: a field can change with another one. */
+const typedIn = (r: Stored): string[] => (JSON.parse(r.after_json) as { typed?: string[] }).typed ?? [];
 interface Stored { invoice_id: string; n: number; by_person: string; at: string; before_json: string; after_json: string; changed_json: string }
 function together(rows: Stored[]): Correction {
   const all = rows.map((r) => ({ ...r, changed: JSON.parse(r.changed_json) as CorrectedField[] }));
   const first = unflat(rows[0]!.before_json);
   return {
     n: rows.length, first, now: unflat(rows.at(-1)!.after_json), unread: first.kind === "unread", changed: ORDER.filter((k) => all.some((r) => r.changed.includes(k))),
-    times: rows.map((r) => ({ by: r.by_person, at: r.at })), identityAt: all.filter((r) => r.changed.some((k) => IDENTITY.includes(k))).at(-1)?.at ?? null,
+    times: rows.map((r) => ({ by: r.by_person, at: r.at })), typedReference: all.filter((r) => r.changed.includes("reference")).slice(-1).some((r) => typedIn(r).includes("reference")), identityAt: all.filter((r) => r.changed.some((k) => IDENTITY.includes(k))).at(-1)?.at ?? null,
   };
 }
 
@@ -202,9 +221,10 @@ export function corrections(db: DB): Map<string, Correction> {
   return new Map([...by].map(([id, rows]) => [id, together(rows)]));
 }
 
-/** What the page shows: each field a person changed, as it was read and as it is now, and who corrected it when. */
+/** What the page and the CFO's approval show: each field a person changed, as it was read and as it is now, and who corrected it when. */
 export const correctionView = (c: Correction): { fields: { field: CorrectedField; read: string; now: string }[]; times: { by: string; at: string }[] } => ({
-  fields: c.changed.map((k) => ({ field: k, read: shown(k, value(c.first, k)), now: shown(k, value(c.now, k)) })), times: c.times,
+  // An account with no IBAN was read as its number: that is what the typed one stands in for.
+  fields: c.changed.map((k) => ({ field: k, read: shown(k, value(c.first, k) || (k === "iban" ? c.first.reading.account_number : "")), now: shown(k, value(c.now, k)) })), times: c.times,
 });
 
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)!}` : xs[0] ?? "");
@@ -220,12 +240,20 @@ export function correctedFinding(c: Correction): Finding {
 
 /** What the first reading was held for that no correction of it ends. */
 const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "payee_blocked"]);
+/** The signals of a suspected fraud that are about the account and its holder, not only about how the supplier is written. */
+const ACCOUNT_SIGNALS = new Set(["bank_details_changed", "account_name_mismatch"]);
+const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals?.some((s) => ACCOUNT_SIGNALS.has(s.code))) || (f.code === "bank_details_changed" && f.level === "review");
 
 /**
  * What the checks add to a corrected invoice's own findings. `before`: code's checks on the values first read (none for
  * a document nobody could read). A copy stays a copy under another number: with the same total as the invoice it was
  * read as it stays blocked, with another a person looks. An account a person typed is a changed account: on hold until
- * that supplier has it on file, by the supplier's own approval and call-back.
+ * that supplier has it on file, by the supplier's own approval and call-back. And an account that was wrong for the
+ * supplier first read stays wrong whichever field was corrected: another supplier's name over it is what a fraud would
+ * type. Only a name that was wrong may end, since its account is then compared with the file under the right name.
+ *
+ * Not done yet: a first-read copy names the invoice it is of (`of`), not always the pair a person can clear (`twin_of`);
+ * the words an agent held it for before the correction are in the audit log only.
  */
 export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, findings: readonly Finding[], before: readonly Finding[]): Finding[] {
   const out = [...findings];
@@ -238,6 +266,8 @@ export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, finding
       if (!out.some((x) => x.of === f.of && x.code === "possible_duplicate")) out.push({ ...rest, code: "possible_duplicate", level: "review", detail: `as it was first read, this is ${other.id}, invoice ${other.invoice_no} from ${other.vendor}: a person checks that it is another invoice` });
     } else out.push({ ...rest, ...(twin_of ? { twin_of } : {}), detail: `as it was first read: ${f.detail}` });
   }
+  // Told once where the corrected values say the very same.
+  for (const f of before) if (aboutAccount(f) && !out.some((x) => x.code === f.code && x.detail === f.detail)) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
   if (c.changed.includes("iban")) {
     // The account the document itself asks for is still in the document: what was wrong with it is not over because another was typed.
     for (const f of before) if (f.code === "possible_fraud" && !out.some((x) => x.code === "possible_fraud")) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
