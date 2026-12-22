@@ -23,7 +23,7 @@ import { SoftLeg } from "./support/pqLeg.js";
 const RP = "engine.test";
 const ORIGIN = `https://${RP}`;
 const C = { origin: ORIGIN, rpId: RP };
-interface World { db: DB; host: EngineHost; clock: { now: Date }; counters: Map<string, number> }
+interface World { db: DB; host: EngineHost; clock: { now: Date }; counters: Map<string, number>; reopen: () => void }
 interface Person { label: string; person: string }
 
 // The executor reads the system clock: held at the world's, before the sample invoice is due, so what is approved is paid.
@@ -44,9 +44,10 @@ function world(): World {
   const store = { text: null as string | null, load() { return this.text; }, save(text: string) { this.text = text; } };
   const bank = standInBank(store);
   const clock = { now: new Date("2026-11-10T09:00:00Z") };
-  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)),
+  const open = () => new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)),
     rp: { rpId: RP, origin: ORIGIN }, company: { name: "Keys Co", lang: "en" }, vault: null, feed: null, now: () => clock.now });
-  return { db, host, clock, counters: new Map() };
+  const w: World = { db, host: open(), clock, counters: new Map(), reopen: () => { w.host = open(); } };
+  return w;
 }
 const setting = (w: World, key: string, value: string) => w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, w.clock.now.toISOString());
 const status = (w: World, id: string) => (w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
@@ -194,6 +195,8 @@ describe("only your own key signs in your name (finding 4)", () => {
     w.db.prepare("DELETE FROM engine_passkey_people").run();
     const p = await waiting(w);
     expect(await approve(w, p, first, CARLA)).toMatchObject({ status: "refused", code: "not_your_key", message: expect.stringMatching(/add your approval key again/i) as string });
+    // On the same device too: the browser is not told to refuse it.
+    expect((await w.host.passkeyStart()).exclude).toEqual([]);
     // Not locked out: her new key takes the old one's place, vouched for by it, as any replacement does.
     expect(await enrol(w, next, CARLA, { by: first })).toMatchObject({ replaced: first.credentialId });
     expect(await approve(w, p, next, CARLA)).toMatchObject({ status: "approved" });
@@ -295,6 +298,120 @@ describe("the two keys of one person (findings 32 and 34)", () => {
     if (!s.ok) throw new Error(s.reason);
     expect(s.exclude).not.toContain(key.credentialId);
     expect(w.db.prepare("SELECT person FROM security_keys").get()).toEqual({ person: null });
+  });
+});
+
+describe("a company from before 22 December: whose a security key is was known by name only", () => {
+  /** The ledger as it was: no person on a security key or its registration. */
+  const before = (w: World) => { w.db.exec("ALTER TABLE security_keys DROP COLUMN person"); w.db.exec("ALTER TABLE security_key_windows DROP COLUMN person"); };
+  const later = (w: World, minutes: number) => { w.clock.now = new Date(w.clock.now.getTime() + minutes * 60_000); vi.setSystemTime(w.clock.now); };
+  const refusals = (w: World) => (w.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event IN ('execution.refused_unsigned', 'execution.blocked')").get() as { n: number }).n;
+  const kept = (w: World) => w.db.prepare("SELECT person, status, label FROM security_keys ORDER BY rowid").all();
+  /** The old code revoked a person's passkeys and left their security key as it was. */
+  const asOldCodeLeftIt = (w: World, key: FakeAuthenticator) => w.db.prepare("UPDATE security_keys SET status = 'ACTIVE', label = 'Carla CFO' WHERE credential_id = ?").run(key.credentialId);
+  /** A payment signed with both keys, waiting in its cancel window. */
+  async function signed() {
+    const w = world();
+    const phone = face(), key = usb();
+    await enrol(w, phone, CARLA);
+    await securityKey(w, key, CARLA);
+    setting(w, "approval.second_key_eur", "1.00");
+    setting(w, "approval.cooldown_minutes", "5");
+    const p = await waiting(w);
+    await approve(w, p, phone, CARLA);
+    expect(await approve(w, p, key, CARLA)).toMatchObject({ status: "approved", settled: null });
+    await w.host.confirmation({ proposal_id: p.id, delivered: true });
+    return { w, phone, key, p };
+  }
+
+  it.each(["after a restart", "on a ledger nothing has opened since"])("a payment signed with both keys is paid when its window ends, %s", async (how) => {
+    const { w, p } = await signed();
+    before(w);
+    if (how === "after a restart") w.reopen();
+    later(w, 6);
+    // The alarm's own call: no page was opened in between.
+    expect(await w.host.retry(p.id)).toMatchObject({ status: "retried" });
+    expect(status(w, p.id)).toBe("EXECUTED");
+    expect(transfers(w)).toBe(1);
+    expect(refusals(w)).toBe(0);
+  });
+
+  it("two accounts under the name: it is not paid; it goes back to be signed again, and the key is no longer active", async () => {
+    const { w, phone, key, p } = await signed();
+    await enrol(w, face(), NAMESAKE, { by: phone });
+    before(w);
+    expect(approvalSignatureRefusal(w.db, p.id)).toMatch(/no stored security key signature of the same person/);
+    w.reopen();
+    expect(status(w, p.id)).toBe("NEEDS_REAPPROVAL");
+    later(w, 6);
+    expect(await w.host.retry(p.id)).toMatchObject({ status: "nothing_to_retry" });
+    expect(transfers(w)).toBe(0);
+    expect(refusals(w)).toBe(0);
+    expect(kept(w)).toEqual([{ person: null, status: "REVOKED", label: "Carla CFO" }]);
+    // Not locked out: she registers it again.
+    const s = await w.host.securityKeyStart(CARLA);
+    if (!s.ok) throw new Error(s.reason);
+    expect(s.exclude).not.toContain(key.credentialId);
+  });
+
+  it("a copy that is only read says the same of a payment that ran: signed with both keys", async () => {
+    const { w, p } = await signed();
+    later(w, 6);
+    await w.host.retry(p.id);
+    expect(status(w, p.id)).toBe("EXECUTED");
+    before(w);
+    w.db.pragma("query_only = ON");
+    expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
+  });
+
+  it("an erased person's key never becomes a later colleague's with the same name; it stops, and the name goes from it", async () => {
+    const w = world();
+    const gone = usb();
+    await enrol(w, face(), CARLA);
+    await securityKey(w, gone, CARLA);
+    await w.host.forgetPasskey("u_carla");
+    asOldCodeLeftIt(w, gone);
+    later(w, 60);
+    await enrol(w, face(), NAMESAKE);
+    before(w);
+    w.reopen();
+    expect(kept(w)).toEqual([{ person: null, status: "REVOKED", label: "[erased]" }]);
+    expect((await w.host.status()).security_keys).toEqual([]);
+  });
+
+  it("a key older than the first passkey of the only person with its name is not theirs", async () => {
+    const { w, phone } = await signed();
+    w.db.prepare("UPDATE passkeys SET enrolled_at = '2026-11-11T09:00:00.000Z' WHERE credential_id = ?").run(phone.credentialId);
+    before(w);
+    w.reopen();
+    expect(kept(w)).toMatchObject([{ person: null, status: "REVOKED" }]);
+  });
+
+  it.each(["deactivation", "recovery"] as const)("a key from before its person's %s stops; one registered since stays theirs", async (why) => {
+    const w = world();
+    const old = usb(), next = usb();
+    await enrol(w, face(), CARLA);
+    await securityKey(w, old, CARLA);
+    later(w, 60);
+    await w.host.forgetPasskey("u_carla", why === "recovery" ? { why, enrolledBefore: w.clock.now.toISOString() } : { why });
+    asOldCodeLeftIt(w, old);
+    later(w, 60);
+    await enrol(w, face(), CARLA);
+    await securityKey(w, next, CARLA);
+    before(w);
+    w.reopen();
+    expect(kept(w)).toEqual([{ person: "u_carla", status: "REVOKED", label: "Carla CFO" }, { person: "u_carla", status: "ACTIVE", label: "Carla CFO" }]);
+  });
+
+  it("a ledger that knows no person ids at all keeps its keys", async () => {
+    const { w, p } = await signed();
+    w.db.prepare("DELETE FROM engine_passkey_people").run();
+    before(w);
+    w.reopen();
+    expect(kept(w)).toEqual([{ person: null, status: "ACTIVE", label: "Carla CFO" }]);
+    later(w, 6);
+    await w.host.retry(p.id);
+    expect(status(w, p.id)).toBe("EXECUTED");
   });
 });
 

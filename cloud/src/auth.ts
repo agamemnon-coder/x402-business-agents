@@ -431,14 +431,14 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
 }
 
 /** A read-only session for a person who signed in with a linked identity (cloud/src/oidc.ts finishSignIn). */
-export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
+export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; session_id: string; idle_ms: number; absolute_ms: number }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   const u = await new TenantDb(sql, tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: userId });
   if (!t || t.closed_at || !u || u.erased_at || (await isDeactivated(sql, tenantId, userId))) throw new AuthError(401, "this person has no access");
   await noteSignIn(sql, tenantId, userId, now);
   // Listed and ended like a passkey's (./sessions.ts; ASVS V3.3.4).
   const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + idleMsOf(u.role)) });
-  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, session_id: sid, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /**
@@ -719,17 +719,20 @@ export async function startEnrolment(db: TenantDb, caller: Caller, userId: strin
   // No passkey yet: whoever accepted the earlier invite with an account may be somebody else who saw its link (review of
   // 22 Dec 2026). A new invite starts over: the accounts linked by the earlier one stop signing in, and their sessions
   // end. Someone with a passkey keeps their accounts: an owner removes one with DELETE /v1/users/{id}/identities/{provider}.
-  const linked = (await db.count("credentials", { user_id: userId })) ? [] : (await db.select<{ provider: string }>("identity_links", { user_id: userId }, { order: ["provider"] })).map((l) => l.provider);
+  // Decided when it commits, as is what the event names: an acceptance that finished a moment before is undone as well.
+  const unlinked = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+  const startsOver = "EXISTS (SELECT 1 FROM identity_links WHERE tenant_id = ? AND user_id = ?) AND NOT EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ?)";
+  const them = [db.tenantId, userId, db.tenantId, userId];
   const ownerByOther = person.role === "owner" && !byOwner && !recovery;
   try {
     // A new enrolment for a person cancels their unused ones (red team round 5: a re-invite left the first link working).
     await db.apply([db.callerGuard(caller, iso), ...(ownerByOther ? [db.noOwnerPasskeyGuard(iso)] : []),
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
-      ...(linked.length ? [
-        db.delete("identity_links", { user_id: userId }),
-        { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [db.tenantId, userId] },
-        db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "identity.unlinked", actor: caller.principal, detail_json: JSON.stringify({ person: userId, providers: linked, why: "a new invite" }) }),
-      ] : []),
+      { sql: `INSERT INTO security_events (id, tenant_id, at, kind, actor, detail_json) SELECT ?, ?, ?, 'identity.unlinked', ?,
+          json_object('person', ?, 'providers', json((SELECT json_group_array(provider) FROM (SELECT provider FROM identity_links WHERE tenant_id = ? AND user_id = ? ORDER BY provider))), 'why', 'a new invite') WHERE ${startsOver}`,
+        params: [unlinked, db.tenantId, iso, caller.principal, userId, db.tenantId, userId, ...them] },
+      { sql: `UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ? AND ${startsOver}`, params: [db.tenantId, userId, ...them] },
+      { sql: "DELETE FROM identity_links WHERE tenant_id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ?)", params: them },
       // An acceptance of an earlier invite that is open at a provider cannot finish afterwards (its invite is cancelled too).
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ? AND purpose = 'invite'", params: [db.tenantId, userId] },
       db.insert("enrolments", { id, user_id: userId, token_sha256: await sha256Hex(token), created_by: caller.principal, created_by_kind: caller.kind,
@@ -738,7 +741,8 @@ export async function startEnrolment(db: TenantDb, caller: Caller, userId: strin
     if (e instanceof WriteConflict) throw new AuthError(403, "the caller was revoked meanwhile, or an owner now has a passkey: only a signed-in owner may enrol an owner's passkey");
     throw e;
   }
-  return { enrolment_id: id, token, expires_at, ...(linked.length ? { accounts_unlinked: linked } : {}) };
+  const event = await db.one<{ detail_json: string }>("security_events", { id: unlinked });
+  return { enrolment_id: id, token, expires_at, ...(event ? { accounts_unlinked: (JSON.parse(event.detail_json) as { providers: string[] }).providers } : {}) };
 }
 
 /** Finishes an enrolment: the secret matches, it is unused and unexpired, and the new passkey signed the secret. */

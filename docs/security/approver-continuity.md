@@ -180,9 +180,12 @@ new person to an existing company, and adding one would be a new way in. So no c
   the webhook are told. Only the owner can act on what they read.
 - **Security keys for high-risk payments are the person's** (22 Dec 2026), by the cloud's id, like approval keys: they
   stop with them (an erasure, a role change, a deactivation, a recovery), and what they signed that has not run goes
-  back. A person removes a lost one themselves, at any time. One registered before that day whose person the ledger
-  cannot tell for certain (two people with one name, or a name changed since) completes nobody's two keys in Purser
-  Cloud: that person adds it again in Settings, Security. A runner has no person ids and still goes by the name.
+  back. A person removes a lost one themselves, at any time. For one registered before that day the ledger
+  knew a name only. When the company's engine next opens, it goes to the only person who ever had an approval key under
+  that name and had one when it was registered. It is revoked instead, and the payments it signed that have not run go
+  back, when that is not certain (two accounts with one name, or an erased person who may have been its holder) or when its person was deactivated or recovered since. That person adds it again in Settings,
+  Security. A payment with both signatures by a key whose person cannot be told, and which already ran, reads as not
+  signed with both keys in a check made afterwards. A runner has no person ids and still goes by the name.
 - **Replacing a key now sends back what the old key approved** and has not been paid yet, the first key of a high-risk
   payment included. That is the rule "a signature counts only while its key is active", and it may need a new
   signature, with a key that cools off.

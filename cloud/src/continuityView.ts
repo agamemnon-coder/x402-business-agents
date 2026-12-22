@@ -36,7 +36,9 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
   const mayApprove=scopes.includes('approve');
   const mine=eng.my_passkeys||[];
   const ready=mine.filter((k)=>!k.cooling_until);
-  if(mayApprove){
+  // Also for someone with a security key and no approval key (a lost phone): a lost security key is theirs to remove.
+  const second=eng.my_security_keys||[];
+  if(mayApprove||second.length){
     const msg=status();
     const list=el('ul','',mine.map((k)=>{
       // Hybrid post-quantum approval: each key says whether a post-quantum leg is bound to it (src/passkey/pqLeg.ts).
@@ -52,14 +54,14 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
       try{const r=await a.addKey();say(msg,r&&r.cooling_until?t('cs.cont.added_cooling',{when:f.stamp(r.cooling_until)}):t('cs.cont.added'),'ok');a.reload()}
       catch(e){fail(msg,e)}finally{add.disabled=false}};
     // Their security keys (the second key of high-risk payments): a lost one is removed here, at once.
-    for(const k of eng.my_security_keys||[]){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
+    for(const k of second){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
       rm.onclick=async()=>{rm.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.removed'),'ok');a.reload()}catch(e){rm.disabled=false;fail(msg,e)}};
       list.append(el('li','',[el('span','',k.label+' · '+t('cs.cont.second')),' ',rm]))}
-    kids.push(el('h2','sub-h',t('cs.cont.mine_h')),mine.length?list:el('p','sub',t('cs.cont.none')),el('p','sub',t('cs.cont.add_lede')),el('div','row2',[add]),msg);
+    kids.push(el('h2','sub-h',t('cs.cont.mine_h')),...(mayApprove&&!mine.length?[el('p','sub',t('cs.cont.none'))]:[]),...(mine.length||second.length?[list]:[]),...(mayApprove?[el('p','sub',t('cs.cont.add_lede')),el('div','row2',[add])]:[]),msg);
     // The company's "require hybrid approvals" (src/passkey/pqLegGuard.ts hybridPolicyOf): in force from its first
     // post-quantum leg and never lifted, so it is shown, not switched.
     const rh=eng.require_hybrid;
-    if(rh){const words=rh.enforced?t('cs.pq.policy_enforced'):rh.on?t('cs.pq.policy_waiting'):t('cs.pq.policy_off');
+    if(mayApprove&&rh){const words=rh.enforced?t('cs.pq.policy_enforced'):rh.on?t('cs.pq.policy_waiting'):t('cs.pq.policy_off');
       kids.push(el('h2','sub-h',t('cs.pq.policy_h')),el('p',rh.enforced?'note-ok':'note-info',words))}
   }
   // Other people's keys in their cooling-off: the veto, for an owner or an approver past their own cooling-off.

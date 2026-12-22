@@ -410,6 +410,41 @@ describe("an account that must stop signing in", () => {
     expect(r.status, JSON.stringify(r.json)).toBe(201);
   });
 
+  it.each(["just before the new invite is made", "just before his session is opened"])("the stranger finishes %s: his account is unlinked all the same, and he reads nothing", async (when) => {
+    const i = await invite(a, "accountant", "Fleur");
+    const back = await atProvider("github", await start("github", inviteBody(i)));
+    const again = () => c.req("POST", `/v1/users/${i.id}/enrolment`, { key: a.session });
+    const sql = c.env.sql;
+    let other: Awaited<ReturnType<typeof finish>> | undefined, first: Awaited<ReturnType<typeof finish>>;
+    // The other request runs right before, or right after, the one write that decides.
+    const beside = (mark: string, run: () => Promise<Awaited<ReturnType<typeof finish>>>, after: boolean) => {
+      c.env.sql = { ...sql, batch: async (stmts) => {
+        const here = stmts.some((s) => s.sql.includes(mark) && s.sql.startsWith("INSERT"));
+        if (here) c.env.sql = sql;
+        if (here && !after) other = await run();
+        await sql.batch(stmts);
+        if (here && after) other = await run();
+      } };
+    };
+    if (when === "just before the new invite is made") {
+      beside("INTO enrolments", () => finish("github", back), false);
+      first = await again();
+      expect(first.json, JSON.stringify(first.json)).toMatchObject({ accounts_unlinked: ["github"] });
+      expect(other!.status, JSON.stringify(other!.json)).toBe(200);
+      expect(await me(other!.json.session)).toBe(401);
+    } else {
+      beside("INTO identity_links", again, true);
+      first = await finish("github", back);
+      expect(other!.json, JSON.stringify(other!.json)).toMatchObject({ accounts_unlinked: ["github"] });
+      expect(first).toMatchObject({ status: 401, json: { code: "not_linked" } });
+      expect(first.json.session).toBeUndefined();
+      expect(await c.env.sql.all("SELECT id FROM sessions WHERE tenant_id = ? AND user_id = ? AND ended_at IS NULL", [a.id, i.id])).toEqual([]);
+    }
+    expect(await signIn("github")).toMatchObject({ status: 401, json: { code: "not_linked" } });
+    expect(await c.env.sql.all("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'identity.unlinked'", [a.id]))
+      .toEqual([{ kind: "identity.unlinked", detail_json: JSON.stringify({ person: i.id, providers: ["github"], why: "a new invite" }) }]);
+  });
+
   it("someone with a passkey keeps their account when an owner invites them for another device", async () => {
     await linkOwner(a, "google");
     const again = await c.req("POST", `/v1/users/${a.owner}/enrolment`, { key: a.session });

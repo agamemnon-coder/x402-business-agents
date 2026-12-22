@@ -1410,6 +1410,11 @@ export const ROUTES: Route[] = [
     c.audit.tenant = r.tenantId;
     c.audit.actor = r.userId;
     const s = await oidcSession(c.env.sql, c.env.sessionSecret, r.tenantId, r.userId, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
+    // Asked again now that the session exists: an account an owner took away, or a new invite, in between opens nothing.
+    if (!(await new TenantDb(c.env.sql, r.tenantId).count("identity_links", { user_id: r.userId, provider: idpOf(c) }))) {
+      await endSession(c.env.sql, r.tenantId, r.userId, s.session_id, c.now);
+      throw new OidcRefused(401, "this account was unlinked meanwhile: sign in with your passkey, or ask an owner for a new invite", "not_linked");
+    }
     if (r.passkey) await tellEveryOwner(c.env, r.tenantId, { kind: "identity.linked", actor: r.userId, hook: "security.identity_linked", detail: { person: r.userId, provider: idpOf(c), with: "an invite" }, event: false, person: r.userId }, c.now);
     const slug = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [r.tenantId]);
     return json(200, { session: s.token, role: s.role, user_id: s.user_id, tenant: slug?.slug ?? null, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000, read_only: true, ...(r.passkey ? { passkey: r.passkey } : {}) });

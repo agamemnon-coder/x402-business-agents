@@ -13,12 +13,12 @@
 // These are policy keys like any other: switching one on or tightening it may come from the phone; switching one off
 // loosens the policy, which is proposed on the runner and approved with Face ID (src/policy/loosens.ts).
 
+import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
-import { samePerson } from "../lib/personName.js";
 import { fxConversionEur, fxPartsEurCents, supplierPaymentEur } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
-import { accountOf, sameHolder, type Signer } from "./samePeople.js";
+import { accountOf, holderByName, sameHolder, type Signer } from "./samePeople.js";
 
 export { paymentOf, PAYMENT_KINDS };
 
@@ -77,24 +77,51 @@ CREATE TABLE IF NOT EXISTS security_key_assertions (
   counter INTEGER NOT NULL,
   verified_at TEXT NOT NULL
 );`;
-export function ensureSecondKeyTables(db: DB): void {
+/**
+ * Makes them, and once gives the security keys of a ledger from before 22 Dec 2026 their person (./samePeople.ts
+ * holderByName). Answers the keys that stopped with that, so the engine sends back what they signed that has not run
+ * (src/engine/host.ts, when it opens): one whose person cannot be told, which would complete nobody's two keys and which
+ * nobody could remove, and one from before its person's deactivation or recovery, which then stopped only their passkeys.
+ * Their person registers a new one (src/passkey/securityKey.ts). A ledger with no person ids (a runner) keeps its keys.
+ */
+export function ensureSecondKeyTables(db: DB, now = new Date()): string[] {
   db.exec(SECOND_KEY_TABLES);
   const has = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "person");
-  if (has("security_keys") && has("security_key_windows")) return;
-  // A ledger from before 22 Dec 2026 knows a security key's person by name only. Once, as the column is made: the key gets
-  // the account of the only person who ever held a passkey under that name. Where that could be two people it stays
-  // without one, completes nobody's two keys, and its person adds it again (src/passkey/securityKey.ts).
-  db.transaction(() => {
+  if (has("security_keys") && has("security_key_windows")) return [];
+  return db.transaction((): string[] => {
     if (!has("security_key_windows")) db.exec("ALTER TABLE security_key_windows ADD COLUMN person TEXT");
-    if (has("security_keys")) return;
+    if (has("security_keys")) return [];
     db.exec("ALTER TABLE security_keys ADD COLUMN person TEXT");
-    let holders: { person: string; label: string }[];
-    try { holders = db.prepare("SELECT p.person, k.label FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id").all() as typeof holders; } catch { return; /* a runner: no accounts */ }
-    for (const s of db.prepare("SELECT credential_id, label FROM security_keys").all() as { credential_id: string; label: string }[]) {
-      const people = new Set(holders.filter((h) => samePerson(h.label, s.label)).map((h) => h.person));
-      if (people.size === 1) db.prepare("UPDATE security_keys SET person = ? WHERE credential_id = ?").run([...people][0]!, s.credential_id);
+    let accounts = false;
+    try { accounts = !!db.prepare("SELECT 1 FROM engine_passkey_people LIMIT 1").get(); } catch { /* a runner: no accounts */ }
+    if (!accounts) return [];
+    const stopped: string[] = [];
+    for (const s of db.prepare("SELECT credential_id, label, enrolled_at, status FROM security_keys").all() as { credential_id: string; label: string; enrolled_at: string; status: string }[]) {
+      const { person, erased } = holderByName(db, s);
+      if (person !== null) db.prepare("UPDATE security_keys SET person = ? WHERE credential_id = ?").run(person, s.credential_id);
+      // It may be an erased person's: their name goes from it, as an erasure takes it now.
+      else if (erased) {
+        db.prepare("UPDATE security_keys SET label = '[erased]' WHERE credential_id = ?").run(s.credential_id);
+        db.prepare("UPDATE security_key_windows SET label = '[erased]' WHERE label = ?").run(s.label);
+      }
+      const why = person === null ? "registered before keys were kept by person, and whose it is cannot be told" : accessEndedSince(db, person, s.enrolled_at) ? "registered before its person was deactivated, or their account recovered" : null;
+      if (why === null || s.status !== "ACTIVE") continue;
+      db.prepare("UPDATE security_keys SET status = 'REVOKED' WHERE credential_id = ?").run(s.credential_id);
+      audit(db, "system", "security_key.revoked", s.credential_id, { reason: why }, now);
+      stopped.push(s.credential_id);
     }
+    return stopped;
   })();
+}
+
+/** Whether a deactivation or an owner recovery revoked a passkey of this person at or after `at` (src/engine/host.ts forgetPasskey names it on the label). */
+function accessEndedSince(db: DB, person: string, at: string): boolean {
+  const ended = db.prepare(`SELECT k.credential_id FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id
+    WHERE p.person = ? AND (k.label LIKE '%(revoked: access removed)' OR k.label LIKE '%(revoked: owner recovery)')`).all(person) as { credential_id: string }[];
+  return ended.some((k) => {
+    const r = db.prepare("SELECT MAX(ts) AS ts FROM audit_log WHERE event = 'passkey.revoked' AND subject = ?").get(k.credential_id) as { ts: string | null };
+    return r.ts === null || Date.parse(r.ts) >= Date.parse(at);
+  });
 }
 
 const setting = (db: DB, key: string): string => (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? "";

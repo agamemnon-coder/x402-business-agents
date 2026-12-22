@@ -17,16 +17,38 @@ export interface Signer { name: string; account: string | null }
 
 /**
  * The account a key belongs to: a passkey's (engine_passkey_people) or a security key's (security_keys.person), or null:
- * none on record, or no such table (a runner).
+ * none on record, or no such table (a runner). A ledger from before that column (a copy that is only read, or one not
+ * opened by an engine yet) is read by the rule that fills it (holderByName): a missing column is not "nobody".
  */
 export function accountOf(db: DB, credentialId: string): string | null {
-  for (const table of ["engine_passkey_people", "security_keys"]) {
-    try {
-      const r = db.prepare(`SELECT person FROM ${table} WHERE credential_id = ?`).get(credentialId) as { person: unknown } | undefined;
-      if (typeof r?.person === "string" && r.person.length > 0) return r.person;
-    } catch { /* a runner: no accounts */ }
-  }
+  const known = (person: unknown) => (typeof person === "string" && person.length > 0 ? person : null);
+  try {
+    const r = db.prepare("SELECT person FROM engine_passkey_people WHERE credential_id = ?").get(credentialId) as { person: unknown } | undefined;
+    if (known(r?.person)) return known(r!.person);
+  } catch { /* a runner: no accounts */ }
+  try {
+    const r = db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(credentialId) as { person?: unknown; label: string; enrolled_at: string } | undefined;
+    if (r) return "person" in r ? known(r.person) : holderByName(db, r).person;
+  } catch { /* no security key was ever registered here */ }
   return null;
+}
+
+/**
+ * Whose a security key from before 22 Dec 2026 is, which the ledger knew by name only: the account of the only person who
+ * ever held a passkey under that name, and held one when the key was registered. Null when that could be somebody else:
+ * two accounts with the name, or someone erased since, whose name is gone (`erased`). A wrong "nobody" costs its person a
+ * new registration; a wrong person would sign for another.
+ */
+export function holderByName(db: DB, key: { label: string; enrolled_at: string }): { person: string | null; erased: boolean } {
+  let holders: { person: string; label: string; enrolled_at: string }[];
+  try {
+    holders = db.prepare("SELECT p.person, k.label, k.enrolled_at FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id").all() as typeof holders;
+  } catch { return { person: null, erased: false }; /* a runner: no accounts */ }
+  const then = (h: { enrolled_at: string }) => Date.parse(h.enrolled_at) <= Date.parse(key.enrolled_at);
+  const erased = holders.some((h) => h.label === "[erased]" && then(h));
+  const named = holders.filter((h) => samePerson(h.label, key.label));
+  const one = new Set(named.map((h) => h.person)).size === 1 && named.some(then) && !erased;
+  return { person: one ? named[0]!.person : null, erased };
 }
 
 /** The signer of a passkey: its label's name and its account. */

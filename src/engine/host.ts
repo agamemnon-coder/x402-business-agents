@@ -557,6 +557,10 @@ export class EngineHost {
     useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
     if (deps.demoCompany === true) markDemoLedger(deps.db);
     this.deps = deps;
+    // Before anything runs, the alarm's payments too: whose each security key is (22 Dec 2026). What a key that stops with
+    // that signed, and has not run, goes back to be signed again.
+    const now = this.now();
+    deps.db.transaction(() => { this.voidSignedBy(ensureSecondKeyTables(deps.db, now), "a security key from before keys were kept by person", now); })();
   }
 
   private now(): Date {
@@ -1301,7 +1305,8 @@ export class EngineHost {
       const mine = add ? this.keysOf(add.person) : [];
       if (mine.length >= MAX_APPROVAL_KEYS_PER_PERSON) throw new Error(`this person already holds ${MAX_APPROVAL_KEYS_PER_PERSON} approval keys: remove one before adding another`);
       const { window, code } = openEnrolment(db, { rpId: rp.rpId, origin: rp.origin, ...(mine.length ? { extraKey: this.freeLabel(mine[0]!.label) } : { replace: active.length > 0 }) }, this.now());
-      return { challenge: window.challenge, code, exclude: active };
+      // One with nobody on record signs for nobody (notTheirKey): left out, so its person can make a new one on that device.
+      return { challenge: window.challenge, code, exclude: active.filter((k) => accountOf(db, k) !== null) };
     });
   }
 
