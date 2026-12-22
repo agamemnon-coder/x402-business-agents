@@ -152,8 +152,9 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       // 30 Nov (layer 4): an approval in the CFO's cancel window is paid when the window ends, by the object's alarm; so is
       // a payment held for its confirmation once a person released it (security review item 2).
       const windowed = method === "approve" || method === "releaseHold" || method === "guardHold";
-      const until = windowed ? (value as { cooldown_until?: unknown } | null)?.cooldown_until : undefined;
-      const id = windowed ? (args[0] as { proposal_id?: unknown } | null)?.proposal_id : undefined;
+      // And one a retry may not run yet (a channel still being told, a pilot past its last day): asked again then.
+      const until = windowed ? (value as { cooldown_until?: unknown } | null)?.cooldown_until : method === "retry" ? (value as { again_at?: unknown } | null)?.again_at : undefined;
+      const id = windowed ? (args[0] as { proposal_id?: unknown } | null)?.proposal_id : args[0];
       if (typeof until === "string" && typeof id === "string" && Number.isFinite(Date.parse(until))) await this.keepWindow(id, until);
       return { ok: true, value };
     } catch (e) {

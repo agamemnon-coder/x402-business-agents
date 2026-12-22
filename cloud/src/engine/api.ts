@@ -120,7 +120,7 @@ export interface EngineApi {
    * Try again: an approved payment whose execution failed is run once more by the executor's own resume path (never a
    * second payment), then followed, booked, archived and fed. Anything else answers nothing_to_retry and nothing runs.
    */
-  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }>;
+  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }>;
   /**
    * 30 Nov (security review item 2): whether the confirmation of an approval in the cancel window reached an alert
    * target. Delivered: it is paid when its window ends. Not: it is held (retry refuses it) until a person releases or
