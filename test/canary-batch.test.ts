@@ -14,6 +14,8 @@ import { FakeBatchTransfers } from "../src/airwallex/batchTransfers.js";
 import { payApInvoices } from "../src/ap/batchPay.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
+import { SANCTIONS_SCHEMA } from "../src/compliance/sanctions/list.js";
+import { useSanctionsList } from "../src/compliance/sanctions/screen.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeAsOneAirwallexBatch } from "../src/executors/airwallexBatch.js";
@@ -49,7 +51,7 @@ beforeEach(async () => {
   setSetting(db, "treasury", "eur_floor", "1000.00");
   setSetting(db, "treasury", "eur_obligations", "0.00");
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => { useSanctionsList(null); rmSync(dir, { recursive: true, force: true }); });
 
 const statusOf = (d: DB, id: string) => (d.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 /** Line 2's own document: the second invoice's file, as the payables inbox filed it. */
@@ -106,6 +108,23 @@ describe("a canary in one line of a batch paid as one Airwallex batch", () => {
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, b.id, { env: ON });
     expect(r.outcome).toBe("REFUSED");
     expect(r.differences.join("\n")).toMatch(new RegExp(`${b.lines[1]}: canary_tripped`));
+    expect(submits).toBe(0);
+  });
+
+  it("the same when the sanctions list names a line's payee after the lines began: deleted while DRAFTING, never submitted", async () => {
+    const b = await signed(), at = now.toISOString();
+    const list = batches.listItems.bind(batches);
+    batches.listItems = async (id) => {
+      useSanctionsList({
+        schema: SANCTIONS_SCHEMA, version: "EU fixture (batch)", built_at: at,
+        sources: [{ list: "EU", url: "https://example.test/eu.xml", generated_at: at, fetched_at: at, sha256: "0".repeat(64), bytes: 1, entries: 1 }],
+        entries: [{ id: "EU.9100.01", list: "EU", type: "entity", names: ["Bergtex Textil"], countries: [] }],
+      });
+      return list(id);
+    };
+    const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, b.id, { env: ON });
+    expect(r.outcome).toBe("REFUSED");
+    expect(r.differences.join("\n")).toMatch(/sanctions_hit/);
     expect(submits).toBe(0);
   });
 });

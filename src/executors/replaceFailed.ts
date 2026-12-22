@@ -16,7 +16,8 @@
 // The execution guard's own checks run first, as for any execution (27 Nov, red team, runner finding 5: a replacement
 // was sent on a ledger whose audit log had been rewritten): the audit chain, the signed checkpoint, the signatures
 // behind the approval, the hub gate, the paying account and the Airwallex batch (hashFirst, beginExecution). Then every
-// hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee) and
+// hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee, a
+// canary found since, the payee on the sanctions list since) and
 // the currency's floor on fresh balances. Every stop is audited (transfer.replace_stopped).
 
 import { guardHoldRefusal } from "../policy/guardHold.js";
@@ -41,6 +42,8 @@ import { checkPayingAccount } from "../airwallex/binding.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { coolingRefusal } from "../policy/payeeCooling.js";
+import { canaryHoldWords } from "../policy/canary.js";
+import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { secureTimes } from "../time/secureClock.js";
 import { callbackRefusal } from "../policy/callbackVerify.js";
 import { vopRefusal } from "../policy/vop.js";
@@ -206,7 +209,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   if (guard) return stop("guard", guard);
 
   // The approval itself (signerStopped: a new send needs a key that still stands), the invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
-  const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? signerStopped(db, proposalId);
+  const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now()) ?? signerStopped(db, proposalId);
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;

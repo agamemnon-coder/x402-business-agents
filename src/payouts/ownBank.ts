@@ -26,10 +26,14 @@ import { fromCents } from "../lib/money.js";
 import { maybeThisFile } from "./unmatchedLines.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { ProposalRow } from "../policy/approvals.js";
+import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
+import { callbackRefusal } from "../policy/callbackVerify.js";
+import { canaryHoldWords } from "../policy/canary.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
+import { invoiceRefusal } from "../policy/letGo.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
-import { payeeCheckOnRecord } from "../policy/vop.js";
+import { payeeCheckOnRecord, vopRefusal } from "../policy/vop.js";
 import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
@@ -259,7 +263,10 @@ export function fileWarning(db: DB, proposalId: string): string | null {
 
 /**
  * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, a hold or a frozen payee
- * of Sentinel Guard (../policy/guardHold.ts), and any line of a bank
+ * of Sentinel Guard (../policy/guardHold.ts), what became known of the bill or the payee after the file was made (the
+ * supplier collects it itself, the bill was rejected or copied, the supplier or its bank said the account is not theirs, a
+ * canary, the sanctions list: handing it out is when the money can leave, so the executors' questions before a send are
+ * asked here again), and any line of a bank
  * statement on record for this payment, whatever it says (pending, booked, returned, flagged, or answered with "the bank
  * paid it"): the bank has the file then, and a second upload would pay it again. Only when an owner recorded of every
  * line that the bank did not pay is the same file handed out again.
@@ -270,6 +277,8 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
   const guarded = guardHoldRefusal(db, proposalId, t);
   if (guarded) return `${guarded}: the file is not handed out until then`;
+  const since = invoiceRefusal(db, proposalId, { replacement: true }) ?? callbackRefusal(db, t) ?? vopRefusal(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now);
+  if (since) return `${since}: the file is not handed out`;
   const lines = linesOf(db, proposalId);
   if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
