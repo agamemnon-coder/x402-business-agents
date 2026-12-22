@@ -18,6 +18,8 @@ const holdFor=(eng,id)=>(((eng&&eng.cancel_window)||{}).held||[]).find((h)=>h.pr
 const windowFor=(eng,id)=>(((eng&&eng.cancel_window)||{}).waiting||[]).find((h)=>h.proposal_id===id)||null;
 // Its waiting time, and never a time it goes out at while all payments are stopped.
 const goesNote=(eng,when,cls)=>eng&&eng.emergency_stop&&eng.emergency_stop.on?note(t('cs.eng.goes_stopped'),'warn'):note(when,cls||'info');
+// When it goes out, in the words of its way: a payment from the company's own bank goes nowhere, its file is made (./consoleOwnBank.ts).
+const goesAt=(q,at,told)=>q.kind===OB_KIND?obw('waits',{when:stamp(at)}):told?t('cs.eng.waits_until',{when:stamp(at)}):t('cs.eng.goes_at',{when:stamp(at)});
 const channelLink=(cls)=>{const a=el('a',cls||'',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a};
 // o: draw(kids) into its place, said (its status line), foot() what stands below, approve and admin (what this person may do), moved() after a change.
 function decidedParts(q,o){
@@ -41,7 +43,7 @@ function decidedCard(q,eng,o){
   return false}
 function heldView(q,eng,h,o,P){
   const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{o.said.replaceChildren();
-    const yes=btn(t('cs.eng.held_yes'),'primary','scan-face'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldView(q,eng,h,o,P);
+    const yes=btn(q.kind===OB_KIND?obw('yes_file'):t('cs.eng.held_yes'),'primary','scan-face'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldView(q,eng,h,o,P);
     P.act(yes,async()=>{const r=await engineCall(P.path+'/release',{method:'POST'});await decidedAfter(q,r,o)});
     yes.disabled=true;setTimeout(()=>{yes.disabled=false},900);
     P.draw([el('p','lead',t('cs.eng.held_what')),...P.terms(),el('div','acts',[no,yes])])};
@@ -50,13 +52,14 @@ function heldView(q,eng,h,o,P){
 async function decidedAfter(q,r,o){
   engineStale();const eng=await engineStatus(),now=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(q.id))).proposal,s=r.settled||{},P=decidedParts(now,o);
   if(decidedCard(now,eng,o)){await o.moved();return}
-  if(r.status==='waits_in_window')P.draw([goesNote(eng,t('cs.eng.goes_at',{when:stamp(r.cooldown_until)})),P.cancel()]);
+  if(r.status==='waits_in_window')P.draw([goesNote(eng,goesAt(now,r.cooldown_until)),P.cancel()]);
+  else if(now.kind===OB_KIND&&now.status==='EXECUTED')o.draw([o.file?o.file(now):note(obw('h_made'),'ok'),o.said]);
   else o.draw([s.invoice_status==='paid'?note(t('cs.eng.let_go_paid'),'ok'):!s.error&&now.status==='EXECUTED'||s.transfer_status&&!/^(FAILED|CANCELLED)$/i.test(s.transfer_status)?note(t('cs.eng.let_go_sent'),'info'):note(t('cs.eng.let_go_not',{why:s.error||t('cs.eng.let_go_check')}),'bad'),o.said]);
   await o.moved()}
 // A channel takes seconds: asked again a few times while this is on the page, then the page is left as it stands.
 function tellingAgain(q,o,n){if(n>8)return;setTimeout(async()=>{if(!o.said.isConnected)return;
   try{engineStale();const eng=await engineStatus(),h=holdFor(eng,q.id);if(!o.said.isConnected)return;if(h&&h.state!=='held'){tellingAgain(q,o,n+1);return}
-    if(decidedCard(q,eng,o))return;const w=windowFor(eng,q.id),P=decidedParts(q,o);P.draw([w?goesNote(eng,t('cs.eng.waits_until',{when:stamp(w.not_before)})):null,...P.terms(),P.cancel()])}catch(e){}},n<4?1500:4000)}
+    if(decidedCard(q,eng,o))return;const w=windowFor(eng,q.id),P=decidedParts(q,o);P.draw([w?goesNote(eng,goesAt(q,w.not_before,true)):null,...P.terms(),P.cancel()])}catch(e){}},n<4?1500:4000)}
 /** A batch signed elsewhere than on a payment's own page: the same card in a box of its own, or null when it goes out by itself. */
 async function decidedBox(id,moved){
   engineStale();const [eng,x,m]=await Promise.all([engineStatus(),engineCall('/v1/engine/proposals/'+encodeURIComponent(id)),me()]),box=el('div','card panel pay'),said=el('div',''),sc=m.scopes||[];said.setAttribute('role','status');

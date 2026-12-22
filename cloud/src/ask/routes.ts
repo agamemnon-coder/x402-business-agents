@@ -34,6 +34,7 @@ import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type Ask
 import { sha256Hex } from "../crypto.js";
 import { on } from "../try/switches.js";
 import { companyClaudeOff } from "../pilotReads.js";
+import type { AiStop } from "../../../src/lib/aiChain.js";
 import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, type OffReason, type Turn } from "./core.js";
@@ -156,6 +157,8 @@ interface LiveOpts {
   words: { money: string; injection: string; unknown: string; failed?: string };
   /** P09-025: whether the caller is still signed in, asked before every round after the first; false ends the stream. */
   stillSignedIn?: () => Promise<boolean>;
+  /** 22 Dec 2026: the company's own "read without AI", asked before every request (./model.ts); on, the answer ends here. */
+  stop?: AiStop;
   /** The model and prompt the answer runs on, carried on its done event (X-PLAN-115). */
   provenance: AskProvenance;
   /** Called after each tool call (a signed-in company's audit row, ./audit.ts); a throw ends the answer as failed. */
@@ -194,9 +197,11 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     try {
       for (let round = 1; round <= rounds; round++) {
         if (round > 1 && o.stillSignedIn && !(await o.stillSignedIn().catch(() => false))) { sessionEnded = true; break; }
+        // Turned off between two rounds: what the tools read of the books is not sent on.
+        if (o.stop && (await o.stop())) throw Object.assign(new Error("company_off"), { micros: 0 });
         const last = round === rounds || calls >= TOOLS_PER_QUESTION;
         if (spent + roundWorstMicros(promptTokens()) > reservation.micros) { outOfBudget = true; break; }
-        const stream = model({ system: o.system, messages, maxTokens: ASK_MAX_TOKENS, tools: o.tools, toolChoice: last ? "none" : "auto" });
+        const stream = model({ system: o.system, messages, maxTokens: ASK_MAX_TOKENS, tools: o.tools, toolChoice: last ? "none" : "auto", ...(o.stop ? { stop: o.stop } : {}) });
         const before = said;
         let err: unknown = null;
         try {
@@ -399,12 +404,15 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       // The kill switches: the company's own (its owner's), then the platform's; neither on, nothing runs.
       const lang = langOf(b.question), own = OWN_COPY[lang];
       if (!(await askCompanyLive(sql, tenantId))) return kit.json(503, { error: own.off, code: "ask_off", by: "company", message: own.off });
+      // The company turned AI off (../pilotReads.ts), or whether it did can't be read: no model is asked, not Claude and no
+      // other, and code answers from the same records (./own.ts). Asked again before every request to the model.
+      const noAi = async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null);
       const s = await askSwitches(sql);
       // The platform's switches stop the model. Without it, code still answers what it can read itself (./own.ts), from
       // the records this person sees on their own pages (22 Dec 2026).
       // Nor does a company's records reach a model when the company itself switched Claude off, or when that choice can't be
       // read (../pilotReads.ts); and only Claude is asked, as the panel says: no other maker's model stands in here.
-      const model = c.env.askModel && on(s, "claude") && on(s, "ask") && !(await companyClaudeOff(sql, tenantId)) ? c.env.askModel.claudeOnly ?? c.env.askModel : undefined;
+      const model = c.env.askModel && on(s, "claude") && on(s, "ask") && !(await noAi()) ? c.env.askModel.claudeOnly ?? c.env.askModel : undefined;
       // The limits: the address's, then the person's and the company's (each counter named by the session's tenant).
       const ip = c.req.headers.get("cf-connecting-ip") ?? "unknown";
       const limited = await askRate(sql, ip, s, c.now);
@@ -444,7 +452,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       // lastUser "": the figures an answer may quote are the question's and the reads', never a past turn's (which the
       // browser sends and could carry another company's figures or a full account number).
       return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser: "", context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,
-        system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance, contextLine: context ? ownContextLine(context) : null,
+        system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance, stop: noAi, contextLine: context ? ownContextLine(context) : null,
         words: { money: own.money, injection: own.rules, unknown: own.unknown, failed: plain ? `${plain.text} [1]` : own.unread },
         stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),

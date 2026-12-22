@@ -2,6 +2,7 @@
 // cloud API locally (never imported by the Worker's entry point).
 
 import Database from "better-sqlite3";
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { Blobs, Sql } from "./store.js";
@@ -39,6 +40,15 @@ export function dirBlobs(root: string): Blobs {
     get: async (key) => { const p = at(key); return existsSync(p) ? new Uint8Array(readFileSync(p)) : null; },
     delete: async (key) => { rmSync(at(key), { force: true }); },
     has: async (key) => existsSync(at(key)),
+    // Read, compared and written in one turn of this process: nothing else writes in between.
+    swap: async (from, to, was) => {
+      const src = at(from), p = at(to);
+      const is = existsSync(p) ? createHash("sha256").update(readFileSync(p)).digest("hex") : null;
+      if (is !== was || !existsSync(src)) return false;
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, readFileSync(src));
+      return true;
+    },
     list: async (prefix) => walk(root).filter((k) => k.startsWith(prefix)).sort(),
   };
 }

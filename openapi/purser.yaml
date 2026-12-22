@@ -578,7 +578,7 @@ paths:
       operationId: getSecuritySettings
       tags:
         - Access
-      summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always)."
+      summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always); and files, how the company's invoice files are kept: state (encrypted: all of them, under the company's own key; partly; none; unopenable; key_missing: the key is away, so they do not open and new ones are refused; off), how many wait to be encrypted (null: not counted yet) and how many did not open. Encryption at rest: Purser opens them to do its work."
       security:
         - bearer:
             - admin
@@ -5301,6 +5301,105 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/own-account":
+    get:
+      operationId: getOwnAccount
+      tags:
+        - Engine (payments)
+      summary: "The company's own bank account that a bank file is paid from: { account: { set, name, iban_last4, bic, set_at, waiting } }, where waiting counts the files made whose bank statement has not come in yet. The last four digits only, never the full number."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setOwnAccount
+      tags:
+        - Engine (payments)
+      summary: "Set the company's own bank account that a bank file is paid from (a signed-in owner, with their passkey over exactly these three values: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action own_account, target own-account and text the name, the IBAN and the BIC on a line each; never a key, an agent or a model): { name, iban, bic }. A published test IBAN only: a real account number is refused and not saved. Answers { account } with the last four digits; an audit row and a notice to every owner say who set it. A payment already proposed keeps the account it was signed with."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 140
+                  pattern: "^[^\\p{Cc}]*$"
+                iban:
+                  type: string
+                  minLength: 15
+                  maxLength: 42
+                bic:
+                  type: string
+                  minLength: 8
+                  maxLength: 11
+                challenge_id:
+                  type: string
+                  pattern: "^h[A-Za-z0-9_-]{16,64}$"
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 512
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - name
+                - iban
+                - bic
+                - challenge_id
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/supplier-contacts":
     post:
       operationId: addSupplierContact
@@ -5367,7 +5466,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold (a signed-in owner; never a key): { action (reject, release_copy or ask_bank), target (the invoice, AP-…, or the payee's id), other (release_copy: the other invoice), text (the reason, the note, or the IBAN) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account or clears a bank statement line (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account or clear_check), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -5381,6 +5480,8 @@ paths:
                     - reject
                     - release_copy
                     - ask_bank
+                    - own_account
+                    - clear_check
                 target:
                   type: string
                   pattern: "^[A-Za-z0-9_.:-]{1,80}$"
@@ -5837,7 +5938,7 @@ paths:
       operationId: proposePayment
       tags:
         - Engine (payments)
-      summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves."
+      summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file."
       parameters:
         - name: id
           in: path
@@ -5853,6 +5954,18 @@ paths:
             maxLength: 255
             pattern: "^[\\x21-\\x7e]+$"
           description: "Optional; any unique value, such as a UUID (the SDKs send one on every POST). Per company and key, for 24 hours: the same key with the same method, path and body answers the first answer's status and body again (header Idempotent-Replayed: true) and nothing runs twice; with another body or route, 422; while the first request still runs, 409. A 5xx or 429 is not kept: send the same key again."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  enum:
+                    - own_bank
+              additionalProperties: false
       security:
         - bearer:
             - propose
@@ -5924,7 +6037,7 @@ paths:
       operationId: getBankFile
       tags:
         - Engine (payments)
-      summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at } }; 404 when none was filed. Reads only: the file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes. Purser sends it to no bank; test money only."
+      summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at, warning? } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, while the emergency stop is on, when the payee was blocked since, once any line of the bank's statement is on record for the payment (pending and answered ones too), and while Purser cannot note that the file was made. Only after an owner recorded that the bank did not pay is it handed out again, with a warning. Purser sends it to no bank; test money only."
       parameters:
         - name: id
           in: path
@@ -5948,12 +6061,90 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/proposals/{id}/own-bank-check":
+    post:
+      operationId: clearOwnBankCheck
+      tags:
+        - Engine (payments)
+      summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                answer:
+                  type: string
+                  enum:
+                    - paid
+                    - not_paid
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 300
+                challenge_id:
+                  type: string
+                  pattern: "^h[A-Za-z0-9_-]{16,64}$"
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 512
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - answer
+                - reason
+                - challenge_id
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/dossier":
     get:
       operationId: getPaymentDossier
       tags:
         - Engine (payments)
-      summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only."
+      summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
       parameters:
         - name: id
           in: path
@@ -7269,7 +7460,7 @@ paths:
       operationId: importBankStatement
       tags:
         - Engine (payments)
-      summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. Test money only: no bank is called."
+      summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement, booked_before_file); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. Test money only: no bank is called."
       security:
         - bearer:
             - read
@@ -7448,7 +7639,7 @@ paths:
       operationId: clearInvoiceHold
       tags:
         - Engine (payments)
-      summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path (kept per pair and in the audit log), then checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 409 with the engine's reason for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected)."
+      summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path: { twins } names the invoices the page showed beside it (each finding's twin_of), one clearing answers for all of them, kept per pair and in the audit log, and a pair not named stays held; then it is checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 400 without { twins }; 409 with the engine's reason when it does not wait on one of them, or for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected)."
       parameters:
         - name: id
           in: path
@@ -7552,7 +7743,7 @@ paths:
       operationId: getProposalTerms
       tags:
         - Engine (payments)
-      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold."
+      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
       parameters:
         - name: id
           in: path

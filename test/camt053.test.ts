@@ -4,13 +4,16 @@
 // IBAN. Booked, pending and returned are recorded; anything else is flagged for a person. A statement never moves money,
 // never resends a file and never changes a payout row, a proposal or terms; the same statement twice changes nothing.
 // Breaks if one cent off, an unknown EndToEndId, another IBAN, another currency or a second booking is recorded as
-// booked; if a return resends or changes anything; if a DOCTYPE or an oversize file is read; if a second import of the
+// booked, or a line from before the payment's file was made; if a return resends or changes anything; if a DOCTYPE or an oversize file is read; if a second import of the
 // same file writes a row; or if another company's payout is ever matched.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { CAMT053_MAX_BYTES, Camt053Refused, parseCamt053 } from "../src/payouts/camt053.js";
-import { importBankStatement, statementReport, type ImportBy, type StatementImport } from "../src/payouts/statementRecon.js";
+import { fileReadRefusal, ownBankState } from "../src/payouts/ownBank.js";
+import { firstPossibleDay, importBankStatement, RECON_FLAGS, statementReport, type ImportBy, type StatementImport } from "../src/payouts/statementRecon.js";
 import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN, STRANGER_IBAN, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
 
 const NOW = new Date("2026-12-02T10:00:00Z");
@@ -100,6 +103,69 @@ describe("camt.053: what the bank booked, matched only on the exact EndToEndId, 
     expect(again.lines).toEqual([]);
     expect(count(db, "bank_statement_entries")).toBe(1);
     expect(events(db, "bank_statement.duplicate")).toEqual([]);
+  });
+
+  it("a line dated before the payment's file was made is never that payment, whatever else matches: a person checks for an earlier one", async () => {
+    // The file was made on 2 December: the same amount, account, currency and reference, booked the day before.
+    const dated = (xml: string, day: string) => xml.replace(/<BookgDt><Dt>[^<]*<\/Dt><\/BookgDt>/g, `<BookgDt><Dt>${day}</Dt></BookgDt>`);
+    const { db, e2e, requestId, proposalId } = await filed();
+    const before = moneyState(db);
+    const r = imported(db, dated(fill(DEBIT, { E2E: e2e }), "2026-12-01"));
+    expect(r.lines[0]).toMatchObject({ outcome: "booked_before_file", request_id: requestId, proposal_id: proposalId, booking_date: "2026-12-01" });
+    expect(RECON_FLAGS.has("booked_before_file")).toBe(true);
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "check", flag: "booked_before_file" });
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/not handed out until an owner has checked it/);
+    expect(moneyState(db)).toBe(before);
+    // The payment itself, booked after it, is then money out a second time: loud, not "booked".
+    expect(imported(db, fill(DEBIT, { E2E: e2e, REF: "BANKREF-REAL", MSG_ID: "M2" })).lines[0]!.outcome).toBe("duplicate_booking");
+
+    // Pending, or money back, before the file was there: the same.
+    for (const [template, over] of [[DEBIT, { STATUS: "PDNG" }], [RETURN, {}]] as const) {
+      const one = await filed();
+      const xml = dated(fill(template, { E2E: one.e2e, ...over }), "2026-11-30");
+      expect(imported(one.db, xml).lines.filter((l) => l.end_to_end_id === one.e2e).map((l) => l.outcome)).toContain("booked_before_file");
+      expect(ownBankState(one.db, one.proposalId)).toMatchObject({ state: "check" });
+    }
+    // A line that gives no day is no later than the statement that reports it.
+    const none = await filed();
+    const undated = fill(DEBIT, { E2E: none.e2e }).replace(/<BookgDt>.*?<\/BookgDt>/g, "").replace(/<CreDtTm>[^<]*<\/CreDtTm>/g, "<CreDtTm>2026-11-28T06:00:00Z</CreDtTm>");
+    expect(imported(none.db, undated).lines[0]).toMatchObject({ outcome: "booked_before_file", booking_date: null });
+  });
+
+  it("the file's own day counts as possible: a bank gives a day, not a time, in its own zone", async () => {
+    const same = await filed();
+    expect(imported(same.db, fill(DEBIT, { E2E: same.e2e, DAY: "2026-12-02" })).lines[0]!.outcome).toBe("booked");
+    expect(firstPossibleDay("2026-12-02T10:00:00Z")).toBe("2026-12-02");
+    // Made just after midnight UTC: still the day before at a bank on the Azores (UTC-1), and no earlier than that.
+    expect(firstPossibleDay("2026-12-02T00:30:00Z")).toBe("2026-12-01");
+    // Made at 23:30 UTC, already the next day in Amsterdam: the bank's day can only be this one or later.
+    expect(firstPossibleDay("2026-12-02T23:30:00Z")).toBe("2026-12-02");
+  });
+
+  it("a ledger from before this outcome is rebuilt once, its lines, their clears and its rules kept", () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-camt-")), file = join(dir, "l.db");
+    try {
+      let db = openDb(file);
+      const now = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'bank_statement_entries'").get() as { sql: string };
+      db.pragma("foreign_keys = OFF");
+      db.exec("DROP TABLE bank_statement_entries");
+      db.exec(now.sql.replace(", 'booked_before_file'", ""));
+      db.exec("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES ('s', 'm', 'v', '4300', 1, 'cli', 't')");
+      const put = (key: string, outcome: string) => db.exec(`INSERT INTO bank_statement_entries (entry_key, statement_sha256, stmt_id, outcome, entry_status, credit_debit, reversal, amount_cents, currency, remittance, detail, content_sha256, recorded_at) VALUES ('${key}', 's', 'x', '${outcome}', 'BOOK', 'DBIT', 0, 1, 'EUR', '', '', 'c', 't')`);
+      put("k1", "booked");
+      expect(() => put("k2", "booked_before_file")).toThrow(/CHECK/);
+      db.close();
+      db = openDb(file);
+      expect(db.prepare("SELECT entry_key, outcome FROM bank_statement_entries").all()).toEqual([{ entry_key: "k1", outcome: "booked" }]);
+      put("k2", "booked_before_file");
+      expect(() => db.exec("UPDATE bank_statement_entries SET outcome = 'booked'")).toThrow(/recorded once and never changed/);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'bank_statement_entries_e2e'").get()).toEqual({ n: 1 });
+      expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
+      db.close();
+      db = openDb(file);
+      expect(count(db, "bank_statement_entries")).toBe(2);
+      db.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("flags one cent more, and one cent less, as amount_mismatch: never booked", async () => {

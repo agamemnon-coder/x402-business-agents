@@ -224,6 +224,28 @@ describe("X-PLAN-113: Ask safety for a company", () => {
     expect((await askCo("What waits for the CFO?", { key: B.session })).status).toBe(200);
   });
 
+  // 22 Dec 2026 (money-path review): the company turned Claude off (company_claude, cloud/src/pilotProgram.ts setClaude): no
+  // invoice text goes out. Code answers from the same records (cloud/src/ask/own.ts), and a live answer stops between two rounds.
+  it("a company that turned Claude off is answered by code and nothing is sent to any model, also when it is turned off between two rounds", async () => {
+    const claude = (to: string) => c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, ?, 'u', '2026-11-08') ON CONFLICT(tenant_id) DO UPDATE SET claude = excluded.claude", [A.id, to]);
+    try {
+      await claude("off");
+      const r = await askCo("What waits for the CFO?");
+      expect(r.status).toBe(200);
+      expect(r.done).toMatchObject({ mode: "records", ai_generated: false });
+      expect(asked).toHaveLength(0);
+      expect((await askCo("What waits for the CFO?", { key: B.session })).status).toBe(200);
+      asked.length = 0;
+      await claude("on");
+      rounds([[{ name: "list_invoices", input: {} }]], ["Bergtex Textil GmbH sent one invoice [1]."]);
+      const two = script;
+      script = (req, n) => { if (n === 1) void claude("off"); return two(req, n); };
+      const mid = await askCo("Which invoices do we have?");
+      expect(asked).toHaveLength(1);
+      expect(mid.text).not.toContain("Bergtex");
+    } finally { await c.env.sql.run("DELETE FROM company_claude"); }
+  });
+
   it("an owner switches Ask off for the company, with a fresh passkey; a non-owner or an admin key cannot; the platform switch holds too", async () => {
     expect((await c.req("GET", "/v1/ask/settings", { key: A.session })).json).toMatchObject({ live: true });
     expect((await c.req("POST", "/v1/ask/settings", { key: viewer.session, body: { live: false } })).status).toBe(403);

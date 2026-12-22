@@ -82,9 +82,13 @@ import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
+import { personName } from "../lib/personName.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
-import { BANK_FILE_FORMAT, bankFileOf } from "../payouts/bankFile.js";
+import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
+import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
+import { outsideOf } from "../payouts/outside.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_AGAIN_WARNING, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -274,9 +278,10 @@ export interface ProposalView {
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
   second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean };
-    /** Each person with a key in: their passkey's credential id (null while only their security key is), and whether their security key is. Absent when nobody has. */
-    people?: { passkey: string | null; security_key: boolean }[];
-    /** The sentence for a person with neither key in; there only when somebody else has one in. */ message_new?: string };
+    /** Each person with a key in: the passkey they signed with (null while only their security key is in), whether their security key is in, their
+     *  active approval passkeys (so a page can tell its reader from a colleague), and what is left for them, in words. Absent when nobody has. */
+    people?: { passkey: string | null; security_key: boolean; passkeys: string[]; message: string }[];
+    /** The sentence for a person with neither key in; there only when somebody has one in. */ message_new?: string };
   /** The approval keys that signed these terms while another person's signature is still needed (four eyes); absent when none did. */
   cosigned_by?: string[];
   /** The signed batch this payment is a line of: it runs, is held and is let go with it. */
@@ -361,6 +366,12 @@ export interface InvoiceView {
    * the executor pays it for no signature until a person decides. Absent when there is none; a rejected one is left out. Read only: what ends a hold is the owner's own act.
    */
   same_invoice?: { held: boolean; mine: InvoiceSide; others: InvoiceSide[] };
+  /**
+   * Paid from the company's own bank (src/payouts/ownBank.ts), once its file was made: filed (made, not paid), or what the
+   * bank's statement says (pending, booked, returned, or check: a person reads the line). Read from the statement lines on
+   * record; the invoice's own status and the books do not follow it.
+   */
+  own_bank?: OwnBankState;
   /**
    * 16 Nov: the company's limit to pay an invoice alone, and whether this invoice's total is within it (src/ap/checkerCore.ts
    * limitRule); null when the company sets none (the CFO signs every invoice). Within it, Pay lets the agent pay alone
@@ -470,6 +481,7 @@ const callbackWords = (e: unknown): string => (e instanceof Error && e.name === 
 
 /** What the phone's approval page shows of these terms, in the company's language, and what it warns about. */
 function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
+  if (terms.kind === BANK_FILE_KIND) return bankFileFacts(terms as unknown as BankFileTerms, lang);
   if (!isPayablesPayment(terms)) return { facts: firstScreenFacts(terms), warnings: [] };
   // The phone page's words come with the page (src/relay/assets.ts ships them as PURSER_PHRASES); here they are the same catalogue's.
   const g = globalThis as { PURSER_PHRASES?: unknown };
@@ -870,9 +882,9 @@ export class EngineHost {
   }
 
   private view(inv: ApInvoiceRow): InvoiceView {
-    const same = this.sameInvoice(inv);
+    const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
-      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
+      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
       issue_date: inv.issue_date, paid_at: inv.paid_at, received_at: inv.received_at,
       findings: findingsTold(inv).map((f) => this.findingView(f)),
@@ -881,6 +893,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
+      ...(own ? { own_bank: own } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
@@ -892,11 +905,11 @@ export class EngineHost {
       status_words: t(this.deps.company.lang, `status.${inv.status}`), iban_last4: inv.iban_last4, payee: p ? { beneficiary_id: p.beneficiary_id, iban_last4: p.iban_last4 } : null };
   }
 
-  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on. */
+  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on: at least every one a rejection of it sets free (freedBy). */
   private sameInvoice(inv: ApInvoiceRow): NonNullable<InvoiceView["same_invoice"]> | null {
     if (inv.status === "rejected") return null;
     const db = this.deps.db, holds = openCloneHolds(db, inv.id);
-    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...holdsNaming(db, inv.id).map((h) => h.invoice_id)]);
+    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id)]);
     ids.delete(inv.id);
     const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
     return others.length ? { held: holds.length > 0, mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
@@ -927,8 +940,9 @@ export class EngineHost {
    * payAlone), code approves the exact terms and the agent's payment runs at once, like an approved one: `alone` says
    * so, and `settled` what followed (the proposal comes back EXECUTED, or FAILED with the reason in settled.error).
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal.
+   * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
@@ -938,9 +952,9 @@ export class EngineHost {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
-        const early = this.takeEarlyPayer(invoiceId);
+        const early = from ? null : this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
@@ -976,11 +990,16 @@ export class EngineHost {
       const rows = this.deps.db.prepare(`SELECT f.factor, f.person, f.credential_id FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR}`).all(p.proposal_id, p.terms_sha256) as { factor: string; person: string; credential_id: string }[];
       const signed = { passkey: rows.some((r) => r.factor === "passkey"), security_key: rows.some((r) => r.factor === "security_key") };
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
-      second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed,
-        ...(rows.length ? { people: [...new Set(rows.map((r) => r.person))].map((who) => {
-          const theirs = rows.filter((r) => r.person === who);
-          return { passkey: theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key: theirs.some((r) => r.factor === "security_key") };
-        }), message_new: secondKeyMessage(reasons, { passkey: false, securityKey: false }) } : {}) };
+      // What is left is one person's: two people's keys are never added up (factorsOf counts per person). So each person with a
+      // key in has their own sentence, and the general one is that person's only while they are the only one.
+      const left = (has: { passkey: boolean; securityKey: boolean }) => secondKeyMessage(reasons, has);
+      const own = (this.deps.db.prepare("SELECT credential_id, label FROM passkeys WHERE status = 'ACTIVE' ORDER BY enrolled_at, credential_id").all() as { credential_id: string; label: string }[]).map((k) => ({ id: k.credential_id, person: personName(k.label) }));
+      const people = [...new Set(rows.map((r) => r.person))].map((who) => {
+        const theirs = rows.filter((r) => r.person === who), passkey = theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key = theirs.some((r) => r.factor === "security_key");
+        return { passkey, security_key, passkeys: own.filter((k) => k.person === who).map((k) => k.id), message: left({ passkey: !!passkey, securityKey: security_key }) };
+      });
+      const nobody = left({ passkey: false, securityKey: false });
+      second_key = { reasons, message: people.length === 1 ? people[0]!.message : nobody, security_keys: keys, signed, ...(people.length ? { people, message_new: nobody } : {}) };
     }
     const signed = signedNote(this.deps.db, id);
     const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;
@@ -1875,7 +1894,7 @@ export class EngineHost {
         // and if it never does, the window's end pays nothing (retry refuses it): the second channel fails closed.
         this.awaitConfirmation(out.proposalId, now);
         await this.tell();
-        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then it is paid; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
+        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then ${window.kind === BANK_FILE_KIND ? "its file is made" : "it is paid"}; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
       }
       return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
     });
@@ -1954,7 +1973,10 @@ export class EngineHost {
       // adopt it, but whether to send anything on it again is the hourly reconciliation's and a person's
       // (src/payouts/reconcileOpen.ts), never this route's.
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
-      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun;
+      // 22 Dec: and a payment from the company's own bank, which waits out the cancel window like any payout and was then never
+      // filed. APPROVED only, so nothing of it has begun; its file and payout row are written in one transaction.
+      const fileRerun = p.kind === BANK_FILE_KIND && p.status === "APPROVED" && (blocked || due);
+      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun;
       if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
@@ -2250,13 +2272,14 @@ export class EngineHost {
    * cleared with the inbox's own person's path (clearPossibleDuplicate: kept per pair, in the audit log as
    * ap.duplicate_cleared by a person), then checked again; every other check still applies, and nothing is paid before the
    * passkey signs the exact terms. In production a second person would review it. A match on the invoice number, an exact
-   * duplicate, changed bank details or a new supplier are never cleared this way: those can only be rejected.
+   * duplicate, changed bank details or a new supplier are never cleared this way: those can only be rejected. `twins`: the
+   * invoices the page showed beside this one; a pair it did not show is never cleared (22 Dec 2026).
    */
-  clearHold(id: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+  clearHold(id: string, twins: readonly string[]): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
     return this.act(async () => {
       try {
         const next = await this.withClaude(`engine.clear:${id}`, (reader) => clearPossibleDuplicate(this.deps.db, { now: () => this.now(), reader }, id,
-          { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human" }));
+          { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human", twins }));
         if (next.status === "ready") this.startEarlyPayer(next.id);
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) {
@@ -2887,11 +2910,35 @@ export class EngineHost {
 
   /**
    * v1.7.0, the bank file rail (src/payouts/bankFile.ts): the SEPA credit transfer file an approved bank_file_payment was
-   * executed as, read only; null when none was filed. Reading it makes nothing: the file is made only by execution.
+   * executed as; null when none was filed. Reading it makes no file: that is only made by execution. Each time it is
+   * handed out an audit row says who took it (`by`) and for which payment; refused while the emergency stop is on, for a
+   * payee blocked since and once a statement line shows it (fileReadRefusal), and before the register outside the ledger
+   * says it was made (src/payouts/outside.ts).
    */
-  bankFile(proposalId: string): BankFileView | null {
-    const f = bankFileOf(this.deps.db, proposalId);
-    return f ? { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at } : null;
+  async bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null> {
+    const { db } = this.deps, f = bankFileOf(db, proposalId);
+    if (!f) return null;
+    const why = fileReadRefusal(db, proposalId, this.now());
+    if (why) return { refused: why };
+    try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
+      return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
+    }
+    // Read again after the wait: a stop or a block set meanwhile holds.
+    const late = fileReadRefusal(db, proposalId, this.now());
+    if (late) return { refused: late };
+    const again = ownBankState(db, proposalId)?.reopened === true;
+    audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
+    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(again ? { warning: FILE_AGAIN_WARNING } : {}) };
+  }
+
+  /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
+  ownAccount(): OwnAccountView {
+    return ownAccountView(this.deps.db);
+  }
+
+  /** Sets it. Who may ask is the route's: a signed-in owner after a fresh passkey assertion. Audited with the last four digits. */
+  setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }> {
+    return this.act(async () => setOwnAccount(this.deps.db, a, this.now()));
   }
 
   /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */
@@ -2948,6 +2995,16 @@ export class EngineHost {
     }
   }
 
+  /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
+  ownBankFlags(proposalId: string): FlaggedLine[] {
+    return openFlags(this.deps.db, proposalId);
+  }
+
+  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */
+  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
+    return this.act(async () => clearOwnBankCheck(this.deps.db, a, this.now()));
+  }
+
   /**
    * camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank booked for the bank files this
    * ledger wrote, recorded and flagged. It writes only its own rows and audit rows: no money moves, nothing is resent,
@@ -2960,7 +3017,7 @@ export class EngineHost {
 }
 
 /** A filed bank file as the cloud's read route answers it. */
-export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string }
+export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string; /** The file is open again after "the bank did not pay it": what to read first. */ warning?: string }
 
 /** The last row of the audit log (0 for none). */
 function lastSeq(db: DB): number {

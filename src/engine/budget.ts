@@ -10,7 +10,7 @@ import { isStandIn, markStandIn } from "../claude/models.js";
 import type { Asker } from "../ap/read.js";
 import { PRICES } from "../claude/pricing.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
-import { aiFetch, type AiChainEnv } from "../lib/aiChain.js";
+import { aiFetch, aiStopped, type AiChainEnv, type AiStop } from "../lib/aiChain.js";
 import type { DB } from "../db/open.js";
 
 /** What an action may still spend on Claude, in micro-USD. */
@@ -43,8 +43,10 @@ export interface ClaudeAccess {
    * `spare`: work no one waits on yet (the Payer, early), reserved only with room to spare under every cap (cloud/src/engine/spend.ts).
    * `task`: what the action is, as its claude.capped row names it ("engine.upload:<16 hex of the document>" for an
    * invoice read); a pilot's allowance counts the reads by it (cloud/src/pilotReads.ts).
+   * `stop`: asked again before every try while the action waits for a turn: a reason ends the wait, nothing reserved
+   * (the company chose to read without AI meanwhile).
    */
-  reserve(opts?: { spare?: boolean; task?: string }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
+  reserve(opts?: { spare?: boolean; task?: string; stop?: () => Promise<CappedReason | null> }): Promise<{ ok: true; reservation: Reservation } | { ok: false; reason: CappedReason }>;
   reader(db: DB, budget: Budget): Asker;
   /**
    * Task A6: the Anthropic client the payables agents (the Checker, the Coder, the Payer) use within the same action,
@@ -74,13 +76,13 @@ export function worstCaseMicros(model: string, maxTokens: number, promptChars: n
  * The Anthropic client of a visitor's company (the engine in the cloud): a call that takes more than 30 seconds is a
  * labelled fallback, and the SDK retries nothing (a retry would be a second call outside the action's budget). `baseURL`:
  * Anthropic's API, or the owner's AI Gateway in front of it (../lib/anthropicBase.ts); always stated, so the SDK never
- * takes one from the environment.
+ * takes one from the environment. `stop` (22 Dec 2026): the company's own choice, asked before every request leaves.
  */
-export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRECT, chain?: AiChainEnv): Anthropic {
+export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRECT, chain?: AiChainEnv, stop?: AiStop): Anthropic {
   // 21 Dec 2026, `chain` (the Worker's env; src/lib/aiChain.ts): an answer of 429/5xx/529 (not billed) is tried again a
   // bounded number of times, then on Claude through Bedrock where the owner configured it. A timeout or a broken
   // connection may have been billed, so it stops there (unsure "stop"): the action's budget keeps counting it once.
-  return new Anthropic({ apiKey, baseURL, timeout: 30_000, maxRetries: 0, ...(chain ? { fetch: aiFetch(chain, { unsure: "stop" }) } : {}) });
+  return new Anthropic({ apiKey, baseURL, timeout: 30_000, maxRetries: 0, ...(chain || stop ? { fetch: aiFetch(chain, { unsure: "stop", ...(stop ? { stop } : {}) }) } : {}) });
 }
 
 /** The most an agent's answer may hold in a visitor's company (task A6). */
@@ -93,12 +95,15 @@ export const AGENT_EFFORT = "low" as const;
 
 /** Why an agent's call was not sent: its worst case did not fit what the action had left. The agent loop stops, and code decides, labelled. */
 export class ActionBudgetSpent extends Error {}
+/** An agent's call that was not sent because the company turned Claude off meanwhile: the agent's run ends, and code decides, labelled. */
+class CompanyOff extends Error {}
 
 /**
  * An agent's client within one action's budget (task A6): every call's max_tokens is held to `maxTokens`, and before it
  * is sent its worst case (worstCaseMicros, over every model that may answer it when a server-side fallback is asked for)
  * must fit what the action has left; it is then taken from the budget, as the reader does. A call that does not fit is
- * not sent: the agent's run ends unavailable and code's fallback decides, labelled. The SDK retries nothing.
+ * not sent: the agent's run ends unavailable and code's fallback decides, labelled. The SDK retries nothing. One kept
+ * here because the company turned Claude off (tryClaudeClient `stop`) cost nothing: its worst case is given back.
  */
 export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT): Anthropic {
   type Params = { model: string; max_tokens: number; system?: unknown; tools?: unknown; messages: unknown; fallbacks?: unknown; output_config?: Record<string, unknown> };
@@ -113,7 +118,13 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
     if (!(worst <= budget.left())) throw new ActionBudgetSpent(`action_budget: the next call could cost up to ${worst} micro-USD and the action has ${Math.max(0, budget.left())} left`);
     budget.spend(worst);
     const c = typeof inner.withOptions === "function" ? inner.withOptions({ maxRetries: 0 }) : inner;
-    return (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<unknown>)(req, options);
+    try {
+      return await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<unknown>)(req, options);
+    } catch (e) {
+      if (!aiStopped(e)) throw e;
+      budget.spend(-worst);
+      throw new CompanyOff("company_off: the company reads without AI, so nothing was sent");
+    }
   };
   const wrapped = { beta: { messages: { create } }, withOptions: (): Anthropic => wrapped as unknown as Anthropic };
   // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.

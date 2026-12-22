@@ -342,9 +342,9 @@ export { POLICY_METHOD, WITHIN_LIMIT };
  * (src/ap/pay.ts payAlone); this is the last check, on the terms that will run. The approval is recorded as the policy's
  * (method "policy", approver "Purser's code"), the executor runs it like any approved payment, and every money step
  * records code's rule as its origin (src/executors/index.ts approvalOrigin). Governance (26 Nov): a task mandate or task
- * token (src/policy/aloneGate.ts; `invoice.issueDate` is the inbox's own reading) and the anomaly hold can refuse too.
+ * token (src/policy/aloneGate.ts; `invoice.issueDate` is the date Purser's own parser read, `alsoRead` what a model read) and the anomaly hold can refuse too.
  */
-export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; invoice?: { issueDate?: string | null }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
+export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; invoice?: { issueDate?: string | null; alsoRead?: readonly (string | null)[] }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
   return db.transaction((): { ok: true } | WithinLimitRefusal => {
     const no = (reason: string, code?: WithinLimitRefusal["code"]): WithinLimitRefusal => ({ ok: false as const, reason, ...(code ? { code } : {}) });
     const p = get(db, args.proposalId);
@@ -383,7 +383,7 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const highRisk = secondKeyReasons(db, p, now);
     if (highRisk.length) return no(`${p.proposal_id} is high-risk (${highRisk.join("; ")}): the CFO signs it with two keys`);
     // The task token (agent and task from the token) and the agent's task mandates; each refusal is recorded there.
-    const scope = aloneGate().check(db, p, terms, { agent: args.agent, issueDate: args.invoice?.issueDate ?? null, ...(args.taskToken !== undefined ? { taskToken: args.taskToken } : {}) }, now);
+    const scope = aloneGate().check(db, p, terms, { agent: args.agent, issueDate: args.invoice?.issueDate ?? null, alsoRead: args.invoice?.alsoRead ?? [], ...(args.taskToken !== undefined ? { taskToken: args.taskToken } : {}) }, now);
     if (!scope.ok) return no(`${p.proposal_id}: ${scope.reason}`, scope.code);
     // 27 Nov (red team, runner finding 1): one bill cut into parts under the limit is no payment within it. This payment
     // and every one approved alone to the same payee within the split window, on Purser's own clock (when code approved

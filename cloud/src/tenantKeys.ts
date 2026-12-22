@@ -15,6 +15,8 @@
 // its values are all under its key (enforced_at) a value sealed under Purser's key, or a plain one, is refused when
 // read: a row written behind Purser's back with a platform-sealed value does not open for that company.
 //
+// Since 22 Dec 2026 the keys of the company's files too (./sealedFiles.ts, purpose 'documents').
+//
 // Every query is scoped by the tenant id (./tenant.ts TenantDb). Which KMS this cloud can reach (Purser's own
 // credentials there) is set by the Worker (useTenantKeys), as the sealing key is (./sealedFields.ts useFieldKey).
 
@@ -126,6 +128,12 @@ async function noteKeyState(tenantId: string, row: CustomerKeyRow, failure: Enve
   } catch { /* the request's own refusal stands */ }
 }
 
+/** Whether every file key of the company is under its own key (./sealedFiles.ts marks it), so one under Purser's is refused. */
+async function fileKeysEnforced(tenantId: string): Promise<boolean> {
+  if (!store) return false;
+  return (await store.sql.first<{ at: string | null }>("SELECT customer_key_at AS at FROM file_seal_state WHERE tenant_id = ? AND id = 'main'", [tenantId]))?.at != null;
+}
+
 /** Whether the company seals under its own key (any state). */
 export async function hasCustomerKey(tenantId: string): Promise<boolean> {
   return (await rowOf(tenantId)) !== null;
@@ -153,11 +161,14 @@ export async function sealForTenant(tenantId: string, purpose: SealPurpose, plai
 /**
  * Opens a stored value of the company: a v3 value with its own key; any other (platform-sealed, or plain) with
  * `platform`, unless the company's values are all under its own key already (enforced): then CustomerKeyDowngrade.
+ * A file's key (purpose 'documents') has a mark of its own (file_seal_state.customer_key_at): the daily job moves the
+ * files' keys in batches (./sealedFiles.ts), so they may still be under Purser's key when the secrets no longer are.
  */
 export async function openForTenant(tenantId: string, purpose: SealPurpose, stored: string, aad: string, platform: () => Promise<string>): Promise<string> {
   const row = await rowOf(tenantId);
   if (!isEnvelope(stored)) {
-    if (row?.enforced_at) throw new CustomerKeyDowngrade("this company's secrets are sealed under its own key; a value under Purser's key (or plain) is refused");
+    const enforced = row && (purpose === "documents" ? await fileKeysEnforced(tenantId) : row.enforced_at !== null);
+    if (enforced) throw new CustomerKeyDowngrade("this company's secrets are sealed under its own key; a value under Purser's key (or plain) is refused");
     return platform();
   }
   if (!row) throw new SealError("a value sealed under a company's own key, for a company that has none configured");

@@ -409,6 +409,19 @@ describe("Ask Purser's fallback model (cloud/src/ask/fallback.ts)", () => {
     expect(g.events()).toEqual([AI_EVENTS.fallthrough, AI_EVENTS.fallbackModel]);
   });
 
+  it("turned off while Claude was tried: the question goes to no fallback model either, nor when the choice cannot be read", async () => {
+    const calls: unknown[] = [];
+    // The choice is made after Claude's own request left: only the second model is still to be asked.
+    const down: AskModel = () => ({ text: (async function* (): AsyncGenerator<string> { yield* []; throw Object.assign(new Error("unavailable"), { status: 503 }); })(), done: async () => { throw new Error("unavailable"); } });
+    const m = askWithFallback(down, workersAiAskModel(ai({ response: "sure" }, calls), MODEL), () => undefined);
+    const said = async (stop: () => Promise<string | null>) => { let out = ""; for await (const p of m({ ...askReq, stop }).text) out += p; return out; };
+    await expect(said(async () => "company_off")).rejects.toThrow("company_off");
+    await expect(said(async () => { throw new Error("no answer"); })).rejects.toThrow("company_off");
+    expect(calls).toHaveLength(0);
+    expect(await said(async () => null)).toContain("sure");
+    expect(calls).toHaveLength(1);
+  });
+
   it("a refusal is Claude's answer: never handed to the fallback model", async () => {
     const calls: unknown[] = [];
     const sse = `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 5 } } })}\n\nevent: message_delta\ndata: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "refusal" }, usage: { output_tokens: 1 } })}\n\n`;

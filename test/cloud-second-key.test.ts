@@ -5,12 +5,16 @@
 // rule is a policy change the CFO approves with Face ID, and nothing changes before that; a high-risk invoice payment
 // then shows why it is high-risk, waits on Face ID alone with the page's sentence, and pays once the security key
 // signs the same terms; a security key alone approves nothing.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { KEY_STEP_JS } from "../cloud/src/keyStep.js";
+import type { DB } from "../src/db/open.js";
+import { setSetting } from "../src/world/settings.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string; second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean }; people?: { passkey: string | null; security_key: boolean }[] } }
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
@@ -64,11 +68,61 @@ describe("a second key for high-risk payments, in Purser Cloud's engine", () => 
     expect((await proposal(p.id)).status).toBe("PENDING_APPROVAL");
     expect((await proposal(p.id)).second_key!.signed).toEqual({ passkey: true, security_key: false });
     // Whose it is, by the passkey itself: the pages say "your security key" to that person only (cloud/src/consolePayment.ts keyStep).
-    expect((await proposal(p.id)).second_key!.people).toEqual([{ passkey: phone.credentialId, security_key: false }]);
+    expect((await proposal(p.id)).second_key!.people).toEqual([{ passkey: phone.credentialId, security_key: false, passkeys: [phone.credentialId], message: "High-risk: amount at or above EUR 1000.00. Touch your security key." }]);
     const second = await approve(p, yubi);
     expect(second.json).toMatchObject({ status: "approved" });
     expect(["EXECUTED", "EXECUTING"]).toContain((await proposal(p.id)).status);
     expect(((await proposal(p.id)) as unknown as { signed_note?: unknown }).signed_note).toMatchObject({ signatures: ["passkey", "security_key"] });
     expect(challengeFor(p.terms_sha256)).toBe(p.challenge);
   });
+});
+
+describe("two people's keys on one high-risk payment: each reads what is left for themselves", () => {
+  it("a security key first leaves Face ID; a colleague with both keys in leaves this person's own security key", async () => {
+    let ledger: DB | null = null;
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    const c2 = testCloud({ engine: true, onLedger: (_t, db) => { ledger = db; } });
+    vi.setSystemTime(c2.clock.now);
+    try {
+      const t = await c2.tenant("two-signers"), anna = await addPerson(c2, "two-signers", t.session, "cfo", "Anna"), carla = await addPerson(c2, "two-signers", t.session, "cfo", "Carla");
+      const a = { phone: new FakeAuthenticator("platform"), key: new FakeAuthenticator("cross-platform") }, b = { phone: new FakeAuthenticator("platform"), key: new FakeAuthenticator("cross-platform") };
+      let sa = anna.session, sb = carla.session, n = 100;
+      const by = (k: FakeAuthenticator, challenge: string) => k.sign({ challenge, origin: ORIGIN, rpId: RP, counter: ++n });
+      const again = async () => { sa = await signIn(c2, "two-signers", anna.passkey); sb = await signIn(c2, "two-signers", carla.passkey); };
+      const enrol = async (session: string, k: FakeAuthenticator, voucher?: FakeAuthenticator) => {
+        const s = await c2.req("POST", "/v1/engine/passkey/start", { key: session }), credential = k.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP });
+        const r = await c2.req("POST", "/v1/engine/passkey/finish", { key: session, body: { code: s.json.code, credential } });
+        return voucher ? c2.req("POST", "/v1/engine/passkey/finish", { key: session, body: { code: s.json.code, credential, endorsement: by(voucher, (r.json.endorse as { challenge: string }).challenge) } }) : r;
+      };
+      const own = await enrol(sa, a.phone);
+      expect(own.status, JSON.stringify(own.json)).toBe(200);
+      const second = await enrol(sb, b.phone, a.phone);
+      expect(second.status, JSON.stringify(second.json)).toBe(200);
+      c2.clock.now = new Date(c2.clock.now.getTime() + 73 * 3_600_000); vi.setSystemTime(c2.clock.now); // Carla's new key is past its cooling-off
+      await again();
+      for (const [s, k] of [[sa, a.key], [sb, b.key]] as const) {
+        const x = await c2.req("POST", "/v1/engine/security-key/start", { key: s });
+        expect((await c2.req("POST", "/v1/engine/security-key/finish", { key: s, body: { credential: k.register({ challenge: x.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+      }
+      // The rules as the CFO's signed policy change leaves them: above EUR 1,000 two keys of each person, and two people.
+      setSetting(ledger!, "human", "approval.second_key_eur", "1000.00", c2.clock.now); setSetting(ledger!, "human", "approval.four_eyes_eur", "1000.00", c2.clock.now);
+      const owner = await signIn(c2, "two-signers", t.ownerPasskey);
+      expect((await c2.req("POST", "/v1/engine/documents", { key: owner, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: b64(await pdfOf(EN)) } })).status).toBe(200);
+      const paid = await c2.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: owner }), p = paid.json.proposal as Proposal;
+      expect(p, JSON.stringify(paid.json)).toBeTruthy();
+      const sign2 = async (s: string, k: FakeAuthenticator) => (await c2.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s, body: { terms_sha256: p.terms_sha256, credential: by(k, p.challenge) } })).json;
+      const read = async () => ((await c2.req("GET", `/v1/engine/proposals/${p.id}`, { key: sa })).json.proposal as Proposal).second_key as unknown as { message: string; message_new: string; people: { message: string; passkeys: string[] }[] };
+      const { keyWords } = runInNewContext(`${KEY_STEP_JS};({keyWords})`, {}) as { keyWords(p: object, ids: string[]): string };
+      const words = async () => { const k = await read(); return [a, b].map((x) => keyWords({ second_key: k }, [x.phone.credentialId]).replace(/^High-risk: [^.]*\.00\. /, "")); };
+      expect(await sign2(sa, a.key)).toMatchObject({ status: "second_key" });
+      expect(await words()).toEqual(["Approve with Face ID too.", "It needs your Face ID and your security key."]);
+      expect(await sign2(sb, b.phone)).toMatchObject({ status: "second_key" });
+      // Both kinds are in, one from each: added up they are nobody's two keys, and nobody is told they are done.
+      expect(await words()).toEqual(["Approve with Face ID too.", "Touch your security key."]);
+      expect((await read()).message).toMatch(/It needs your Face ID and your security key\.$/);
+      expect(await sign2(sa, a.phone)).toMatchObject({ status: "cosigned" });
+      expect(await words()).toEqual(["Your Face ID and your security key are both in.", "Touch your security key."]);
+      expect(await sign2(sb, b.key)).toMatchObject({ status: "approved" });
+    } finally { c2.close(); vi.useRealTimers(); }
+  }, 60_000);
 });

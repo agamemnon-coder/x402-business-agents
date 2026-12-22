@@ -29,7 +29,7 @@ nl:{h:'Delegatieketens',lede:'Subpaspoorten die een agent uit zijn paspoort snee
   cfo_only:'Een eigenaar of de CFO trekt een subpaspoort in.',other:'paspoort {sha}',tree:'Subpaspoorten van {agent}'}};
 const agdw=(k,v)=>{let s=(AGD_W[NL?'nl':'en']||AGD_W.en)[k]||AGD_W.en[k]||k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 // The status of a chain's link as the route gives it (live, revoked, expired), or a passport's (active, revoked, expired).
-const agdChip=(st)=>el('span','pill '+(st==='live'||st==='active'?'ok':st==='revoked'?'bad':''),agdw(st==='live'||st==='active'||st==='revoked'||st==='expired'?st:'expired'));
+const agdChip=(st)=>el('span','pill '+(st==='live'||st==='active'?'ok':st==='revoked'?'warn':''),agdw(st==='live'||st==='active'||st==='revoked'||st==='expired'?st:'expired'));
 const agdLimits=(m)=>agdw('limits',{p:agpMoney(Number(m.per_payment_cents)||0,String(m.currency||'')),d:agpMoney(Number(m.per_day_cents)||0,''),m:agpMoney(Number(m.per_month_cents)||0,'')});
 const agdList=(role)=>{const ul=el('ul','');ul.setAttribute('role',role);ul.style.listStyle='none';ul.style.margin='0';ul.style.padding='0';ul.style.display='grid';ul.style.gap='8px';return ul};
 async function agpChains(box,ps,can){

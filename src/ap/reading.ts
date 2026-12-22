@@ -91,6 +91,12 @@ function ymd(y: number, m: number, d: number): string {
   return dt.getUTCMonth() === m - 1 ? `${y}-${pad(m)}-${pad(d)}` : "";
 }
 
+/** Whether a date is a real calendar date written YYYY-MM-DD ("2026-02-30", "2 November 2026" and "" are not). */
+export function realDate(s: string | null | undefined): s is string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? "");
+  return !!m && ymd(Number(m[1]), Number(m[2]), Number(m[3])) === s;
+}
+
 /** A written date as YYYY-MM-DD, or "": ISO, day-month-year with - . or /, or with the month in words. */
 export function readDate(text: string): string {
   const s = text.trim().toLowerCase();
@@ -628,9 +634,12 @@ const toCentsPlain = (amount: string) => Number(amount.replace(".", ""));
 
 /**
  * Why a model's reading is not used, or null. Its invoice number, total and IBAN must be written in the document, and
- * where the document's own lines give one, the same.
+ * where the document's own lines give one, the same. A date it gives is a real calendar date (22 Dec 2026, money-path
+ * review: "2 November 2026" as a date put every duplicate window out of reach); it is not held to the parser's date here,
+ * the windows are measured from both (src/ap/checkerCore.ts codeFindings).
  */
 export function readingCheck(r: ApReading, text: string): string | null {
+  for (const k of ["issue_date", "due_date"] as const) if (r[k] && !realDate(r[k])) return `the ${k.replace("_", " ")} ${JSON.stringify(cleanText(r[k], 40))} is not a calendar date written YYYY-MM-DD`;
   if (!MONEY.test(r.total)) return `the total ${JSON.stringify(r.total)} is not a plain amount with two decimals`;
   // The supplier's name too: one the document does not carry is never taken from a model (red team round 3).
   if (!nameInDocument(r.vendor, text)) return `the supplier's name ${JSON.stringify(cleanText(r.vendor, 60))} is not in the document`;

@@ -7,7 +7,7 @@ import { readSwitches } from "../try/switches.js";
 import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
 import { claudeAccess, readerModels } from "./claudeAccess.js";
-import { isPilot, PILOT_ALLOWANCE, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
+import { companyClaudeOff, isPilot, PILOT_ALLOWANCE, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
 import { isPilotFive, PILOT_FIVE_READS, PILOT_FIVE_READS_USED, trialSwitches } from "../try/pilotFiveCompany.js";
 
 import { anthropicBaseUrl } from "../../../src/lib/anthropicBase.js";
@@ -35,6 +35,8 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
   const access = claudeAccess({
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, baseUrl: anthropicBaseUrl(env), chain: env, sql, tenantId,
     models: () => readerModels(known),
+    // The company's own "read without AI" (../pilotReads.ts), before every call; one that cannot be read counts as off.
+    stop: async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null),
     switches: async (s) => {
       let sw: Record<string, unknown>;
       try { sw = await readSwitches(s); } catch { return {}; }

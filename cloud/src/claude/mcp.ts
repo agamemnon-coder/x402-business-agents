@@ -467,8 +467,8 @@ export const READ_TOOLS: Tool[] = [
 
 interface MoneyAsk { kind?: (typeof MONEY_KINDS)[number]; invoice_id?: string; payee?: string; amount?: string; currency?: string }
 /** Where one invoice stands for a payment: filed for the CFO, waiting, a new supplier, held, paid or rejected. */
-export type MoneyRoute = "propose" | "waiting_cfo" | "new_supplier" | "held" | "paid" | "rejected";
-const ROUTE_OF: Record<string, MoneyRoute> = { ready: "propose", waiting_cfo: "waiting_cfo", needs_vendor: "new_supplier", needs_review: "held", blocked: "held", paid: "paid", rejected: "rejected" };
+export type MoneyRoute = "propose" | "waiting_cfo" | "new_supplier" | "held" | "bank_file" | "paid" | "rejected";
+const ROUTE_OF: Record<string, MoneyRoute> = { ready: "propose", waiting_cfo: "waiting_cfo", needs_vendor: "new_supplier", needs_review: "held", blocked: "held", paid: "paid", rejected: "rejected", bank_file: "bank_file" };
 /** What Purser holds a payment to, in one sentence (src/ap/pay.ts, src/policy): the same for every route that pays. */
 export const MONEY_OUT_APPROVAL = "Purser plans the payment under the CFO's policy (the payee and account on file, the reserve floors, a quote for only the currency it is short of within the FX markup limit, no second payment of one invoice), then the CFO approves its exact terms (payee, account, amount, currency) with a passkey (Face ID) in Purser Cloud; only within a limit to pay alone that the CFO signed into the policy may Purser's code approve it instead. Then Purser pays it and books it: explain_payment and payment_audit_trail show the proof.";
 export const MONEY_OUT_NEVER = "No MCP tool moves money, converts currency or approves, for any token: Purser files a proposal, and the CFO signs its exact terms.";
@@ -511,6 +511,7 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
     waiting_cfo: one && `${what(one)} is already filed and waits for the CFO's Face ID in Purser Cloud; do not file it again.`,
     new_supplier: one && `${what(one)} is from a new supplier: Purser checks the payee's bank details and the CFO approves the supplier with Face ID in Purser Cloud before it can be paid. Nothing can be filed yet.`,
     held: one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
+    bank_file: one && `${what(one)} is signed and its file for the company's own bank is made: do not file it again. A file is not a payment: only the bank's statement says it was booked.`,
     paid: one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
     rejected: one && `${what(one)} was rejected; nothing will be paid for it.`,
     choose: `${plural(matches.length, "invoice")} fit${matches.length === 1 ? "s" : ""}${asked ? ` ${asked}` : ""}: ask your user which, then call route_money_out again with its invoice_id.`,

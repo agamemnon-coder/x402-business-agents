@@ -49,7 +49,7 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 | | |
 |---|---|
 | Register or buy | A Cloudflare account with **Workers Paid** (about USD 5/month; check current price) and a domain (about USD 10/year at Cloudflare Registrar; check current price). |
-| Set | `ORIGIN` and `RP_ID` (*var*); `SESSION_SECRET` (secret, 48+ random characters). For any OAuth connection: `PURSER_OAUTH_CONNECT=on` (*var*) and `OAUTH_TOKEN_KEY` (secret: `openssl rand -base64 32`, piped into `wrangler secret put OAUTH_TOKEN_KEY`). It seals every company's tokens; losing it means every company connects again. |
+| Set | `ORIGIN` and `RP_ID` (*var*); `SESSION_SECRET` (secret, 48+ random characters). For any OAuth connection: `PURSER_OAUTH_CONNECT=on` (*var*) and `OAUTH_TOKEN_KEY` (secret: `openssl rand -base64 32`, piped into `wrangler secret put OAUTH_TOKEN_KEY`; only on a new deployment: on `purser-cloud` and `purser-try` it is set, never set a new one, [key-management.md](../security/key-management.md#the-sealing-key-set-and-left-alone)). It seals every company's tokens and, since 22 December, its files; losing it means no file opens again and every company connects again. |
 | What Purser does then | Seals each company's tokens with AES-256-GCM, bound to that company, provider and field. |
 
 ### 1.1 E-mail inbox (invoices by e-mail, from Gmail or Outlook)

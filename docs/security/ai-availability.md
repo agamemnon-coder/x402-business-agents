@@ -46,8 +46,10 @@ anything is filed or paid. Code decides alone only in the cases below, and the a
 
 **When code decides instead:** no key or `ENGINE_CLAUDE` not on; the platform's switch `claude` off; the company or the
 visitor chose to read without AI (`company_off`); a cap reached (`claude.capped` names it); an allowance of reads used
-and a document refused for it; no answer, a refusal or an answer that does not fit (the invoice is then held for a
-person). A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
+and a document refused for it; no answer, a refusal or an answer in the wrong shape from the Reader (the invoice is then
+held for a person). A reading that fails code's check is read once more by the stronger model; one that fails twice is not
+used, and the invoice is filed with the parser's reading, under the same checks as any other. When the Checker, the Coder
+or the Payer gives no usable answer, code's own decision for that step stands, labelled as the fallback. A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
 Payer still decide on it. The review note on Pay in the demo is code's, for speed.
 
 **The caps in force** (the platform's switches, `cloud/src/try/switches.ts`, or the defaults in code):
@@ -59,7 +61,29 @@ Payer still decide on it. The review note on Pay in the demo is code's, for spee
 | Pilot company (defaults) | USD 0.50 | USD 25 | none | USD 50 | USD 250 | 4 |
 
 "At once" counts the actions of every company together. When every turn is taken, an action a person waits on waits up
-to 4 seconds for its turn (`BUSY_WAIT`, `cloud/src/engine/claudeAccess.ts`) before code takes over; no cap was raised.
+to 4 seconds for its turn (`BUSY_WAIT`, `cloud/src/engine/claudeAccess.ts`) before code takes over; no cap was raised. A
+company that chooses to read without AI while its action waits, or as its turn comes, is not read by the model: the choice
+is asked again at every try and once more when the turn is granted. The same choice made in the middle of an action
+stops the next call: it is asked before every request that leaves (`stop` in `src/lib/aiChain.ts`, the one fetch every
+Claude call of a company's engine passes), so the second reading, each turn of the Checker, the Coder and the Payer, the
+review note and a retry after its wait are not sent, and code goes on. A call already under way when the choice is made
+was sent. The negotiation and Ask Purser over a company's own books ask the same way, Ask Purser before its fallback model too. A choice that cannot be read counts
+as off. Nothing of a call that was not sent is counted as spent.
+
+**Other fields a model reads.** A printed BIC of another bank than the one on file blocks the invoice, also when the
+model writes the BIC on file or none. A payment reference goes to the bank only when a line of the document has it;
+otherwise the invoice number goes. An invoice that was ready before 22 December 2026 is checked once more at Pay.
+
+**Dates.** The duplicate windows are measured from the model's issue date and from the parser's own; where the parser
+read one and the model none, from the day the invoice came in too. A date that is no calendar date fails the reading's
+check, and an invoice on which the parser read no date is outside no window, whatever date the model gave. So a wrong
+date from a model can hold more, never less. (An invoice a model read before 22 December 2026, whose parser's date was
+not kept, is measured from the model's date and the day it came in.) A date the supplier prints wrong is taken as
+printed: a copy dated far enough back is outside the window. A scan has no text of its own, so its date, its billed
+months and its lines are a model's word: its date counts as not read (any day), whether it is the later or the earlier
+invoice of a pair, and its months rule no pair out. A task mandate for one month's invoices needs the parser's
+own date in that month, and the model's too where it gave one; without the parser's, and for a scan, whose text is the
+model's own transcription, the CFO signs.
 
 ## Bounded, and fail closed
 

@@ -177,7 +177,8 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
       : i.status === TO_SIGN ? (nl ? "Hij wacht op een handtekening. Open hem, controleer hem en teken hem daar." : "It waits for a signature. Open it, check it and sign it there.")
         : HELD.has(i.status ?? "") ? (nl ? `Hij wordt vastgehouden: ${why(i, lang)}. Er wordt niets betaald.` : `It is held: ${why(i, lang)}. Nothing is paid.`)
           : i.status === "ready" ? (nl ? "Alle controles zijn in orde. Hij is nog niet ter ondertekening gestuurd." : "Every check passed. It is not sent for signing yet.")
-            : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one."));
+            : i.status === "bank_file" ? (nl ? "Er is voor getekend en het bestand voor je eigen bank is gemaakt. Dat zegt niet dat hij is betaald: alleen het afschrift van je bank zegt dat." : "It is signed and its file for your own bank is made. That does not say it is paid: only your bank's statement does.")
+              : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one."));
     return from("get_invoice", "Read one invoice", at, `${line(i, lang)}. ${said} [1]`);
   }
 

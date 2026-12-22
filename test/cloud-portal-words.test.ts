@@ -4,6 +4,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { drawNothingEarly } from "./support/pdfFrame.js";
+import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { SECURITY_TOP_JS } from "../cloud/src/consoleSecurity.js";
@@ -18,7 +19,7 @@ interface Page {
 const page = (nl = false): Page => runInNewContext(
   `${I18N_JS};const readIsAi=(r)=>/^claude/.test(String(r||''));const toCents=(v)=>Math.round(Number(v)*100);
    const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-21';
-   ${TODAY_JS};${PAYMENT_JS};${SECURITY_TOP_JS};({payState,happenedOf,whyOf,moneyIn,homeCount,securityTopOf})`,
+   ${OWN_BANK_JS};${TODAY_JS};${PAYMENT_JS};${SECURITY_TOP_JS};({payState,happenedOf,whyOf,moneyIn,homeCount,securityTopOf})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as Page;
 const P = page(), H = "a".repeat(64);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], ...o });

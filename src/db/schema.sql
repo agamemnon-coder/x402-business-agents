@@ -452,7 +452,7 @@ CREATE TABLE IF NOT EXISTS bank_statement_entries (
   end_to_end_id TEXT,
   request_id TEXT REFERENCES transfers(request_id),
   proposal_id TEXT REFERENCES proposals(proposal_id),
-  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch', 'return_reversed', 'conflicting_restatement')),
+  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch', 'return_reversed', 'conflicting_restatement', 'booked_before_file')),
   entry_status TEXT NOT NULL CHECK (entry_status IN ('BOOK', 'PDNG', 'INFO')),
   credit_debit TEXT NOT NULL CHECK (credit_debit IN ('CRDT', 'DBIT')),
   reversal INTEGER NOT NULL CHECK (reversal IN (0, 1)),
@@ -470,6 +470,18 @@ CREATE TABLE IF NOT EXISTS bank_statement_entries (
 CREATE INDEX IF NOT EXISTS bank_statement_entries_e2e ON bank_statement_entries (end_to_end_id, credit_debit, entry_status);
 CREATE TRIGGER IF NOT EXISTS bank_statement_entries_no_update BEFORE UPDATE ON bank_statement_entries
 BEGIN SELECT RAISE(ABORT, 'a statement line is recorded once and never changed'); END;
+-- 22 Dec 2026: a flagged line an owner checked with the bank (src/payouts/ownBank.ts clearOwnBankCheck): the line stays
+-- as recorded; only the bill stops asking a person to look at it. It changes no payout: the bill still takes no second
+-- payment. What the bank said (it paid the bill, or it did not), who, why and when, with a fresh passkey over exactly
+-- that answer and these lines. Only 'not_paid' may let the same file be handed out again.
+CREATE TABLE IF NOT EXISTS bank_statement_clears (
+  entry_key TEXT PRIMARY KEY REFERENCES bank_statement_entries(entry_key),
+  proposal_id TEXT NOT NULL REFERENCES proposals(proposal_id),
+  answer TEXT NOT NULL CHECK (answer IN ('paid', 'not_paid')),
+  reason TEXT NOT NULL,
+  cleared_by TEXT NOT NULL,
+  cleared_at TEXT NOT NULL
+);
 
 -- 30 Nov: the company's own key, one per ledger, made with it and never changed. A supplier payout's request id is
 -- derived from it, the bill and the attempt (src/payouts/requestId.ts), so a ledger restored from a backup plans a
@@ -978,6 +990,9 @@ CREATE TABLE IF NOT EXISTS ap_invoices (
   period TEXT,
   -- The lines the invoice printed that it bills (src/ap/period.ts itemLines), as a JSON array; NULL: not read (before 19 Nov).
   lines TEXT,
+  -- The issue date Purser's own parser read, beside the reading's (issue_date), so a model's wrong date moves no duplicate
+  -- window (src/ap/checkerCore.ts); '': it read none; NULL: not kept (before 22 Dec 2026).
+  own_issue_date TEXT,
   received_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   paid_at TEXT

@@ -18,6 +18,7 @@ import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currenc
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "./batchTransfers.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AirwallexAmbiguous, AirwallexError } from "./client.js";
+import type { OutsidePayouts } from "../payouts/outside.js";
 
 export type Bank = "airwallex" | "simulated";
 export type Rails3 = AirwallexRail & PayoutRail & SandboxSim;
@@ -124,6 +125,8 @@ interface ActionCtx { bank: Bank; failure: string | null; payeesHere: Bank | nul
 export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   private readonly als = new AsyncLocalStorage<ActionCtx>();
   private readonly root: ActionCtx = { bank: "simulated", failure: null, payeesHere: null };
+  /** What this rail's host keeps outside the ledger, for a ledger restored from an earlier copy (src/payouts/outside.ts). */
+  outside?: OutsidePayouts;
   private get ctx(): ActionCtx { return this.als.getStore() ?? this.root; }
   private readonly awx: Rails3;
 
@@ -335,6 +338,16 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   }
   async findTransferByRequestIdStrict(requestId: string): Promise<Transfer | undefined> {
     return this.found(requestId, (r) => r.findTransferByRequestIdStrict(requestId));
+  }
+  /**
+   * The transfer Airwallex holds under a request id, whatever bank the action is at and whatever the routes remember (a
+   * restored ledger's routes are as old as it is). Throws, in words that name no payee, when Airwallex is off or silent.
+   */
+  async findAtAirwallex(requestId: string): Promise<Transfer | undefined> {
+    try { return await (await this.on("airwallex")).findTransferByRequestIdStrict(requestId); } catch (e) {
+      // eslint-disable-next-line preserve-caught-error -- the bank's own error may name the payee; only these words go on
+      throw new Error(failureWords(e));
+    }
   }
   private async found(requestId: string, fn: (r: Rails3) => Promise<Transfer | undefined>): Promise<Transfer | undefined> {
     const route = this.routes.get(`req:${requestId}`);

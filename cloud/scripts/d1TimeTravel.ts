@@ -4,17 +4,20 @@
 //   - a production database (purser-cloud, purser-try) is restored only with --confirm repeating its name;
 //   - a time in the future or outside the window, or a malformed bookmark, is refused before wrangler runs;
 //   - before any restore it reads the database's current bookmark and prints it: the one command that undoes it;
+//   - the keys to the companies' files (KEY_TABLES, each wrapped: no use without the Worker's secrets) do not go back with a
+//     production database: they are copied to --keys-file before, no restore without that copy, and put back after;
 //   - `drill` refuses every production database: it rehearses on a scratch one only.
 // It runs wrangler (no shell; the Cloudflare token is wrangler's own, CLOUDFLARE_API_TOKEN, never passed here).
 //
 //   npm run cloud:time-travel -- info --database <name> [--timestamp <ISO>]
-//   npm run cloud:time-travel -- restore --database <name> (--timestamp <ISO> | --bookmark <b>) [--confirm <name>] [--window-days 30]
+//   npm run cloud:time-travel -- restore --database <name> (--timestamp <ISO> | --bookmark <b>) [--confirm <name> --keys-file <new file outside the repository>] [--window-days 30]
 //   npm run cloud:time-travel -- drill --database <scratch name> [--record <file.json>]
 // Exit codes: 0 done, 1 refused or wrangler failed, 2 usage.
 
 import { execFile } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
@@ -75,7 +78,41 @@ export async function info(exec: Exec, db: string, timestamp?: string): Promise<
   return bookmarkOf(await must(exec, ["d1", "time-travel", "info", db, ...(timestamp ? ["--timestamp", timestamp] : []), "--json", ...configOf(db)]));
 }
 
-export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[] }
+export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[]; keys?: { file: string; put_back: boolean } }
+
+/** The only keys to the companies' files (docs/security/key-management.md): a database put back in time has none for a file stored since. */
+export const KEY_TABLES = ["tenant_deks", "sealed_files", "engine_file_keys"] as const;
+
+/** Where the copy goes: a new file, never in the repository. */
+function checkKeysFile(file: string | undefined): string {
+  if (!file) throw new TimeTravelRefused("--keys-file <new file>: where the keys to the companies' files are copied before a production database goes back");
+  const f = resolve(file), r = relative(resolve(import.meta.dirname, "../.."), f);
+  if (!r.startsWith("..") && !isAbsolute(r)) throw new TimeTravelRefused("--keys-file must be outside the repository");
+  if (existsSync(f)) throw new TimeTravelRefused("--keys-file exists: give a new one");
+  return f;
+}
+
+/** The three tables' rows as they are now, as SQL that puts them back over older ones. Nothing but their rows is taken from wrangler's export. */
+async function copyKeys(exec: Exec, db: string, file: string, now: Date): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "purser-keys-"));
+  try {
+    // The older active data keys are retired first (kept: older values may name them), so each row of now can take its place.
+    const out = [`UPDATE tenant_deks SET state = 'retired', retired_at = COALESCE(retired_at, '${now.toISOString()}') WHERE state = 'active';`];
+    for (const t of KEY_TABLES) {
+      const f = join(dir, `${t}.sql`);
+      await must(exec, ["d1", "export", db, "--remote", "--no-schema", "--table", t, "--output", f, ...configOf(db)]);
+      const row = new RegExp(`^INSERT INTO "?${t}"? ?(\\([a-z_", ]+\\))? ?VALUES ?\\((?:'[^']*'|[^';])*\\);$`);
+      for (const line of readFileSync(f, "utf8").split("\n").map((l) => l.trim())) {
+        if (!line || /^PRAGMA defer_foreign_keys ?= ?TRUE;$/i.test(line)) continue;
+        if (!row.test(line)) throw new TimeTravelRefused(`the export of ${t} was not read (a line that is not one of its rows): nothing was restored`);
+        out.push(line.replace(/^INSERT INTO/, "INSERT OR REPLACE INTO"));
+      }
+    }
+    writeFileSync(file, `${out.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+const putBackCommand = (db: string, file: string) => ["d1", "execute", db, "--remote", "--file", file, ...configOf(db)];
 
 /** Payouts must be paused before a production database moves back in time: both Airwallex action switches off. */
 export const PAYOUT_SWITCHES = ["awx_act", "awx_act_try"] as const;
@@ -115,22 +152,30 @@ export const AFTER_RESTORE = [
 ];
 
 /** Reads the undo bookmark, then restores. A production database needs --confirm with its name. */
-export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
+export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; keysFile?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
   const db = checkName(o.database);
   const now = o.now ?? new Date();
   const point = checkPoint(o, now, o.windowDays);
   if (PRODUCTION.has(db) && o.confirm !== db) throw new TimeTravelRefused(`${db} is a production database: restoring it overwrites it in place. Repeat its name with --confirm ${db} to go on`);
+  const keysFile = PRODUCTION.has(db) ? checkKeysFile(o.keysFile) : null;
   if (PRODUCTION.has(db)) {
     // Money-path review, 5 Dec: never move a production database back while payouts can run on it.
     const p = await payoutsPaused(exec, db);
     if (!p.paused) throw new TimeTravelRefused(`payouts are on (${p.on.join(", ")}): switch them off in the platform's switches first, then restore`);
   }
   const undo = await info(exec, db);
+  if (keysFile) await copyKeys(exec, db, keysFile, now);
   await must(exec, ["d1", "time-travel", "restore", db, point.flag, point.value, "--json", ...configOf(db)]);
   // Re-review, 5 Dec: try_switches lives in the same database, so the restore brought back the switches as they stood
   // at the restore point; one that was on then is on again. Switch both off at once, then read them back.
-  if (PRODUCTION.has(db)) await forcePayoutsOff(exec, db, now);
-  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: AFTER_RESTORE };
+  let putBack = false;
+  if (keysFile) {
+    try { await forcePayoutsOff(exec, db, now); } finally { putBack = (await exec(putBackCommand(db, keysFile)).catch(() => ({ code: 1 }))).code === 0; }
+  }
+  const after = keysFile && !putBack
+    ? [`THE KEYS TO THE COMPANIES' FILES ARE NOT PUT BACK: files stored after the restore point do not open until they are. If the restore point is from before the tables existed, apply the migrations first (wrangler d1 migrations apply); then: wrangler ${putBackCommand(db, keysFile).join(" ")}`, ...AFTER_RESTORE]
+    : AFTER_RESTORE;
+  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after, ...(keysFile ? { keys: { file: keysFile, put_back: putBack } } : {}) };
 }
 
 export interface DrillRecord { database: string; at: string; bookmark_before: string; marker: string; marker_seen_after_write: boolean; marker_gone_after_restore: boolean; undo_bookmark: string; ms: number; pass: boolean }
@@ -165,11 +210,11 @@ async function main(argv: string[]): Promise<number> {
     if (cmd === "restore") {
       const w = opt("--window-days");
       if (w !== undefined && !/^\d+$/.test(w)) throw new TimeTravelRefused("--window-days is a whole number of days from 1 to 30");
-      const r = await restore(wranglerExec, { database: opt("--database") ?? "", timestamp: opt("--timestamp"), bookmark: opt("--bookmark"), confirm: opt("--confirm"), windowDays: w ? Number(w) : undefined });
+      const r = await restore(wranglerExec, { database: opt("--database") ?? "", timestamp: opt("--timestamp"), bookmark: opt("--bookmark"), confirm: opt("--confirm"), keysFile: opt("--keys-file"), windowDays: w ? Number(w) : undefined });
       console.log(JSON.stringify(r, null, 2));
       console.log("NOW, before payouts run again:");
       for (const [n, step] of r.after.entries()) console.log(`  ${n + 1}. ${step}`);
-      console.log(`UNDO: npm run cloud:time-travel -- restore --database ${r.database} --bookmark ${r.undo_bookmark}${PRODUCTION.has(r.database) ? ` --confirm ${r.database}` : ""}`);
+      console.log(`UNDO: npm run cloud:time-travel -- restore --database ${r.database} --bookmark ${r.undo_bookmark}${PRODUCTION.has(r.database) ? ` --confirm ${r.database} --keys-file <another new file>` : ""}`);
       return 0;
     }
     if (cmd === "drill") {

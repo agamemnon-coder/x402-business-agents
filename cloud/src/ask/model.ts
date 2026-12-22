@@ -10,6 +10,7 @@
 // scripted model instead.
 import { minimiseModelBody } from "../../../src/lib/modelMinimise.js";
 import { ANTHROPIC_DIRECT } from "../../../src/lib/anthropicBase.js";
+import type { AiInit, AiStop } from "../../../src/lib/aiChain.js";
 
 export const ASK_MODEL = "claude-haiku-5-5";
 /** One round's output at most (adaptive thinking counts against it). */
@@ -46,6 +47,8 @@ export interface AskRequest {
   tools?: readonly ToolDef[];
   /** "none" on the last round: Claude must answer now, with the tools still listed (the prompt cache stays whole). */
   toolChoice?: "auto" | "none";
+  /** 22 Dec 2026: a company's own "read without AI", asked before every request that leaves (../../../src/lib/aiChain.ts). */
+  stop?: AiStop;
 }
 export interface AskTurnEnd {
   micros: number;
@@ -96,7 +99,7 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), ASK_TIMEOUT_MS);
       try {
-        const res = await fetcher(`${base}/v1/messages`, { method: "POST", signal: ctl.signal, headers: { ...HEADERS(apiKey), accept: "text/event-stream" }, body: JSON.stringify(askBody(req, true)) });
+        const res = await fetcher(`${base}/v1/messages`, { method: "POST", signal: ctl.signal, headers: { ...HEADERS(apiKey), accept: "text/event-stream" }, body: JSON.stringify(askBody(req, true)), ...(req.stop ? { stop: req.stop } : {}) } as AiInit);
         // The status rides on the error (never the body's words), so a fallback can tell "not now" from a refusal.
         if (!res.ok || !res.body) throw Object.assign(new Error(`the model answered HTTP ${res.status}`), { status: res.status, unavailable: res.headers.get("x-purser-ai") === "unavailable" });
         const rd = res.body.getReader();

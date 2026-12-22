@@ -434,13 +434,18 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
     } catch (e) { fail(res, e); }
   });
   // "Not a duplicate": the same supplier and total as an earlier invoice under another number (monthly rent). A person
-  // at this terminal clears it once; a match on the invoice number itself is never cleared (clearPossibleDuplicate).
+  // at this terminal clears it once; a match on the invoice number itself is never cleared (clearPossibleDuplicate). The
+  // terminal shows each earlier invoice with the code, and the code clears those pairs and no other (22 Dec 2026).
+  const shownTwins = new Map<string, string[]>();
   app.post("/api/payables/invoices/:id/not-duplicate-code", (req, res) => {
     const id = String(req.params.id);
     const inv = apInvoice(db, id);
     if (!inv) { res.status(404).json({ error: `no payables invoice ${id}` }); return; }
     try {
       const code = issueCode(`dup:${id}`);
+      const pairs = inv.findings.filter((f) => f.code === "possible_duplicate" && f.twin_of);
+      shownTwins.set(id, pairs.map((f) => f.twin_of!));
+      for (const f of pairs) notify(`Payables: ${id} waits on ${f.detail}`);
       notify(`Payables: the code to clear ${id} (${inv.vendor} ${inv.invoice_no}, ${inv.currency} ${inv.total}) as not a duplicate is ${code}. It works once, for 10 minutes.`);
       res.json({ ok: true, shown: "in the terminal that runs this page" });
     } catch (e) { res.status(429).json({ error: (e as Error).message, code: "code_refused" }); }
@@ -451,7 +456,7 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
       const s = (v: unknown) => (typeof v === "string" ? v : "");
       const id = String(req.params.id);
       takeCode(`dup:${id}`, b.code, () => true, "");
-      res.json(await clearPossibleDuplicate(db, opts.inbox, id, { by: s(b.by), note: s(b.note), actor: "human" }));
+      res.json(await clearPossibleDuplicate(db, opts.inbox, id, { by: s(b.by), note: s(b.note), actor: "human", twins: shownTwins.get(id) ?? [] }));
     } catch (e) { fail(res, e); }
   });
   app.post("/api/payables/suppliers/:addId/propose", async (req, res) => {

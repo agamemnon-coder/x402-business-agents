@@ -118,6 +118,14 @@ export const SCOPES: Scope[] = ["read", "sync", "admin", "propose"];
  * (an owner may do what the AP clerk does).
  */
 export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap") && scopes.has("admin"));
+/**
+ * A payment from the company's own bank carries that account's full number in the terms that are signed
+ * (src/payouts/bankFile.ts). A signed-in person who may sign them, or set the account, reads them; no key does, whatever its
+ * scopes, and no read-only caller (22 Dec 2026).
+ */
+export function ownAccountGate(c: Caller, kind: string | undefined): void {
+  if (kind === "bank_file_payment" && (c.kind !== "session" || (!c.scopes.has("approve") && !c.scopes.has("admin")))) throw new AuthError(403, "this payment's exact terms hold your company's full bank account number: a signed-in person who approves payments, or an owner, reads them; a key does not");
+}
 
 export interface Caller {
   tenantId: string;

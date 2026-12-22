@@ -8,6 +8,7 @@
 import { ANSWER_SCHEMA, TURN_MAX_TOKENS, TURN_TIMEOUT_MS, type AgentAnswer, type Speak } from "./negotiate.js";
 import { minimiseModelBody } from "../lib/modelMinimise.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
+import { aiStopped, type AiInit, type AiStop } from "../lib/aiChain.js";
 
 /** Claude Haiku 5.5 (src/try/claude.ts HAIKU). */
 export const NEGOTIATE_MODEL = "claude-haiku-5-5";
@@ -32,7 +33,7 @@ export class TurnFailed extends Error {}
 export const turnWorstMicros = (system: string, prompt: string): number => worstMicros(TURN_MAX_TOKENS, system.length + prompt.length + 600);
 
 /** `base`: Anthropic's API, or the owner's AI Gateway in front of it (../lib/anthropicBase.ts); the request is the same. */
-export function claudeSpeak(key: string, budget: Budget, fetcher: typeof fetch = fetch, timeoutMs = TURN_TIMEOUT_MS, base: string = ANTHROPIC_DIRECT): Speak {
+export function claudeSpeak(key: string, budget: Budget, fetcher: typeof fetch = fetch, timeoutMs = TURN_TIMEOUT_MS, base: string = ANTHROPIC_DIRECT, stop?: AiStop): Speak {
   return async (_who, system, prompt) => {
     const worst = turnWorstMicros(system, prompt);
     if (!(worst <= budget.left())) throw new TurnFailed("the negotiation's Claude budget is spent");
@@ -42,14 +43,15 @@ export function claudeSpeak(key: string, budget: Budget, fetcher: typeof fetch =
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
       const res = await fetcher(`${base}/v1/messages`, {
-        method: "POST", signal: ctl.signal,
+        method: "POST", signal: ctl.signal, ...(stop ? { stop } : {}),
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify(minimiseModelBody({
           model: NEGOTIATE_MODEL, max_tokens: TURN_MAX_TOKENS, system, thinking: { type: "disabled" },
           output_config: { effort: "low", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
           messages: [{ role: "user", content: prompt }],
         })),
-      });
+      } as AiInit);
+      if (aiStopped(res)) { budget.spend(-worst); throw new TurnFailed("the company reads without AI"); }
       if (!res.ok) throw new TurnFailed(`Claude answered HTTP ${res.status}`);
       const j = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
       if (j.stop_reason === "refusal") throw new TurnFailed("Claude declined the turn");
