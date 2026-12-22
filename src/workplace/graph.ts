@@ -8,6 +8,7 @@
 // Endpoints, each from the Graph v1.0 reference (learn.microsoft.com/en-us/graph/api/...):
 // - mailfolder-list-messages: GET /me/mailFolders/{id}/messages?$filter=hasAttachments eq true&$select=&$top=
 //   (paged with @odata.nextLink)
+// - message-get: GET /me/messages/{id}?$select=body, with Prefer: outlook.body-content-type="text" (what the message says)
 // - message-list-attachments: GET /me/messages/{id}/attachments?$select=id,name,contentType,size,isInline
 //   (#microsoft.graph.fileAttachment is a file; item and reference attachments are not fetched)
 // - attachment-get, raw contents: GET /me/messages/{id}/attachments/{attachment-id}/$value
@@ -17,6 +18,7 @@
 // Built and tested against a mock (test/workplace-microsoft.test.ts); needs the owner's Entra app to run live.
 
 import { z } from "zod";
+import { mailText } from "../ap/eml.js";
 import { callBytes, callJson, clean, safeId, WorkplaceError, type Fetch, type TokenSource } from "./http.js";
 import { invoiceLike, MAX_FETCH_BYTES, type FetchedFile, type PollResult, type SkippedFile } from "./inbox.js";
 
@@ -38,12 +40,13 @@ const Messages = z.object({
   value: z.array(z.object({
     id: z.string().max(512), subject: z.string().max(4096).nullable().optional(), receivedDateTime: z.string().max(40).optional(),
     internetMessageId: z.string().max(1024).nullable().optional(), hasAttachments: z.boolean().optional(),
-    // The first 255 characters of what the message says, as text: enough for a notice that the supplier collects the bill.
+    // The first 255 characters of what the message says, as text: read where the whole of it is not given.
     bodyPreview: z.string().max(4096).nullable().optional(),
     from: z.object({ emailAddress: z.object({ name: z.string().max(512).optional(), address: z.string().max(320).optional() }) }).nullable().optional(),
   })).max(1000),
   "@odata.nextLink": z.string().max(4096).optional(),
 });
+const Body = z.object({ body: z.object({ contentType: z.string().max(40).optional(), content: z.string() }) });
 const Attachments = z.object({
   value: z.array(z.object({
     "@odata.type": z.string().max(100), id: z.string().max(1024), name: z.string().max(1024).nullable().optional(),
@@ -91,9 +94,21 @@ export async function pollOutlookFolder(cfg: OutlookConfig): Promise<PollResult>
     url = nextOf(page["@odata.nextLink"], base);
   }
 
+  /** What a message says, whole, for a notice that the supplier collects the bill; its first lines when Graph does not give it. */
+  const saidIn = async (m: (typeof messages)[number], mid: string): Promise<string> => {
+    try {
+      const { body } = await callJson(`${base}/me/messages/${mid}?${new URLSearchParams({ $select: "body" })}`, Body, { ...o, headers: { prefer: 'outlook.body-content-type="text"' } });
+      return mailText([{ mime: body.contentType?.toLowerCase() === "html" ? "text/html" : "text/plain", text: body.content }]) || (m.bodyPreview ?? "");
+    } catch (e) {
+      if (e instanceof WorkplaceError) return m.bodyPreview ?? "";
+      throw e;
+    }
+  };
+
   const files: FetchedFile[] = [];
   const skipped: SkippedFile[] = [];
   for (const m of messages) {
+    let said: string | null = null;
     const mid = enc("a message id", m.id);
     const meta = { from: clean(m.from?.emailAddress.address ?? ""), subject: clean(m.subject), date: clean(m.receivedDateTime, 40), message_id: clean(m.internetMessageId), graph_id: clean(m.id, 200) };
     const atts = await callJson(`${base}/me/messages/${mid}/attachments?${new URLSearchParams({ $select: "id,name,contentType,size,isInline" })}`, Attachments, o);
@@ -105,7 +120,8 @@ export async function pollOutlookFolder(cfg: OutlookConfig): Promise<PollResult>
       if (a.size > cap) { skipped.push({ provider: "outlook", ref: m.id, filename, reason: `${a.size} bytes is above the cap of ${cap}; not fetched` }); continue; }
       try {
         const bytes = await callBytes(`${base}/me/messages/${mid}/attachments/${enc("an attachment id", a.id)}/$value`, cap, o);
-        files.push({ provider: "outlook", ref: m.id, filename, mime, bytes, meta, ...(m.bodyPreview ? { said: m.bodyPreview } : {}) });
+        said ??= await saidIn(m, mid);
+        files.push({ provider: "outlook", ref: m.id, filename, mime, bytes, meta, ...(said ? { said } : {}) });
       } catch (e) {
         skipped.push({ provider: "outlook", ref: m.id, filename, reason: (e as Error).message });
       }
