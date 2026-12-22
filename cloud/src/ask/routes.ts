@@ -32,6 +32,7 @@ import { AI_GENERATED_HEADER } from "../aiMark.js";
 import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./attach.js";
 import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type AskProvenance } from "./audit.js";
 import { sha256Hex } from "../crypto.js";
+import { ownInvoicesRefusal } from "../pilotAgreement.js";
 import { on } from "../try/switches.js";
 import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
@@ -332,7 +333,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
     },
   }, {
     method: "POST" as const, path: "/v1/ask/company", need: "read" as const,
-    summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 }. Body { question (at most 600 characters), history? } and nothing else. Refused before the model: when the company's owner switched Ask off or the platform's switches are off (503 { code: ask_off, by: company | platform }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts.",
+    summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 }. Body { question (at most 600 characters), history? } and nothing else. Refused before the model: when the company's owner switched Ask off or the platform's switches are off (503 { code: ask_off, by: company | platform }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). Before the company's signed pilot agreement is recorded no model is asked and none of its records is sent: Purser's public docs answer, with the reason. An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts.",
     run: async (c: C): Promise<Response> => {
       const caller = c.caller!;
       const tenantId = caller.tenantId;
@@ -373,9 +374,12 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const lastUser = [...history].reverse().find((t) => t.role === "user")?.text ?? "";
       let chunks = retrieve(screen.question, TOP_K);
       if (chunks.length < 2 && lastUser) chunks = retrieve(`${screen.question} ${lastUser.slice(0, 300)}`, TOP_K);
-      const got = (await askDayOpen(sql, s, c.now)) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0)) : null;
+      // 22 Dec 2026: while the company's own invoices are not taken in (../pilotAgreement.ts), no model reads its records
+      // either: nothing is reserved or sent, and the public docs answer with the reason.
+      const closed = await ownInvoicesRefusal(sql, tenantId, c.now);
+      const got = !closed && (await askDayOpen(sql, s, c.now)) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0)) : null;
       if (!got || !got.ok) {
-        const why: OffReason = !got ? "budget" : got.reason === "switch_off" ? "switch_off" : got.reason === "busy" ? "busy" : "budget";
+        const why: OffReason = closed ? closed.code : !got ? "budget" : got.reason === "switch_off" ? "switch_off" : got.reason === "busy" ? "busy" : "budget";
         await askTally(sql, "docs", c.now);
         await auditAskAnswer(who, { mode: "docs", tools: 0 });
         return chunks.length ? fixed(c, "docs", docsText(why, chunks), pub(chunks), false, OFF_WORDS[why]) : fixed(c, "docs", `${OFF_WORDS[why]} ${ASK_COPY.unknown}`, [], false, OFF_WORDS[why]);

@@ -27,6 +27,7 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { askCompanyLive } from "../cloud/src/ask/limits.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -428,3 +429,39 @@ describe("P09-025: a streamed answer is bounded and ends when the session is rev
   });
 });
 
+describe("the agreement check: a company whose signed agreement is not recorded (docs/pilot/agreement-gate.md)", () => {
+  const agreement = () => c.env.sql.first<Record<string, string>>("SELECT * FROM pilot_agreement WHERE tenant_id = ?", [A.id]);
+
+  it("no model is asked and nothing of its books is sent; Purser's public pages answer, with the reason; another company is still answered", async () => {
+    expect(await agreement()).not.toBeNull();
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [A.id]);
+    try {
+      rounds([[{ name: "list_invoices", input: {} }]], ["Bergtex Textil GmbH sent one invoice [1]."]);
+      const q = "Which invoices wait for the CFO's Face ID?", tools = (await events(A.id, "ask.tool")).length;
+      const a = await askCo(q);
+      expect(asked).toEqual([]);
+      expect(a.status).toBe(200);
+      expect(a.done).toMatchObject({ ai_generated: false });
+      expect(a.done!.mode).not.toBe("live");
+      expect(a.text).toMatch(/signed pilot agreement/);
+      expect(a.text).not.toMatch(/Bergtex/);
+      expect(await events(A.id, "ask.tool")).toHaveLength(tools);
+      expect(JSON.parse((await events(A.id, "ask.answer")).at(-1)!.detail_json)).toMatchObject({ mode: a.done!.mode, question_sha256: sha(q) });
+      // Per company: B's agreement is recorded, so B's own question goes to the model as before.
+      script = () => ({ say: ["Nothing waits."] });
+      expect((await askCo("What waits?", { key: B.session })).done).toMatchObject({ mode: "live" });
+      expect(asked).toHaveLength(1);
+    } finally { await recordTestAgreement(c.env.sql, A.id, NOW); }
+    asked.length = 0;
+    expect((await askCo("What waits?")).done).toMatchObject({ mode: "live" });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("a record that cannot be read: no model is asked either", async () => {
+    await c.env.sql.run("ALTER TABLE pilot_agreement RENAME COLUMN version TO version_away");
+    try {
+      expect((await askCo("What waits?")).done?.mode).not.toBe("live");
+      expect(asked).toEqual([]);
+    } finally { await c.env.sql.run("ALTER TABLE pilot_agreement RENAME COLUMN version_away TO version"); }
+  });
+});

@@ -44,6 +44,9 @@ export const OFF_WORDS = {
   budget: "Today's budget for live answers is used up.",
   busy: "Live answers are busy right now.",
   failed: "The live answer did not come through.",
+  // A signed-in company's own books, while the agreement check is closed (../pilotAgreement.ts; the keys are its codes).
+  agreement_missing: "No AI reads your company's records yet: Purser has not recorded your signed pilot agreement.",
+  transfer_record_missing: "No AI reads your company's records yet: Purser's record of a service that would read them is not complete.",
 } as const;
 export type OffReason = keyof typeof OFF_WORDS;
 

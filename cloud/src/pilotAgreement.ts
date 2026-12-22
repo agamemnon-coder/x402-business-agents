@@ -1,7 +1,7 @@
 // The agreement gate (22 Dec 2026; docs/pilot/agreement-gate.md): no invoice of a company's own goes into Purser Cloud
 // before the platform's owner recorded the pilot agreement that company signed. Two parts:
 //
-//   the record   one row per company (pilot_agreement, migration 0050): the version of the text, the day, and the name
+//   the record   one row per company (pilot_agreement, migration 0051): the version of the text, the day, and the name
 //                and role of who signed. Written by a person of the platform, signed in with their own passkey and asked
 //                for it again (cloud/src/app.ts POST /v1/admin/tenants/{id}/agreement); a key alone is refused. One gap: an
 //                admin who has no passkey yet registers the first one with the key, so until then whoever holds the
@@ -10,6 +10,7 @@
 //   the gate     requireOwnInvoicesOpen: the one function every way in for a company's own invoices and files asks,
 //                before a byte is stored or shown to a model. It also asks whether the third-party register records the
 //                services that would touch them (docs/compliance/third-parties.json; ../../src/compliance/transferRecord.ts).
+//                Ask Purser over the company's own books asks it too (ownInvoicesRefusal): no model reads them before.
 //
 // Closed on any doubt: no row, no table, a row that cannot be read. Practice invoices, the made-up mailbox and the demo
 // are not asked. Neither are the public trial and the pilot in 5 minutes (./try/), which can take a visitor's own files
@@ -160,5 +161,15 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
   }
 }
 
+type GateRefusal = PilotRefused & { code: Exclude<OwnInvoices, "open"> };
 /** Whether a refusal is this gate's: it stands until a person records something, so a queued e-mail waits and is not retried. */
-export const isGateRefusal = (e: unknown): e is PilotRefused & { code: Exclude<OwnInvoices, "open"> } => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
+export const isGateRefusal = (e: unknown): e is GateRefusal => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
+
+/**
+ * The gate's refusal, or null while it is open: for a place that then does less instead of nothing (./ask/routes.ts
+ * answers without a model, ./engine/routes.ts still takes the statement of a bank file already made). A check that fails
+ * is thrown, never read as open.
+ */
+export async function ownInvoicesRefusal(sql: Sql, tenantId: string, now: Date): Promise<GateRefusal | null> {
+  try { await requireOwnInvoicesOpen(sql, tenantId, now); return null; } catch (e) { if (isGateRefusal(e)) return e; throw e; }
+}

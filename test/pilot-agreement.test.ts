@@ -2,7 +2,8 @@
 // company's own goes in before the platform's owner recorded its signed agreement. The refusals first: every way in
 // answers agreement_missing, and nothing was stored, filed or shown to a model. Practice stays open.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
@@ -22,8 +23,14 @@ import { platformCompanies } from "../cloud/src/platformView.js";
 import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
 import { subprocessorsPage } from "../src/redesign/legal.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN, NL } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
+import { checkPayingAccount } from "../src/airwallex/binding.js";
+import { ingestDocument } from "../src/ap/inbox.js";
+import type { Asker } from "../src/ap/read.js";
+import { pushToCloud } from "../src/cloudsync/client.js";
+import { openDb } from "../src/db/open.js";
+import { PLATFORM_PRIVATE_KEY, PLATFORM_PUBLIC_KEY, PURSER_FEE_ACCOUNT } from "./support/platformBinding.js";
 import { ADMIN_TOKEN, ORIGIN, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 
@@ -123,6 +130,26 @@ describe("without a recorded agreement, every way in is refused before anything 
     await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [O.id]);
   });
 
+  it("the daily job goes on to the next company when one company cannot be read or sent; the failure is logged", async () => {
+    const T = [await c.tenant("gate-q-one", { bare: true }), await c.tenant("gate-q-two", { bare: true }), await c.tenant("gate-q-three", { bare: true })];
+    for (const [i, t] of T.entries()) await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) VALUES (?, ?, ?, ?, 10, ?, 'queued', NULL)", [t.id, `m_q${i}`, `t/${t.id}/mail/q.eml`, "a".repeat(64), new Date(c.clock.now.getTime() - (10 - i) * 60_000).toISOString()]);
+    const later = new Date(c.clock.now.getTime() + 2 * 3_600_000), sent: MailJob[] = [];
+    // The first company's agreement cannot be read (the gate is closed on that doubt); the queue does not take the second's.
+    const sql = { ...c.env.sql, all: c.env.sql.all.bind(c.env.sql), run: c.env.sql.run.bind(c.env.sql), batch: c.env.sql.batch.bind(c.env.sql),
+      first: (q: string, p?: unknown[]) => (/pilot_agreement/.test(q) && p?.[0] === T[0]!.id ? Promise.reject(new Error("the read failed")) : c.env.sql.first(q, p as never)) } as typeof c.env.sql;
+    const queue = { send: (b: MailJob) => (b.tenant_id === T[1]!.id ? Promise.reject(new Error("the queue is away")) : (sent.push(b), Promise.resolve())) };
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(await requeueWaitingMail(sql, queue, later)).toBe(1);
+      expect(sent).toEqual([{ tenant_id: T[2]!.id, mail_id: "m_q2" }]);
+      const said = log.mock.calls.flat().map(String).filter((l) => l.includes("inbox_requeue_company_failed"));
+      expect(said).toHaveLength(2);
+      expect(said[0]).toContain(T[0]!.id);
+      expect(said[1]).toContain(T[1]!.id);
+    } finally { log.mockRestore(); }
+    for (const t of T) await c.env.sql.run("DELETE FROM inbound_mail WHERE tenant_id = ?", [t.id]);
+  }, 60_000);
+
   it("an e-mail to the ask address", async () => {
     const from = "ap@supplier.example";
     await c.env.sql.run("INSERT INTO headless_email_senders (tenant_id, id, sender_sha256, masked, added_by, added_at, removed_at) VALUES (?, 'hs_1', ?, 'a***@supplier.example', ?, ?, NULL)", [P.id, createHash("sha256").update(from).digest("hex"), P.owner, c.clock.now.toISOString()]);
@@ -143,6 +170,50 @@ describe("without a recorded agreement, every way in is refused before anything 
     // A push with neither (statuses, the books) goes on: an existing company's record is not cut off.
     expect((await c.req("POST", "/v1/sync", { key: O.key, body: {} })).status).toBe(200);
   });
+
+  it("a refused push still reports the runner's health and renews its account binding: what was signed before can be paid an hour later, and the new invoice is not in the cloud", async () => {
+    const T = await c.tenant("gate-binding"), acct = "acct_gate1", dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "gate-push-")), db = openDb(":memory:");
+    const was = { ...process.env }, start = c.clock.now;
+    c.env.awxPlatform = { rail: { createConnectedAccount: async () => ({ accountId: acct, status: "ACTIVE" }), findConnectedAccount: async () => null, onboardingLink: async () => "https://www.airwallex.com/x", getAccount: async (accountId: string) => ({ accountId, status: "ACTIVE" }) },
+      template: "t", webhookSecret: "s".repeat(32), bindingKey: PLATFORM_PRIVATE_KEY, feeAccount: PURSER_FEE_ACCOUNT, termsVersion: "airwallex-platform-terms-2026-11" };
+    Object.assign(process.env, { AIRWALLEX_PLATFORM: "on", PURSER_PLATFORM_PUBLIC_KEY: PLATFORM_PUBLIC_KEY, PURSER_TENANT_ID: T.id });
+    try {
+      expect((await c.req("POST", "/v1/airwallex/account", { key: T.session, body: { business_name: "Acme", country_code: "NL", email: "f@acme.test", agreed: true } })).status).toBe(201);
+      await c.env.sql.run("UPDATE awx_accounts SET status = 'active' WHERE tenant_id = ?", [T.id]);
+      const reader = { ask: async (_a: unknown, fallback: () => unknown) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as unknown as Asker;
+      const comesIn = async (words: string, filename: string) => ingestDocument(db, { dir, reader, now: () => c.clock.now }, { bytes: await pdfOf(words), filename, source: "upload" });
+      const push = () => pushToCloud(db, { url: ORIGIN, key: T.key, fetch: c.fetch }, c.clock.now);
+      // The check every executor runs before it pays (src/airwallex/binding.ts), over terms signed for this company's account.
+      const pays = () => checkPayingAccount(db, { amount: "10.00", currency: "EUR", paying_account: { id: acct } }, { payingAccount: acct }, c.clock.now);
+      const reported = async () => (await c.env.sql.first<{ at: string }>("SELECT at FROM runner_health WHERE tenant_id = ?", [T.id]))?.at ?? null;
+      await comesIn(EN, "old.pdf");
+      await push();
+      pays();
+      const held = [await count("invoices", T), await count("documents", T)];
+      expect(held).toEqual([1, 1]);
+
+      await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [T.id]);
+      await comesIn(NL, "new.pdf");
+      c.clock.now = new Date(start.getTime() + 61 * 60_000);
+      expect(pays).toThrow(/binding expired/);
+      // The push says it was refused (the command ends with an error), and nothing of the new invoice is in the cloud.
+      await expect(push()).rejects.toThrow(/403 .*signed pilot agreement/);
+      expect([await count("invoices", T), await count("documents", T)]).toEqual(held);
+      expect(pays).not.toThrow();
+      expect(await reported()).toBe(c.clock.now.toISOString());
+
+      // Any other refusal still stops the push where it is: no health report is taken for a run that failed.
+      c.clock.now = new Date(start.getTime() + 62 * 60_000);
+      const broken: typeof c.fetch = async (u, i) => (new URL(String(u)).pathname === "/v1/sync" ? new Response(JSON.stringify({ error: "away" }), { status: 503 }) : c.fetch(u, i));
+      await expect(pushToCloud(db, { url: ORIGIN, key: T.key, fetch: broken }, c.clock.now)).rejects.toThrow(/503 away/);
+      expect(await reported()).not.toBe(c.clock.now.toISOString());
+    } finally {
+      for (const k of ["AIRWALLEX_PLATFORM", "PURSER_PLATFORM_PUBLIC_KEY", "PURSER_TENANT_ID"]) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; }
+      delete c.env.awxPlatform;
+      c.clock.now = start;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("a push that writes another invoice over one already here; its status alone goes on", async () => {
     const T = await c.tenant("gate-rewrite"), sha256 = createHash("sha256").update(pdf).digest("hex"), at = (n: number) => new Date(c.clock.now.getTime() + n * 60_000).toISOString();
@@ -371,6 +442,17 @@ describe("the third-party register's rows", () => {
     expect(log.mock.calls.flat().join()).toMatch(/transfer_record_missing.*the legal basis of the transfer/);
   });
 
+  it("a row that contradicts itself is not complete: not on the framework's list, and that framework as its only basis", async () => {
+    const no = { ...full, dpf_checked: "2026-11-01: not listed" }, basis = ["the legal basis of the transfer"];
+    for (const mechanism of ["EU-US Data Privacy Framework", "Data Privacy Framework (its DPA, section 6.4)", "the EU-U.S. DPF", "adequacy decision for the Data Privacy Framework"]) {
+      expect(transferGaps({ ...no, mechanism }), mechanism).toEqual(basis);
+      await expect(gate(T, all({ anthropic: { ...no, mechanism } })), mechanism).rejects.toMatchObject({ code: "transfer_record_missing" });
+      // On the list, or with another basis beside it, the same words hold.
+      expect(transferGaps({ ...no, mechanism, dpf_checked: "2026-11-01: listed" }), mechanism).toEqual([]);
+      for (const other of ["EU standard contractual clauses (2021/914)", "SCCs", "binding corporate rules"]) expect(transferGaps({ ...no, mechanism: `${mechanism}; ${other}` }), other).toEqual([]);
+    }
+  });
+
   it("asks only for the services this company's invoice reaches", async () => {
     const S = await c.tenant("gate-few", { bare: true });
     expect(await servicesTouching(c.env.sql, S.id)).toEqual(["cloudflare", "anthropic"]);
@@ -407,13 +489,50 @@ describe("the third-party register's rows", () => {
 });
 
 describe("no way around the check", () => {
-  it("every place in the cloud that hands the engine a document reserves its place first (the public trial is not asked: docs/pilot/agreement-gate.md)", () => {
+  /** The source with its comments blanked: words in a comment are no check. */
+  const code = (src: string) => src.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "").replace(/(^|[\s;{(,])\/\/[^\n]*/g, "$1");
+  /** A document handed to the engine, called or only named (a word key such as 'x.upload' is not one). */
+  const HANDS_OVER = /\.(?:upload|fileSandbox)\b(?!['"])|\[\s*["'](?:upload|fileSandbox)["']\s*\]/g;
+  /**
+   * Each hand-over of a document to the engine in `src` that has no reservation of its own: between the hand-over before
+   * it (or the start of its function or route) and itself there must be an `await reserveIntake(`. One counted as practice
+   * ("generated", which the agreement check does not ask) covers only a document handed over as practice.
+   */
+  const ungated = (src: string): string[] => {
+    const text = code(src), calls = [...text.matchAll(HANDS_OVER)], out: string[] = [];
+    calls.forEach((m, i) => {
+      const from = i ? calls[i - 1]!.index + calls[i - 1]![0].length : 0, before = text.slice(from, m.index);
+      const own = before.slice(Math.max(before.lastIndexOf("\n}"), before.lastIndexOf("{ method:"), 0));
+      const at = own.lastIndexOf("await reserveIntake("), line = text.slice(m.index).split("\n", 1)[0]!;
+      const practice = /^await reserveIntake\([^\n]*"generated"/.test(own.slice(at));
+      if (at < 0 || (practice && !/^\.fileSandbox\([^\n]*, true\);/.test(line))) out.push(line.slice(0, 80));
+    });
+    return out;
+  };
+
+  it("every hand-over of a document to the engine in the cloud, call by call, reserves its own place first (the public trial is not asked: docs/pilot/agreement-gate.md)", () => {
     const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []));
-    const callers = files("cloud/src").filter((f) => !f.startsWith(join("cloud", "src", "try"))).filter((f) => /\.(?:upload|fileSandbox)\(/.test(readFileSync(f, "utf8")));
     // The two hosts pass the call on to the engine; they decide nothing.
     const hosts = [join("cloud", "src", "engine", "hostWorker.ts"), join("cloud", "src", "engine", "node.ts")];
-    expect(callers.filter((f) => !hosts.includes(f) && !readFileSync(f, "utf8").includes("await reserveIntake("))).toEqual([]);
+    const callers = files("cloud/src").filter((f) => !f.startsWith(join("cloud", "src", "try")) && !hosts.includes(f)).filter((f) => code(readFileSync(f, "utf8")).match(HANDS_OVER));
+    expect(callers.flatMap((f) => ungated(readFileSync(f, "utf8")).map((l) => `${f}: ${l}`))).toEqual([]);
     expect(callers.length).toBeGreaterThan(4);
+    for (const h of hosts) expect(code(readFileSync(h, "utf8")).match(HANDS_OVER), h).toHaveLength(2);
+  });
+
+  it("that check sees a second call beside a checked one, one in the next function or route, one that only a comment covers, and an own document counted as practice", () => {
+    const good = 'const a = async () => {\n  const give = await reserveIntake(sql, t, "upload", now);\n  await e.upload(doc);\n';
+    expect(ungated(`${good}}`)).toEqual([]);
+    expect(ungated(`${good}  await e.upload(other);\n}`)).toEqual([".upload(other);"]);
+    expect(ungated('async function a() {\n  await reserveIntake(sql, t, "upload", now);\n}\nasync function b() {\n  await e.fileSandbox(inv);\n}')).toEqual([".fileSandbox(inv);"]);
+    expect(ungated('{ method: "POST", run: async () => { await reserveIntake(sql, t, "upload", now); } },\n{ method: "POST", run: async () => { await e.upload(doc);\n} }')).toEqual([".upload(doc);"]);
+    expect(ungated("async function a() {\n  // await reserveIntake(sql)\n  await e.upload(doc);\n}")).toEqual([".upload(doc);"]);
+    expect(ungated("const up = e.upload;\nup(doc);")).toEqual([".upload;"]);
+    expect(ungated('await e["upload"](doc);')).toEqual(['["upload"](doc);']);
+    const practice = (call: string) => `async function a() {\n  give = await reserveIntake(sql, t, "generated", now);\n  await e.${call};\n}`;
+    expect(ungated(practice("fileSandbox(inv, box, undefined, true)"))).toEqual([]);
+    expect(ungated(practice("fileSandbox(inv)"))).toEqual([".fileSandbox(inv);"]);
+    expect(ungated(practice("upload(doc)"))).toEqual([".upload(doc);"]);
   });
 
   it("an ask is written in one place, and the check stands before the write; every other caller goes through it", () => {

@@ -288,7 +288,7 @@ export interface EngineApi {
    * changes nothing. A statement it cannot read, or of another account, comes back refused. `by`: the caller (a person
    * or a key of this company), named on every audit row.
    */
-  importBankStatement(xml: string, by: ImportBy): Promise<ImportResult>;
+  importBankStatement(xml: string, by: ImportBy, onlyWithFile?: boolean): Promise<ImportResult>;
   /**
    * Key transparency (4 Dec; src/keylog, docs/security/key-transparency.md): the company's approver-key log as the
    * engine verified it (state off without the cloud's log secret): every key it holds with whether it can approve,

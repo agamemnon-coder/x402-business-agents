@@ -22,7 +22,7 @@ import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { pilotPrecheck, reserveIntake } from "../pilot.js";
-import { requireOwnInvoicesOpen } from "../pilotAgreement.js";
+import { ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { askBankWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
@@ -948,14 +948,17 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     // only an owner (admin: an owner's session or an admin key) or the approver (approve: the CFO, or an owner of a
     // company with no CFO), before a byte of the body is read. The company is the caller's own: the engine is chosen by
     // c.caller.tenantId, and every query runs on that company's ledger alone.
-    { method: "POST", path: "/v1/engine/bank-statements", summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. Test money only: no bank is called.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/bank-statements", summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. 403 agreement_missing while the company's signed pilot agreement is not recorded, unless Purser already made a bank file for it. Test money only: no bank is called.", need: "read", run: on(async (c, e) => {
       const who = c.caller!;
       if (!who.scopes.has("admin") && !who.scopes.has("approve")) return err(403, "only an owner or the approver imports a bank statement");
       if (!kit.text) return err(404, "no such route");
-      if (c.env.sql) await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
+      // Before the company's agreement is recorded (../pilotAgreement.ts) only a company with a bank file already made
+      // brings its statement in: that payment is finished by nothing else, and it can come back later. The engine says so.
+      const closed = c.env.sql ? await ownInvoicesRefusal(c.env.sql, c.caller!.tenantId, c.now) : null;
       const xml = await kit.text(c, ["application/xml", "text/xml"], BANK_STATEMENT_BODY_MAX_BYTES);
       // Who imports it, on every audit row: the signed-in person, or the key (an admin key keeps its own id).
-      const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal });
+      const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal }, closed !== null);
+      if (closed && !out.ok && out.code === "no_bank_file") throw closed;
       return out.ok ? json(200, { statement: out.import }) : err(400, `${out.code}: ${out.reason}`);
     }) },
     { method: "GET", path: "/v1/payments/{id}/evidence", summary: "One agent payment's (a proposal's id, its invoice's or its transfer's) or agent card purchase's (its transaction id) dispute evidence pack, purser.dispute-evidence/v1 (docs/evidence-for-disputes.md): the mandate (the CFO's passkey signature over the exact terms with their hash and WebAuthn assertion, or the policy limit in force), what the agent did (payee, amount as a decimal string, currency, time, rail, request id), the checks code ran with their verdicts and row hashes, the intent commitment of each agent run behind it (never the prompt), and the audit-chain position; signed with the company's audit key, Ed25519 and ML-DSA. Answers { evidence }; check it offline with npm run verify-evidence. The company's own payments only (another company's answers 404); 409 when no key can sign it, or when its signed terms hold an unsalted hash of the payee's account (a bank file payment), which no pack carries. Read only. Test money only.", need: "read", run: on(async (c, e) => {

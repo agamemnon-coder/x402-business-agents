@@ -21,14 +21,22 @@ export const TRANSFER_CHECK_MAX_AGE_DAYS = 365;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const country = (s: string): boolean => /^[A-Z]{2}$/.test(s);
 
-/** What is missing from the row, in words; empty when every field is recorded. */
+/** The EU-US Data Privacy Framework, and the legal bases that hold without it, as the register words them. */
+const FRAMEWORK = /data privacy framework|\bDPF\b/i;
+const OTHER_BASIS = /standard contractual clauses|\bSCCs?\b|binding corporate rules|\bBCRs?\b/i;
+
+/**
+ * What is missing from the row, in words; empty when every field is recorded. A row that contradicts itself is missing its
+ * legal basis: a company that is not on the Data Privacy Framework's list cannot rely on that framework alone.
+ */
 export function transferGaps(t: TransferRow | undefined): string[] {
   if (!t) return ["the whole row"];
   const gaps: string[] = [];
   if (!t.contracting_entity.trim() || t.contracting_entity === "not recorded") gaps.push("the company");
   if (!country(t.entity_country)) gaps.push("its country");
   if (!country(t.data_country)) gaps.push("where the data goes");
-  if (!t.mechanism.trim() || t.mechanism === "none recorded") gaps.push("the legal basis of the transfer");
+  const unlisted = /: not listed$/.test(t.dpf_checked) && FRAMEWORK.test(t.mechanism) && !OTHER_BASIS.test(t.mechanism);
+  if (!t.mechanism.trim() || t.mechanism === "none recorded" || unlisted) gaps.push("the legal basis of the transfer");
   if (!/^\d{4}-\d{2}-\d{2}: (?:not )?listed$/.test(t.dpf_checked)) gaps.push("the Data Privacy Framework check");
   if (!t.links?.length || !t.links.every((l) => l.startsWith("https://"))) gaps.push("a link to its terms");
   if (!DAY.test(t.checked ?? "")) gaps.push("the day it was checked");

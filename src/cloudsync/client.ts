@@ -66,10 +66,21 @@ async function call(t: CloudTarget, method: string, path: string, body?: unknown
   return res;
 }
 
+/** A refusal by Purser Cloud, with its code when the answer names one. */
+class CloudRefused extends Error {
+  constructor(message: string, readonly code: string | null) { super(message); }
+}
+
 async function ok(res: Response, what: string): Promise<unknown> {
-  if (!res.ok) throw new Error(`Purser Cloud refused ${what}: ${res.status} ${((await res.json().catch(() => ({}))) as { error?: string }).error ?? ""}`.trim());
+  if (!res.ok) {
+    const said = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    throw new CloudRefused(`Purser Cloud refused ${what}: ${res.status} ${said.error ?? ""}`.trim(), res.status === 403 && typeof said.code === "string" ? said.code : null);
+  }
   return res.json();
 }
+
+/** Purser Cloud takes in no new invoice of this company's yet (cloud/src/pilotAgreement.ts): it stands until a person records something there. */
+const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
 
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
@@ -143,7 +154,12 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   return out;
 }
 
-/** Pushes everything new (with the authority map, the compliance summary and the money loop, when the caller gives their builders); returns what the cloud applied, batch by batch. */
+/**
+ * Pushes everything new (with the authority map, the compliance summary and the money loop, when the caller gives their
+ * builders); returns what the cloud applied, batch by batch. While the cloud takes in no new invoice of this company's
+ * (docs/pilot/agreement-gate.md), its refusal ends the data only: the health report and the account binding, without which
+ * nothing already signed can be paid after an hour, still go, and then the refusal is thrown.
+ */
 export async function pushToCloud(db: DB, t: CloudTarget, now = new Date(), authority?: AuthorityOf, compliance?: ComplianceOf, moneyLoop?: MoneyLoopOf): Promise<unknown[]> {
   // The ledger first brings in what Purser recorded since the last sync (the inbox invoices' accruals, payouts, card
   // charges): only posted entries travel, and the feed posts each source once, so this is safe to repeat (backend demo
@@ -151,12 +167,20 @@ export async function pushToCloud(db: DB, t: CloudTarget, now = new Date(), auth
   if (has(db, "ledger_entries")) syncLedger(db, now);
   const state = (await ok(await call(t, "GET", "/v1/sync/state"), "the state request")) as CloudState;
   const results: unknown[] = [];
-  for (const b of batchesFor(db, state, { now, authority, compliance, moneyLoop })) results.push(await ok(await call(t, "POST", "/v1/sync", b), "a push"));
+  let closed: CloudRefused | null = null;
+  for (const b of batchesFor(db, state, { now, authority, compliance, moneyLoop })) {
+    try { results.push(await ok(await call(t, "POST", "/v1/sync", b), "a push")); } catch (e) {
+      if (!ownInvoicesClosed(e)) throw e;
+      closed = e;
+      break;
+    }
+  }
   // The runner's health with every push: alert codes and severities only, never their words (they can name a supplier
   // or a proposal). The cloud shows them to the owners and sends what was raised or cleared to the company's webhook.
   const h = health(db, now);
   await ok(await call(t, "POST", "/v1/health/report", { at: now.toISOString(), status: h.status, alerts: h.alerts.map((a) => ({ code: a.code, severity: a.severity, ...(a.since ? { since: a.since } : {}) })) }), "the health report");
   await refreshBinding(db, t, now);
+  if (closed) throw closed;
   return results;
 }
 
