@@ -351,7 +351,7 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
       db().exec("ROLLBACK TO s; RELEASE s");
     }
     // About two other invoices it is nothing to this one; about nobody knows which, it waits.
-    for (const [event, payload, goes] of [["ap.clone_released", { other: "AP-9999" }, true], ["ap.duplicate_cleared", { twins: ["AP-9999"] }, true], ["ap.hold_cleared", {}, true], ["ap.clone_released", {}, false], ["ap.duplicate_cleared", {}, false], ["ap.hold_cleared", { twins: "AP-9999" }, false], ["ap.duplicate_cleared", { twins: [7] }, false]] as const) {
+    for (const [event, payload, goes] of [["ap.clone_released", { other: "AP-9999" }, true], ["ap.duplicate_cleared", { twins: ["AP-9999"] }, true], ["ap.hold_cleared", {}, true], ["ap.clone_released", {}, false], ["ap.duplicate_cleared", {}, false], ["ap.hold_cleared", { twins: "AP-9999" }, false], ["ap.duplicate_cleared", { twins: [7] }, false]] as [string, Parameters<typeof audit>[4], boolean][]) {
       db().exec("SAVEPOINT s"); audit(db(), "human", event, "AP-9998", payload, c.clock.now);
       expect(practiceNowIfSigned(db(), p.id, c.clock.now) !== null, `${event} ${JSON.stringify(payload)}`).toBe(goes);
       db().exec("ROLLBACK TO s; RELEASE s");
@@ -379,7 +379,7 @@ describe("the ways out of a hold and the practice copy keep the wait", () => {
       const P = (await get<{ items: Bill[] }>("/v1/engine/invoices")).items.find((i) => i.invoice_no === inv.invoiceNo)!;
       expect(made(P.id)).toBe(1);
       const first = planned ? await pay(P.id) : null; if (first) expect(first.practice_now).toBe(true);
-      const Q = await upload(await sandboxPdf(a.other ? { ...inv, supplier: { ...inv.supplier, key: "molen", name: "Molen Bloem B.V.", iban: "NL91ABNA0417164300", bic: "ABNANL2A", vatId: "NL123456789B01", country: "NL", onFile: false } } : { ...inv, invoiceNo: `${inv.invoiceNo.slice(0, -2)}77` }, "Eigen Zaak B.V."), "other.pdf");
+      const Q = await upload(await sandboxPdf(a.other ? { ...inv, supplier: { ...inv.supplier, name: "Molen Bloem B.V.", iban: "NL91ABNA0417164300", bic: "ABNANL2A", vatId: "NL123456789B01", country: "NL" } } : { ...inv, invoiceNo: `${inv.invoiceNo.slice(0, -2)}77` }, "Eigen Zaak B.V."), "other.pdf");
       await a.say(Q.id, P.id);
       expect(db().prepare("SELECT subject FROM audit_log WHERE event = ?").all(a.event), "the log's row is about Q").toEqual([{ subject: Q.id }]);
       expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).not.toBe(P.id);
