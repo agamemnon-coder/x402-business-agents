@@ -5466,7 +5466,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line or carries on with a held invoice (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check or clear_hold), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: the statement lines it is about) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line or carries on with a held invoice (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check or clear_hold), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -6154,7 +6154,7 @@ paths:
       operationId: getBankFile
       tags:
         - Engine (payments)
-      summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, while the emergency stop is on, when the payee was blocked since, once the bank's statement shows the payment, and while Purser cannot note that the file was made. Purser sends it to no bank; test money only."
+      summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at, warning? } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, while the emergency stop is on, when the payee was blocked since, once any line of the bank's statement is on record for the payment (pending and answered ones too), and while Purser cannot note that the file was made. Only after an owner recorded that the bank did not pay is it handed out again, with a warning. Purser sends it to no bank; test money only."
       parameters:
         - name: id
           in: path
@@ -6183,7 +6183,7 @@ paths:
       operationId: clearOwnBankCheck
       tags:
         - Engine (payments)
-      summary: "Record that the flagged bank statement lines of a payment from the company's own bank were checked with the bank (a signed-in owner, with their passkey over exactly those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told."
+      summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told."
       parameters:
         - name: id
           in: path
@@ -6197,6 +6197,11 @@ paths:
             schema:
               type: object
               properties:
+                answer:
+                  type: string
+                  enum:
+                    - paid
+                    - not_paid
                 reason:
                   type: string
                   minLength: 10
@@ -6227,6 +6232,7 @@ paths:
                     - signature
                   additionalProperties: false
               required:
+                - answer
                 - reason
                 - challenge_id
                 - credential_id

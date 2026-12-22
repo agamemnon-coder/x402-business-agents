@@ -52,7 +52,7 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 | `duplicate_booking` | the same EndToEndId booked a second time in the same direction under another bank entry, whatever the amount: flagged loudly (`!! DUPLICATE BOOKING` in the report, `bank_statement.duplicate_booking` in the audit log). A debit reversing a return is not a second booking |
 | `return_reversed` | a debit with `RvslInd` true under a payout's EndToEndId: it reverses an earlier credit, so a return may be cancelled and the payout may stand. Never read as "not paid": a person checks with the bank, and nothing is paid again |
 | `conflicting_restatement` | a later statement restates an entry already recorded (the same `AcctSvcrRef` and status) with other content (amount, currency, EndToEndId, counterparty, date or return reason): the first record stands, unchanged; the restatement is recorded beside it as this flag |
-| `booked_before_file` | the four match, but the line is dated before the payment's file was made (22 December 2026): it cannot be that payment. It may be an earlier payment of the same bill, so the bill asks for a check and its file is not handed out until an owner has looked. The bank gives a day, not a time, in its own zone: the file's own day counts as possible (an hour's margin for SEPA banks west of UTC). A line with no day counts by the statement's own |
+| `booked_before_file` | the four match, but the line is dated before the payment's file was made (22 December 2026): never read as booked. The payment may already have been made, so the bill asks for a check and its file is not handed out: an owner asks the bank and records what it said. The bank gives a day, not a time, in its own zone: the file's own day counts as possible (an hour's margin for SEPA banks west of UTC). A line with no day counts by the statement's own |
 
 Credits that neither carry `RtrInf` nor reverse a debit (money in from customers) are not payouts: counted, not
 recorded. Every outcome is written
@@ -88,6 +88,10 @@ read for meaning.
 - No live bank connection: no EBICS, no bank API; the company downloads the statement from its bank.
 - camt.053 only: not camt.052 (intraday) or camt.054 (notifications). No camt.053 XSD is vendored, so a statement is not
   validated against the schema; only the fields above are read.
+- One line for a payment, whatever it says, closes its file: pending, booked, returned and flagged ones, and a flagged one an
+  owner answered with "the bank paid it". Only "the bank did not pay it", signed with the owner's passkey for every flagged line
+  on record, lets the same file be downloaded again, with a warning ([bank-file.md](bank-file.md)). A pending line the bank
+  later drops keeps the file closed: ask the bank.
 - In the portal a bill paid from the company's own bank reads "Your bank booked it on <date>" from these records, never
   "Paid" ([bank-file.md](bank-file.md)).
 - It records what the bank booked; it does not change the payout's status (`FILED` stays `FILED`), take a payment back in

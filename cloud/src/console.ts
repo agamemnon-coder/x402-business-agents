@@ -1056,7 +1056,7 @@ function invoiceRow(i){
   const a=el('a','row s-'+String(i.status||'').replace(/[^a-z_]/g,''));a.href='#/invoices/'+encodeURIComponent(i.id);
   const sup=el('span','sup',[av(i.vendor),el('span','sn',i.vendor||t('unknown_supplier'))]);sup.title=i.vendor||'';
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
-  const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status)&&!(i.own_bank&&i.own_bank.state==='booked');
+  const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
   // The status said it already for these: a reason stands only where it adds one.
   const w=why(i);const wy=el('span','why',['ready','waiting_cfo','paid','bank_file'].includes(i.status)?'':['needs_review','needs_vendor','blocked'].includes(i.status)?heldWhy(i):w[1]);wy.title=w[2]||w[1];
   a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);

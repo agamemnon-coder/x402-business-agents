@@ -15,7 +15,7 @@
 // who asked, valid HOLD_CHALLENGE_TTL_MS, and consumed by a marker only this request writes: a second use finds it used.
 // 22 Dec 2026, two more acts bound the same way: setting the company's own account for bank files (own_account: the text is
 // its name, IBAN and BIC, so a stolen session cannot swap one of them inside a step-up's five minutes), and clearing a
-// bank statement line that keeps a payment on "check" (clear_check: bound to exactly the lines shown).
+// bank statement line that keeps a payment on "check" (clear_check: bound to what the bank said and exactly the lines shown).
 // And ending the hold on one invoice (clear_hold, "I checked it, carry on": bound to the SHA-256 of the invoice's content
 // and exactly the reasons shown, src/lib/holdClear.ts, so one more reason or a changed invoice makes it void).
 // A session only; the signer is the signed-in person, with their own sign-in passkey. Every query carries the tenant id.
@@ -41,6 +41,9 @@ export const HoldProof = {
 
 /** What the passkey's signature is about, exactly. */
 export interface HoldStatement { action: HoldAction; company: string; target: string; other: string | null; text: string }
+
+/** What a clear_check is bound to, in `other`: the owner's answer, then every line it is about. */
+export const clearCheckOther = (answer: string, lines: readonly string[]): string => [answer, ...lines].join(",");
 
 /** The company's own account as one text: the name trimmed, the IBAN and the BIC without spaces, upper case, a line each. */
 export const ownAccountText = (a: { name: string; iban: string; bic: string }): string =>

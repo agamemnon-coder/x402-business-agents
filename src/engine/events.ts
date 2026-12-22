@@ -266,7 +266,7 @@ const EVENTS: Record<string, Pick> = {
   "bank_statement.booked_before_file": copy("proposal_id", "booking_date"),
   "bank_statement.conflicting_restatement": copy("proposal_id", "booking_date"),
   "bank_statement.imported": copy("lines"),
-  "bank_statement.check_cleared": copy("proposal_id"),
+  "bank_statement.check_cleared": copy("proposal_id", "answer"),
   "bank_statement.refused": NONE,
   "platform_fee.taken": (p) => money(p.amount),
   "platform_fee.not_taken": NONE,

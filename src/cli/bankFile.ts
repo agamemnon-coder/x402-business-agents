@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { openDb } from "../db/open.js";
 import { PAYEE_CHECK_RESULTS, type PayeeCheckResult } from "../lib/terms.js";
+import { fileReadRefusal } from "../payouts/ownBank.js";
 import { executeBankFile, proposeBankFilePayment } from "../payouts/bankFile.js";
 
 const args = process.argv.slice(2);
@@ -25,7 +26,10 @@ if (args[0] === "plan") {
   const [proposal, file] = args;
   if (!proposal) usage();
   try {
-    const f = await executeBankFile(openDb(), proposal!);
+    const db = openDb(), f = await executeBankFile(db, proposal!);
+    // Handed out before: not again once the bank's statement shows it, as in Purser Cloud (src/payouts/ownBank.ts).
+    const why = f.again ? fileReadRefusal(db, proposal!) : null;
+    if (why) throw new Error(why);
     if (file) {
       writeFileSync(file, f.xml);
       console.log(`${file}: ${f.msg_id}, sha256 ${f.xml_sha256}${f.again ? " (filed before: the same file)" : ""}`);

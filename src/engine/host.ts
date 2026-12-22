@@ -88,10 +88,10 @@ import { personName } from "../lib/personName.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
-import { ownBankWords } from "../lib/ownBankWords.js";
+import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
 import { outsideOf } from "../payouts/outside.js";
 import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
-import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_AGAIN_WARNING, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -918,7 +918,8 @@ export class EngineHost {
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
   private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
     if (inv.status === "paid" || inv.status === "rejected") return [];
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: !!inv.proposal_id && ownBankState(this.deps.db, inv.proposal_id)?.state === "booked" });
+    const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed" });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
@@ -3003,8 +3004,9 @@ export class EngineHost {
     // Read again after the wait: a stop or a block set meanwhile holds.
     const late = fileReadRefusal(db, proposalId, this.now());
     if (late) return { refused: late };
-    audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
-    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at };
+    const again = ownBankState(db, proposalId)?.reopened === true;
+    audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
+    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(again ? { warning: FILE_AGAIN_WARNING } : {}) };
   }
 
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
@@ -3072,12 +3074,12 @@ export class EngineHost {
   }
 
   /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
-  ownBankFlags(proposalId: string): string[] {
-    return openFlags(this.deps.db, proposalId).map((f) => f.entry_key);
+  ownBankFlags(proposalId: string): FlaggedLine[] {
+    return openFlags(this.deps.db, proposalId);
   }
 
-  /** An owner checked those lines with the bank. Who may ask is the route's: a signed-in owner's passkey over exactly them. It frees no second payment. */
-  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
+  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */
+  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
     return this.act(async () => clearOwnBankCheck(this.deps.db, a, this.now()));
   }
 
@@ -3093,7 +3095,7 @@ export class EngineHost {
 }
 
 /** A filed bank file as the cloud's read route answers it. */
-export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string }
+export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string; /** The file is open again after "the bank did not pay it": what to read first. */ warning?: string }
 
 /** The last row of the audit log (0 for none). */
 function lastSeq(db: DB): number {

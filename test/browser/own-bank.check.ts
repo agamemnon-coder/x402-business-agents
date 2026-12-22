@@ -152,19 +152,27 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   ok(/Nothing was recorded/.test(await text("#own-bank-file [role=status]")) && (await p.getAttribute("#own-bank-file", "data-state")) === "filed", `${at}: a file that is no statement changes nothing (${await text("#own-bank-file [role=status]")})`);
   const taps = small ? await smallTaps(p, ["#own-bank-file"]) : [];
   ok(!taps.length, `${at}: its controls are high enough to tap${taps.length ? ` (${JSON.stringify(taps)})` : ""}`);
-  const wrong = w === 1440 ? { AMOUNT: "1850.01" } : {};
+  const wrong = { AMOUNT: "1850.01" };
   await give(statement(id, scheme === "dark" ? wrong : {}));
   const state = await p.getAttribute("#own-bank-file", "data-state"), say = await text("#own-bank-file");
-  if (scheme === "dark" && w === 1440) ok(state === "check" && /not the amount that was signed/.test(say) && !/Your bank booked it/.test(await text("#view")), `${at}: one cent more on the statement is said as such, never as booked`);
+  if (scheme === "dark") ok(state === "check" && /not the amount that was signed/.test(say) && !/Your bank booked it/.test(await text("#view")), `${at}: one cent more on the statement is said as such, never as booked`);
   else ok(state === "booked" && /^Your bank booked it on /.test(say) && /books do not follow your bank statement yet/.test(say) && /^Your bank booked it on /.test(await text(".dhead .dst")) && !/Paid on/.test(await text("#view")), `${at}: the statement says the bank booked it, and the page says the books do not follow yet (${say.slice(0, 40)})`);
   await shot(state === "check" ? "check" : "booked"); if (shots) await shot("statement-card", "#own-bank-file");
   await narrow("the page after the statement");
   ok((await p.locator("#own-bank-file [data-act=file]").count()) === 0, `${at}: after the bank's answer the file is not offered again`);
-  if (state === "check") { // One mistaken statement does not leave the bill there for ever.
-    await p.click("#own-bank-file [data-act=clear_check]"); await p.fill("#ho-text", "The bank corrected this line; I saw it in the account."); await p.locator("#own-bank-file .ho-form .btn.primary").click();
-    await p.waitForSelector("#own-bank-file .ho-form .btn.sign"); await shot("clear", "#own-bank-file"); await p.locator("#own-bank-file .ho-form .btn.sign").click();
+  if (state === "check") { // One mistaken statement does not leave the bill there for ever: an owner says what the bank said.
+    const said = small ? "not_paid" : "paid";
+    ok((await p.locator("#own-bank-file [data-act=clear_check]").count()) === 2, `${at}: the check asks what the bank said, with two answers`);
+    await p.click(`#own-bank-file [data-act=clear_check][data-answer=${said}]`); await p.fill("#ho-text", "I called the bank about this line."); await p.locator("#own-bank-file .ho-form .btn.primary").click();
+    await p.waitForSelector("#own-bank-file .ho-form .btn.sign");
+    const step = await text("#own-bank-file .ho-form");
+    ok((await p.locator("#own-bank-file .ho-frees li").count()) === 1 && /1,850\.01 on .*not the amount that was signed/.test(step) && (said === "paid" ? /your bank paid/ : /did not pay.*pays it twice/).test(step), `${at}: before Face ID it shows the line and what is recorded`);
+    await narrow("the answer to sign"); await shot("clear", "#own-bank-file"); await p.locator("#own-bank-file .ho-form .btn.sign").click();
     await p.waitForSelector('#own-bank-file:not([data-state="check"])');
-    ok((await p.getAttribute("#own-bank-file", "data-state")) === "filed", `${at}: an owner's reason and passkey clear the check; the file is still not paid`);
+    const now = await p.getAttribute("#own-bank-file", "data-state"), card2 = await text("#own-bank-file"), offered = await p.locator("#own-bank-file [data-act=file]").count();
+    if (said === "paid") ok(now === "confirmed" && /^Your bank paid it, an owner recorded/.test(card2) && !/not paid yet/.test(card2) && offered === 0, `${at}: "the bank paid it" never reads not paid yet, and the file is not offered`);
+    else ok(now === "filed" && offered === 1 && /may still hold the first file/.test(card2), `${at}: "the bank did not pay it" offers the file again, with the warning above it`);
+    await shot("cleared", "#own-bank-file");
   }
   ok(errors.length === 0, `${at}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(" | ")})` : ""}`);
   await ctx.close();
