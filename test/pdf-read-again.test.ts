@@ -335,6 +335,94 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     expect(now.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: forged.id, detail: expect.stringContaining("a forged account") })]));
   });
 
+  it("the first copy is read last, blocked and rejected: the copy that was ready stays payable, once (joined review, finding 49, the mirror case)", async () => {
+    for (const waits of [false, true]) {
+      const c = await company();
+      noPlace();
+      const first = await c.upload(await pdfOf(EN));
+      works();
+      c.after(60_000);
+      // `waits`: its supplier is not on file yet, so it is checked again when the supplier is added.
+      if (waits) c.db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE name LIKE 'Bergtex%'").run();
+      const second = await c.upload(Buffer.concat([await pdfOf(EN), Buffer.from("\n% again\n")]));
+      expect(second.status).toBe(waits ? "needs_vendor" : "ready");
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, first.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: second.id })]) });
+      await rejectApInvoice(c.db, first.id, "the second copy", {}, c.clock.now);
+      if (waits) c.db.prepare("UPDATE beneficiaries SET status = 'ACTIVE' WHERE name LIKE 'Bergtex%'").run();
+      await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, waits ? undefined : [second.id]);
+      expect(apInvoice(c.db, second.id)!.status).toBe("ready");
+      expect(apInvoice(c.db, second.id)!.findings.map((f) => f.code)).not.toContain("rejected_before");
+      expect((await payApInvoice(c.db, c.bank, second.id, c.clock.now)).kind).toBe("proposed");
+      // A third one is still a copy, and the rejected one is not payable.
+      const third = await c.upload(Buffer.concat([await pdfOf(EN), Buffer.from("\n% once more\n")]));
+      expect(third.status).toBe("blocked");
+      await expect(payApInvoice(c.db, c.bank, first.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+    }
+  });
+
+  it("a genuine invoice blocked as a forgery's copy, its PDF not got to when the forgery is rejected: checked again by itself, never payable before that (joined review, finding 49)", async () => {
+    const c = await company();
+    works();
+    const forged = await c.upload(await pdfOf(FORGED));
+    c.after(60_000);
+    const genuine = await c.upload(await pdfOf(EN));
+    expect(genuine.status).toBe("blocked");
+    noPlace();
+    await rejectApInvoice(c.db, forged.id, "a forged account", {}, c.clock.now);
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("blocked");
+    expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+    // What a person or the portal reads of it does not carry the engine's own note.
+    expect(JSON.stringify([publicInvoice(apInvoice(c.db, genuine.id)!).findings, c.host.invoice(genuine.id)])).not.toContain("check_again");
+    // Not read again the first time either, and not before it is due.
+    expect(await c.host.readAgain()).toBe(0);
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("blocked");
+    expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[1]);
+    works();
+    c.after(READ_AGAIN_MS[1]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(apInvoice(c.db, genuine.id)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: forged.id })]) });
+    expect(c.host.readAgainAt()).toBeNull();
+  });
+
+  it("a held invoice whose PDF never opens again is tried three times, then waits for a person, still held", async () => {
+    const c = await company();
+    works();
+    const genuine = await c.upload(await pdfOf(EN));
+    c.after(60_000);
+    const other = await c.upload(await pdfOf(EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001")));
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("needs_review");
+    noPlace();
+    await rejectApInvoice(c.db, other.id, "a copy under another name", {}, c.clock.now, { person: "a person", stepUp: () => {} });
+    for (const [i, ms] of READ_AGAIN_MS.entries()) {
+      expect(c.host.readAgainAt(), `try ${i + 1}`).toBe(c.clock.now.getTime() + ms);
+      c.after(ms);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, genuine.id)!.status).toBe("needs_review");
+      await expect(payApInvoice(c.db, c.bank, genuine.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+    }
+    expect(c.host.readAgainAt()).toBeNull();
+    expect(c.n("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.check_again' AND subject = ?", genuine.id)).toBe(3);
+    // A person who asks once more starts it again: they may yet have both released.
+    works();
+    await c.host.releaseCopyMatch({ invoice_id: genuine.id, other_id: other.id, person: "Mila Bakker", note: "called both suppliers on the numbers on file" });
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+  });
+
+  it("refused still: a copy of an invoice a person rejected for itself, whatever the copy was held for", async () => {
+    const c = await company();
+    works();
+    const first = await c.upload(await pdfOf(EN));
+    c.after(60_000);
+    const second = await c.upload(Buffer.concat([await pdfOf(EN), Buffer.from("\n% again\n")]));
+    expect(second.status).toBe("blocked");
+    await rejectApInvoice(c.db, first.id, "not our order", {}, c.clock.now);
+    expect(apInvoice(c.db, second.id)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: first.id })]) });
+  });
+
   it("an e-mailed invoice read again is one of Claude's reads, not two, also when it was the last allowed one (joined review, finding 50)", async () => {
     for (const before of [0, PILOT_CLAUDE_READS - 1]) {
       const c = await company();
@@ -485,11 +573,14 @@ describe("the company's Durable Object", () => {
     expect(alarm).toBeNull();
   });
 
-  it("arms its alarm after every action that files a document (joined review, finding 28)", async () => {
+  it("arms its alarm after every action that files a document or checks an invoice again (joined review, findings 28 and 29)", async () => {
     // The engine's own code says which: each action of the interface whose host method hands a document to the inbox.
     const src = readFileSync(new URL("../src/engine/host.ts", import.meta.url), "utf8");
-    const bodies = src.split(/^(?= {2}(?:private |async )*[a-zA-Z]\w*\()/m).map((b) => ({ name: /^ {2}(?:private |async )*([a-zA-Z]\w*)\(/.exec(b)?.[1] ?? "", files: /this\.ingest\(/.test(b) }));
-    const filing = (ENGINE_METHODS as readonly string[]).filter((m) => bodies.some((b) => b.name === m && b.files));
+    const bodies = src.split(/^(?= {2}(?:private |async )*[a-zA-Z]\w*\()/m).map((b) => ({ name: /^ {2}(?:private |async )*([a-zA-Z]\w*)\(/.exec(b)?.[1] ?? "", files: /this\.ingest\(/.test(b), checks: /this\.(?:settle|pay)\(|(?:rejectApInvoice|releaseCloneMatch|clearPossibleDuplicate)\(/.test(b) }));
+    // And each after which an invoice may be checked again: one whose PDF was not got to then waits for the alarm too.
+    const checks = bodies.filter((b) => b.checks).map((b) => b.name);
+    expect(checks).toEqual(expect.arrayContaining(["rejectInvoice", "releaseCopyMatch", "sync"]));
+    const filing = (ENGINE_METHODS as readonly string[]).filter((m) => bodies.some((b) => b.name === m && (b.files || b.checks)));
     expect(filing).toEqual(expect.arrayContaining(["upload", "uploadSample", "compose", "fileSandbox", "readFiled", "agreed"]));
     for (const m of filing) {
       storage = Object.assign(sqliteDoStorage(new Database(":memory:")), { setAlarm: async (t: number) => { alarm = t; }, deleteAlarm: async () => { alarm = null; } });

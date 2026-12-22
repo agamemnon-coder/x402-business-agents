@@ -36,7 +36,7 @@ import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
-import { keepNotRead, nextRead, notReadYet } from "./notRead.js";
+import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
 import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
@@ -472,9 +472,9 @@ function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
  * Checks these invoices again, leaving out one whose payment went out (third review F6): an invoice waiting for a person
  * after its payout failed once sent never goes back to ready through a clone's release or rejection.
  */
-function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[]): Promise<ApInvoiceRow[]> {
+function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const unsent = [...new Set(ids)].filter((x) => { const i = apInvoice(db, x); return !!i && nothingSent(db, i); });
-  return unsent.length ? recheck(db, deps, unsent) : Promise.resolve([]);
+  return unsent.length ? recheck(db, deps, unsent, opts) : Promise.resolve([]);
 }
 
 /**
@@ -543,7 +543,7 @@ export const bookAccrual = book;
  * Checks again the invoices waiting for a supplier (after one was added) and any the caller names. An invoice already
  * on its way to payment, paid or rejected is never re-checked.
  */
-export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[]): Promise<ApInvoiceRow[]> {
+export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const now = (deps.now ?? (() => new Date()))();
   const targets = ids ? ids.map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => x !== null) : apInvoices(db, { status: "needs_vendor" });
   const out: ApInvoiceRow[] = [];
@@ -558,7 +558,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
-    if (!text && !scanned) { out.push(await recheckClones(db, deps, inv, now)); continue; }
+    if (!text && !scanned) { out.push(await recheckUnread(db, inv, now, { wasRead: !!doc.text_chars, byAlarm: opts.byAlarm === true })); continue; }
     const wasBookable = bookable(inv);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
@@ -614,21 +614,38 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
 }
 
 /**
- * An invoice checked again while its document cannot be read now (a busy isolate, a PDF that does not open): the match
+ * An invoice checked again while its document cannot be read now (a busy isolate, a PDF that does not open). The match
  * with another supplier's invoice needs only what was read before and what is on file, so it is looked for all the same
- * (joined review of 22 Dec, finding 29: the first of two copies stayed ready to pay). Every other finding stays as it
- * was found; nothing else is cleared or added.
+ * (joined review of 22 Dec, finding 29: the first of two copies stayed ready to pay). It only ever holds: what was found
+ * before stays, also a match that is gone, because a check that found it did not look further (the same supplier's own
+ * second copy is not looked for beside it). Held, it is checked again in full once its document can be read
+ * (checkHeldAgain); `byAlarm`: this is that check, and its next time is set already.
  */
-async function recheckClones(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "coder" | "agents">, inv: ApInvoiceRow, now: Date): Promise<ApInvoiceRow> {
-  const clones = codeFindings(invoiceCase(db, inv.reading, "", { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) })).filter((x) => x.other_supplier);
-  const names = (f: readonly Finding[]) => f.filter((x) => x.other_supplier && x.of).map((x) => x.of!).sort().join(",");
-  if (names(clones) === names(inv.findings)) return inv;
-  const wasBookable = bookable(inv);
-  const findings = [...inv.findings.filter((x) => !x.other_supplier), ...clones];
-  const next = setStatus(db, inv.id, statusOf(findings), "system", { findings, reason: "checked again for copies on what was read before; its document could not be read now" }, now);
-  if (!wasBookable) await book(db, deps, next);
-  holdFiledClones(db, next.id, next.findings, now);
-  return apInvoice(db, next.id) ?? next;
+async function recheckUnread(db: DB, inv: ApInvoiceRow, now: Date, o: { wasRead: boolean; byAlarm: boolean }): Promise<ApInvoiceRow> {
+  const found = codeFindings(invoiceCase(db, inv.reading, "", { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) })).filter((x) => x.other_supplier && !inv.findings.some((y) => y.other_supplier && y.of === x.of));
+  let next = inv;
+  if (found.length) {
+    const findings = [...inv.findings, ...found];
+    next = setStatus(db, inv.id, statusOf(findings), "system", { findings, reason: "checked again for copies on what was read before; its document could not be read now" }, now);
+    holdFiledClones(db, next.id, next.findings, now);
+  }
+  if (o.wasRead && !o.byAlarm) keepCheckAgain(db, next, 0, now);
+  return apInvoice(db, inv.id) ?? next;
+}
+
+/**
+ * A held invoice whose document could not be read when it was to be checked again, once more by itself (the cloud
+ * engine's alarm, src/engine/host.ts readAgain), with every check. Its next time is on the record before the document is
+ * opened (`keep`: on disk too), so one that takes the process with it still counts; three times at most.
+ */
+export async function checkHeldAgain(db: DB, deps: Pick<InboxDeps, "now" | "sink">, id: string, keep?: () => Promise<void>): Promise<void> {
+  const now = (deps.now ?? (() => new Date()))();
+  const inv = apInvoice(db, id), waits = checkWaits(inv);
+  if (!inv || !waits) return;
+  audit(db, "system", "ap.check_again", id, { doc_sha256: inv.doc_sha256, try: waits.tries + 1, of: READ_AGAIN_MS.length }, now);
+  keepCheckAgain(db, inv, waits.tries + 1, now);
+  await keep?.();
+  await recheckUnsent(db, deps, [id], { byAlarm: true });
 }
 
 /**

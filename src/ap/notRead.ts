@@ -27,10 +27,24 @@ export function keepNotRead(db: DB, inv: ApInvoiceRow, not_read: NonNullable<Fin
   db.prepare("UPDATE ap_invoices SET findings_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(findings), now.toISOString(), inv.id);
 }
 
+const HELD: ReadonlySet<string> = new Set(["needs_review", "blocked", "needs_vendor"]);
+
+/** What a held invoice keeps of a check that could not read its document (joined review of 22 Dec, findings 29 and 49), or null. */
+export const checkWaits = (inv: ApInvoiceRow | null): NonNullable<Finding["check_again"]> | null =>
+  inv && HELD.has(inv.status) ? inv.findings.find((f) => f.check_again)?.check_again ?? null : null;
+
+/** Keeps when a held invoice is checked again by itself, after `tries` such tries, on the first finding that holds it. */
+export function keepCheckAgain(db: DB, inv: ApInvoiceRow, tries: number, now: Date): void {
+  const at = inv.findings.findIndex((f) => f.level !== "warn");
+  if (!HELD.has(inv.status) || at < 0) return;
+  const findings = inv.findings.map(({ check_again: _was, ...f }, i): Finding => (i === at ? { ...f, check_again: { tries, at: nextRead(tries, 0, now) } } : f));
+  db.prepare("UPDATE ap_invoices SET findings_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(findings), now.toISOString(), inv.id);
+}
+
 /** The invoice's findings as a person reads them: an unread one says whether Purser reads it again by itself, only while that is so. */
 export function findingsTold(inv: ApInvoiceRow): Finding[] {
   const waits = notReadYet(inv);
-  return inv.findings.map(({ not_read, ...f }) => {
+  return inv.findings.map(({ not_read, check_again: _waits, ...f }) => {
     if (!not_read || !waits || waits.again_at === undefined) return f;
     const at = waits.again_at;
     return { ...f, not_read, detail: `${f.detail}. ${at ? `Purser reads this again by itself at ${at.slice(0, 10)} ${at.slice(11, 16)} UTC` : "Purser will not read this again by itself: a person reads it"}` };

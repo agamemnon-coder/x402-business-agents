@@ -99,6 +99,32 @@ describe("a closed company's engine that is loaded already", () => {
   });
 });
 
+describe("a signed payment whose window ended, and the bank's balance cannot be read (joined review, next to finding 14)", () => {
+  it("nothing is sent, and the answer says it did not begin, so the alarm asks again; then it is paid, once", async () => {
+    const p = await signedInWindow();
+    at(T0.getTime() + 11 * 60_000);
+    const { FakeAirwallex } = await import("../src/redteam/airwallex.js");
+    const away = vi.spyOn(FakeAirwallex.prototype, "balances").mockRejectedValue(new Error("the bank did not answer"));
+    try {
+      expect(await c.env.engine!(t.id).retry(p.id)).toMatchObject({ status: "retried", not_begun: true, settled: { error: expect.stringContaining("the bank did not answer") as string } });
+      expect(away).toHaveBeenCalled();
+    } finally { away.mockRestore(); }
+    expect(sent()).toBe(0);
+    const out = await c.env.engine!(t.id).retry(p.id);
+    expect(out).not.toHaveProperty("not_begun");
+    expect(sent()).toBe(1);
+  });
+
+  it("refused by a check (its invoice is held as a possible copy): on record for a person, not asked again by itself", async () => {
+    const p = await signedInWindow();
+    at(T0.getTime() + 11 * 60_000);
+    const { placeCloneHold } = await import("../src/policy/cloneHold.js");
+    placeCloneHold(ledger(), { invoiceId: one(`SELECT id FROM ap_invoices WHERE proposal_id = '${p.id}'`).id as string, otherInvoiceId: "AP-9999", proposalId: p.id }, c.clock.now);
+    expect(await c.env.engine!(t.id).retry(p.id)).not.toHaveProperty("not_begun");
+    expect(sent()).toBe(0);
+  });
+});
+
 describe("one read of the company's row that fails, right before a payment is sent (joined review, finding 43)", () => {
   /** The company's row fails `fails` times after `answered` reads: 1 the engine's own, 2 the conversion's at the rail too. */
   async function payWith(fails: number, answered = 1) {
@@ -123,10 +149,14 @@ describe("one read of the company's row that fails, right before a payment is se
   });
 
   it("refused: still not readable before the conversion, nothing is converted, written or sent, and the ledger says why", async () => {
-    await payWith(1000);
+    const p = await payWith(1000);
     expect(sent()).toBe(0);
     expect(one("SELECT COUNT(*) AS n FROM transfers").n).toBe(0);
     expect(JSON.parse(one("SELECT payload_json FROM audit_log WHERE event = 'transfer.held_before_create'").payload_json as string)).toMatchObject({ before: "conversion", reason: expect.stringContaining("could not be read") });
+    // Nothing was sent, so it is closed: trying it again pays nothing, and says what to do instead.
+    expect(one(`SELECT status FROM proposals WHERE proposal_id = '${p.id}'`)).toEqual({ status: "NEEDS_REAPPROVAL" });
+    expect(await c.env.engine!(t.id).retry(p.id)).toMatchObject({ status: "nothing_to_retry", message: expect.stringContaining("file it again and sign again") as string });
+    expect(sent()).toBe(0);
   });
 
   it("refused: not readable any more right before the payout: nothing is sent, and what is said later is true: Purser held it, no bank refused it", async () => {

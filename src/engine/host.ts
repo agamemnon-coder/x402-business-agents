@@ -26,8 +26,8 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
-import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
+import { checkHeldAgain, clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -1870,8 +1870,11 @@ export class EngineHost {
    * never a supplier payment that is FAILED or EXECUTING (10 Dec, review of X-PLAN-062: its open payout is the hourly
    * reconciliation's and a person's, src/payouts/reconcileOpen.ts). Anything else (paid, never approved, refused, not
    * there) answers nothing_to_retry and nothing runs. Then, as after an approval, it is followed, booked, archived and fed.
+   * A FAILED one is still there to try again only while its payout may be at the bank or its conversion's answer is out:
+   * the sync after it failed closes any other, and gives the invoice back to be filed and signed again (src/ap/pay.ts).
+   * `not_begun`: it is still approved and nothing refused it, so asking again later is right (the object's alarm does).
    */
-  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }> {
+  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; not_begun?: true }> {
     return this.act(async () => {
       const p = this.deps.db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string } | undefined;
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
@@ -1904,10 +1907,12 @@ export class EngineHost {
       // (src/payouts/reconcileOpen.ts), never this route's.
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
       const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun;
-      if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
+      if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid${p.status === "NEEDS_REAPPROVAL" ? ". This request is closed: to pay, file it again and sign again" : ""}`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
-      return { status: "retried", message: `${proposalId} was run again: ${now}`, settled };
+      // Still approved, and no check refused it (that is on record, for a person): what it needed first could not be read.
+      const notBegun = now === "APPROVED" && !isBlocked(this.deps.db, proposalId, this.now());
+      return { status: "retried", message: `${proposalId} was run again: ${now}`, settled, ...(notBegun ? { not_begun: true as const } : {}) };
     });
   }
 
@@ -2558,9 +2563,16 @@ export class EngineHost {
     });
   }
 
+  /** The held invoices whose PDF could not be read when they were to be checked again (src/ap/notRead.ts checkWaits), and when they are due. */
+  private toCheckAgain(): { id: string; at: number }[] {
+    const { db } = this.deps;
+    const ids = db.prepare("SELECT id FROM ap_invoices WHERE status IN ('needs_review', 'blocked', 'needs_vendor') AND instr(findings_json, '\"check_again\"') > 0 ORDER BY received_at, id").all() as { id: string }[];
+    return ids.flatMap(({ id }) => { const at = checkWaits(apInvoice(db, id))?.at; return at ? [{ id, at: Date.parse(at) }] : []; });
+  }
+
   /** When the next such invoice is due (ms since the epoch), for the object's alarm; null when none is. */
   readAgainAt(): number | null {
-    const due = this.toReadAgain().map((x) => x.at);
+    const due = [...this.toReadAgain(), ...this.toCheckAgain()].map((x) => x.at);
     return due.length ? Math.min(...due) : null;
   }
 
@@ -2568,14 +2580,19 @@ export class EngineHost {
    * Reads the invoices that are due again, at most `max` in one alarm, each as an action of its own, so a payment
    * waiting its turn goes between two. Through the inbox as a new document (every check, the sandbox's IBAN rule), under
    * its own number. Each try is on the record, and kept on disk (`keep`), before the PDF is opened, as one whose time ran
-   * out until it turns out otherwise: one that takes the process with it still counts. Returns how many were tried.
+   * out until it turns out otherwise: one that takes the process with it still counts. After them, in the same way, the
+   * held invoices whose check waits for their PDF. Returns how many were tried.
    */
   async readAgain(o: { max?: number; keep?: () => Promise<void> } = {}): Promise<number> {
     let n = 0;
     while (n < (o.max ?? 3) && (await this.act(async () => {
       const now = this.now();
       const x = this.toReadAgain().find((y) => y.at <= now.getTime());
-      if (!x) return false;
+      if (!x) {
+        const held = this.toCheckAgain().find((y) => y.at <= now.getTime());
+        if (held) await checkHeldAgain(this.deps.db, { now: () => this.now() }, held.id, o.keep);
+        return !!held;
+      }
       const { db } = this.deps, { inv, timedOut } = x, tries = x.tries + 1;
       audit(db, "system", "ap.read_again", inv.id, { doc_sha256: inv.doc_sha256, try: tries, of: timedOut ? tries : READ_AGAIN_MS.length }, now);
       keepNotRead(db, inv, { timed_out: timedOut + 1, again_at: nextRead(tries, timedOut + 1, now) }, now);

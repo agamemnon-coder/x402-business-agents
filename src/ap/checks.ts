@@ -85,6 +85,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, received_at, status, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
     { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; received_at: string; status: ApStatus; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
+      ...((): { rejectedCopyOf?: string[] } => { const of = x.status === "rejected" ? numberCopies(JSON.parse(x.findings_json) as Finding[]) : []; return of.length ? { rejectedCopyOf: of } : {}; })(),
       id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
       accountKey: accountOfReading(JSON.parse(x.reading_json) as ApReading),
       // The months it printed that it bills for (src/ap/period.ts), kept when it came in; null for invoices from before.
@@ -139,6 +140,10 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     ...((): { precedents?: Precedent[] } => { const p = invoicePrecedents(db, ctx.selfId ?? null, r, ctx.now.toISOString()); return p.length ? { precedents: p } : {}; })(),
   };
 }
+
+/** The same supplier's invoices these findings name as the one this is a copy of, by its number. */
+const numberCopies = (findings: readonly Finding[]): string[] =>
+  [...new Set(findings.filter((f) => f.of && !f.other_supplier && ["duplicate", "possible_duplicate"].includes(f.code)).map((f) => f.of!))];
 
 /** The invoices of the same supplier these findings name as the one this is a copy of, a rejected one included. */
 export const sameSupplierCopies = (findings: readonly Finding[]): string[] =>

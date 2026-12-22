@@ -100,6 +100,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.scan_read": copy("model", "pages", "readings"),
   "ap.hidden_text": NONE,
   "ap.read_again": copy("try", "of"),
+  "ap.check_again": copy("try", "of"),
   "ap.sink_failed": NONE,
   "ap.attachment_refused": NONE,
   "ap.email_attachments_capped": NONE,
@@ -195,7 +196,8 @@ const EVENTS: Record<string, Pick> = {
   "proposal.executed": copy("status"),
   "proposal.failed": NONE,
   "proposal.expired": NONE,
-  "proposal.needs_reapproval": NONE,
+  // 22 Dec 2026: closed after it failed, nothing about it had changed: the line says that instead.
+  "proposal.needs_reapproval": (p) => ({ after_failure: p.from === "FAILED" ? true : undefined }),
   // 30 Nov (layer 4): an approved payment the CFO cancelled before it ran (src/policy/approvals.ts cancelApproved).
   "proposal.cancelled": copy("by", "not_before"),
   "proposal.superseded": NONE,

@@ -18,7 +18,7 @@ import { d1Sql } from "../cloud/src/store.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[], notBegun: false }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
@@ -36,7 +36,7 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => {
         sync: async () => { await host.gate; return { fed: true }; },
         // 30 Nov: an approval in the CFO's cancel window answers when it ends; retry pays it once it has.
         approve: async (a: { proposal_id: string }) => ({ status: "approved", message: "ok", settled: null, ...(host.windows[a.proposal_id] ? { cooldown_until: host.windows[a.proposal_id] } : {}) }),
-        retry: async (id: string) => { host.retried.push(id); return { status: "retried", message: id, settled: null }; },
+        retry: async (id: string) => { host.retried.push(id); return { status: "retried", message: id, settled: null, ...(host.notBegun ? { not_begun: true } : {}) }; },
         // 30 Nov (security review item 2): a payment held for its confirmation, released by a person.
         releaseHold: async (a: { proposal_id: string }) => ({ ok: true, cooldown_until: host.windows[a.proposal_id] ?? null }),
         events: async (after: number) => ({ items: [], next: after }),
@@ -466,6 +466,23 @@ describe("a payment whose cancel window ended, and an alarm that could not hand 
     vi.setSystemTime(Date.now() + 60_000);
     await o.alarm();
     expect(host.retried).toEqual(["P-0002"]);
+    expect(w.windows()).toEqual([]);
+  });
+
+  it("the engine could not begin it (the bank's balance could not be read): the same, until it begins or is over", async () => {
+    const w = await dueWindow();
+    host.notBegun = true;
+    try {
+      await w.o.alarm();
+      expect(host.retried).toEqual(["P-0002"]);
+      expect(w.windows()).toEqual([Date.now() + 60_000]);
+      await w.o.alarm();
+      expect(host.retried, "not before that minute").toEqual(["P-0002"]);
+    } finally { host.notBegun = false; }
+    vi.setSystemTime(Date.now() + 60_000);
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual(["P-0002", "P-0002"]);
     expect(w.windows()).toEqual([]);
   });
 

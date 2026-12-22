@@ -54,6 +54,11 @@ export interface Finding {
    * itself; null: not any more; absent: nothing here reads it again.
    */
   not_read?: { timed_out: number; again_at?: string | null };
+  /**
+   * On a held invoice whose document could not be read when it was to be checked again (src/ap/notRead.ts): how often it
+   * was tried again by itself since, and when next; null: not any more. A check that read it takes this away.
+   */
+  check_again?: { tries: number; at: string | null };
 }
 
 /**
@@ -99,6 +104,8 @@ export interface HistoryInvoice {
   blockedAsDuplicate: boolean;
   /** For a rejected one: the reason the person gave, when it is known. */
   rejectedWhy: string | null;
+  /** For a rejected one: the invoices it was itself blocked or held as a copy of, by its number; absent: none. */
+  rejectedCopyOf?: string[];
   /** The months it says it bills for (src/ap/period.ts servicePeriods), when it printed any; absent or null: not known. */
   period?: string[] | null;
   /** The lines it billed, as printed (src/ap/period.ts itemLines; [] when it printed none); absent or null: not known. */
@@ -512,6 +519,9 @@ function examine(c: InvoiceCase): Examined {
     if (!same && !f.some((x) => x.code === "duplicate")) {
       const rejected = others
         .filter((x) => x.state === "rejected" && (!self || known.has(x.id) || x.receivedAt <= self))
+        // Rejected as the copy of this very invoice (it came in first, and was read last): that was a word about the
+        // copy, never about this one, which else could not be paid any more either (joined review of 22 Dec, finding 49).
+        .filter((x) => !c.invoice.id || !x.rejectedCopyOf?.includes(c.invoice.id))
         .filter(sameParty)
         .find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       if (rejected) {

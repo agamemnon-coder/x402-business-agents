@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
-import { ingestDocument, releaseCloneMatch, type InboxDeps } from "../src/ap/inbox.js";
+import { ingestDocument, recheck, releaseCloneMatch, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
@@ -455,7 +455,7 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
   });
 
   for (const how of ["is not got to", "does not open"] as const) {
-    it(`the first invoice's PDF ${how} when its clone arrives: it is held all the same, and freed again when the clone goes (joined review, finding 29)`, async () => {
+    it(`the first invoice's PDF ${how} when its clone arrives: it is held all the same, and stays held until it could be checked in full (joined review, finding 29)`, async () => {
       const genuine = await add(EN, "bergtex.pdf");
       expect(apInvoice(db, genuine)!.status).toBe("ready");
       const first = apInvoice(db, genuine)!.findings;
@@ -470,8 +470,28 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
         expect(apInvoice(db, genuine)).toMatchObject({ status: "needs_review", findings: [...first, expect.objectContaining({ code: "possible_duplicate", level: "review", of: clone, other_supplier: true })] });
         await expect(payApInvoice(db, awx, genuine, now)).rejects.toThrow(/not ready to pay/);
         await rejectApInvoice(db, clone, "a copy under another name", {}, now, { person: "a person", stepUp: () => {} });
-        expect(apInvoice(db, genuine)).toMatchObject({ status: "ready", findings: first });
+        // The clone is gone, but what else the document says was not looked at: a check that read nothing ends no hold.
+        expect(apInvoice(db, genuine)!.status).toBe("needs_review");
+        await expect(payApInvoice(db, awx, genuine, now)).rejects.toThrow(/not ready to pay/);
       } finally { usePdfReader(null); }
+      await recheck(db, deps, [genuine]);
+      expect(apInvoice(db, genuine)).toMatchObject({ status: "ready", findings: first });
     });
   }
+
+  it("refused: a possible second copy hidden behind the clone match is not payable when the clone goes and its PDF is not got to", async () => {
+    // The supplier's invoice under another number, the clone, then the invoice with both matches: only the clone is noted.
+    const twin = await add(EN.replaceAll("BTX-2026-21", "BTX-2026-77"), "first.pdf");
+    const clone = await add(CLONE, "weber.pdf");
+    const copy = await add(EN, "bergtex.pdf");
+    expect(apInvoice(db, twin)!.status).toBe("ready");
+    expect(apInvoice(db, copy)!.findings.filter((f) => f.code === "possible_duplicate")).toMatchObject([{ of: clone, other_supplier: true }]);
+    usePdfReader(async () => { throw new PdfNotRead("other PDFs were being read for 30 s; this one was not read", false); });
+    try { await rejectApInvoice(db, clone, "a copy under another name", {}, now, { person: "a person", stepUp: () => {} }); } finally { usePdfReader(null); }
+    expect(apInvoice(db, copy)!.status).toBe("needs_review");
+    await expect(payApInvoice(db, awx, copy, now)).rejects.toThrow(/not ready to pay/);
+    // Read again, the check says what else it is.
+    await recheck(db, deps, [copy]);
+    expect(apInvoice(db, copy)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "possible_duplicate", twin_of: twin })]) });
+  });
 });

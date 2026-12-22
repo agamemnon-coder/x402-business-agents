@@ -324,7 +324,10 @@ before or after this one, not rejected and not itself refused as a copy, dated w
 to a person (`possible_duplicate`, level review, `other_supplier`, naming the other). The fraudster's copy may arrive
 first, so when a new invoice matches, the inbox ([inbox.ts](../../src/ap/inbox.ts) `ingestDocument`) checks the other
 one again (audited `ap.clone_matched`): a ready or held one is held too, also when its own PDF cannot be read at that
-moment (`recheckClones`, on what was read before). It is a number match, so
+moment (`recheckUnread`, on what was read before). A check that could not read the document only ever holds: no hold ends
+on it, also not when the other invoice is rejected or the pair released. Purser Cloud then checks the held invoice again by
+itself, in full, after 2 minutes, 10 minutes and an hour (`checkHeldAgain`, audited `ap.check_again`); after that a
+person does. It is a number match, so
 `clearPossibleDuplicate` never clears it as a twin. Two suppliers' own numbering (the same number, another total) is
 not held.
 
@@ -375,7 +378,8 @@ payment expires. Tests: [ap-let-go-never-paid.test.ts](../../test/ap-let-go-neve
   again with the match known, once the invoice is filed again. One that failed and may be at the bank stays open instead:
   trying it again looks it up first, and pays once;
 - an invoice of the same supplier that was blocked as a copy of the rejected one is checked again too, and goes to a
-  person (`rejected_before`), never back to ready by itself;
+  person (`rejected_before`), never back to ready by itself. The other way round, an invoice whose copy was rejected
+  stays as it was, also when that copy came in first and was only read later: the rejection was about the copy;
 - the invoices whose holds ended, and those whose finding named the rejected one, are checked again, so an invoice sent
   back to a person after its payment expired is ready again, not stuck; one whose payment went out (EXECUTING,
   EXECUTED, FAILED) is never put back to ready this way.
