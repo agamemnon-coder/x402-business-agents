@@ -721,7 +721,7 @@ CREATE TABLE IF NOT EXISTS ask_settings (tenant_id TEXT NOT NULL, id TEXT NOT NU
 -- kek_id: which Worker secret wrapped it (an id derived from it, telling nothing of it). One active key per company
 -- and purpose; a rotation retires it and makes the next version, and a retired key still opens what it sealed until
 -- the daily job has sealed it all again, then it is deleted. Never exported, never restored; purged with the company.
-CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields', 'documents')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, lost_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
+CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields', 'documents')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, lost_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE UNIQUE INDEX IF NOT EXISTS tenant_deks_one_active ON tenant_deks (tenant_id, purpose) WHERE state = 'active';
 
 -- A pilot user's feedback (11 Dec 2026, X-591-074; POST /v1/feedback, read by the platform operator with GET

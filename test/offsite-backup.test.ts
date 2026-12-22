@@ -4,7 +4,7 @@
 // whose chain breaks, a restore over a file, a production D1 restored without its name repeated. Then the round trips.
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -213,13 +213,42 @@ const KEY_ROWS: Record<string, string> = {
   engine_file_keys: `INSERT INTO "engine_file_keys" ("tenant_id","id","wrapped","created_at") VALUES('t_a','main','v4.dek00002.c.d','2026-12-01');`,
 };
 const exported = (args: readonly string[], rows = KEY_ROWS) => { if (args[1] === "export") writeFileSync(args[args.indexOf("--output") + 1]!, `PRAGMA defer_foreign_keys=TRUE;\n${rows[args[args.indexOf("--table") + 1]!]!}\n`); };
+const isTables = (args: readonly string[]) => args.some((a) => a.includes("sqlite_master"));
+const TABLES = JSON.stringify([{ results: Object.keys(KEY_ROWS).map((name) => ({ name })) }]);
+const isGap = (args: readonly string[]) => args.some((a) => a.includes("AS made"));
+const NO_ROWS = '[{"results":[]}]';
 let keysN = 0;
 const keysFile = () => join(dir, `keys-${keysN++}.sql`);
+
+/** wrangler over a real SQLite database: execute, export, and a Time Travel with one restore point. A file runs whole or not at all. */
+function wranglerOn(first: Database.Database) {
+  let db = first, point = first.serialize(), drilled = false;
+  const ok = (stdout = "[]") => ({ code: 0, stdout, stderr: "" });
+  const exec: Exec = async (a) => {
+    const val = (n: string) => a[a.indexOf(n) + 1]!;
+    try {
+      if (a[2] === "info") { if (a[3] === "purser-drill" && !drilled) { drilled = true; point = db.serialize(); } return ok(JSON.stringify({ bookmark: "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683" })); }
+      if (a[2] === "restore") { db = new Database(Buffer.from(point)); return ok("{}"); }
+      if (a[1] === "export") {
+        const t = val("--table"), rows = db.prepare(`SELECT * FROM "${t}"`).all() as Record<string, string | number | null>[];
+        const lit = (v: string | number | null) => (v === null ? "NULL" : typeof v === "number" ? String(v) : `'${v.replaceAll("'", "''")}'`);
+        writeFileSync(val("--output"), ["PRAGMA defer_foreign_keys=TRUE;", ...rows.map((x) => `INSERT INTO "${t}" (${Object.keys(x).map((k) => `"${k}"`).join(",")}) VALUES(${Object.values(x).map(lit).join(",")});`)].join("\n"));
+        return ok();
+      }
+      if (a.includes("--file")) { const q = readFileSync(val("--file"), "utf8"); db.transaction(() => db.exec(q))(); return ok(); }
+      const q = val("--command");
+      if (/^\s*SELECT/.test(q)) return ok(JSON.stringify([{ results: db.prepare(q).all() }]));
+      db.exec(q);
+      return ok();
+    } catch (e) { return { code: 1, stdout: "", stderr: (e as Error).message }; }
+  };
+  return { exec, db: () => db, snapshot: () => { point = db.serialize(); } };
+}
 
 describe("D1 point-in-time restore (Time Travel)", () => {
   const BM = "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683";
   const switches = (awx_act: string, awx_act_try = "off") => JSON.stringify([{ results: [{ key: "awx_act", value: awx_act }, { key: "awx_act_try", value: awx_act_try }] }]);
-  const fakeExec = (log: string[][], sw = switches("off")): Exec => async (args) => { log.push([...args]); exported(args); return { code: 0, stdout: args[2] === "info" ? JSON.stringify({ bookmark: BM }) : args.some((a) => a.includes("try_switches")) ? sw : args.some((a) => a.startsWith("SELECT")) ? '[{"results":[{"n":1}]}]' : "{}", stderr: "" }; };
+  const fakeExec = (log: string[][], sw = switches("off")): Exec => async (args) => { log.push([...args]); exported(args); return { code: 0, stdout: isTables(args) ? TABLES : isGap(args) ? NO_ROWS : args[2] === "info" ? JSON.stringify({ bookmark: BM }) : args.some((a) => a.includes("try_switches")) ? sw : args.some((a) => a.startsWith("SELECT")) ? '[{"results":[{"n":1}]}]' : "{}", stderr: "" }; };
 
   it("refuses a time in the future, outside the window, both or neither of a time and a bookmark, a malformed bookmark", () => {
     expect(() => checkPoint({ timestamp: "2026-12-06T00:00:00Z" }, NOW)).toThrow(/future/);
@@ -254,7 +283,7 @@ describe("D1 point-in-time restore (Time Travel)", () => {
   it("the keys to the companies' files do not go back with the database: copied before, put back after, those of now winning", async () => {
     const log: string[][] = [], file = keysFile();
     const r = await restore(fakeExec(log), { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", keysFile: file, now: NOW });
-    expect(r.keys).toEqual({ file, put_back: true });
+    expect(r.keys).toEqual({ file, put_back: true, missing: [], left: [] });
     expect(statSync(file).mode & 0o777).toBe(0o600);
     // On a database as it stood before: the first data key still active, the second, the file's and the engine's not there or older.
     const old = new Database(":memory:");
@@ -267,6 +296,62 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(old.prepare("SELECT live FROM sealed_files").all()).toEqual([{ live: 1 }]);
   });
 
+  const PROD = { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", now: NOW };
+  const schema = () => { const db = new Database(":memory:"); db.exec(readFileSync("cloud/migrations/0001_init.sql", "utf8")); return db; };
+  const DEK = "INSERT INTO tenant_deks (tenant_id, id, purpose, version, wrapped, kek_id, state, created_at) VALUES";
+
+  it("a data key, a file's key and an engine's key made between the restore and the put-back are never deleted: kept beside, or named", async () => {
+    const w = wranglerOn(schema());
+    w.snapshot(); // the restore point: no key at all
+    w.db().exec(`${DEK} ('t_a', 'dek_now1', 'documents', 1, 'w1.now.x', 'k1k1k1k1', 'active', '2026-12-05T08:40:00Z'); INSERT INTO sealed_files (tenant_id, blob_key, fid, wrapped, bytes, live, sealed_at) VALUES ('t_a', 't/t_a/docs/x', 'f_now', 'v4.dek_now1.a.b', 5, 1, '2026-12-05T08:41:00Z'); INSERT INTO engine_file_keys (tenant_id, id, wrapped, created_at) VALUES ('t_a', 'main', 'v4.dek_now1.c.d', '2026-12-05T08:42:00Z')`);
+    const r = await restore(async (a) => {
+      const out = await w.exec(a);
+      if (a[2] === "restore") w.db().exec(`${DEK} ('t_a', 'dek_gap1', 'documents', 1, 'w1.gap.x', 'k1k1k1k1', 'active', '2026-12-05T09:00:01Z'); INSERT INTO sealed_files (tenant_id, blob_key, fid, wrapped, bytes, live, sealed_at) VALUES ('t_a', 't/t_a/docs/x', 'f_gap', 'v4.dek_gap1.a.b', 5, 1, '2026-12-05T09:00:02Z'); INSERT INTO engine_file_keys (tenant_id, id, wrapped, created_at) VALUES ('t_a', 'main', 'v4.dek_gap1.c.d', '2026-12-05T09:00:03Z'), ('t_b', 'main', 'v4.dek_b.c.d', '2026-12-05T09:00:03Z')`);
+      return out;
+    }, { ...PROD, keysFile: keysFile() });
+    expect(w.db().prepare("SELECT id, version, wrapped, state FROM tenant_deks ORDER BY id").all()).toEqual([
+      { id: "dek_gap1", version: 1, wrapped: "w1.gap.x", state: "retired" }, { id: "dek_now1", version: 1, wrapped: "w1.now.x", state: "active" }]);
+    expect(w.db().prepare("SELECT fid FROM sealed_files ORDER BY fid").all()).toEqual([{ fid: "f_gap" }, { fid: "f_now" }]);
+    // One engine has one key: the one made in the gap stands, and a person is told whose.
+    expect(w.db().prepare("SELECT wrapped FROM engine_file_keys WHERE tenant_id = 't_a'").all()).toEqual([{ wrapped: "v4.dek_gap1.c.d" }]);
+    expect(r.keys).toMatchObject({ put_back: true, left: ["engine_file_keys t_a"] });
+    expect(r.after[0]).toMatch(/engine_file_keys t_a/);
+  });
+
+  it("where the table still has one version once (from before migration 0045), the put-back stops whole and names the data key in its way", async () => {
+    const db = new Database(":memory:");
+    db.exec(readFileSync("cloud/migrations/0024_tenant_deks.sql", "utf8"));
+    db.exec("CREATE TABLE try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)");
+    const w = wranglerOn(db);
+    w.snapshot();
+    w.db().exec(`${DEK} ('t_a', 'dek_now1', 'fields', 1, 'w1.now.x', 'k1k1k1k1', 'active', '2026-12-05T08:40:00Z')`);
+    const r = await restore(async (a) => { const out = await w.exec(a); if (a[2] === "restore") w.db().exec(`${DEK} ('t_a', 'dek_gap1', 'fields', 1, 'w1.gap.x', 'k1k1k1k1', 'active', '2026-12-05T09:00:01Z')`); return out; }, { ...PROD, keysFile: keysFile() });
+    expect(r.keys).toMatchObject({ put_back: false, missing: ["sealed_files", "engine_file_keys"], left: ["tenant_deks t_a dek_gap1"] });
+    expect(r.after[0]).toMatch(/NOT PUT BACK[\s\S]*UNIQUE[\s\S]*dek_gap1/);
+    expect(w.db().prepare("SELECT id, state FROM tenant_deks").all()).toEqual([{ id: "dek_gap1", state: "active" }]);
+  });
+
+  it("a database without the three tables, or halfway through the migration, is still restored; a question it does not answer stops", async () => {
+    const bare = new Database(":memory:");
+    bare.exec("CREATE TABLE try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)");
+    const w = wranglerOn(bare);
+    w.snapshot();
+    const r = await restore(w.exec, { ...PROD, keysFile: keysFile() });
+    expect(r.keys).toMatchObject({ put_back: true, missing: ["tenant_deks", "sealed_files", "engine_file_keys"], left: [] });
+    // Halfway: the old table dropped, the new one not renamed yet. Its rows are the data keys.
+    const half = wranglerOn(schema());
+    half.snapshot();
+    half.db().exec(`${DEK} ('t_a', 'dek_now1', 'documents', 1, 'w1.now.x', 'k1k1k1k1', 'active', '2026-12-05T08:40:00Z'); ALTER TABLE tenant_deks RENAME TO tenant_deks_0045; DROP TABLE sealed_files;`);
+    expect((await restore(half.exec, { ...PROD, keysFile: keysFile() })).keys).toMatchObject({ put_back: true, missing: ["sealed_files"] });
+    expect(half.db().prepare("SELECT id FROM tenant_deks").all()).toEqual([{ id: "dek_now1" }]);
+    for (const answer of [{ code: 1, stdout: "", stderr: "away" }, { code: 0, stdout: "{}", stderr: "" }]) {
+      const x = wranglerOn(schema()), log: string[][] = [];
+      x.snapshot();
+      await expect(restore(async (a) => { log.push([...a]); return isTables(a) ? answer : x.exec(a); }, { ...PROD, keysFile: keysFile() })).rejects.toThrow(TimeTravelRefused);
+      expect(log.filter((a) => a[2] === "restore")).toEqual([]);
+    }
+  });
+
   it("no restore where those keys could not be copied, or have nowhere to go; a put-back that fails is said, with the command", async () => {
     const at = { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", now: NOW };
     const refusing = async (exec: (log: string[][]) => Exec, keys: string | undefined, why: RegExp) => {
@@ -275,7 +360,11 @@ describe("D1 point-in-time restore (Time Travel)", () => {
       expect(log.filter((a) => a[2] === "restore")).toEqual([]);
     };
     await refusing(fakeExec, undefined, /--keys-file/);
-    await refusing(fakeExec, resolve("keys.sql"), /outside the repository/);
+    await refusing(fakeExec, resolve("keys.sql"), /outside any repository/);
+    // Any checkout, not only the one it runs from (a worktree's main checkout).
+    const checkout = join(dir, "main-checkout");
+    mkdirSync(join(checkout, ".git"), { recursive: true });
+    await refusing(fakeExec, join(checkout, "keys.sql"), /outside any repository/);
     const there = keysFile();
     writeFileSync(there, "mine");
     await refusing(fakeExec, there, /exists/);
@@ -286,6 +375,7 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     const r = await restore(async (a) => (a.includes("--file") ? { code: 1, stdout: "", stderr: "no such table" } : inner(a)), { ...at, keysFile: keysFile() });
     expect(r.keys!.put_back).toBe(false);
     expect(r.after[0]).toMatch(/NOT PUT BACK[\s\S]*migrations[\s\S]*--file/);
+    expect(r.after.join("\n")).toMatch(/closing, purge and personal erasure[\s\S]*own KMS key/);
   });
 
   it("reads the undo bookmark first, then restores; the drill writes a marker, restores and finds it gone", async () => {
@@ -294,18 +384,16 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(r.undo_bookmark).toBe(BM);
     // Then both payout switches written off and read back (re-review, 5 Dec).
     // The keys to the companies' files copied before, put back after (22 Dec).
-    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
-    expect(log.at(-1)).toContain("--file");
+    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
+    expect(log.at(-2)).toContain("--file");
     expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
-    expect(log[5]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
-    let n = 0;
-    const exec: Exec = async (args) => {
-      if (args[2] === "info") return { code: 0, stdout: JSON.stringify({ bookmark: BM }), stderr: "" };
-      if (args.some((a) => a.startsWith("SELECT"))) return { code: 0, stdout: `[{"results":[{"n":${n++ === 0 ? 1 : 0}}]}]`, stderr: "" };
-      return { code: 0, stdout: "{}", stderr: "" };
-    };
-    const d = await drill(exec, "purser-drill", () => NOW);
-    expect(d).toMatchObject({ database: "purser-drill", bookmark_before: BM, marker_seen_after_write: true, marker_gone_after_restore: true, pass: true });
+    expect(log[6]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
+    const w = wranglerOn(new Database(":memory:"));
+    const d = await drill(w.exec, "purser-drill", () => NOW);
+    expect(d).toMatchObject({ database: "purser-drill", bookmark_before: BM, marker_seen_after_write: true, marker_gone_after_restore: true, key_row_put_back: true, pass: true });
+    // And a put-back that does nothing is a drill that fails.
+    const lazy = wranglerOn(new Database(":memory:"));
+    expect(await drill(async (a) => (a.includes("--file") ? { code: 0, stdout: "[]", stderr: "" } : lazy.exec(a)), "purser-drill", () => NOW)).toMatchObject({ key_row_put_back: false, pass: false });
     expect(bookmarkOf(`Current bookmark is ${BM}`)).toBe(BM);
     expect(() => bookmarkOf("nothing here")).toThrow(/no bookmark/);
   });
@@ -354,7 +442,7 @@ describe("re-review, 5 Dec: the splitter cannot be desynchronised, the switches 
   it("D1: the restore brings back a switch that was on: written off and read back; still on, the script fails loudly", async () => {
     const BM = "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683";
     const sw = (v: string) => JSON.stringify([{ results: [{ key: "awx_act", value: v }, { key: "awx_act_try", value: "off" }] }]);
-    const run = (after: string) => {
+    const run = (after: string, keysToo = true) => {
       const log: string[][] = [];
       let restored = false;
       const exec: Exec = async (args) => {
@@ -362,6 +450,8 @@ describe("re-review, 5 Dec: the splitter cannot be desynchronised, the switches 
         exported(args);
         if (args[2] === "restore") restored = true;
         if (args[2] === "info") return { code: 0, stdout: JSON.stringify({ bookmark: BM }), stderr: "" };
+        if (isTables(args) || isGap(args)) return { code: 0, stdout: isTables(args) ? TABLES : NO_ROWS, stderr: "" };
+        if (args.includes("--file") && !keysToo) return { code: 1, stdout: "", stderr: "D1 is away" };
         if (args.some((a) => a.startsWith("SELECT key, value FROM try_switches"))) return { code: 0, stdout: sw(restored ? after : "off"), stderr: "" };
         return { code: 0, stdout: "[]", stderr: "" };
       };
@@ -371,7 +461,13 @@ describe("re-review, 5 Dec: the splitter cannot be desynchronised, the switches 
     await expect(bad.p).rejects.toThrow(PayoutsStillOn);
     await expect(bad.p).rejects.toThrow(/NOT CONFIRMED OFF/);
     // The order: read the switches, the undo bookmark, the restore, then write off and read back.
-    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : a.includes("--file") ? "keys" : "read") : a[2]))).toEqual(["read", "info", "purser-try", "purser-try", "purser-try", "restore", "write-off", "read", "keys"]);
+    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : a.includes("--file") ? "keys" : isTables(a) ? "tables" : isGap(a) ? "gap" : "read") : a[2]))).toEqual(["read", "info", "tables", "purser-try", "purser-try", "purser-try", "restore", "write-off", "read", "keys", "gap"]);
+    await expect(bad.p).rejects.toThrow(new RegExp(`keys to the companies' files were put back[\\s\\S]*UNDO[\\s\\S]*${BM}`));
+    // Both failing together: the operator hears of both, with the command that puts the keys back and the bookmark that undoes it all.
+    const both = await run("on", false).p.then(() => null, (e: unknown) => e as Error);
+    expect(both).toBeInstanceOf(PayoutsStillOn);
+    expect(both!.message).toMatch(/NOT CONFIRMED OFF[\s\S]*NOT PUT BACK[\s\S]*D1 is away[\s\S]*wrangler d1 execute purser-try --remote --file [\s\S]*UNDO/);
+    expect(both!.message).toContain(BM);
     const good = run("off");
     await expect(good.p).resolves.toMatchObject({ database: "purser-try" });
   });

@@ -74,7 +74,7 @@ step is recorded in the [drill record](#drill-record).
    load test companies into it, note the bookmark (`wrangler d1 time-travel info purser-drill`), change and delete some
    rows, then `wrangler d1 time-travel restore purser-drill --bookmark=<the bookmark>` and check the rows are back.
    Run the cloud against it. Time it. Copy `tenant_deks`, `sealed_files` and `engine_file_keys` before and put them back after, as
-   the script does on production, and open a file stored after the bookmark: without its row it does not open.
+   the script does on production (its `drill` rehearses that with a made-up row), and open a file stored after the bookmark: without its row it does not open.
 3. **A company from its export.** Import the test company's staged export into a fresh company (`importTenant`). It
    must refuse to write unless both hash chains verify and every document matches its SHA-256. Compare the reports.
 4. **The engine.** For the test company's `CompanyEngine`, restore a scratch copy to the same point (a one-off Worker
