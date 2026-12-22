@@ -1713,32 +1713,41 @@ function securityKeyButton(){
   return [add,keyMsg]}
 // The approver's security key on its own card: for a CFO, who has no settings of the company to manage.
 function securityKeyCard(){const [add,keyMsg]=securityKeyButton();return settingsCard([settingsRow(t('cs.sec.key_h'),t('cs.sec.key_lede'),add),keyMsg],{cls:'security'})}
-// The CFO's emergency stop (POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts): pulled or lifted by one policy
-// change, signed here with the CFO's passkey (Face ID); nothing stops or restarts before that signature. Only who may
-// approve asks (the route's approve scope); the others read the state.
-async function stopCard(){
+// Stop all payments (POST /v1/engine/payment-stop, src/policy/personStop.ts): an owner, or whoever may sign, stops at once
+// with their session; starting again is one policy change that names exactly this stop, signed here with the approval
+// passkey. The CFO's signed stop (the policy setting "freeze", POST /v1/engine/emergency-stop) shows here too, and is
+// lifted here the same way once no person's stop stands.
+const stopOn=(e)=>!!(e&&((e.emergency_stop&&e.emergency_stop.on)||e.person_stop));
+async function stopCard(said){
   const eng=await engineStatus();const st=eng&&eng.emergency_stop;if(!st)return null;
-  const m=await me();const on=!!st.on;
+  const m=await me();const ps=eng.person_stop||null,on=stopOn(eng);
+  const sess=m.kind==='session',signs=sess&&m.scopes.includes('approve'),stops=signs||(sess&&m.role==='owner');
   const card=el('div','card panel set-card estop');card.id='estop';
-  const msg=el('div','');msg.setAttribute('role','status');
+  const msg=el('div','');msg.setAttribute('role','status');if(said)msg.append(note(t(said),'ok'));
   const state=el('span','pill '+(on?'bad':'ok'),t(on?'cs.stop.is_on':'cs.stop.is_off'));
-  const desc=[t('cs.stop.lede'),on&&st.since?' '+t('cs.stop.since',{when:stamp(st.since)}):''];
-  if(m.kind!=='session'||!m.scopes.includes('approve')){card.replaceChildren(settingsRow(t('cs.stop.h'),desc,state),note(t('cs.stop.cfo_only')));return card}
+  const when=ps?(ps.by?t('cs.stop.by',{name:ps.by,when:stamp(ps.at)}):t('cs.stop.since',{when:stamp(ps.at)})):on&&st.since?t('cs.stop.since',{when:stamp(st.since)}):'';
+  const count=(k,n)=>n?el('p','sub',t('cs.stop.'+k+(n===1?'_1':'_n'),{n})):null;
+  const facts=ps?[count('sent',ps.sent),count('file',ps.files)].filter(Boolean):[];
+  if(ps&&stops){const out=el('a','',t('cs.stop.others'));out.href='#/settings?at=sessions';facts.push(el('p','sub',[t('cs.stop.not_you')+' ',out]))}
+  const desc=[t('cs.stop.lede'),when?' '+when:''],row=(end)=>settingsRow(t('cs.stop.h'),desc,end);
+  if(on?!signs:!stops){card.replaceChildren(row(state),...facts,note(t(on?'cs.stop.cfo_only':'cs.stop.may_not')),msg);return card}
+  if(on&&!eng.my_passkey){const make=el('a','btn primary',t('cs.stop.make_key'));make.href='#/settings?at=people';make.id='estop-key';card.replaceChildren(row(state),...facts,note(t('cs.stop.no_key')),el('div','acts',make),msg);return card}
   const ask=btn(t(on?'cs.stop.lift':'cs.stop.pull'),on?'':'danger solid','octagon-x');ask.id='estop-ask';
-  const yes=btn(t(on?'cs.stop.lift_yes':'cs.stop.pull_yes'),on?'primary':'danger solid','scan-face');yes.id='estop-yes';
+  const yes=btn(t(on?'cs.stop.lift_yes':'cs.stop.pull_yes'),on?'primary':'danger solid',on?'scan-face':'octagon-x');yes.id='estop-yes';
   const no=btn(t('cancel'),'','x');no.id='estop-no';
   const confirmBox=el('div','estop-confirm',[note(t(on?'cs.stop.lift_confirm':'cs.stop.pull_confirm'),'warn'),el('div','row2',[yes,no])]);confirmBox.hidden=true;
   const flip=(c)=>{confirmBox.hidden=!c;ask.hidden=c;if(c)yes.focus()};
   ask.onclick=()=>{msg.replaceChildren();flip(true)};no.onclick=()=>flip(false);
   yes.onclick=async()=>{yes.disabled=no.disabled=true;
-    try{const mine=eng.my_passkey;if(!mine)throw new Error(t('cs.sec.passkey_first'));
-      const p=(await engineCall('/v1/engine/emergency-stop',{method:'POST',body:{on:!on}})).proposal;
-      const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000,extensions:pqExt()}});
-      const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
-      if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
-      engineStale();const st2=await engineStatus();stopBar(st2);const next=await stopCard();if(next){next.append(note(t(on?'cs.stop.done_off':'cs.stop.done_on'),'ok'));card.replaceWith(next)}}
+    try{
+      if(on){const p=(await engineCall(ps?'/v1/engine/payment-stop':'/v1/engine/emergency-stop',{method:'POST',body:{on:false}})).proposal;
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,eng.my_passkey),userVerification:'required',timeout:120000,extensions:pqExt()}});
+        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
+        if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}}
+      else await engineCall('/v1/engine/payment-stop',{method:'POST',body:{on:true}});
+      engineStale();const now=await engineStatus();stopBar(now);const next=await stopCard(stopOn(now)?(on?null:'cs.stop.done_on'):'cs.stop.done_off');if(next)card.replaceWith(next)}
     catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{yes.disabled=no.disabled=false}};
-  card.replaceChildren(settingsRow(t('cs.stop.h'),desc,[state,ask]),confirmBox,msg);
+  card.replaceChildren(row([state,ask]),...facts,confirmBox,msg);
   return card}
 // The platform freeze (./platformFreeze.ts): one line on every page while it stands, from GET /v1/me's frozen { since },
 // asked again a minute later at the earliest and at once when a write was refused for it. The buttons that sign, pay or
@@ -1751,8 +1760,8 @@ function freezeShow(f){FRZ=f;clearTimeout(frzTimer);const b=$('#frzbar');if(b){b
   else{if(frzEye){frzEye.disconnect();frzEye=null}for(const x of document.querySelectorAll('[data-frz]')){x.disabled=false;delete x.dataset.frz;x.removeAttribute('title');x.removeAttribute('aria-describedby')}}}
 function frozenNow(){if(!FRZ)freezeShow({since:null});frzAt=0;freezeAsk()}
 async function freezeAsk(now){if(!S){frzAt=0;freezeShow(null);return}if(!now&&Date.now()-frzAt<60000)return;frzAt=Date.now();try{freezeShow((await api('/v1/me',{bg:true})).frozen||null)}catch(e){if(FRZ)freezeShow(FRZ)}}
-// The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
-function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on);stopSync(S?st:null)}
+// The banner on every page while either stop is on (GET /v1/engine's person_stop and emergency_stop), with the way to the card.
+function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&stopOn(st));stopSync(S?st:null)}
 // The pilot sandbox's page (./sandboxRoutes.ts): scenario packs, an invoice typed in (test IBANs only) or one's own PDF,
 // all into the same inbox, the month's count, and the reset (an owner, with the passkey). A sandbox company only.
 async function sandboxView(){
@@ -2001,7 +2010,10 @@ async function sessionsCard(){
       end.onclick=async()=>{end.disabled=true;try{await api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'});await draw();msg.replaceChildren(note(t('cs.ses.ended'),'ok'))}catch(e){end.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}};
       const ua=el('span','',(s.current?t('cs.ses.this')+' · ':'')+uaWords(s.user_agent)+' · '+s.ip+' · '+s.created_at.slice(0,16).replace('T',' '));ua.title=String(s.user_agent||'');
       list.push(settingsRow(ua,null,end,{cls:s.current?'set-cur':''}))}
-    card.replaceChildren(settingsRow(t('cs.ses.title'),t('cs.ses.lede'),null,{cls:'set-lead'}),...list,msg)}
+    // Every session but this one, ended one by one: what a person does when someone else acted as them.
+    const rest=r.items.filter((s)=>!s.current),all=rest.length?btn(t('cs.stop.others'),'','log-out'):null;
+    if(all){all.id='sessions-others';all.onclick=async()=>{all.disabled=true;try{for(const s of rest)await api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'});await draw();msg.replaceChildren(note(t('cs.ses.others_done'),'ok'))}catch(e){all.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}}}
+    card.replaceChildren(settingsRow(t('cs.ses.title'),t('cs.ses.lede'),all,{cls:'set-lead'}),...list,msg)}
   await draw();return card}
 
 // Close and offboard (cloud/src/offboardingView.ts): the steps POST /v1/offboarding asks for, an owner's passkey session only.

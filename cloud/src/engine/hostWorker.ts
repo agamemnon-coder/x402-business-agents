@@ -45,6 +45,7 @@ import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
+import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
@@ -258,6 +259,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
   const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
+  // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
+  const keptStops = await reapplyKeptStops({ db, sql, tenantId });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -295,6 +298,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     securityKeyFinish: async (a) => host.securityKeyFinish(a),
     proposeSecondKey: async (changes, by, byId) => host.proposeSecondKey(changes, by, byId),
     emergencyStop: async (stop, by, byId) => host.emergencyStop(stop, by, byId),
+    paymentStop: async (a) => host.paymentStop(a),
+    paymentStart: async (by, byId) => host.paymentStart(by, byId),
     approve: async (a) => kept(acts.approve(a)),
     securitySettings: async () => host.securitySettings(),
     moneySlo: async (d) => host.moneySlo(d),
@@ -404,7 +409,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
   // Every action, the resume and the reconciliation run after the sanctions list in force was checked (./sanctionsLoad.ts).
   const screened = withSanctionsList(restart, sanctions);
-  return { api: withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

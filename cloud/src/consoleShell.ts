@@ -158,12 +158,12 @@ const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.hr
 {const m=$('#helpmenu');if(m){m.prepend(outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
-// Settings (stopCard). Nothing stops or starts again before that signature; who may not ask reads the state.
+// Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it.
 async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){old.scrollIntoView({block:'center'});const f=old.querySelector('button');if(f)f.focus();return}
   const card=await stopCard();if(!card)return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
-  const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();d.onclose=()=>d.remove();d.onclick=(e)=>{if(e.target===d)d.close()};
+  const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();const away=()=>d.close();addEventListener('hashchange',away);d.onclose=()=>{removeEventListener('hashchange',away);d.remove()};d.onclick=(e)=>{if(e.target===d)d.close()};
   document.body.append(d);d.showModal()}
-function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=on&&st.emergency_stop.on;for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
+function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=stopOn(st);for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 // More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
 async function moreView(){title(sw('more_h'));const m=await me();shell();

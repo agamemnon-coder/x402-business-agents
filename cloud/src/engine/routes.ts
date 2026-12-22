@@ -146,6 +146,7 @@ const Batch = z.object({ invoice_ids: z.array(z.string().min(1).max(64)).min(1).
 const DepositIn = z.object({ amount: z.string().regex(/^\d{1,3}\.\d{2}$/, "an amount such as 25.00, at most 500.00") }).strict();
 /** The emergency stop: on (pull it) or off (lift it); either is a policy change the CFO approves with the passkey. */
 const EmergencyStop = z.object({ on: z.boolean() }).strict();
+const PaymentStop = z.object({ on: z.boolean() }).strict();
 
 /** A change in the Security settings area (src/policy/securitySettings.ts): existing policy keys and their new values. */
 const SecurityChangeBody = z.object({ changes: z.array(z.object({ key: z.string().min(1).max(60), to: z.string().max(200) }).strict()).min(1).max(30) }).strict();
@@ -194,7 +195,7 @@ const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
-  "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
+  "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
   "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
@@ -297,6 +298,19 @@ function callbackPerson(c: EngineCtx, write: boolean): string {
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person works a call-back, with their own passkey; a key, an agent or a model cannot");
   if (write && who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to work a call-back");
   if (!hasScope(who.scopes, "ap") && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner, the CFO or the AP clerk works the call-backs");
+  return who.user;
+}
+
+/**
+ * Who stops all payments at once (src/policy/personStop.ts): an owner, or whoever may sign, signed in with their own
+ * passkey; never a key, an agent or a model. No signature and no fresh passkey check: it only holds money back. The
+ * person's id.
+ */
+function stopPerson(c: EngineCtx): string {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person stops all payments or starts them again; a key, an agent or a model cannot");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop all payments");
+  if (who.role !== "owner" && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner or whoever may sign payments stops them");
   return who.user;
 }
 
@@ -828,6 +842,21 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, b.on ? "emergency_stop.requested" : "emergency_stop.lift_requested", { person: user, proposal: out.proposal.id });
       return json(200, { proposal: out.proposal });
     }) },
+    { method: "POST", path: "/v1/engine/payment-stop", summary: "Stop all payments, or start them again (a session only). { on: true }: an owner, or whoever may sign, stops every payment at once, with no signature and also before anyone has a signing key; stopping twice is one stop. Answers { stop, already, sent, files, waiting }: sent payments are not called back, nor is a file made for your own bank. { on: false }: only whoever may sign asks; answers { proposal }, a policy change that names exactly this stop and changes nothing until it is approved with the approval passkey (POST /v1/engine/proposals/{id}/approve). Starting again pays nothing by itself. Every owner is told who stopped.", need: "read", run: on(async (c, e) => {
+      const user = stopPerson(c);
+      const b = await kit.body(c, PaymentStop, 1_000);
+      if (b.on) {
+        const out = await e.paymentStop({ by: await displayName(c, user), by_id: user });
+        if (!out.already) await kit.tellOwners?.(c, "payments.stopped", { person: user, name: out.stop.by, stop: out.stop.id, since: out.stop.at, already_sent: String(out.sent) });
+        return json(200, out);
+      }
+      if (!hasScope(c.caller!.scopes, "approve")) return err(403, "whoever may sign payments starts them again, with their approval passkey");
+      if (await kit.frozen?.(c)) return kit.json(503, { error: "the platform is frozen by its operator: payments can be stopped, not started again, until the freeze is lifted", code: "platform_frozen" });
+      const st = await e.status();
+      if (st.person_stop && !st.passkeys.length) return kit.json(409, { error: "nobody of this company has an approval passkey yet: make one first, then start payments again with it", code: "no_approval_key" });
+      const out = await e.paymentStart(await displayName(c, user), user);
+      return out.ok ? json(200, { proposal: out.proposal }) : err(409, out.reason);
+    }) },
     { method: "POST", path: "/v1/engine/security-key/start", summary: "Start registering a security key for the signed-in person (a session only): the second key of high-risk payments (USB or NFC, such as a YubiKey), beside their approval passkey, which must exist. Answers the challenge, the user handle, the relying party and the credentials to exclude; the page asks with authenticatorAttachment cross-platform.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const name = await displayName(c, user);
@@ -855,7 +884,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (held) return held;
       const b = await kit.body(c, Approve, 64_000);
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
-      const stopBefore = p.kind === "policy_change" ? (await e.status()).emergency_stop?.on ?? null : null;
+      const before = p.kind === "policy_change" ? await e.status() : null;
+      const stopBefore = before?.emergency_stop?.on ?? null;
       // A visitor's test company (hands-on demo): the approval is stored and the payment held for the one pay route.
       const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(b.pq !== undefined ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
       // A key in its cooling-off (review finding 2): refused with its reason, in the security log (a 403) and told to the owners.
@@ -870,7 +900,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).
       if (out.confirmation && kit.confirmed) await kit.confirmed(c, out.confirmation, out.cooldown_until ?? null).catch(() => undefined);
       if (stopBefore !== null) {
-        const now = (await e.status()).emergency_stop ?? null;
+        const after = await e.status();
+        const now = after.emergency_stop ?? null;
+        // A person's stop this signature ended (src/policy/personStop.ts).
+        if (before?.person_stop && after.person_stop?.id !== before.person_stop.id) await kit.tellOwners?.(c, "payments.started", { person: c.caller!.user, proposal: c.params[0]!, stop: before.person_stop.id });
         if (now && now.on !== stopBefore) await kit.tellOwners?.(c, now.on ? "emergency_stop.on" : "emergency_stop.lifted", { person: c.caller!.user, proposal: c.params[0]!, since: now.since });
         // Any other policy the CFO signed is told to every owner, and counts as the pilot's step "policy set"
         // (../pilotProgress.ts); the emergency stop has its own notice above.

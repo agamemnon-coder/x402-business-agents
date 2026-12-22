@@ -99,6 +99,7 @@ import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../policy/approvals.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
+import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
 import type { PasskeyProof } from "../guard/undo.js";
 import { signedNote, type SignedNote } from "../policy/signedNote.js";
@@ -599,6 +600,8 @@ export class EngineHost {
     emergency_stop: StopState;
     /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
     alarm_pause?: AlarmPause;
+    /** A person's stop of all payments, while one stands (src/policy/personStop.ts), and what it does not reach. */
+    person_stop?: PersonStop & { sent: number; files: number; waiting: number };
     /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
     audit_checkpoints: CheckpointHealth;
     /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
@@ -630,6 +633,8 @@ export class EngineHost {
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
       emergency_stop: stopState(db),
+      // A person's stop (src/policy/personStop.ts), only while it stands: nothing is paid until an approval passkey lifts it.
+      ...((s) => (s ? { person_stop: { ...s, ...stopReach(db) } } : {}))(standingPersonStop(db)),
       // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
       ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
       audit_checkpoints: checkpointHealth(db, now),
@@ -1029,6 +1034,31 @@ export class EngineHost {
       if (stopState(db).on === on) return { ok: false as const, reason: on ? "the emergency stop is already on" : "the emergency stop is not on" };
       try {
         const p = proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: on ? "on" : "off" }], reason: on ? "The CFO pulls the emergency stop: nothing is paid until it is lifted" : "The CFO lifts the emergency stop", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
+        return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * "Stop all payments" by a signed-in person (src/policy/personStop.ts), at once and with no signature: it does not wait
+   * for the action under way, whose next ask at the rail then refuses. Stopping while a stop stands is that same stop.
+   */
+  async paymentStop(a: { by: string; by_id: string }): Promise<{ stop: PersonStop; already: boolean; sent: number; files: number; waiting: number }> {
+    const { db } = this.deps;
+    const out = setPersonStop(db, { id: `ps-${randomBytes(16).toString("hex")}`, by: a.by, by_id: a.by_id }, this.now());
+    return { ...out, ...stopReach(db) };
+  }
+
+  /**
+   * Payments started again after a person's stop: a policy change naming exactly that stop, which changes nothing until
+   * it is approved with an approval passkey (approve). `by` as for proposeSecondKey.
+   */
+  paymentStart(by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      if (!standingPersonStop(db)) return { ok: false as const, reason: "no person stopped the payments" };
+      try {
+        const p = proposePolicyChange(db, { changes: [{ key: PERSON_STOP_KEY, to: "off" }], reason: "Payments are started again after a person stopped them", ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });

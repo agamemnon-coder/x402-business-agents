@@ -111,7 +111,7 @@ function bValue(path: string, param: string): string | null {
 }
 
 /** The routes the walk calls last: each ends or narrows the caller's own session or company. */
-const LAST = new Set(["POST /v1/auth/logout", "POST /v1/close", "POST /v1/offboarding", "POST /v1/engine/emergency-stop"]);
+const LAST = new Set(["POST /v1/auth/logout", "POST /v1/close", "POST /v1/offboarding", "POST /v1/engine/emergency-stop", "POST /v1/engine/payment-stop"]);
 const walked = () => ROUTES.filter((r) => r.need !== "platform");
 
 beforeAll(async () => {

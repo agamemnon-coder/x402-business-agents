@@ -84,7 +84,7 @@ function securityTopOf(m,o){
   const E=o.engine,A=o.area,T=o.alerts,L=o.health&&o.health.sanctions,H=o.home,G=o.guard,P=o.posture;
   const may=!!m.approves||(m.scopes||[]).includes('approve'),owner=(m.scopes||[]).includes('admin');
   const set=(k)=>{for(const g of (A&&A.groups)||[])for(const s of g.settings)if(s.key===k)return s.value;return null};
-  const open=[],sign=[],watch=[];const stopped=!!(E&&E.emergency_stop&&E.emergency_stop.on);
+  const open=[],sign=[],watch=[];const stopped=!!(E&&((E.emergency_stop&&E.emergency_stop.on)||E.person_stop));
   if(stopped)open.push({k:'p_stop',act:'stop'});
   // The engine paused every payment after a critical alarm (src/policy/alarmPause.ts): never "everything is on" meanwhile.
   if(E&&E.alarm_pause)open.push({k:'p_pause',p:st1('p_pause_p',{until:stamp(E.alarm_pause.until)}),at:'sc-guard'});

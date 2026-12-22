@@ -204,6 +204,10 @@ const EVENTS: Record<string, Pick> = {
   // A CFO policy change applied (src/executors/policyChange.ts): which setting, from what to what. The emergency stop
   // (key freeze, src/policy/emergencyStop.ts) pulled and lifted shows here.
   "policy.changed": copy("key", "from", "to"),
+  // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
+  "person_stop.set": copy("by"),
+  "person_stop.kept": NONE,
+  "person_stop.lifted": copy("proposal_id"),
   "hub.gate_refused": NONE,
   // The payment on the rails (src/executors, src/payouts, the treasury's seed).
   "treasury.seeded": copy("amount", "currency"),

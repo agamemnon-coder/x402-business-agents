@@ -33,6 +33,7 @@ import { halted } from "../../../src/policy/rules.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
+import { reapplyKeptStops, stopMirroring, type StopsKnown } from "./stopsKept.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
@@ -93,7 +94,7 @@ function memoryDocs(): DocStore {
 }
 
 /** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; trial: boolean }
+interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; stops: StopsKnown; trial: boolean }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -135,9 +136,10 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
   // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
+  const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, ...(env.now ? { now: env.now } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, trial: "maxDocuments" in pilotFive };
+  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, stops: keptStops.known, trial: "maxDocuments" in pilotFive };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -195,6 +197,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       securityKeyFinish: async (a) => (await host()).securityKeyFinish(a),
       proposeSecondKey: async (changes, by, byId) => (await host()).proposeSecondKey(changes, by, byId),
       emergencyStop: async (stop, by, byId) => (await host()).emergencyStop(stop, by, byId),
+      paymentStop: async (a) => (await host()).paymentStop(a),
+      paymentStart: async (by, byId) => (await host()).paymentStart(by, byId),
       approve: async (a) => (await acts()).approve(a),
       securitySettings: async () => (await host()).securitySettings(),
       moneySlo: async (d) => (await host()).moneySlo(d),
@@ -305,7 +309,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       },
     };
     // After each action, any revocation it made is mirrored to D1 before it answers (../keylog/revocations.ts).
-    const mirrored = revocationMirroring(api, { db: () => ready.get(tenantId)?.db ?? null, sql: env.sql, tenantId, known: () => ready.get(tenantId)?.revocations ?? null });
+    const mirrored = revocationMirroring(stopMirroring(api, { sql: env.sql, tenantId, at: () => ready.get(tenantId) ?? null }), { db: () => ready.get(tenantId)?.db ?? null, sql: env.sql, tenantId, known: () => ready.get(tenantId)?.revocations ?? null });
     if (!env.keyLog) return mirrored;
     // After each action, the company's key log flushed (../keylog/setup.ts), as the Durable Object does.
     return keyLogging(mirrored, { on: true, flush: async () => {

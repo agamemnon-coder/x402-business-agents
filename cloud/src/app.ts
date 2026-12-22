@@ -743,6 +743,8 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
 const STOP_UNREAD = "the company's emergency stop could not be read, so no card action that can spend runs now; try again";
 const STOP_ON = "the CFO's emergency stop is on: no card is issued, unfrozen, raised or tested until the CFO lifts it with the passkey";
+/** A person's stop (src/policy/personStop.ts), without their name: an agent passport's check answers outside the company. */
+const PERSON_ON = "a person of the company stopped every payment: nothing is spent, and no card is issued, unfrozen, raised or tested, until payments are started again with an approval passkey";
 
 /**
  * The company's emergency stop (src/policy/emergencyStop.ts) asked before a card action that could spend, as the
@@ -765,8 +767,8 @@ async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
   if (c.env.engine) {
     const st = await c.env.engine(tenantId).status().catch(() => null);
     if (!st) return STOP_UNREAD;
-    // The CFO's stop first, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
-    return st.emergency_stop?.on ? STOP_ON : st.alarm_pause ? PAUSE_ON : null;
+    // The CFO's stop first, then a person's stop, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
+    return st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
   }
   let row: { payload_json: string } | null;
   try {

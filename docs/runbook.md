@@ -55,6 +55,7 @@ counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/heal
 | Code | Means | First action | Clears when |
 |---|---|---|---|
 | `emergency_stop` | The CFO pulled the stop | Find out why (the dashboard's red band says who, when, why) | The CFO lifts it: a proposal and Face ID |
+| `person_stop` | A person of the company stopped all payments | Ask who and why (Settings shows the name and time); if nobody did, end their other sessions | A policy change of `person_stop` to `off`, and Face ID |
 | `velocity_stop` | An agent paid too often or too much; it is stopped and its card frozen | Read the agent's recent payments on the dashboard; revoke it if it misbehaves (below) | The CFO lifts the stop: a proposal and Face ID |
 | `reconciliation_difference` | The hourly reconciliation found a payment the ledger does not explain, or the reverse | Open the reconciliation's lines; check the payment at Airwallex or on the chain explorer; treat an unexplained outgoing payment as a compromise (below) | The next reconciliation is clean |
 | `reconciliation_stale` | No reconciliation for three hours | Check the runner is running and the keys still work (`npm run health`) | A reconciliation runs |
