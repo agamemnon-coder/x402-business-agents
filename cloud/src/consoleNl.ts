@@ -262,6 +262,7 @@ const OWN_BANK_NL: Readonly<Record<string, string>> = {
   "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A": "dit is geen BIC: 8 of 11 letters en cijfers, zoals ABNANL2A",
   "your company's own bank account is not set yet: an owner sets it under Settings, then this bill can be paid from it": "de eigen bankrekening van je bedrijf is nog niet ingesteld: een eigenaar doet dat bij Instellingen, daarna kan deze factuur ervan betaald worden",
   "this bill was agreed by negotiation, and a payment from your own bank can't carry that agreement in what you sign: pay it on Purser's usual route": "over deze factuur is onderhandeld, en een betaling via je eigen bank kan die afspraak niet meenemen in wat je tekent: betaal hem op Pursers gewone route",
+  "this payment's exact terms hold your company's full bank account number: someone who approves payments, or an owner, reads them": "de exacte voorwaarden van deze betaling bevatten het volledige rekeningnummer van je bedrijf: wie betalingen goedkeurt, of een eigenaar, leest ze",
   "the invoice asks to pay your company's own account: a person checks it first": "de factuur vraagt om betaling op je eigen rekening: een mens controleert dat eerst",
 };
 

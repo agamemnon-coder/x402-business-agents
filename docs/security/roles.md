@@ -46,7 +46,7 @@ company has no CFO"). Adding a CFO who signs in takes `approve` from the owners 
 
 The signing views are read routes (`GET /v1/engine/proposals/{id}` and, on /try, `GET /v1/engine/proposals/{id}/terms`):
 anyone who reads may see what is to be signed; only `approve` signs it. One exception (22 Dec): the exact terms and the
-dossier of a payment from the company's own bank hold its full IBAN, so those two answer only `approve`; every other
+dossier of a payment from the company's own bank hold its full IBAN, so those two answer only who may approve and an owner (`admin`); every other
 answer about it carries the last four digits.
 
 ## The matrix
