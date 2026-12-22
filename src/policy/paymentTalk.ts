@@ -159,8 +159,10 @@ const BENIGN: readonly RegExp[] = [
   // How to pay: by bank transfer, to the account below or on file, bank charges, the reference to quote.
   /\b(?:payment\s+)?(?:by|per|via|par|por|mediante|tramite|med)\s+(?:bank\s*)?(?:transfer|uberweisung|overschrijving|virement|transferencia|bonifico|overforing|bankoverforing|giro|sepa(?!\W{0,3}(?:direct|lastschrift|incasso)))\b/gu,
   // Not "by direct debit" (22 Dec 2026): then the supplier collects it and a transfer pays it twice (./directDebit.ts holds
-  // it). Only as a choice or a condition is it a harmless line about how one may pay.
-  /\b(?:if|when|can|may|could|also|or|set\s+up|like\s+to)\b[^.;]{0,60}\bdirect debit\b|\b(?:by|per|via)\s+direct debit\s+is\s+(?:also\s+)?(?:possible|available|accepted)\b/gu,
+  // it). Only as a choice, a condition or a denial is it a harmless line about how one may pay, and only in these settled
+  // phrases, word after word: a gap between their words would take out whatever stands in it ("we can confirm our
+  // receivables are assigned to a factor, direct debit"; the review of 22 Dec).
+  /\b(?:(?:if|when)\s+you|(?:you\s+)?(?:can|may|could)(?:\s+also)?|(?:would\s+)?you\s+(?:like|prefer|wish|want)\s+to)\s+pay\s+by\s+direct debit\b|\bset\s+up\s+(?:a\s+)?direct debit\b|\bnot\s+(?:be\s+)?(?:collected|paid|taken|debited)\s+by\s+direct debit\b|\b(?:by|per|via)\s+direct debit\s+is\s+(?:also\s+)?(?:possible|available|accepted)\b/gu,
   /\b(?:to|into|on|auf|naar|sur|a|en|sul|till|til)\s+(?:the|our|das|unser(?:e|en)?|het|onze|le|notre|la|nuestra|il|nostro|vart|vores)?\s*(?:usual|same|existing)?\s*(?:bank\s+)?(?:account|iban|konto|rekening|compte|cuenta|conto|bankkonto)\s*(?:(?:you have\s+)?on file|below|above|shown|stated|printed|given|angegebene|unten|hieronder|ci-dessous|indicada|indicato|nedan|nedenfor)\b/gu,
   /\b(?:account|iban|konto|rekening|compte|cuenta|conto)\s+(?:you have\s+)?(?:on file|below|above|shown below|stated below)\b/gu,
   /\bbank\s+(?:charges?|fees?|costs?|holiday|holidays)\b|\b(?:charges?|fees?)\s+(?:of|from)\s+(?:your|the)\s+bank\b|\bbankgebuhren\b|\bbankkosten\b|\bfrais bancaires\b|\bgastos bancarios\b|\bspese bancarie\b|\bbankavgift\w*/gu,
