@@ -61,7 +61,7 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Customer sign-in | Passkeys (no passwords); optional Google, Microsoft, Apple sign-in | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
+| Customer sign-in | Passkeys (no passwords); optional sign-in with Google, Microsoft, GitHub or Apple, to read only | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
 | MFA for payment approval | A passkey signature over the hash of the exact terms (possession, unlocked by biometrics or PIN on the device) | [psd2-sca.md](psd2-sca.md), [phone-approval.md](../phone-approval.md) |
 | Role-based access | Owner, CFO, accountant, viewer; scoped API keys; step-up for sensitive changes | [roles.md](../security/roles.md) |
 | Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins | [cloud.md](../cloud.md) |
