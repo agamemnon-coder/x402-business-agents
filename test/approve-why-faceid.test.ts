@@ -61,14 +61,18 @@ describe("why Face ID", () => {
     expect(words(now, p, eng(1)), "it says how long it waits").toBe("cs.eng.timing_waits 10");
     expect(words(now, p, eng(0)), "the page's own line says what it waits for").toBe("cs.eng.timing_changed");
     expect(words(p, now, eng(1))).toBe("cs.eng.timing_changed");
-    // The read failed: nothing was sent, so it says that nothing is signed and is no lost answer (./approvalAnswer.ts answerLost).
+    // The read failed: nothing was sent, so it says that this press signed nothing and is no lost answer (./approvalAnswer.ts answerLost).
     for (const e of [new TypeError("Failed to fetch"), Object.assign(new Error("x"), { status: 502 })]) {
       const said = await changed(p, async () => { throw e; }).catch((x: unknown) => x as Error & { status?: number });
       expect(said).toMatchObject({ name: "Error", message: "cs.eng.not_checked" }); expect(said).not.toHaveProperty("status");
     }
     await expect(changed(p, async () => undefined)).rejects.toThrow("cs.eng.not_checked");
     await expect(changed(p, async () => { throw new Expired("over"); })).rejects.toBeInstanceOf(Expired);
-    for (const lang of ["en", "nl"] as const) expect(MESSAGES[lang]["cs.eng.not_checked"]).toMatch(/^(Nothing is signed|Er is niets getekend)\./);
+    // About this press only: an earlier one, a first key or a first person may have signed (test/cloud-second-key.test.ts).
+    for (const k of ["cs.eng.not_checked", "cs.eng.changed_open", "cs.eng.timing_waits", "cs.eng.timing_changed"] as const) {
+      expect(MESSAGES.en[k], k).toMatch(/^This press signed nothing\. .*(try again|do anything else|if you agree|to sign)\.$/); expect(MESSAGES.en[k], k).not.toMatch(/nothing is signed/i);
+      expect(MESSAGES.nl[k], k).toMatch(/^Met deze druk is niets getekend\. .*(probeer het opnieuw|voordat je verdergaat|als je akkoord bent|om te tekenen)\.$/); expect(MESSAGES.nl[k], k).not.toMatch(/er is (nog )?niets getekend/i);
+    }
     for (const html of [consolePage("n", { ...cfg, mailDomain: "", engine: true }), approveViewPage("n", cfg)]) {
       const read = html.search(/await timingChanged\(p,/), prompt = html.search(/(?<!function )approvalCredential\((?:p|signed),allow/);
       expect(read).toBeGreaterThan(0); expect(prompt).toBeGreaterThan(read);

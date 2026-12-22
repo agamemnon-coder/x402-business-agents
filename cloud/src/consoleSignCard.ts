@@ -8,8 +8,9 @@
  * Read again right before the passkey prompt, on the payment card and on the approval screen (./approveView.ts). What is
  * signed can be cancelled, signed by somebody else or, for a practice payment, go out at another time (practice_now)
  * while the page stands open. timingChanged answers the proposal as it is now when one of those changed, so the page draws
- * it, says it (changedWords) and asks for a new press; null when nothing did. A read that fails opens no prompt, and says
- * that nothing was signed: nothing was sent yet, so it is never "this may have gone through".
+ * it, says it (changedWords) and asks for a new press; null when nothing did. A read that fails opens no prompt. The
+ * words are about this press alone ("This press signed nothing"), never that nothing is signed: an earlier press, a first
+ * key or a first person's signature may be stored already, also when its answer never arrived.
  */
 export const TIMING_JS = String.raw`const movedOn=(p,q)=>q.status!=='PENDING_APPROVAL'||q.terms_sha256!==p.terms_sha256;
 const timingChanged=async(p,read)=>{let q;try{q=await read();if(!q)throw new Error('no proposal')}catch(e){if(e instanceof Expired)throw e;throw new Error(t('cs.eng.not_checked'))}
