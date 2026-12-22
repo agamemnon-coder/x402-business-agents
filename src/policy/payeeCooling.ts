@@ -38,6 +38,7 @@ import { counterpartyAllowed, paused } from "./rules.js";
 import { stopped } from "./velocity.js";
 import { haltWords } from "./emergencyStop.js";
 import { canaryOfTerms } from "./canary.js";
+import { guardHoldRefusal } from "./guardHold.js";
 
 export { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY };
 /** What a cooling account may still be paid when the policy names no amount: nothing but the micro-verification. */
@@ -263,7 +264,7 @@ function codeMatches(db: DB, r: CoolingRow, code: string): boolean {
 /**
  * Why no micro-verification may be sent now (4 Dec review, L2), or null: the holds the executors check before a create
  * at the bank (src/executors/invoicePayment.ts holdReason): the emergency stop, the treasury agent stopped or paused,
- * the payee blocked by the CFO policy, and a canary account behind the payee.
+ * the payee blocked by the CFO policy, a canary account behind the payee, and the payee frozen by Sentinel Guard.
  */
 function microHoldReason(db: DB, r: CoolingRow): string | null {
   const halted = haltWords(db);
@@ -273,7 +274,8 @@ function microHoldReason(db: DB, r: CoolingRow): string | null {
   if (!counterpartyAllowed(db, r.vendor)) return `${r.vendor} is blocked by the CFO policy; nothing is paid`;
   const canary = canaryOfTerms(db, { beneficiary_id: r.beneficiary_id });
   if (canary) return `the account behind ${r.vendor}'s payee is a canary account (${canary.id}); nothing is paid, a person looks first`;
-  return null;
+  // Sentinel Guard froze the payee, by its name or an account of it: not even the cent.
+  return guardHoldRefusal(db, r.cooling_id, { vendor: r.vendor, beneficiary_id: r.beneficiary_id });
 }
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** A request id in Airwallex's UUID shape, from the company's key and this cooling-off: one micro payment per account, ever. */
@@ -292,11 +294,13 @@ export async function sendMicroVerification(db: DB, rail: Pick<AirwallexRail, "c
   const r = coolingById(db, coolingId);
   if (r.micro_status === "CONFIRMED" || r.micro_status === "LOCKED" || r.micro_status === "SENT") throw new Error(`${coolingId}'s micro-verification is ${r.micro_status.toLowerCase()}; nothing is sent again`);
   // The holds every payment executor checks before the bank (L2): nothing is written and the rail is not called.
-  const held = microHoldReason(db, r);
-  if (held) {
+  const refuseIfHeld = () => {
+    const held = microHoldReason(db, r);
+    if (!held) return;
     db.transaction(() => { audit(db, "system", "payee.micro_held", coolingId, { vendor: r.vendor, beneficiary_id: r.beneficiary_id, reason: held.slice(0, 300) }, now); }).immediate();
     throw new Error(`${coolingId}'s micro-verification is not sent: ${held}`);
-  }
+  };
+  refuseIfHeld();
   const requestId = r.micro_request_id ?? microRequestId(db, r);
   const code = microCode(db, r);
   const reference = `PURSER VERIFY ${code}`;
@@ -310,6 +314,8 @@ export async function sendMicroVerification(db: DB, rail: Pick<AirwallexRail, "c
   const isThis = (t: { beneficiaryId?: string | null; amountCents: number; status: string }) => t.beneficiaryId === r.beneficiary_id && t.amountCents === MICRO_AMOUNT_CENTS && !["FAILED", "CANCELLED", "APPROVAL_REJECTED"].includes(t.status);
   const found = await rail.findTransferByRequestIdStrict(requestId);
   if (found && !isThis(found)) throw new Error(`a transfer with ${coolingId}'s request id is not this micro-verification; a person compares the ledger with Airwallex`);
+  // Asked again after the look-up, right before the create; the row stays SUBMITTING, for the next call to look up first.
+  if (!found) refuseIfHeld();
   const t = found ?? await rail.createTransfer({
     requestId, beneficiaryId: r.beneficiary_id, amountCents: MICRO_AMOUNT_CENTS, currency: "EUR", sourceCurrency: "EUR", reference,
     reason: "account verification", approvalSha256: sha256(JSON.stringify({ kind: "payee_micro_verify", cooling_id: coolingId, beneficiary_id: r.beneficiary_id, amount_cents: MICRO_AMOUNT_CENTS })),

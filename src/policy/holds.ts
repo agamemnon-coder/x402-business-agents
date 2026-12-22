@@ -24,6 +24,7 @@ import { policyVersion } from "./versions.js";
 import { authorize, type Payee } from "./principals.js";
 import { replaceHoldRefusal } from "./replaceHold.js";
 import { refuseOutsideCardHours } from "./cardHoursGate.js";
+import { frozenPayee } from "./guardHold.js";
 import { sanctionsSpendRefusal } from "../compliance/sanctions/gate.js";
 
 export type HoldRail = "metal" | "card";
@@ -92,6 +93,9 @@ export function reserveSpend(db: DB, r: SpendRequest): string | null {
     // The agent's identity first (B5): revoked, expired, or not allowed this rail, currency or kind of payee.
     const denied = authorize(db, agent, { rail: r.rail, currency: r.rail === "metal" ? "USDZ" : "EUR", payee: r.payee }, now);
     if (denied) return denied;
+    // A payee Sentinel Guard froze (./guardHold.ts): an agent's own card or testnet payment to it is refused too.
+    const frozen = frozenPayee(db, { payee: r.payeeName, to: r.payeeAddress });
+    if (frozen) return `payee_frozen: Sentinel Guard froze this payee (${frozen}); nothing is paid until a person lifts it with the passkey`;
     // Sanctions screening of the named payee (21 Dec 2026): on every rail, before anything is reserved.
     const sanctioned = sanctionsSpendRefusal(db, { agent, ref: r.ref, payeeName: r.payeeName, payeeAddress: r.payeeAddress, cents: r.cents }, now);
     if (sanctioned) return sanctioned;

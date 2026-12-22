@@ -17,6 +17,7 @@ import { ICC_NOT_USED, executeIccPurchase, iccPurchases, requestIccPurchase, typ
 import { fromCents } from "../src/lib/money.js";
 import { termsHash } from "../src/lib/terms.js";
 import { resuming } from "../src/policy/approvals.js";
+import { payeeKey, setPayeeFreeze } from "../src/policy/guardHold.js";
 import { makeIccTestKeys, type IccTestKeys } from "./support/iccKeys.js";
 import { IccStandIn } from "./support/iccStandIn.js";
 import { privateFindings } from "./support/privacyScan.js";
@@ -91,6 +92,16 @@ function changeRecord(db: DB, id: string, change: (r: { mandates: { preferredMer
   db.prepare("UPDATE icc_purchases SET instruction_json = ?, instruction_sha256 = ? WHERE action_id = ?").run(json, rehash ? sha256(json) : r.instruction_sha256, id);
 }
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
+
+describe("a merchant Sentinel Guard froze (22 Dec)", () => {
+  it("a signed purchase from it does not begin: no instruction is sent", async () => {
+    const w = world(), id = await approved(w);
+    expect(setPayeeFreeze(w.db, { payee: payeeKey(SHOP.name)!, on: true, by: "purser-guard" }, T0)).toBe(true);
+    await expect(run(w, id)).rejects.toThrow(/payee frozen by Sentinel Guard/);
+    expect(w.standIn.seen).toEqual([]);
+    expect(proposal(w.db, id).status).toBe("APPROVED");
+  });
+});
 
 describe("the happy path", () => {
   it("from the CFO's approved terms: the instruction, the check, the credential; stopped before checkout, nothing paid", async () => {

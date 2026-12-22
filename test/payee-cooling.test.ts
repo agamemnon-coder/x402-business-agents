@@ -16,6 +16,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
 import { loosens } from "../src/policy/loosens.js";
+import { payeeKey, setPayeeFreeze } from "../src/policy/guardHold.js";
 import { accountChangeView, confirmMicroVerification, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_AMOUNT_CENTS, MICRO_VERIFY_KEY, sendMicroVerification } from "../src/policy/payeeCooling.js";
 import { executePayeeChange, checkThenProposePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { refreshSecureTime } from "../src/time/secureClock.js";
@@ -172,6 +173,25 @@ describe("micro-verification", () => {
     await sendMicroVerification(db, awx, cid, "human", at(1));
     expect(awx.statementOf(ben)).toHaveLength(1);
     await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow("is sent; nothing is sent again");
+  });
+
+  it("a payee Sentinel Guard froze gets not even the cent: refused before it, and when the freeze lands during the look-up (22 Dec)", async () => {
+    const frozen = (db: DB, on = true) => setPayeeFreeze(db, { payee: payeeKey(VENDOR)!, on, by: "purser-guard" }, at(1));
+    const db = openDb(":memory:");
+    const { awx, ben } = await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
+    const cid = coolingId(db), micro = () => (db.prepare("SELECT micro_status FROM payee_cooling").get() as { micro_status: string }).micro_status;
+    frozen(db);
+    await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow(/payee frozen by Sentinel Guard/);
+    expect(micro()).toBe("NONE");
+    frozen(db, false);
+    const find = awx.findTransferByRequestIdStrict.bind(awx);
+    awx.findTransferByRequestIdStrict = async (id) => { frozen(db); return find(id); };
+    await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow(/payee frozen by Sentinel Guard/);
+    expect([awx.statementOf(ben).length, micro()]).toEqual([0, "SUBMITTING"]);
+    awx.findTransferByRequestIdStrict = find;
+    frozen(db, false);
+    await sendMicroVerification(db, awx, cid, "human", at(1));
+    expect([awx.statementOf(ben).length, micro()]).toEqual([1, "SENT"]);
   });
 
   it("the code is stored as an HMAC under a derived key, never a plain SHA-256 a database reader could reverse (L2)", async () => {

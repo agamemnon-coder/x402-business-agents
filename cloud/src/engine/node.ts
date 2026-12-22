@@ -34,6 +34,7 @@ import { halted } from "../../../src/policy/rules.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
+import { reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring, type StopsKnown } from "./stopsKept.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
@@ -142,6 +143,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, ...(env.now ? { now: env.now } : {}) });
+  await reapplyKeptFreezes({ db, sql: env.sql, tenantId, ...(env.now ? { now: env.now } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
   return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, stops: keptStops.known, trial: "maxDocuments" in pilotFive };
@@ -214,6 +216,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       confirmation: async (a) => (await host()).confirmation(a),
       releaseHold: async (a) => (await host()).releaseHold(a),
       guardHold: async (a) => (await host()).guardHold(a),
+      guardFreeze: async (a) => (await host()).guardFreeze(a),
+      guardFrozen: async () => (await host()).guardFrozen(),
       alarmPause: async (a) => (await host()).alarmPause(a),
       sync: async () => (await host()).sync(),
       events: async (after, limit) => (await host()).events(after, limit),

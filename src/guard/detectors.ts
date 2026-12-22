@@ -117,31 +117,40 @@ const paymentRefusals: Detector = (tenant, all) => {
   return out;
 };
 
+/** The payee an event names: its key, or for a name without one (no Latin letter: ./types.ts unnamedPayee) its fingerprint. */
+const who = (e: GuardEvent): string | null => e.payee ?? (e.payee_unnamed ? `?${e.payee_unnamed}` : null);
+const nameless = (payee: string) => payee.startsWith("?");
+/** The payee in code's words. One without a key is not frozen (nothing could match it later), so the owner is told. */
+const inWords = (payee: string) => (nameless(payee) ? "(a name without a Latin letter: the guard could not freeze it, so check it and stop its payments yourself)" : payee);
+const subjectOf = (payee: string): GuardFinding["subject"] => (nameless(payee) ? {} : { payee });
+/** Marks a finding that would freeze a payee and cannot. */
+const orUnfrozen = (f: GuardFinding, payees: readonly string[]): GuardFinding => (payees.some(nameless) && atLeast(f.severity, "high") ? { ...f, unfrozen: true } : f);
+
 /** Payments (proposals) to a payee within FOLLOW_MS after the event that made it new or changed it. */
 const paymentsAfter = (all: readonly GuardEvent[], payee: string, since: string) =>
-  all.filter((e) => has(SIGNALS.payment, e.kind) && e.payee === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
+  all.filter((e) => has(SIGNALS.payment, e.kind) && who(e) === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
 
 const newPayee: Detector = (tenant, all) => {
   const out: GuardFinding[] = [];
-  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.newPayee, e.kind)), (e) => e.payee)) {
+  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.newPayee, e.kind)), who)) {
     const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
     const pays = paymentsAfter(all, payee, first);
-    const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && e.payee === payee);
+    const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && who(e) === payee);
     const s: GuardSeverity = pays.length && changed ? "critical" : pays.length ? "high" : "low";
-    out.push(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { payee, proposals: uniq(pays.map((p) => p.proposal)) },
-      `payee ${payee} added${pays.length ? `, ${pays.length} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`));
+    out.push(orUnfrozen(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
+      `payee ${inWords(payee)} added${pays.length ? `, ${pays.length} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`), [payee]));
   }
   return out;
 };
 
 const bankDetailsChange: Detector = (tenant, all) => {
   const out: GuardFinding[] = [];
-  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.bankChange, e.kind)), (e) => e.payee)) {
+  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.bankChange, e.kind)), who)) {
     const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
     const pays = paymentsAfter(all, payee, first);
     const s: GuardSeverity = pays.length ? (xs.length > 1 ? "critical" : "high") : "medium";
-    out.push(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { payee, proposals: uniq(pays.map((p) => p.proposal)) },
-      `bank details of payee ${payee} changed ${xs.length} time(s)${pays.length ? `, then ${pays.length} payment(s) to it within a day` : ""}`));
+    out.push(orUnfrozen(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
+      `bank details of payee ${inWords(payee)} changed ${xs.length} time(s)${pays.length ? `, then ${pays.length} payment(s) to it within a day` : ""}`), [payee]));
   }
   return out;
 };
@@ -201,13 +210,13 @@ const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev:
   const out: GuardFinding[] = [];
   for (const c of all.filter((e) => has(kinds, e.kind))) {
     const after = (e: GuardEvent) => e.at >= c.at && Date.parse(e.at) - Date.parse(c.at) <= FOLLOW_MS;
-    const changes = all.filter((e) => has(payeeKinds, e.kind) && e.payee && after(e));
-    const payees = uniq(changes.map((e) => e.payee));
+    const changes = all.filter((e) => has(payeeKinds, e.kind) && who(e) && after(e));
+    const payees = uniq(changes.map(who));
     const pays = payees.flatMap((p) => paymentsAfter(all, p, c.at));
     const s = pays.length ? sev.withPay : changes.length ? sev.withChange : sev.alone;
-    const subject: GuardFinding["subject"] = payees.length ? { payee: payees[0]!, ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
-    out.push(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
-      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).join(", ")})` : ""}${pays.length ? ` and ${pays.length} payment(s) to it` : ""} within a day: ${words}`));
+    const subject: GuardFinding["subject"] = payees.length ? { ...subjectOf(payees.find((p) => !nameless(p)) ?? payees[0]!), ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
+    out.push(orUnfrozen(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
+      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${pays.length} payment(s) to it` : ""} within a day: ${words}`), payees));
   }
   return out;
 };

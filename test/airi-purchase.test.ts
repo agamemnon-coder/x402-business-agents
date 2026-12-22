@@ -10,6 +10,7 @@ import { AIRI_PURCHASE_KIND, READ_BACK_TRIES, TMP_PREFIX, decideAiriPurchase, ex
 import { STAND_IN_LABEL, StandInAiriClient, StandInCheckout, type StandInScript } from "../src/airi/standIn.js";
 import { resuming } from "../src/policy/approvals.js";
 import { startStep } from "../src/policy/saga.js";
+import { setPayeeFreeze } from "../src/policy/guardHold.js";
 import { approveSigned } from "./support/signedApproval.js";
 
 const T0 = new Date("2026-11-07T10:00:00Z");
@@ -156,6 +157,39 @@ describe("refused by Purser: the real code, and Airi is never called", () => {
     expect(d.checkout.seen).toEqual([]);
     expect(events(db)).toEqual(["airi.purchase_requested", "airi.purchase_refused"]);
     expect(auditText(db)).toContain(code);
+  });
+});
+
+describe("a merchant Sentinel Guard froze gets nothing (22 Dec)", () => {
+  const SHOP = "northwind-test-shop", REGISTERED = "northwind-outdoor-test-shop-airwallex-sandbox";
+  const frozen = (db: DB, payee = SHOP) => expect(setPayeeFreeze(db, { payee, on: true, by: "purser-guard" }, T0)).toBe(true);
+
+  it.each([["within the limit", req()], ["above it", big()]])("%s: refused before anything is asked outside, under the name the agent gives and the one on Purser's list", async (_n, r) => {
+    for (const payee of [SHOP, REGISTERED]) {
+      const db = fresh(), d = deps();
+      frozen(db, payee);
+      expect(await requestAiriPurchase(db, d, r, T0)).toMatchObject({ status: "refused", by: "purser", code: "PURSER_PAYEE_FROZEN" });
+      expect([d.airi.calls, d.checkout.seen]).toEqual([[], []]);
+      expect(db.prepare("SELECT (SELECT COUNT(*) FROM airi_purchases) + (SELECT COUNT(*) FROM proposals) AS n").get()).toEqual({ n: 0 });
+    }
+  });
+
+  it("frozen after the CFO signed: the signed purchase does not begin", async () => {
+    const db = fresh(), d = deps(), out = await requestAiriPurchase(db, d, big(), T0);
+    if (out.status !== "pending_approval") throw new Error(out.status);
+    approve(db, out.proposalId);
+    frozen(db);
+    await expect(executeAiriPurchase(db, d, out.proposalId, T0)).rejects.toThrow(/payee frozen by Sentinel Guard/);
+    expect([d.airi.calls, d.checkout.seen]).toEqual([[], []]);
+    expect(proposal(db, out.proposalId).status).toBe("APPROVED");
+  });
+
+  it("frozen while the owner taps: the card is never sent, the mandate is cancelled", async () => {
+    const db = fresh(), d = deps();
+    d.showPasskeyUrl = () => frozen(db);
+    expect(await requestAiriPurchase(db, d, req(), T0)).toMatchObject({ status: "refused", by: "purser", code: "PURSER_PAYEE_FROZEN" });
+    expect(d.checkout.seen.filter((s) => s.op === "pay")).toEqual([]);
+    expect(ops(d)).toContain("mandate cancel");
   });
 });
 

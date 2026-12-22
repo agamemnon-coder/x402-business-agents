@@ -38,6 +38,7 @@ import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem,
 import { describeTransferStatus } from "../airwallex/approvals.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 
 export interface OneBatchResult {
@@ -187,7 +188,7 @@ function lineRefusalNow(db: DB, l: Line, at: Date): string | null {
   // after the line began (a resume at DRAFTING, or one that lands between the lines' guards and the submit).
   // The submit seal per line (src/policy/submitSeal.ts): its terms, its approval and its signed payee, at the begin and
   // again right before the submit.
-  const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms);
+  const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? guardHoldRefusal(db, l.proposal_id, l.terms) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms);
   if (held) return `${l.proposal_id}: ${held}`;
   if (Date.parse(l.terms.expires_at) <= at.getTime()) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
   return null;

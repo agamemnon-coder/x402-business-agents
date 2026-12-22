@@ -92,10 +92,11 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
   };
   return {
     async recent(_tenant, since) {
-      const rows = db.prepare("SELECT id, at, action, target, finding, setting FROM guard_actions WHERE at >= ? ORDER BY at").all(since) as { id: string; at: string; action: GuardAction; target: string; finding: string; setting: string | null }[];
+      const rows = db.prepare("SELECT a.id, a.at, a.action, a.target, a.finding, a.setting FROM guard_actions a LEFT JOIN settings s ON s.key = a.setting WHERE a.at >= ? OR s.value = 'on' OR s.updated_at >= ? ORDER BY a.at").all(since, since) as { id: string; at: string; action: GuardAction; target: string; finding: string; setting: string | null }[];
       return rows.map((r): ActionRecord => {
-        const on = r.setting ? (db.prepare("SELECT value FROM settings WHERE key = ?").get(r.setting) as { value: string } | undefined)?.value === "on" : false;
-        return { id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done" };
+        const s = r.setting ? db.prepare("SELECT value, updated_at FROM settings WHERE key = ?").get(r.setting) as { value: string; updated_at: string } | undefined : undefined, on = s?.value === "on";
+        // Off again: the CFO's signed policy change lifted it, when the setting was written last.
+        return { ...(r.setting && !on ? { undone_at: s?.updated_at ?? null } : {}), id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done" };
       });
     },
     async proposalWaiting() {

@@ -15,6 +15,9 @@ import { SUBMIT_SEAL, submitSealRefusal, type SealedTerms } from "../src/policy/
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
+import { guardKeys, payeeKey } from "../src/policy/guardHold.js";
+import { chaos, resumeInterrupted } from "../src/policy/saga.js";
+import Database from "better-sqlite3";
 
 const text = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
 const FAST = { delaysMs: [], sleep: async () => {} };
@@ -73,6 +76,16 @@ describe("the submit seal at the create", () => {
     expect(sealRows(w.db)).toMatchObject([{ code: SUBMIT_SEAL }]);
   });
 
+  it("refuses when Sentinel Guard froze the payee, or held the payment, while the payout was under way", async () => {
+    for (const what of ["freeze", "hold"]) {
+      const w = await approved(), payee = payeeKey((w.terms as unknown as { beneficiary_name: string }).beneficiary_name)!;
+      w.awx.midFlight = () => { w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', '')").run(what === "hold" ? guardKeys.hold(w.id) : guardKeys.freeze(payee)); };
+      expect(await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST))).toMatch(/(payee frozen|held) by Sentinel Guard/);
+      expect(w.awx.transfers).toEqual([]);
+      expect(sealRows(w.db)).toHaveLength(1);
+    }
+  });
+
   it("refuses when the payee's account was swapped in place mid-flow (same id, other IBAN)", async () => {
     const w = await approved();
     w.awx.midFlight = () => { w.db.prepare("UPDATE beneficiaries SET iban_last4 = '6819', iban_sha256 = ? WHERE beneficiary_id = ?").run("b".repeat(64), w.terms.beneficiary_id); };
@@ -118,6 +131,38 @@ describe("the submit seal on every resend", () => {
     expect([w.awx.creates, w.awx.transfers.length]).toEqual([1, 0]);
     expect(rowOf(w.db, String((w.terms as unknown as { transfer_request_id: string }).transfer_request_id))).toEqual({ status: "SUBMITTING", transfer_id: null });
     expect(sealRows(w.db)).toMatchObject([{ code: SUBMIT_SEAL }]);
+  });
+
+  /** Sentinel Guard freezes the payee, or holds this payment (22 Dec). */
+  const guards = (db: DB, w: { id: string; terms: unknown }, what: string) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', '')")
+    .run(what === "hold" ? guardKeys.hold(w.id) : guardKeys.freeze(payeeKey((w.terms as { beneficiary_name: string }).beneficiary_name)!));
+  const rid = (w: { terms: unknown }) => (w.terms as { transfer_request_id: string }).transfer_request_id;
+
+  it.each(["freeze", "hold"])("a %s set while the first answer was lost, or during the fee retry's last balance read: no resend", async (what) => {
+    const lost = await approved();
+    lost.awx.next = { fail: "lost", onCreate: () => { guards(lost.db, lost, what); } };
+    expect(await refusal(executeInvoicePayment(lost.db, lost.awx, lost.awx, lost.id, () => new Date(), FAST))).toMatch(/(payee frozen|held) by Sentinel Guard/);
+    expect([lost.awx.creates, lost.awx.transfers.length]).toEqual([1, 0]);
+    expect(rowOf(lost.db, rid(lost))).toEqual({ status: "SUBMITTING", transfer_id: null });
+    const fee = await approved(), read = fee.awx.balances.bind(fee.awx);
+    fee.awx.next = { fail: "fee", onCreate: () => { fee.awx.balances = async () => { fee.awx.balances = read; guards(fee.db, fee, what); return read(); }; } };
+    expect(await refusal(executeInvoicePayment(fee.db, fee.awx, fee.awx, fee.id, () => new Date(), { delaysMs: [15_000], sleep: async () => {} }))).toMatch(/fee_unknown/);
+    expect([fee.awx.creates, fee.awx.transfers.length]).toEqual([1, 0]);
+  });
+
+  it("a restart's resume with a frozen payee: a payout the bank has is adopted; one it does not have is not sent and stays SUBMITTING", async () => {
+    for (const [point, there] of [["transfer:after-create", 1], ["transfer:after-insert", 0]] as const) {
+      const w = await approved();
+      let image: DB | null = null;
+      chaos.at = (at) => { if (at === point) { image = permitTypedApprovals(new Database(w.db.serialize()) as DB); throw new Error("killed"); } };
+      try { await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST)); } finally { chaos.at = null; }
+      const ledger = image! as DB;
+      guards(ledger, w, "freeze");
+      const [out] = await resumeInterrupted(ledger, async (d, id) => { await executeInvoicePayment(d, w.awx, w.awx, id, () => new Date(), FAST); });
+      expect(out!.outcome).toMatch(there ? /^EXECUTED$/ : /payee frozen by Sentinel Guard/);
+      expect(w.awx.transfers, point).toHaveLength(there);
+      expect(rowOf(ledger, rid(w))).toEqual(there ? { status: "PAID", transfer_id: w.awx.transfers[0]!.id } : { status: "SUBMITTING", transfer_id: null });
+    }
   });
 
   it("a replacement and a batch line state the statuses their own guard allows", async () => {

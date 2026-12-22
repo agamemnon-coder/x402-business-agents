@@ -21,6 +21,7 @@ import { otherPayoutForBill } from "../agents/euroBill.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
@@ -215,7 +216,8 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // The approval itself last (signerStopped): a restart that was let through to look up a payout converts and sends
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
-  const held = sealed ?? holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
+  // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {

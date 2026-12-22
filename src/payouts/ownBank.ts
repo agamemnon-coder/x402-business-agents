@@ -27,6 +27,7 @@ import { maybeThisFile } from "./unmatchedLines.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
 import { payeeCheckOnRecord } from "../policy/vop.js";
 import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
@@ -257,7 +258,8 @@ export function fileWarning(db: DB, proposalId: string): string | null {
 }
 
 /**
- * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, and any line of a bank
+ * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, a hold or a frozen payee
+ * of Sentinel Guard (../policy/guardHold.ts), and any line of a bank
  * statement on record for this payment, whatever it says (pending, booked, returned, flagged, or answered with "the bank
  * paid it"): the bank has the file then, and a second upload would pay it again. Only when an owner recorded of every
  * line that the bank did not pay is the same file handed out again.
@@ -266,6 +268,8 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
   if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
+  const guarded = guardHoldRefusal(db, proposalId, t);
+  if (guarded) return `${guarded}: the file is not handed out until then`;
   const lines = linesOf(db, proposalId);
   if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";

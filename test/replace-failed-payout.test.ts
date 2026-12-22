@@ -22,6 +22,7 @@ import { apInvoice } from "../src/ap/store.js";
 import { followPayouts } from "../src/payouts/follow.js";
 import { readRationale } from "../src/payouts/rationale.js";
 import { decide } from "../src/policy/approvals.js";
+import { guardKeys, payeeKey, setPayeeFreeze } from "../src/policy/guardHold.js";
 import { setSetting } from "../src/world/settings.js";
 import { readFileSync } from "node:fs";
 import { NL } from "./fakes/apInvoices.js";
@@ -198,6 +199,34 @@ describe("anything less certain: no replacement, a person decides", () => {
     expect(again).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/held by Purser before its create/) });
     expect(w.awx.transfers).toHaveLength(1);
   });
+
+  // 22 Dec: Sentinel Guard's freeze of the payee, or its hold on this payment, stops a replacement as it stops a first send.
+  for (const what of ["freeze", "hold"] as const) {
+    const guard = (proposalId: string, payee: string) => (what === "freeze"
+      ? void expect(setPayeeFreeze(w.db, { payee: payeeKey(payee)!, on: true, by: "purser-guard" }, new Date())).toBe(true)
+      : setSetting(w.db, "human", guardKeys.hold(proposalId), "on"));
+    const WHY = /(payee frozen|held) by Sentinel Guard/;
+
+    it(`${what}, set before the replacement: the follow-up that replaces by itself sends nothing`, async () => {
+      const { proposalId, terms } = await sentThenFailed();
+      guard(proposalId, terms.beneficiary_name);
+      const hook = replaceFailedHook(w.db, w.awx, { KIT11_REPLACE_FAILED_PAYOUT: "on" })!;
+      await syncPayments(w.db, { now: () => w.now, rail: w.awx, replaceFailed: hook });
+      expect(w.awx.transfers).toHaveLength(1);
+      expect(rows()).toHaveLength(1);
+      expect(events("transfer.replace_stopped")).toEqual([expect.objectContaining({ code: "guard", reason: expect.stringMatching(WHY) })]);
+    });
+
+    it(`${what}, set while the balances are read: the replacement is closed as never sent`, async () => {
+      const { proposalId, terms } = await sentThenFailed();
+      const balances = w.awx.balancesAll.bind(w.awx);
+      w.awx.balancesAll = async () => { guard(proposalId, terms.beneficiary_name); return balances(); };
+      expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(WHY) });
+      expect(w.awx.transfers).toHaveLength(1);
+      expect(rows()[1]).toMatchObject({ status: "CANCELLED", transfer_id: null });
+      expect(events("transfer.held_before_create")).toHaveLength(1);
+    });
+  }
 });
 
 describe("over the real Airwallex client and adapter, against the REST stand-in", () => {

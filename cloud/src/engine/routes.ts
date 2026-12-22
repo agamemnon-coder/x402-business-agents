@@ -26,6 +26,7 @@ import { pilotWindow } from "../pilotWindow.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
+import type { GateProposal } from "../guard.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
@@ -77,7 +78,7 @@ export interface EngineKit<C extends EngineCtx> {
    * step-up the guard asked for, on the routes that approve, release or pay. It only refuses; null lets the route go on.
    * A policy change is never gated (the CFO's emergency stop and pause must work in an incident).
    */
-  guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<{ status: number; code: string; error: string } | null>;
+  guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: GateProposal | null): Promise<{ status: number; code: string; error: string } | null>;
   /** Whether the platform freeze stands (cloud/src/platformFreeze.ts): the emergency stop may then be pulled, never lifted. */
   frozen?(c: C): Promise<boolean>;
 }
@@ -424,7 +425,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
   const refusedHold = (e: unknown): Response => { if (e instanceof HoldRefused) return json(e.status, { error: e.message, code: e.code }); throw e; };
   /** The caller's own company's engine, or 404 when this cloud has none. */
   /** The guard's answer as a response, or null to go on. */
-  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<Response | null> => {
+  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: GateProposal | null): Promise<Response | null> => {
     const g = kit.guard ? await kit.guard(c, route, proposal) : null;
     return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
   };

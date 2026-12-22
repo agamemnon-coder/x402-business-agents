@@ -871,6 +871,99 @@
       "shipped": false
     },
     {
+      "invariant": "A payee Sentinel Guard froze is not signed for and gets no money.",
+      "enforced": [
+        {
+          "fn": "frozenPayee",
+          "file": "src/policy/guardHold.ts"
+        },
+        {
+          "fn": "guardHoldRefusal",
+          "file": "src/policy/guardHold.ts"
+        },
+        {
+          "fn": "beginExecution",
+          "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "approveWithinLimit",
+          "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "fileReadRefusal",
+          "file": "src/payouts/ownBank.ts"
+        },
+        {
+          "fn": "reserveSpend",
+          "file": "src/policy/holds.ts"
+        },
+        {
+          "fn": "replaceFailedPayout",
+          "file": "src/executors/replaceFailed.ts"
+        },
+        {
+          "fn": "requestAiriPurchase",
+          "file": "src/airi/purchase.ts"
+        },
+        {
+          "fn": "sendMicroVerification",
+          "file": "src/policy/payeeCooling.ts"
+        }
+      ],
+      "tests": [
+        "test/guard-freeze-payee.test.ts",
+        "test/submit-seal.test.ts",
+        "test/replace-failed-payout.test.ts",
+        "test/airi-purchase.test.ts",
+        "test/icc-purchase.test.ts",
+        "test/open-banking-pis.test.ts",
+        "test/payee-cooling.test.ts",
+        "test/engine-agents.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "src/airi/purchase.ts",
+          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "release": "v1.9.0"
+        },
+        {
+          "file": "src/executors/replaceFailed.ts",
+          "last_commit": "f9890695ba59d28a81e239450a917ef2a2697315",
+          "release": null
+        },
+        {
+          "file": "src/payouts/ownBank.ts",
+          "last_commit": "a399f7fbdd999c3d7f097670f156b01ad7501c0b",
+          "release": null
+        },
+        {
+          "file": "src/policy/approvals.ts",
+          "last_commit": "f9890695ba59d28a81e239450a917ef2a2697315",
+          "release": null
+        },
+        {
+          "file": "src/policy/guardHold.ts",
+          "last_commit": "4ad2b25dd16ba72fef3c2a9a79d277ef1d88a610",
+          "release": "v1.8.0"
+        },
+        {
+          "file": "src/policy/holds.ts",
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
+        },
+        {
+          "file": "src/policy/payeeCooling.ts",
+          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
+          "release": "v1.9.0"
+        }
+      ],
+      "shipped": false
+    },
+    {
       "invariant": "A critical alarm pauses every payment for at most an hour; the emergency stop stays the CFO's.",
       "enforced": [
         {
