@@ -3,7 +3,7 @@
 // break only on the engine's refusal; no words in the drawing at all. And it moves by elapsed time, at any frame rate.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { DEMO_COPY, DEMO_JS, SAMPLE_SHA256, SIGNED, demoHtml, euros } from "../src/redesign/homeDemo.js";
+import { DEMO_COPY, DEMO_CSS, DEMO_JS, SAMPLE_SHA256, SIGNED, demoHtml, euros } from "../src/redesign/homeDemo.js";
 import { HOME_CSP, HOME_PAGE, LOGOS } from "../src/servers/dashboard.js";
 import { ASSET_VERSIONS } from "../src/ui/assetVersions.js";
 import { PLATE_BODY, PLATE_CSS, PLATE_FILE, PLATE_JS, PLATE_SHADERS, PLATE_SRI, PLATE_STILLS, PLATE_WAVE_GLSL, glslFloat } from "../src/ui/plate.js";
@@ -101,6 +101,21 @@ describe("what is drawn", () => {
     const plain = (g: string) => g.replace(/\/\/.*$/gm, "").replace(/\s+/g, ""); expect(plain(PLATE_WAVE_GLSL)).toBe(plain(SEAL_WAVE_GLSL)); expect(PLATE_JS).toContain("PurserSeal.rings(PurserSeal.bytes(sha), sig)"); expect(PLATE_JS).not.toMatch(/crypto|digest/);
     const { S, P } = new Function("matchMedia", "document", `${SEAL_JS}; ${PLATE_JS.replace('"use strict";', "")}; return { S: PurserSeal, P: PurserPlate.Plate };`)(() => ({ matches: false }), { documentElement: { dataset: {} } }) as { S: { bytes(h: string): number[]; rings(h: number[], w: string): { lines: number; ink: string; r: number }[] }; P: { rowsOf(a: string, b: string | null, s: string): { rows: Float32Array; count: number } } };
     for (const w of ["ab", "a", "b"]) { const { rows, count } = P.rowsOf(SHA, null, w), g = S.rings(S.bytes(SHA), w); expect(count).toBe(g.reduce((n, x) => n + x.lines, 0)); expect(new Set(Array.from({ length: count }, (_, i) => rows[i * 20 + 17]))).toEqual(new Set(g.map((x) => (x.ink === "a" ? 0 : 1)))); }
+  });
+  it("closes without a seam at the top, and without ink the asked line is the same empty ring as every other", () => {
+    const { cutVs, cutFs, litFs } = PLATE_SHADERS; expect(cutVs).toContain("smoothstep(0., .05, near) * smoothstep(0., .05, 1. - near)"); // both ends of a pass fade
+    expect(cutVs).toMatch(/r = mix\(r, mix\(open\(a\.x \+ g\.z \* a\.y \* \.92\), open\(d\.x \+ wave\(d, e, t, g\.x\)\), on\), m\)/); // "Start again" leaves no grey waves
+    expect(cutFs).toContain("uniform float px, side, layer, size, ext, dark, wet;"); expect(litFs).not.toMatch(/wetA|wetB/); // the shine belongs to the pass, not to a place on the clock
+    for (const g of Object.values(PLATE_SHADERS)) for (const [, from, to] of g.matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)) expect(Number(from), g.slice(0, 40)).toBeLessThan(Number(to)); // the other way round is undefined
+  });
+  it("has room for the button in its middle at every width of a desktop's stage", () => {
+    const num = (re: RegExp, t: string) => { const m = re.exec(t); expect(m, String(re)).not.toBeNull(); return m!.slice(1).map(Number); };
+    const [hub] = num(/g\.hub = small \? [\d.]+ : ([\d.]+);/, PLATE_JS), [R] = num(/g\.R = w \* \(small \? [\d.]+ : ([\d.]+)\)/, PLATE_JS), wide = DEMO_CSS.slice(0, DEMO_CSS.indexOf("@media (max-width: 1180px) {\n  .pay"));
+    const [top] = num(/\.go \{[^}]*top: ([\d.]+)cqw/, wide), [h0, h1, h2, p0, p1, p2, p3, f0, f1, f2] = num(/\.go \.btn \{ height: clamp\((\d+)px, ([\d.]+)cqw, (\d+)px\); padding: 0 clamp\((\d+)px, ([\d.]+)cqw - (\d+)px, (\d+)px\); font-size: clamp\((\d+)px, ([\d.]+)cqw, (\d+)px\)/, wide), clamp = (a: number, v: number, b: number) => Math.max(a, Math.min(b, v));
+    for (let w = 560; w <= 806; w += 6) { // the widest line, "Sign with passkey" with its mark, is 10.5 times its letter's size
+      const cq = w / 100, h = clamp(h0!, h1! * cq, h2!), half = clamp(p0!, p1! * cq - p2!, p3!) + 5.25 * clamp(f0!, f1! * cq, f2!), low = top! * cq + h - w / 2, rx = hub! * R! * w, ry = rx * Math.cos(.34);
+      expect(rx * Math.sqrt(1 - (low / ry) ** 2) - half, `${w} px`).toBeGreaterThan(4); expect(h).toBeGreaterThanOrEqual(44);
+    }
   });
   it("gives the graphics card floats, and leaves no statement behind a comment", () => {
     expect([glslFloat(11), glslFloat(1.1), glslFloat(0)]).toEqual(["11.0", "1.1", "0.0"]); expect(() => glslFloat(NaN)).toThrow();

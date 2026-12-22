@@ -143,17 +143,17 @@ export const DEMO_CSS = `
    The words end, and the button starts, at one fixed height: nothing jumps when a line changes. */
 .demo { position: relative; min-width: 0; scroll-margin-top: 16px; container-type: inline-size; }
 .d-stage { position: relative; aspect-ratio: 1; }${PLATE_CSS}
-.pay { position: absolute; z-index: 2; left: 50%; bottom: 44.4cqw; transform: translateX(-50%); width: 42cqw; text-align: center; }
+.pay { position: absolute; z-index: 2; left: 50%; bottom: 45.3cqw; transform: translateX(-50%); width: 42cqw; text-align: center; }
 .pay p { margin: 0; }
 .pay .who { font-size: clamp(14px, 2.15cqw, 16px); font-weight: 600; }
 .pay .am { font-size: 6.75cqw; font-stretch: 104%; font-weight: 740; letter-spacing: -.045em; line-height: 1.1; margin: 1px 0 3px; white-space: nowrap; font-variant-numeric: lining-nums; }
 .pay .am u { text-decoration-thickness: .08em; text-underline-offset: .1em; }
 .pay .d { font-size: clamp(13px, 2cqw, 15px); line-height: 1.45; color: var(--muted); } .pay .d span { display: block; white-space: nowrap; }
-.go { position: absolute; z-index: 3; left: 50%; top: 57.2cqw; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; } .go [hidden] { display: none; }
-.go .btn { height: clamp(44px, 6.7cqw, 50px); padding: 0 clamp(16px, 3.2cqw, 24px); font-size: clamp(15px, 2.3cqw, 17px); } .go .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
+.go { position: absolute; z-index: 3; left: 50%; top: 56.2cqw; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; } .go [hidden] { display: none; }
+.go .btn { height: clamp(44px, 6.7cqw, 50px); padding: 0 clamp(14px, 6cqw - 20px, 24px); font-size: clamp(15px, 2.3cqw, 17px); } .go .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
 /* Refused: the way on is the button, the way back a quiet line under it. */
 .demo[data-state="refused"] #d-go { height: 30px; padding: 0 12px; background: none; box-shadow: none; color: var(--text); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
-.demo[data-state="refused"] .pay { bottom: 45.8cqw; } .demo[data-state="refused"] .pay .d span:nth-child(-n+2) { display: inline; } .demo[data-state="refused"] .go { top: 55.4cqw; } .demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
+.demo[data-state="refused"] .pay { bottom: 46.5cqw; } .demo[data-state="refused"] .pay .d span:nth-child(-n+2) { display: inline; } .demo[data-state="refused"] .go { top: 54.7cqw; } .demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
 /* Each name beside its own half, in the free corner under it. */
 .sides { position: absolute; z-index: 2; left: 0; right: 0; bottom: 1.5cqw; margin: 0; padding: 0 1.5cqw; display: flex; justify-content: space-between; font-size: 15px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
 .sides[hidden] { display: none; } .sides span + span { color: var(--bad); }
@@ -168,7 +168,7 @@ export const DEMO_CSS = `
   .go, .demo[data-state="refused"] .go { position: relative; left: auto; top: auto; transform: none; flex-direction: row; justify-content: center; gap: 4px; margin-top: 12px; padding: 0 10px; } .go .btn { flex: 0 1 350px; height: 54px; font-size: 17px; }
   .demo[data-state="refused"] #d-try { flex: 0 1 230px; } .demo[data-state="refused"] #d-go { flex: none; height: 54px; font-size: 16px; }
   .sides { bottom: 3px; padding: 0 6px; font-size: 13px; }
-  .d-note { box-sizing: border-box; margin-top: 18px; padding: 0 20px; min-height: 66px; }
+  .d-note { box-sizing: border-box; margin-top: 18px; padding: 0 20px; min-height: 113px; } /* room for its longest word: nothing under it moves */
 }
 
 /* The product window, on the night band. */

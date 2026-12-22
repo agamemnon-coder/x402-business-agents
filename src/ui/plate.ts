@@ -47,7 +47,7 @@ const CUT_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 d; layout(location=3) in vec4 e; layout(location=4) in vec4 g; // the signed terms' line (a, b), the asked terms' (d, e); its phase, its ink, its place in its band
 uniform vec2 cut; uniform float mixr, seg, hole, wBlank, wCut, px, ext;
-out vec2 nrm, er; out float sd, w, back, ang, md, hw, zz, tube, begin; flat out float ink;
+out vec2 nrm, er; out float sd, w, back, ang, md, hw, zz, tube, begin, near; flat out float ink;
 const float TAU = 6.2831853, GROW = .055;
 /*wave*/
 float wave(vec4 A, vec4 B, float t, float f) {
@@ -67,7 +67,7 @@ float engraved(float t) {
 }
 vec2 at(float t) {
   float on = engraved(t), r = mix(open(a.x + g.z * a.y * .92), open(a.x + wave(a, b, t, g.x)), on); md = 0.;
-  if (mixr > 0.) { float m = clamp(mixr * 1.5 - (t / TAU + .25), 0., 1.); m = m * m * (3. - 2. * m); r = mix(r, open(d.x + wave(d, e, t, g.x)), m); md = m; }
+  if (mixr > 0.) { float m = clamp(mixr * 1.5 - (t / TAU + .25), 0., 1.); m = m * m * (3. - 2. * m); r = mix(r, mix(open(a.x + g.z * a.y * .92), open(d.x + wave(d, e, t, g.x)), on), m); md = m; } // without ink the asked line is the same empty ring
   w = clamp(on, 0., 1.); return r * vec2(cos(t), -sin(t));
 }
 void main() {
@@ -77,24 +77,25 @@ void main() {
   vec4 A = md > .5 ? d : a, B = md > .5 ? e : b; float th = A.z * t + g.x, tw = cos(B.y * g.x / 2. + floor(A.w * .5) * t + B.z);
   zz = cos(th) * .5 + .5; tube = sin(th) * tw;
   hw = mix(wBlank, wCut * mix(.72, 1.30, zz), smoothstep(0., .42, w)); float full = hw * 1.7 + px;
-  nrm = n; ang = t; ink = g.y; back = front() - along(t); begin = mix(smoothstep(0., .05, along(t)), 1., smoothstep(0., GROW, front() - 1.)); sd *= full / hw; // the first stroke comes up out of the page
+  nrm = n; ang = t; ink = g.y; back = front() - along(t); near = along(t); begin = mix(smoothstep(0., .05, near) * smoothstep(0., .05, 1. - near), 1., smoothstep(0., GROW, front() - 1.)); sd *= full / hw; // both ends of a pass fade into the page until it closes
   gl_Position = vec4((p + n * sd * hw) / ext, 0, 1);
 }`;
 const CUT_FS = `#version 300 es
 precision highp float;
-in vec2 nrm, er; in float sd, w, back, ang, md, hw, zz, tube, begin; flat in float ink;
-uniform vec3 A[3], B[3], X[3]; uniform vec2 wedge; uniform float px, side, layer, size, ext, dark; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+in vec2 nrm, er; in float sd, w, back, ang, md, hw, zz, tube, begin, near; flat in float ink;
+uniform vec3 A[3], B[3], X[3]; uniform vec2 wedge; uniform float px, side, layer, size, ext, dark, wet; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 ${BREAK}
 vec3 pal(vec3 k[3], float a) { a = fract(a) * 3.; int i = int(a); return mix(k[i], k[(i + 1) % 3], fract(a)); }
 void main() {
   bool front = w > .3 && zz > .5; if (front != (layer > .5)) discard; // first what lies behind, then what lies before it
   vec2 at = (gl_FragCoord.xy / size * 2. - 1.) * ext; if (side * (at.x - brk(at.y)) < 0.) discard;
   if (wedge.y < 1. && fract(atan(at.x, at.y) / 6.2831853 - wedge.x) > wedge.y) discard; // only the part that changes
-  float x = clamp(sd, -1., 1.), al = clamp((1. - abs(sd)) * hw / px + .5, 0., 1.), was = step(0., back), set = smoothstep(.0, .16, back);
+  float x = clamp(sd, -1., 1.), al = clamp((1. - abs(sd)) * hw / px + .5, 0., 1.), was = step(0., back), last = 1. - smoothstep(0., .06, 1. - near), set = max(smoothstep(.0, .16, back), last); // the last of a pass meets the first of it: the same ink on both sides of the top
   o0 = vec4((er * tube * .72 * w + nrm * x * mix(.8, .42, w)) * .45 + .5, mix(.2, zz, w), 1.) * al;
   float u = ang / 6.2831853; vec3 k = ink < .5 ? pal(A, u + .06) : pal(B, u + .31); k = mix(k, pal(X, u + ink * .3), md);
   k *= mix(mix(.62, 1., zz), mix(.50, 1., zz), dark) * mix(.82, 1., set); // what lies behind is deeper; so is wet ink
-  float ia = al * was * smoothstep(.003, .012, back) * begin, rim = (1. - smoothstep(.9, 1.7, abs(sd))) * was * smoothstep(.02, .06, back) * begin * (front ? .42 : .18) * (1. - al);
+  k = mix(k, vec3(1.), wet * smoothstep(.002, .02, back) * exp(-max(back, 0.) / .035) * smoothstep(0., .07, near) * smoothstep(0., .07, 1. - near) * .34); // it shines behind the pen, on this pass alone, and not at the top, where the two ends meet
+  float ia = al * was * max(smoothstep(.003, .012, back), last) * begin, rim = (1. - smoothstep(.9, 1.7, abs(sd))) * was * max(smoothstep(.02, .06, back), last) * begin * (front ? .42 : .18) * (1. - al);
   o1 = vec4(k * ia + mix(vec3(.02, .06, .14), vec3(0., .01, .02), dark) * rim, ia + rim); if (al + rim < .004) discard;
 }`;
 /** Wipes the part of the map that is drawn again. */
@@ -105,7 +106,7 @@ ${BREAK}
 void main() { vec2 at = (gl_FragCoord.xy / size * 2. - 1.) * ext; if (fract(atan(at.x, at.y) / 6.2831853 - wedge.x) > wedge.y || side * (at.x - brk(at.y)) < 0.) discard; o0 = o1 = vec4(0.); }`;
 /** The seal as it is seen: the ribbons with their shadow, the ring, the middle. */
 const LIT = `precision highp sampler2D;
-uniform sampler2D tN, tI, tD; uniform vec2 c, O0, O1; uniform float R, dark, lod, hub, split, crack, asked, enam, inked, wipe, wetA, wetB, blank, soft1;
+uniform sampler2D tN, tI, tD; uniform vec2 c, O0, O1; uniform float R, dark, lod, hub, split, crack, asked, enam, inked, wipe, blank, soft1;
 uniform mat3 M0, M1, Mm; uniform vec3 Lw, inkC, badC, teal;
 out vec4 o;
 float px; // one pixel, in the seal's own unit
@@ -139,8 +140,8 @@ vec4 sheet(vec3 rd, mat3 M, vec2 O, float s) {
   if (n.a > 0. || ia > 0.) {
     // An empty ring: a hairline, let in a little, so that one side of it is in the light. It waits for the pen.
     float blind = n.a * (1. - smoothstep(0., .3, ia)) * blank, e = dot(sl, li); vec3 b = dark < .5 ? mix(vec3(.37, .47, .54), vec3(1.), clamp(e * 1.3, 0., 1.)) : mix(vec3(.30, .41, .50), vec3(.70, .84, .92), clamp(e * 1.2, 0., 1.)); col = lay(vec4(b, 1.) * blind * mix(.66, .78, dark) * keep, col);
-    vec3 k = ik.rgb / max(ia, .001); float wa = wetA - an, wb = wetB - (1. - an), wet = max(smoothstep(0., .02, wa) * exp(-wa / .035), smoothstep(0., .02, wb) * exp(-wb / .035));
-    k *= dark < .5 ? .50 + .78 * df : .40 + .86 * df; k += (dark < .5 ? vec3(.62, .68, .74) : vec3(.55, .66, .74)) * sp * (.55 + .5 * n.z / max(n.a, .01)); k = mix(k, vec3(1.), clamp(sw * .5 + wet * .34, 0., .8)); col = lay(vec4(k, 1.) * ia * keep, col);
+    vec3 k = ik.rgb / max(ia, .001);
+    k *= dark < .5 ? .50 + .78 * df : .40 + .86 * df; k += (dark < .5 ? vec3(.62, .68, .74) : vec3(.55, .66, .74)) * sp * (.55 + .5 * n.z / max(n.a, .01)); k = mix(k, vec3(1.), clamp(sw * .5, 0., .8)); col = lay(vec4(k, 1.) * ia * keep, col);
   }
   // The ring: a thin thread of enamel. The last pass runs back, and so does the ring. It is not there before.
   float x = (r - RING) / RINGW; if (enam > 0. && abs(x) < 2.) { float dd = (enam - (1. - an)) * 6.2831853 * r, on = over(RINGW - abs(r - RING)) * over(dd - x * x * .004) * keep, up = dot(p / r, li); vec3 k = (s > 0. ? mix(teal, badC, step(an, asked)) : teal) * (.86 - .34 * x * up); k += (dark < .5 ? .55 : .5) * gauss((x - up * .4) / .3) * (.25 + .75 * max(up, 0.) + sw); col = lay(vec4(k, 1.) * on, col); }
@@ -421,7 +422,7 @@ const Plate = (() => {
     const cutMap = (s, I, R, g) => {
       const whole = was.whole || was.dark !== I.dark || Math.abs(was.R - g.R) > .4 || was.hole !== g.hole || s.cutA < was.a || s.cutB < was.b || s.mix !== was.mix || s.mix > 0 && was.mix <= 0; if (!whole && s.cutA === was.a && s.cutB === was.b) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, size, size); gl.clearColor(0, 0, 0, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(P1.p); seg = R > 340 ? 1080 : 720;
-      gl.uniform3fv(P1.u("A"), I.A); gl.uniform3fv(P1.u("B"), I.B); gl.uniform3fv(P1.u("X"), I.X); gl.uniform2f(P1.u("cut"), s.cutA, s.cutB); gl.uniform1f(P1.u("seg"), seg); gl.uniform1f(P1.u("hole"), g.hole); gl.uniform1f(P1.u("wBlank"), Math.max(.0015, .50 / g.R)); gl.uniform1f(P1.u("wCut"), Math.max(.00225, .50 / g.R)); gl.uniform1f(P1.u("px"), 2 * G.EXT / size * .75); gl.uniform1f(P1.u("ext"), G.EXT); gl.uniform1f(P1.u("size"), size); gl.uniform1f(P1.u("dark"), I.dark);
+      gl.uniform3fv(P1.u("A"), I.A); gl.uniform3fv(P1.u("B"), I.B); gl.uniform3fv(P1.u("X"), I.X); gl.uniform2f(P1.u("cut"), s.cutA, s.cutB); gl.uniform1f(P1.u("seg"), seg); gl.uniform1f(P1.u("hole"), g.hole); gl.uniform1f(P1.u("wBlank"), Math.max(.0015, .50 / g.R)); gl.uniform1f(P1.u("wCut"), Math.max(.00225, .50 / g.R)); gl.uniform1f(P1.u("px"), 2 * G.EXT / size * .75); gl.uniform1f(P1.u("ext"), G.EXT); gl.uniform1f(P1.u("size"), size); gl.uniform1f(P1.u("dark"), I.dark); gl.uniform1f(P1.u("wet"), s.wet ? 1 : 0);
       if (s.mix > 0) { if (whole && (was.whole || was.mix <= 0 || s.mix < was.mix || s.cutA !== was.a)) { part(0, 1, -1, 0, true); part(0, 1, 1, s.mix, false); } else part(.96, .58, 1, s.mix, true); } // the asked terms come down the right side: the left half stays as it is
       else if (whole) part(0, 1, 0, 0, true);
       else { if (s.cutA !== was.a && was.a < 1.29) passed(was.a, s.cutA, false); if (s.cutB !== was.b && was.b < 1.29) passed(was.b, s.cutB, true); }
@@ -438,7 +439,7 @@ const Plate = (() => {
       gl.uniformMatrix3fv(P2.u("Mm"), false, MM); gl.uniformMatrix3fv(P2.u("M0"), false, M0); gl.uniformMatrix3fv(P2.u("M1"), false, M1); gl.uniform2f(P2.u("O0"), -sp * wide, sp * .026); gl.uniform2f(P2.u("O1"), sp * wide, -sp * .026);
       const lx = Math.cos(s.az) * s.el, ly = Math.sin(s.az) * s.el, lz = 3.7; for (let i = 0; i < 3; i++) light[i] = REST[i] * lx + REST[3 + i] * ly + REST[6 + i] * lz; // the lamp is set by the seal at rest, so the light is where it is meant to be
       const lod = Math.max(0, Math.log2(size / (2 * G.EXT * R)) - .25); gl.uniform3fv(P2.u("Lw"), light); gl.uniform2f(P2.u("c"), g.x * k, H - g.y * k); gl.uniform1f(P2.u("R"), R); gl.uniform1f(P2.u("dark"), I.dark); gl.uniform1f(P2.u("lod"), lod); gl.uniform1f(P2.u("soft1"), Math.round(Math.log2(size) - 6)); gl.uniform1f(P2.u("hub"), g.hub);
-      gl.uniform1f(P2.u("split"), sp); gl.uniform1f(P2.u("crack"), s.crack); gl.uniform1f(P2.u("asked"), s.mix > 0 ? clamp(s.mix * .75, 0, .5) : 0); gl.uniform1f(P2.u("enam"), s.enam); gl.uniform1f(P2.u("inked"), s.inked); gl.uniform1f(P2.u("wipe"), s.wipe); gl.uniform1f(P2.u("wetA"), s.wet ? s.cutA : -9); gl.uniform1f(P2.u("wetB"), s.wet ? s.cutB : -9); gl.uniform1f(P2.u("blank"), s.blank);
+      gl.uniform1f(P2.u("split"), sp); gl.uniform1f(P2.u("crack"), s.crack); gl.uniform1f(P2.u("asked"), s.mix > 0 ? clamp(s.mix * .75, 0, .5) : 0); gl.uniform1f(P2.u("enam"), s.enam); gl.uniform1f(P2.u("inked"), s.inked); gl.uniform1f(P2.u("wipe"), s.wipe); gl.uniform1f(P2.u("blank"), s.blank);
       gl.uniform3fv(P2.u("inkC"), I.word); gl.uniform3fv(P2.u("badC"), I.bad); gl.uniform3fv(P2.u("teal"), I.teal); gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (s.wet && s.pen.on > 0) { view.W = W; view.H = H; view.R = R; view.cx = g.x * k; view.cy = H - g.y * k; view.dark = I.dark; view.hub = g.hub; view.M = MM; pen.draw(view, s.pen); }
     };
@@ -473,10 +474,10 @@ const Plate = (() => {
 const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the page's moving drawings (src/ui/sealMotion.ts), and keeps their rules. ----
   const main = (kit) => {
     const root = document.getElementById("demo"), box = document.getElementById("d-seal"), says = root && root.seal; if (!box || !says) return null;
-    const night = matchMedia("(prefers-color-scheme: dark)"), it = { el: box.parentElement, rank: 0 }, p = Plate.blank(), eye = [0, 0], g = { x: 0, y: 0, R: 0, w: 0, h: 0, dpr: 1, hub: .535, hole: .81, small: false }, hand = { size: 1.5, shrt: 1.3, lean: 42, mark: 1, small: false };
+    const night = matchMedia("(prefers-color-scheme: dark)"), it = { el: box.parentElement, rank: 0 }, p = Plate.blank(), eye = [0, 0], g = { x: 0, y: 0, R: 0, w: 0, h: 0, dpr: 1, hub: .585, hole: .725, small: false }, hand = { size: 1.5, shrt: 1.3, lean: 42, mark: 1, small: false };
     let cv = null, D = null, path = null, colours = null, live = false, o = null, state = "waiting", clock = 99, idle = 0, again = false, swap = 0, terms = "", hole = 0;
     /** Where it stands. Measured when the page's size changes, never in a frame. */
-    const place = () => { const w = it.el.clientWidth, small = innerWidth <= 1180; g.w = box.clientWidth; g.h = box.clientHeight; g.x = w / 2 - box.offsetLeft; g.y = w / 2 - box.offsetTop; g.small = hand.small = small; g.R = w * (small ? .392 : .4035); g.hub = small ? .620 : .535; g.hole = small ? .69 : .81; hand.size = small ? (w < 420 ? 1.72 : 1.5) : 1.56; hand.shrt = small ? (w < 420 ? 2.3 : 1.5) : 1.28; hand.lean = small ? (w < 420 ? 45 : 46) : 42; hand.mark = w < 420 ? 0 : 1; if (it.loop) it.loop.go(); };
+    const place = () => { const w = it.el.clientWidth, small = innerWidth <= 1180; g.w = box.clientWidth; g.h = box.clientHeight; g.x = w / 2 - box.offsetLeft; g.y = w / 2 - box.offsetTop; g.small = hand.small = small; g.R = w * (small ? .392 : .4035); g.hub = small ? .620 : .585; g.hole = small ? .69 : .725; hand.size = small ? (w < 420 ? 1.72 : 1.5) : 1.56; hand.shrt = small ? (w < 420 ? 2.3 : 1.5) : 1.28; hand.lean = small ? (w < 420 ? 45 : 46) : 42; hand.mark = w < 420 ? 0 : 1; if (it.loop) it.loop.go(); };
     const which = () => (o.signatures === "passkey" ? "a" : o.signatures === "pq-passkey" ? "b" : "ab");
     const load = () => { const k = [o.sha, o.asked, o.signatures].join(); if (k !== terms) { terms = k; D.terms(o.sha, o.asked, which()); hole = 0; } if (hole !== g.hole) { hole = g.hole; path = Plate.pathOf(o.sha, which(), hole); } };
     /** The page's word is told, with what the engine said. "signing" plays only when it comes after "waiting"; a page that opens on a signed payment shows it as it is. */
