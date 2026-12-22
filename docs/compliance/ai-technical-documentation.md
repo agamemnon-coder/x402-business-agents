@@ -146,7 +146,7 @@ a zero-trust matrix ([zero-trust.md](../zero-trust.md)), an OWASP ASVS 4.0.3 Lev
 - **Foreseeable unintended outcomes and sources of risk:** an approver who signs without reading; an instruction
   planted in a document; a wrong reading of a document whose own lines are wrong; a cheaper model failing a case.
   Each is in the risk register ([ai-impact-assessment.md](ai-impact-assessment.md#the-risk-register)).
-- **Input data:** documents, e-mails and messages are untrusted; a card number never reaches a model.
+- **Input data:** documents, e-mails and messages are untrusted; Purser asks for no card number, and a supplier's document is stored and read as it was sent, with whatever is printed on it.
 
 ## 4. Why these metrics
 

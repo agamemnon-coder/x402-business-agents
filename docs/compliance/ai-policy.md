@@ -128,7 +128,7 @@ machines (EU AI Act Art. 50; [ai-act-classification.md](ai-act-classification.md
    catches it (the manifest names the eval record and its date). The agents send no server-side fallback, and an answer
    from a model other than the one asked for (a dated alias of it passes), or off the evaluated list, is not used
    (`claude.model_unexpected`).
-5. No agent is given personal data it does not need; no card number, CVV or secret ever reaches a model.
+5. No agent is given personal data it does not need; no secret reaches a model, and Purser asks for no card number or CVV; a supplier's document is stored and read as it was sent, with whatever is printed on it.
 6. Prohibited: using Purser's agents to score or profile people, to decide on anyone's credit, employment or access to
    a service, or for any practice EU AI Act Art. 5 lists ([ai-act-classification.md](ai-act-classification.md)).
 

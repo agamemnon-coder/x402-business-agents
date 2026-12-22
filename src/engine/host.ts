@@ -1138,7 +1138,8 @@ export class EngineHost {
    * proposal is made. Within the company's limit to pay alone, when the agents and code's checks say pay (src/ap/pay.ts
    * payAlone), code approves the exact terms and the agent's payment runs at once, like an approved one: `alone` says
    * so, and `settled` what followed (the proposal comes back EXECUTED, or FAILED with the reason in settled.error).
-   * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal.
+   * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
+   * with it the payment is never paid alone, always filed for the CFO's Face ID.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
   propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
@@ -1153,7 +1154,7 @@ export class EngineHost {
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
         const early = from ? null : this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { outside: true } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) recordPracticePlanned(db, out.proposal.proposal_id, this.planBankOf(out.proposal.terms_json), this.now());

@@ -394,7 +394,7 @@ describe("/connect-ai: a tab per client, exact configs, one-click links", () => 
     expect(html).not.toMatch(/<script/i);
     for (const name of ["Claude", "ChatGPT", "Cursor", "VS Code", "Gemini CLI", "Windsurf"]) expect(html).toContain(`>${name}</label>`);
     // 21 Nov (jury check): the rule as the code has it: the demo token reads; a propose token files, never approves.
-    expect(html).toMatch(/No AI approves money\.<\/b> The demo token reads only\. A connector token made to propose can file a payment proposal, never approve one/);
+    expect(html).toMatch(/No AI approves money\.<\/b> The demo token reads only\. A connector token made to propose can file a payment proposal, never approve or pay one: every payment it files waits for the CFO's Face ID in Purser Cloud, whatever the limit\./);
     const tabs = clientTabs(ORIGIN);
     for (const t of tabs) for (const s of t.snippets) {
       expect(s.code).toContain(`${ORIGIN}/mcp`);

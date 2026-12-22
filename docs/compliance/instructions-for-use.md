@@ -41,7 +41,7 @@ audit log. Intended users: a business's finance team (CFO, a second approver, a 
 
 - **It never lets a model approve or move money.** A model proposes; code (within a limit the CFO signed) or a person
   (with a passkey over the exact terms) decides ([ai-policy.md](ai-policy.md#the-principle-no-model-output-moves-money)).
-- It holds no customer money (the money is in the business's own Airwallex and Alta accounts) and never sees a card number.
+- It holds no customer money (the money is in the business's own Airwallex and Alta accounts) and asks for no card number: it shows only the last four digits of its agents' cards; a supplier's document is stored and read as it was sent, with whatever is printed on it.
 - It does not score, profile or decide about people; it does not decide on credit.
 - It is not a payment service provider: the PSP's own controls (Airwallex's strong customer authentication, card
   controls, screening) apply on top ([psd2-sca.md](psd2-sca.md)).
