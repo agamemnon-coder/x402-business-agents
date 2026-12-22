@@ -74,8 +74,10 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
 | Set the company's own bank account that a bank file is paid from (the passkey over exactly its name, IBAN and BIC; a published test IBAN only; 22 Dec) | `POST /v1/engine/own-account` | yes | yes | no | no | no | no | none (session only) |
 | Record that a flagged bank statement line was checked with the bank (the passkey over the bank's answer and exactly those lines; frees no second payment; 22 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
+| "I checked it, carry on" on a held invoice (the passkey over its content and exactly the reasons shown; it only ends the hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/hold-cleared` | yes | yes | no | no | no | no | none (session only) |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
+| Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
@@ -95,6 +97,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Upload a supplier invoice | `POST /v1/engine/documents` | yes | yes | no | no | no | yes | admin |
 | Generate a scenario pack of test invoices (a sandbox company only; 10 Dec) | `POST /v1/sandbox/generate` | yes | yes | no | no | no | yes | admin |
 | Type in a test invoice (a sandbox company only; 10 Dec) | `POST /v1/sandbox/invoices` | yes | yes | no | no | no | yes | admin |
+| Make a practice copy of one's own invoice, blocked for its real bank account (a sandbox company only, a signed-in person, never a key; 22 Dec) | `POST /v1/sandbox/copies` | yes | yes | no | no | no | yes | admin |
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
 | Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | no | admin |
@@ -114,6 +117,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
+| Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
 | Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | none (session only) |

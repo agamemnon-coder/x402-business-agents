@@ -135,6 +135,8 @@ describe("paid through Airwallex, then the ledger restored", () => {
     expect(files(w)).toBe(0);
     expect(await register(w)).toEqual([]);
     expect(statusOf(w, p)).toBe("APPROVED"); // the approval stays, blocked; nothing was made
+    // And its page says another payment exists: no second try, and never "pay the invoice again" (src/policy/blocked.ts).
+    expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal).toMatchObject({ again: { state: "dead", by: "person", check: "paid_before_restore" } });
   }, 60_000);
 
   it("Airwallex silent or switched off: no plan, and no file for one already signed; a supplier it does not hold is not affected", async () => {
@@ -254,6 +256,63 @@ describe("a file made for the own bank, then the ledger restored", () => {
     expect((await w.c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: w.t.session })).status).toBe(200);
     expect(files(w)).toBe(1);
   }, 60_000);
+
+  describe("a look-up that gives no answer is not another payment (payment_unchecked)", () => {
+    const shownOf = async (w: World, p: Proposal) => (await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal as { status: string; again?: { state: string; check?: string }; blocked?: { check: string } };
+    const retry = (w: World, p: Proposal) => w.c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: w.t.session });
+    const rows = (w: World, p: Proposal) => w.db().prepare("SELECT status FROM transfers WHERE request_id = ?").all(ridOf(w, p));
+    /** One of each: the usual route at the stand-in bank and at Airwallex, and the own bank with D1 or Airwallex silent. */
+    const CASES = [["usual", "plain", "d1"], ["usual", "airwallex", "d1"], ["own", "plain", "d1"], ["own", "airwallex", "awx"]] as const;
+    const signedUnread = async ([route, bill, silent]: readonly [string, string, string]) => {
+      const w = await world(), id = await (bill === "plain" ? plainBill(w) : airwallexBill(w)), p = await planned(w, id, route === "own");
+      const quiet = (on: boolean) => { if (silent === "d1") w.d1.silent = on; else w.awxState.down = on; };
+      quiet(true);
+      await sign(w, p);
+      const nothing = () => { expect(files(w)).toBe(0); expect(rows(w, p)).toEqual([]); expect(w.awx.transfers).toHaveLength(0); };
+      return { w, id, p, quiet, nothing, own: route === "own" };
+    };
+    const stopped = async (s: Awaited<ReturnType<typeof signedUnread>>) => {
+      const x = await shownOf(s.w, s.p);
+      expect(x).toMatchObject({ status: "APPROVED", blocked: { check: "payment_unchecked" } });
+      // The own bank's file has its own card, with the same Try again (cloud/src/consoleHeld.ts); it is never called dead.
+      if (s.own) expect(x.again).toBeUndefined(); else expect(x.again).toMatchObject({ state: "stopped", check: "payment_unchecked" });
+    };
+
+    it.each(CASES)("%s route, %s bill, %s silent: stopped, and a retry while it is still silent sends nothing", async (...k) => {
+      const s = await signedUnread(k);
+      s.nothing(); await stopped(s);
+      await retry(s.w, s.p);
+      s.nothing(); await stopped(s);
+    }, 60_000);
+
+    it.each(CASES)("%s route, %s bill, %s silent: a retry that then finds another payment is dead, nothing sent, also when the look-up goes silent again", async (...k) => {
+      const s = await signedUnread(k);
+      s.quiet(false);
+      await filedRegister(s.w.c.env.sql, s.w.t.id).keep({ requestId: ridOf(s.w, s.p), termsSha256: "a".repeat(64), billId: s.id, at: s.w.c.clock.now });
+      await retry(s.w, s.p);
+      s.nothing();
+      expect((await shownOf(s.w, s.p)).again).toMatchObject({ state: "dead", check: "filed_at_own_bank" });
+      s.w.d1.silent = true;
+      await retry(s.w, s.p);
+      s.nothing();
+      expect((await shownOf(s.w, s.p)).again).toMatchObject({ state: "dead", check: "filed_at_own_bank" });
+    }, 60_000);
+
+    it.each(CASES)("%s route, %s bill, %s silent: a retry that finds nothing pays once", async (...k) => {
+      const s = await signedUnread(k);
+      s.quiet(false);
+      expect((await retry(s.w, s.p)).status).toBe(200);
+      const once = () => {
+        expect(statusOf(s.w, s.p)).toBe("EXECUTED");
+        expect(files(s.w)).toBe(s.own ? 1 : 0);
+        expect(rows(s.w, s.p)).toHaveLength(1);
+        expect(s.w.awx.transfers).toHaveLength(k[0] === "usual" && k[1] === "airwallex" ? 1 : 0);
+      };
+      once();
+      await retry(s.w, s.p);
+      once();
+    }, 60_000);
+  });
 
   it("D1 silent when the file is fetched: no byte leaves Purser until the register says it was made", async () => {
     const w = await world(), p = await planned(w, await plainBill(w));

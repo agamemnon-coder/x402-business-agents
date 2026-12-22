@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:b4fa1972-78d6-56a8-a88e-b72d829eeff7",
+  "serialNumber": "urn:uuid:5bc6b5f7-e83e-50d0-8096-346b9bcbb6f4",
   "version": 1,
   "metadata": {
     "component": {
@@ -103,6 +103,9 @@
           },
           {
             "location": "src/ap/fileQuarantine.ts"
+          },
+          {
+            "location": "src/ap/holdClearance.ts"
           },
           {
             "location": "src/ap/inbox.ts"
@@ -715,6 +718,9 @@
           },
           {
             "location": "cloud/src/consolePassports.ts"
+          },
+          {
+            "location": "cloud/src/consoleRecords.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
@@ -1394,6 +1400,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"
@@ -3911,6 +3920,9 @@
           },
           {
             "location": "src/ap/fileQuarantine.ts"
+          },
+          {
+            "location": "src/ap/inbox.ts"
           },
           {
             "location": "src/ap/pdfTextPurserOs.ts"

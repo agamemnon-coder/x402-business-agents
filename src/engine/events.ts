@@ -89,7 +89,7 @@ const EVENTS: Record<string, Pick> = {
   // 18 Dec 2026: where it came from (upload, email, api…), one word, so the console can say "new invoice by mail".
   // 22 Dec 2026: an unread PDF read again has a second row. The console opens a card for each row that names its source, so
   // that one says read_again instead: one invoice, one card (the audit row itself keeps the source).
-  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined,
+  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
     source: p.read_again !== true && typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.duplicate_document": copy("invoice_id"),
@@ -204,6 +204,15 @@ const EVENTS: Record<string, Pick> = {
   // A CFO policy change applied (src/executors/policyChange.ts): which setting, from what to what. The emergency stop
   // (key freeze, src/policy/emergencyStop.ts) pulled and lifted shows here.
   "policy.changed": copy("key", "from", "to"),
+  // A practice copy (src/lib/practiceCopy.ts), and the two ways out of a hold (src/ap/holdClearance.ts): who, never their words.
+  "ap.practice_copy": copy("of"),
+  "ap.do_not_pay": copy("by"),
+  "ap.hold_cleared": copy("by", "clearance_id"),
+  "ap.hold_clearance_ended": copy("clearance_id", "why"),
+  // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
+  "person_stop.set": copy("by"),
+  "person_stop.kept": NONE,
+  "person_stop.lifted": copy("proposal_id"),
   "hub.gate_refused": NONE,
   // The payment on the rails (src/executors, src/payouts, the treasury's seed).
   "treasury.seeded": copy("amount", "currency"),

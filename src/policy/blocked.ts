@@ -29,7 +29,8 @@ export function blockedCheck(reason: string): string {
     [/ledger_tampered/, "ledger_tampered"],
     [/EUR would now drop under its floor/, "eur_floor"],
     [/USD would now drop under its floor/, "usd_floor"],
-    [/emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
+    // A person's stop (personStop.ts personStopWords) and an alarm's pause (alarmPause.ts alarmPauseWords) by their codes.
+    [/^(stopped_by_person|alarm_paused): |emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/held as a possible invoice clone/, "clone_hold"],
@@ -49,6 +50,23 @@ export function blockedCheck(reason: string): string {
 const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]);
 
 /**
+ * Another payment of the invoice exists: paid, under way, a file for the company's own bank
+ * (src/payouts/outside.ts), or one at the bank the ledger no longer knows after a restore (src/payouts/bankFile.ts).
+ * Not payment_unchecked: that look-up gave no answer, nothing was found, and the same signed payment may be tried again.
+ */
+export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"] as const;
+
+/** Refusals after which nobody is told to pay the invoice again: another payment of it, or a possible tamper. */
+export const NEVER_ANEW = new Set<string>([...CRITICAL, ...ANOTHER_PAYMENT]);
+
+/**
+ * Refusals that running the same signed terms again cannot get past: the terms, the signature or the payee are not what
+ * they were, another payment of the invoice exists, or the locked quote is over. The way on is to cancel it and pay the invoice again
+ * (the payment's page says so, and offers no second try), but never after NEVER_ANEW.
+ */
+export const CANNOT_RUN_AS_SIGNED = new Set<string>(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "payee_changed", "payee_no_match", "quote", ...ANOTHER_PAYMENT]);
+
+/**
  * Records that the executor refused `proposalId` before it began, while it is APPROVED (not a failed run's retry, not a
  * restart's resume). Committed on its own, so it survives the error the caller throws. A refusal for the same reason
  * as the last one recorded is not written again. Never throws: recording must not hide the refusal itself. `check`: the
@@ -65,6 +83,8 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
       // same words) is written, so /health shows the newest check (sentinel-notary).
       const code = check ?? blockedCheck(reason);
       if (last?.reason === reason.slice(0, 400) && last.check === code) return;
+      // A look-up that gave no answer takes nothing back: once another payment was found, or a tamper, that stays the last word.
+      if (code === "payment_unchecked" && last && NEVER_ANEW.has(last.check)) return;
       audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: code, terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {
@@ -72,7 +92,7 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
   }
 }
 
-function lastBlock(db: DB, proposalId: string): { ts: string; reason: string; check: string } | null {
+export function lastBlock(db: DB, proposalId: string): { ts: string; reason: string; check: string } | null {
   const rows = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq").all(BLOCKED_EVENT, proposalId) as { ts: string; payload_json: string }[];
   const r = rows.at(-1);
   if (!r) return null;

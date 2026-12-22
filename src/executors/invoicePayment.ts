@@ -298,7 +298,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   // the EUR floor check). A new proposal, with its own request_id and Face ID, pays the invoice.
   if (existing?.status === "CANCELLED") throw new Error(`the payout ${t.transfer_request_id} was refused by Airwallex and closed; nothing is sent again under it, a new proposal is needed`);
   // Written before the call but never answered (a crash in between): Airwallex may have it; adopt it, never resend blind.
-  const listed = existing ? await rail.findTransferByRequestId(t.transfer_request_id) : undefined;
+  // Strict: a list that is not filtered, or not whole, is no answer, and "nothing there" is never read from it.
+  const listed = existing ? await rail.findTransferByRequestIdStrict(t.transfer_request_id) : undefined;
   const found = listed && await withPayee(rail, listed);
   const made = found && sameTransfer(found, req(t, sha)) ? found : undefined;
   if (found && !made) throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout; nothing is sent, a person checks it`);
@@ -392,8 +393,10 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
           reason: `${held ? `Airwallex already holds transfer ${held.id} under this request_id, ${held.status} (${held.currency} ${fromCents(held.amountCents)})` : "Airwallex answered that this request_id was used, and shows no transfer under it"}: not this payout, live. An attempt to pay this invoice that the ledger does not know (was it restored from a backup?), or other terms under the same id. Nothing is sent; the payout stays under way until a person compares the ledger with Airwallex (npm run reconcile)`,
         });
       }
+      if (err instanceof DuplicateUnread) leftUnread(db, t, err);
       if (!(err instanceof AirwallexAmbiguous)) throw err;
-      const listed = await rail.findTransferByRequestId(t.transfer_request_id);
+      // Strict: an unclear answer throws, so nothing is sent again and the row stays SUBMITTING, to be looked up again.
+      const listed = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
       const found = listed && await withPayee(rail, listed);
       if (found && !sameTransfer(found, create)) throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout; nothing is sent, a person checks it`, { cause: err });
       if (found) ({ transfer: tr, adopted } = { transfer: found, adopted: true });
@@ -405,7 +408,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
           audit(db, "awx-executor", "transfer.held_before_create", t.transfer_request_id, { before: "resend", reason: sealed, code: SUBMIT_SEAL, proposal_id: t.proposal_id, request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, approval_sha256: sha });
           throw new Error(sealed, { cause: err });
         }
-        ({ transfer: tr, adopted } = await createOrAdopt(rail, create));
+        ({ transfer: tr, adopted } = await createOrAdopt(rail, create).catch((e: unknown) => { if (e instanceof DuplicateUnread) leftUnread(db, t, e); throw e; }));
       }
       audit(db, "awx-executor", "transfer.ambiguous", t.transfer_request_id, { resolved: adopted ? "adopted" : "resent with the same request_id" });
     }
@@ -593,13 +596,26 @@ async function createOrAdopt(rail: AirwallexRail, want: NewTransfer): Promise<{ 
     if (!(err instanceof AirwallexError) || !DUPLICATE_CODES.has(err.code ?? "")) throw err;
     // The id Airwallex names goes into a URL path only if it is a UUID; otherwise the transfer is looked up by request_id.
     const id = (err.body as { details?: { id?: unknown } } | null)?.details?.id;
-    const listed = typeof id === "string" && UUID.test(id) ? await rail.getTransfer(id) : await rail.findTransferByRequestId(want.requestId);
-    const existing = listed && await withPayee(rail, listed);
+    let existing: Transfer | undefined;
+    try {
+      const listed = typeof id === "string" && UUID.test(id) ? await rail.getTransfer(id) : await rail.findTransferByRequestIdStrict(want.requestId);
+      existing = listed && await withPayee(rail, listed);
+    } catch (cause) {
+      // Used before, and unclear for what: never an answer to send on, so not an error any path above resends after.
+      throw new DuplicateUnread(`Airwallex answered that ${want.requestId} was used, and what it holds could not be read; nothing is sent again, it is looked up later`, { cause });
+    }
     // Adopted only when it is exactly this payout; anything else stays an error (the payout stays open, under way), and
     // what Airwallex holds goes with it for the record (submitTransfer, transfer.left_open).
     if (!existing || !sameTransfer(existing, want, true)) { heldUnderRequestId.set(err, existing); throw err; }
     return { transfer: existing, adopted: true };
   }
+}
+
+/** Airwallex answered that the request_id was used, and what it holds under it could not be read. */
+class DuplicateUnread extends Error {}
+/** The record of it: the payout stays under way, and why. */
+function leftUnread(db: DB, t: InvoicePaymentTerms, err: DuplicateUnread): void {
+  audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, transfer_id: null, status: null, reason: err.message });
 }
 
 /** Airwallex's answers that a request_id already made a transfer. */

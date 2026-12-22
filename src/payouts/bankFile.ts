@@ -27,6 +27,7 @@
 
 import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
+import { BANK_FILE_BIC, sepaText } from "../lib/sepaAccount.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { invoiceAlreadyHandled, otherPayoutForBill, PROPOSAL_ID_PENDING } from "../agents/euroBill.js";
@@ -93,19 +94,6 @@ export function bankFileDebtor(db: DB): { ok: true; debtor: BankFileTerms["debto
   if (!ibanValid(iban)) return { ok: false, reason: `${DEBTOR_KEYS.iban} is not a valid IBAN` };
   if (!BANK_FILE_BIC.test(bic)) return { ok: false, reason: `${DEBTOR_KEYS.bic} is not a BIC` };
   return { ok: true, debtor: { name: sepaText(name, 70), iban, bic } };
-}
-
-/** A BIC as a SEPA file takes it: 8 or 11 characters. */
-export const BANK_FILE_BIC = /^[A-Z]{6}[A-Z2-9][A-NP-Z0-9]([A-Z0-9]{3})?$/;
-
-/**
- * The SEPA character set (EPC guidance: a-z A-Z 0-9 / - ? : ( ) . , ' + space): letters with marks lose them, ß becomes
- * ss, anything else a space; at most `max` characters. A supplier's name and reference are data, never markup.
- */
-export function sepaText(s: string, max: number): string {
-  const t = s.replace(/ß/g, "ss").replace(/[ÄÆ]/g, "Ae").replace(/[äæ]/g, "ae").replace(/Ö/g, "Oe").replace(/ö/g, "oe").replace(/Ü/g, "Ue").replace(/ü/g, "ue")
-    .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9/\-?:().,'+ ]/g, " ").replace(/\s+/g, " ").trim();
-  return t.slice(0, max).trim();
 }
 
 /** The full IBAN of an invoice as read (its extracted_json), when it hashes to `iban_sha256`; null otherwise. */
@@ -311,7 +299,7 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   if (outside) {
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
     const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha });
-    if (why) { recordBlocked(db, proposalId, why, now, "paid_before_restore"); throw new Error(why); }
+    if (why) { recordBlocked(db, proposalId, why.words, now, why.check); throw new Error(why.words); }
   }
   let creditorIban = "";
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {

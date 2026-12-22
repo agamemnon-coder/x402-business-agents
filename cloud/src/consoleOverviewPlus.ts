@@ -148,7 +148,7 @@ async function overviewNext(){
   // its globe, goes below the invoices to act on and the figures; wider, it stays beside the header.
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
-  const today1=todayTop(m,items,H,{now,pilot,stopped:!!(eng&&eng.emergency_stop&&eng.emergency_stop.on),first:eng&&eng.practice_first});
+  const today1=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first});
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.

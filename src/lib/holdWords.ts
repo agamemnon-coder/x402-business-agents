@@ -40,7 +40,7 @@ export function ownAccountWords(name: string, last4: string, bic: string): HoldW
 }
 
 /** What the bank said of the flagged lines of a bank statement: it paid `proposal`, or it did not. Every line is named. */
-export function clearCheckWords(proposal: string, answer: BankAnswer, lines: readonly FlaggedLine[]): HoldWords {
+export function clearCheckWords(proposal: string, answer: BankAnswer, lines: readonly FlaggedLine[], reopens: boolean): HoldWords {
   const list = (on: string) => lines.map((l) => `${l.currency} ${l.amount}${l.on ? ` ${on} ${l.on}` : ""}`).join("; "), one = lines.length === 1;
   const en = `${one ? "this bank statement line" : `these ${lines.length} bank statement lines`} (${list("on")})`;
   const nl = `${one ? "deze regel op het bankafschrift" : `deze ${lines.length} regels op het bankafschrift`} (${list("op")})`;
@@ -50,9 +50,17 @@ export function clearCheckWords(proposal: string, answer: BankAnswer, lines: rea
       nl: `Je legt vast dat je bank ${proposal} heeft betaald, nadat je vroeg naar ${nl}. De factuur zegt dat dan, en het bestand wordt nooit meer gegeven. De regels blijven bewaard. Purser betaalt niets. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
     }
     : {
-      en: `You record that your bank did not pay ${proposal}, after you asked about ${en}. The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice. The lines stay on record. Confirm with your passkey (Face ID); then it is recorded.`,
-      nl: `Je legt vast dat je bank ${proposal} niet heeft betaald, nadat je vroeg naar ${nl}. Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel. De regels blijven bewaard. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+      en: `You record that your bank did not pay ${proposal}, after you asked about ${en}. ${reopens ? "The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice." : "Another line on your bank statement still shows this payment, so its file is not handed out again."} The lines stay on record. Confirm with your passkey (Face ID); then it is recorded.`,
+      nl: `Je legt vast dat je bank ${proposal} niet heeft betaald, nadat je vroeg naar ${nl}. ${reopens ? "Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel." : "Een andere regel op je bankafschrift toont deze betaling nog, dus het bestand wordt niet opnieuw gegeven."} De regels blijven bewaard. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
     };
+}
+
+/** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */
+export function clearHoldWords(id: string, reasons: number): HoldWords {
+  return {
+    en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: the payment still needs its own signature. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
+    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat heft alleen het aanhouden op: de betaling vraagt nog steeds haar eigen handtekening. Komt er iets nieuws bij op deze factuur, dan wordt hij weer aangehouden. Bevestig met je passkey (Face ID).`,
+  };
 }
 
 /** Asking the payee's bank about one account again. `name`: the payee on file, or null when this company has none by that id. */

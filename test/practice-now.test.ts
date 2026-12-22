@@ -16,7 +16,8 @@ import { PRACTICE_MADE, PRACTICE_NOW_MAX_CENTS, PRACTICE_NOW_MAX_PAYMENTS, PRACT
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { generateBatch, PACKS, practicePack, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { pdfOf } from "./fakes/pdf.js";
+import { boundProof, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 type Proposal = { id: string; status: string; terms_sha256: string; challenge: string; practice_now?: true };
 let c: TestCloud, A: TestTenant, slug = "", counter = 0, phone: FakeAuthenticator;
@@ -309,5 +310,57 @@ describe("every other payment keeps its wait", () => {
     await c.env.engine!(A.id).approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) });
     expect(db().prepare("SELECT t.status FROM transfers t JOIN proposals p ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ? AND t.status NOT IN ('FAILED', 'CANCELLED')").all(p.id)).toEqual([]);
     expect((await get<{ items: Bill[] }>("/v1/engine/invoices")).items.some((i) => i.id && i.status === "paid" && made(i.id))).toBe(false);
+  });
+});
+
+describe("the ways out of a hold and the practice copy keep the wait", () => {
+  it("an invoice Purser made, held as a possible copy and let go by a person's passkey, waits like any other and is never named first", async () => {
+    await company("vrijgegeven");
+    const seed = seedWith("cleared"), inv = plain(seed)!;
+    // The owner's own bill first: the same supplier and total under another number.
+    await upload(await sandboxPdf({ ...inv, invoiceNo: `${inv.invoiceNo.slice(0, -2)}77` }, "Eigen Zaak B.V."), "own.pdf");
+    await generate(seed);
+    type Held = Bill & { hold?: { clear: boolean }; findings: { code: string }[] };
+    const find = async () => (await get<{ items: Held[] }>("/v1/engine/invoices")).items.find((i) => i.invoice_no === inv.invoiceNo)!;
+    const held = await find();
+    expect(held.hold, JSON.stringify(held.findings)).toMatchObject({ clear: true }); expect(made(held.id), "Purser made it").toBe(1);
+    const text = "looked at both, two orders", proof = await boundProof(c, A.session, A.ownerPasskey, { action: "clear_hold", target: held.id, text });
+    const r = await c.req("POST", `/v1/engine/invoices/${held.id}/hold-cleared`, { key: A.session, body: { note: text, ...proof } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const now = await find(); expect(now.status).toBe("ready"); expect(now.findings.map((f) => f.code)).toContain("cleared_by_person");
+    expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).not.toBe(held.id);
+    const p = await pay(held.id);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject = ?").get(PRACTICE_PLANNED, p.id)).toEqual({ n: 0 });
+    await waits(p);
+  });
+
+  it("cleared after it was planned: what the plan recorded no longer counts, before the signature or after it", async () => {
+    await company("later-vrij"); await generate(seedWith("later"));
+    const bill = (await small())[0]!, p = await pay(bill.id); expect(p.practice_now).toBe(true);
+    db().prepare("UPDATE ap_invoices SET findings_json = ? WHERE id = ?").run(JSON.stringify([{ code: "cleared_by_person", level: "warn", detail: "x" }]), bill.id);
+    expect(practiceNowIfSigned(db(), p.id, c.clock.now)).toBeNull();
+    db().prepare("UPDATE ap_invoices SET findings_json = 'not json' WHERE id = ?").run(bill.id);
+    expect(practiceNowIfSigned(db(), p.id, c.clock.now), "unreadable: it waits").toBeNull();
+  });
+
+  it("a practice copy of a person's own invoice, small and at the made-up bank, says nothing of at once and waits its ten minutes", async () => {
+    await company("kopie", { told: true });
+    const day = (n: number) => new Date(c.clock.now.getTime() + n * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    const own = await upload(await pdfOf(["Molen Bloem B.V.", "Molenweg 4, 1012 AB Amsterdam", "INVOICE MB-2026-12", `Invoice date: ${day(-3)}`, `Due date: ${day(20)}`, "Subtotal EUR 300.00", "VAT 19% EUR 57.00", "Total due EUR 357.00", "IBAN: NL02 ABNA 0123 4567 89", "BIC: ABNANL2A", "Payment reference: MB-2026-12"].join("\n")));
+    expect(own.status, "a real account is blocked").toBe("blocked");
+    const r = await c.req("POST", "/v1/sandbox/copies", { key: A.session, body: { invoice_id: own.id } });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    const k = r.json.invoice as Bill; expect(k).toMatchObject({ status: "ready", total: "357.00", currency: "EUR" });
+    expect((await get<{ practice_first?: string }>("/v1/engine")).practice_first).toBeUndefined();
+    const p = await pay(k.id), rows = (event: string) => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ? AND subject IN (?, ?, ?)").get(event, own.id, k.id, p.id) as { n: number }).n;
+    expect([rows(PRACTICE_MADE), rows(PRACTICE_PLANNED)]).toEqual([0, 0]);
+    // Planned at the made-up bank: that alone does not make it one.
+    expect(recordPracticePlanned(db(), p.id, "simulated", c.clock.now)).toBe(false);
+    await waits(p);
+    await minutes(9);
+    await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session }); expect(sent(p.id), "not before the ten minutes end").toBe(0);
+    await minutes(2);
+    // The CFO's channel was told, so it goes once the time is over, and once only.
+    for (let k = 0; k < 2; k++) { await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session }); expect(sent(p.id)).toBe(1); }
   });
 });

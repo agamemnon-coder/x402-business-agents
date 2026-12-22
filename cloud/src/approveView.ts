@@ -240,7 +240,7 @@ async function start(){
   const kids=[headline(m),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
-  for(const w of p.warnings||[])kids.push(note(w,'warn'));
+  for(const w of factsIn(p,LANG).warnings||[])kids.push(note(w,'warn'));
   const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));

@@ -776,6 +776,8 @@ Since 10 December the leg is required by default for Purser Cloud companies once
   passkey-confirmed proposal ([alarm-pause](security/alarm-pause.md)).
 - **Rejected:** an automatic emergency stop (a false alarm would freeze a company until the CFO acts); alerting only
   (a real attack moves money in the minutes before anyone reads the alert).
+- **Beside it since 22 December:** a person's own stop, at once and with no signature (D37). The pause and the CFO's
+  signed stop did not change.
 - **Held by:** `test/alarm-pause.test.ts`, `test/alarm-pause-cloud.test.ts`.
 
 ### D33. A call-back on a known contact before a new or changed account is paid; on for real companies (the owner, 10 December)
@@ -818,3 +820,16 @@ Since 10 December the leg is required by default for Purser Cloud companies once
 - **Revisit:** when the Microsoft certificate is registered (then `private_key_jwt` for Microsoft, ASVS V2.2.5 row
   updated), or when Google offers it.
 - **Held by:** `test/cloud-oidc.test.ts`, `test/cloud-oidc-token-refusals.test.ts`; ASVS L3 V2.2.5 row ([asvs-l3](security/asvs-l3.md)).
+
+### D37. A signed-in owner or approver stops every payment at once; only a passkey starts them again (22 December)
+
+- **Chosen:** a second stop beside the CFO's signed one, asked through the same `halt()` ([person-stop](security/person-stop.md)).
+  Stopping takes a session; starting again takes an approval passkey over exactly that stop.
+- **Why:** the signed stop is a dead end for a company with no signing key yet, and slow for an owner who is not the
+  approver. An emergency stop that first asks for a ceremony is one people do not reach for.
+- **Accepted risk:** a stolen session can stop a company's payments, never start them. It costs time, not money. Every
+  owner is told who stopped, with the way to sign out every other session.
+- **Rejected:** making the CFO's `freeze` settable by a session (a policy change would then exist that nobody signed); a
+  stop that ends by itself (an attacker waits it out); letting an owner who may not sign start payments again.
+- **Held by:** `test/person-stop.test.ts`, `test/cloud-person-stop.test.ts`.
+

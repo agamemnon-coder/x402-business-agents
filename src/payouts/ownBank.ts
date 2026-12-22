@@ -18,16 +18,18 @@ import { closedPayoutRefusal, type NegotiatedPayment } from "../agents/euroBill.
 import type { AirwallexRail } from "../airwallex/port.js";
 import type { FraudFinding } from "../policy/fraud.js";
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
-import { isTestIban, plainIban } from "../config/testIbans.js";
+import { plainIban } from "../config/testIbans.js";
 import { ibanValid } from "../lib/iban.js";
+import { BANK_FILE_BIC, ownAccountProblem, sepaText } from "../lib/sepaAccount.js";
 import type { BankAnswer, FlaggedLine, OwnBankStateName } from "../lib/ownBankWords.js";
 import { fromCents } from "../lib/money.js";
+import { maybeThisFile } from "./unmatchedLines.js";
 import { sha256Hex } from "../lib/terms.js";
 import type { ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
 import { payeeCheckOnRecord } from "../policy/vop.js";
-import { BANK_FILE_BIC, bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, sepaText, type BankFileTerms } from "./bankFile.js";
+import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
@@ -65,10 +67,8 @@ export function ownAccountView(db: DB): OwnAccountView {
 export function setOwnAccount(db: DB, a: { name: string; iban: string; bic: string; by: string }, now = new Date()): { ok: true; account: OwnAccountView } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason });
   const name = sepaText(a.name, 70), iban = plainIban(a.iban), bic = plainIban(a.bic);
-  if (!name) return no("the account's name is missing: letters and digits, as your bank has it");
-  if (!ibanValid(iban)) return no("this is not a valid IBAN: check the number");
-  if (!isTestIban(iban)) return no("Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved");
-  if (!BANK_FILE_BIC.test(bic)) return no("this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A");
+  const wrong = ownAccountProblem(a);
+  if (wrong) return no(wrong);
   return db.transaction(() => {
     const before = ownAccountView(db);
     const put = db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at");
@@ -128,7 +128,7 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });
   if (!rid.ok) return no(rid.reason);
   const before = await ownBankRefusal(outside, { requestId: rid.requestId, beneficiaryId });
-  if (before) return no(before);
+  if (before) return no(before.words);
 
   const sha = ibanSha(iban), doc = sha256Hex(documentText), read = JSON.stringify({ ...inv, iban });
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")
@@ -148,7 +148,11 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   return out.kind === "refused" ? no(out.reason) : out;
 }
 
-/** What Purser knows of a filed bank file. `filed`: written and handed out, not paid. `confirmed`: the bank paid it, by an owner's own record of what the bank said. */
+/**
+ * What Purser knows of a filed bank file. `filed`: written and handed out, not paid. `confirmed`: the bank paid it, by an
+ * owner's own record of what the bank said. `unpaid`: an owner recorded that it did not, while another line still shows the
+ * payment (booked before a flagged return, or pending), so the file stays closed.
+ */
 export interface OwnBankState {
   state: OwnBankStateName;
   filed_at: string;
@@ -159,58 +163,75 @@ export interface OwnBankState {
   detail: string | null;
   /** state check: every line that asks for a check, as an owner signs for them. */
   lines?: FlaggedLine[];
+  /** state check: "the bank did not pay it" would hand the same file out again; absent while another line keeps it closed. */
+  reopens?: true;
   /** state filed: an owner recorded that the bank did not pay it, so the file is open again; the bank may still hold it. */
   reopened?: true;
 }
 
 interface LineRow { entry_key: string; outcome: ReconOutcome; amount_cents: number; currency: string; booking_date: string | null; detail: string; recorded_at: string; answer: BankAnswer | null; cleared_at: string | null }
-/** Every statement line on record for this payment, with what an owner answered about it. */
+/** Every statement line on record for this payment, with what an owner answered about it: "paid" once said counts for good. */
 const linesOf = (db: DB, proposalId: string): LineRow[] =>
-  db.prepare("SELECT e.entry_key, e.outcome, e.amount_cents, e.currency, e.booking_date, e.detail, e.recorded_at, c.answer, c.cleared_at FROM bank_statement_entries e LEFT JOIN bank_statement_clears c ON c.entry_key = e.entry_key WHERE e.proposal_id = ? ORDER BY e.rowid").all(proposalId) as LineRow[];
+  db.prepare(`SELECT e.entry_key, e.outcome, e.amount_cents, e.currency, e.booking_date, e.detail, e.recorded_at, c.answer, c.cleared_at FROM bank_statement_entries e
+      LEFT JOIN bank_statement_clears c ON c.entry_key = e.entry_key AND (c.answer = 'paid' OR NOT EXISTS (SELECT 1 FROM bank_statement_clears p WHERE p.entry_key = e.entry_key AND p.answer = 'paid'))
+      WHERE e.proposal_id = ? ORDER BY e.rowid`).all(proposalId) as LineRow[];
+const asks = (l: LineRow) => l.answer === null && RECON_FLAGS.has(l.outcome);
 
 /** Read from the statement lines recorded for this payment; null when no file was made. An unanswered flag wins: a person reads it first. */
 export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   const file = bankFileOf(db, proposalId);
   if (!file) return null;
-  const all = linesOf(db, proposalId), lines = all.filter((l) => l.answer === null);
-  const last = (f: (o: ReconOutcome) => boolean) => lines.filter((l) => f(l.outcome)).at(-1);
+  const all = linesOf(db, proposalId);
+  const last = (o: ReconOutcome) => all.filter((l) => l.answer === null && l.outcome === o).at(-1);
+  const said = (answer: BankAnswer) => all.filter((l) => l.answer === answer).sort((x, y) => (x.cleared_at! < y.cleared_at! ? -1 : 1)).at(-1);
+  const after = (answer: LineRow | undefined, l: LineRow) => !!answer && answer.cleared_at! >= l.recorded_at;
   const say = (state: OwnBankStateName, l?: { booking_date: string | null }): OwnBankState => ({ state, filed_at: file.filed_at, on: l?.booking_date ?? null, flag: null, detail: null });
-  const flag = last((o) => RECON_FLAGS.has(o));
-  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId) };
-  const returned = last((o) => o === "returned"), booked = last((o) => o === "booked"), pending = last((o) => o === "pending");
+  const flag = all.filter(asks).at(-1);
+  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId, "paid"), ...(reopens(db, proposalId) ? { reopens: true as const } : {}) };
+  const returned = last("returned"), booked = last("booked"), pending = last("pending"), paid = said("paid"), denied = paid ? undefined : said("not_paid");
   // Money back stands, unless an owner recorded after it that the bank did pay (a return the bank took back).
-  const paid = all.filter((l) => l.answer === "paid").at(-1);
-  if (returned && !(paid && paid.cleared_at! >= returned.recorded_at)) return say("returned", returned);
-  if (booked) return say("booked", booked);
+  if (returned && !after(paid, returned)) return say("returned", returned);
+  // Booked stands, unless an owner recorded after it that the bank did not pay (a return whose line was flagged).
+  if (booked && !after(denied, booked)) return say("booked", booked);
   if (paid) return say("confirmed");
-  if (pending) return say("pending", pending);
+  if (pending && !booked && !after(denied, pending)) return say("pending", pending);
+  if (booked || pending) return say("unpaid");
   return all.length ? { ...say("filed"), reopened: true } : say("filed");
 }
 
 /** The audit row of a check an owner cleared. */
 export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
 
-/** The flagged lines that keep a bill on "check": what an owner's passkey is asked over, so a new line is never cleared unseen. */
-export function openFlags(db: DB, proposalId: string): FlaggedLine[] {
-  return linesOf(db, proposalId).filter((l) => l.answer === null && RECON_FLAGS.has(l.outcome))
+/**
+ * The lines an owner's passkey is asked over for this answer, so a new line is never cleared unseen: the flagged ones
+ * nobody answered yet. When there are none, "the bank paid it" may still put a wrong "did not pay" right: then the lines
+ * that carry that answer. Never the reverse.
+ */
+export function openFlags(db: DB, proposalId: string, answer: BankAnswer): FlaggedLine[] {
+  const all = linesOf(db, proposalId), open = all.filter(asks);
+  return (open.length || answer === "not_paid" ? open : all.filter((l) => l.answer === "not_paid"))
     .map((l) => ({ key: l.entry_key, flag: l.outcome, amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date }))
     .sort((x, y) => (x.key < y.key ? -1 : 1));
 }
 
+/** Whether "the bank did not pay it" about the lines that ask now would hand the file out again: no other line keeps it closed. */
+export const reopens = (db: DB, proposalId: string): boolean => linesOf(db, proposalId).every((l) => asks(l) || l.answer === "not_paid");
+
 /**
  * An owner asked the bank about the flagged lines: it paid the bill, or it did not. Who may ask is the route's to check (a
  * signed-in owner, their passkey over exactly this answer and `flags`). The lines stay as recorded and the payout row
- * stays FILED, so the bill takes no second file and no payment on any route. "paid" closes the file for good; only
- * "not_paid" may hand the same file out again (fileReadRefusal).
+ * stays FILED, so the bill takes no second file and no payment on any route. "paid" closes the file for good, also after
+ * an earlier "not_paid", which stays on record beside it; only "not_paid" may hand the same file out again (fileReadRefusal).
  */
 export function clearOwnBankCheck(db: DB, a: { proposal_id: string; flags: readonly string[]; answer: BankAnswer; reason: string; by: string }, now = new Date()): { ok: true; state: OwnBankState } | { ok: false; reason: string } {
   return db.transaction((): { ok: true; state: OwnBankState } | { ok: false; reason: string } => {
-    const open = openFlags(db, a.proposal_id);
+    const open = openFlags(db, a.proposal_id, a.answer);
     if (!open.length) return { ok: false, reason: "no line of a bank statement asks for a check on this payment" };
     if (open.map((f) => f.key).join(",") !== a.flags.join(",")) return { ok: false, reason: "another bank statement line came in since: read it first" };
+    const corrects = linesOf(db, a.proposal_id).some((l) => l.answer === "not_paid" && open.some((f) => f.key === l.entry_key));
     const put = db.prepare("INSERT INTO bank_statement_clears (entry_key, proposal_id, answer, reason, cleared_by, cleared_at) VALUES (?, ?, ?, ?, ?, ?)");
     for (const f of open) put.run(f.key, a.proposal_id, a.answer, a.reason, a.by, now.toISOString());
-    audit(db, "human", CHECK_CLEARED_EVENT, a.proposal_id, { proposal_id: a.proposal_id, lines: open.map((f) => f.flag), answer: a.answer, reason: a.reason, by: a.by, moves_money: false }, now);
+    audit(db, "human", CHECK_CLEARED_EVENT, a.proposal_id, { proposal_id: a.proposal_id, lines: open.map((f) => f.flag), answer: a.answer, ...(corrects ? { corrects: "not_paid" } : {}), reason: a.reason, by: a.by, moves_money: false }, now);
     return { ok: true, state: ownBankState(db, a.proposal_id)! };
   }).immediate();
 }
@@ -220,6 +241,19 @@ export const FILE_READ_EVENT = "bank_file.downloaded";
 
 /** Said with a file that is open again after "the bank did not pay it". */
 export const FILE_AGAIN_WARNING = "your bank may still hold this payment: a second upload can pay it twice. Upload this file only when your bank said it has nothing of it";
+/** Said with a file while the statement shows an unnamed payment that may be this one (./unmatchedLines.ts). */
+export const FILE_MAYBE_WARNING = "your bank's statement shows a payment of this amount without Purser's reference. This may be this payment: ask your bank before you upload this file";
+
+/** What is said with a file that is handed out, or null. */
+export function fileWarning(db: DB, proposalId: string): string | null {
+  const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+  const bill = db.prepare("SELECT issue_date FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(proposalId) as { issue_date: string | null } | undefined;
+  const says = [
+    ownBankState(db, proposalId)?.reopened ? FILE_AGAIN_WARNING : null,
+    maybeThisFile(db, { total: t.amount, currency: "EUR", iban_sha256: t.creditor.iban_sha256, issue_date: bill?.issue_date ?? null }) ? FILE_MAYBE_WARNING : null,
+  ].filter((x) => x !== null);
+  return says.length ? says.join(". ") : null;
+}
 
 /**
  * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, and any line of a bank
@@ -232,7 +266,7 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
   if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
   const lines = linesOf(db, proposalId);
-  if (lines.some((l) => l.answer === null && RECON_FLAGS.has(l.outcome))) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
+  if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
   return lines.some((l) => l.answer === null) ? "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice" : null;
 }

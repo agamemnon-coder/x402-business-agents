@@ -110,21 +110,27 @@ Each key's crypto-period is in the inventory below. Rotating:
   old runner then syncs by bearer under the new token until a runner signs once, which closes the bearer again.
 - **Sealing key** (`OAUTH_TOKEN_KEY`, rotatable since 30 November; it is already set on both deployments, and without a copy of its value it cannot be rotated: [The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)): never only replaced, or what it sealed no longer opens (each such value is then a `sealed.unopenable` security event of its company and an error line `sealed_value_unopenable`, and is not used; it is never skipped silently). Make a new key (`openssl rand -base64 32`); set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` (it only opens, never seals) and the new one as `OAUTH_TOKEN_KEY`; the daily job seals every value (tokens, webhook secrets, alert targets, chat hooks) again under the new key and logs `sealed_values_resealed` with `left` and `unopenable`; when both are 0, delete `OAUTH_TOKEN_KEY_PREVIOUS`. Since 10 December the key is the KEK of the companies' data keys: the daily job wraps each DEK again under the new key (`rewrapped`; no value is sealed again) and seals again only what is still under the single key before (`v1`, `v2`); `left` counts both DEKs and values still under the previous key.
 - **Pilot seal key** (`PILOT_SEAL_KEY`, site Worker kit11, since 21 December; `worker/src/pilotSeal.ts`): seals the pilot
-  desk's sample invoices and optional fields at rest while it is set; unset or shorter than 32 characters, nothing is
+  desk's requests at rest while it is set (sample invoices and optional fields; since 22 December also the name and the
+  e-mail address, `pilot_who`, and a sample invoice's file name, on the file's own row); unset or shorter than 32 characters, nothing is
   sealed or rewritten and /inbox shows "PILOT_SEAL_KEY is not set". It also seals the Growth desk's four tables with a
   company or a person in them (`growth_leads`, `growth_drafts`, `growth_sent` and `growth_blocked`, the do-not-contact
   list; `worker/src/growthDesk.ts`); without a usable key that desk stores none of it and answers 409
-  `seal_key_missing`. The key is never derived from `RELAY_TOKEN`, so rotating
+  `seal_key_missing`; the same holds for the owner's records of companies (`crm_companies`, `crm_people`, `crm_events`,
+  `crm_files`; `worker/src/crmDesk.ts`). The keyed fingerprints an address and a search word are found by are made from it
+  too, and are made again after a rotation. The key is never derived from `RELAY_TOKEN`, so rotating
   the relay token touches no pilot data. Never only replace it, or what it sealed is refused (`pilot_seal_refused`;
   the invoice download answers 500 `integrity`, a field reads "unreadable"), though nothing is overwritten and it opens
   again once the old key is set back. To rotate: make a new key (`openssl rand -base64 32`); `wrangler secret put
   PILOT_SEAL_KEY_PREVIOUS` with the old value and `wrangler secret put PILOT_SEAL_KEY` with the new one; the hourly job
-  re-seals ten files, ten field rows and ten rows of each Growth table a run under the new key, each opened again and
+  re-seals ten files, ten field rows, ten requests and ten rows of each Growth and company table a run under the new key, each opened again and
   compared before the old value is replaced (`pilot_seal_sweep_failed` names a row it left, by reference and column;
-  `growth_seal_sweep_failed` by its table only); when `GET /api/pilot-requests` shows `sealing.under_previous_key` at 0
-  files, 0 fields and 0 `growth`, `wrangler secret delete PILOT_SEAL_KEY_PREVIOUS`. Deleted earlier, a do-not-contact
+  `growth_seal_sweep_failed` and `crm_seal_sweep_failed` by its table only); the desk gives one answer,
+  on Today under *How this desk is set up* and as `sealing.previous_key` of `GET /api/pilot-requests`: "Not yet: N rows still
+  need it", or "The old key may go" once every count in `sealing.under_previous_key` is 0: `files`, `fields`, `who`, `growth`
+  and `records`. Only then `wrangler secret delete PILOT_SEAL_KEY_PREVIOUS`, and keep the old value offline for 30 days more:
+  Cloudflare can restore the store to a moment in the past 30 days, and a copy from before the rotation opens only with it. Deleted earlier, a do-not-contact
   line that no longer opens stops the Growth desk from writing to anyone, until the old key is set back. Tested with
-  made-up keys (`test/pilot-seal.test.ts`, `test/growth-desk.test.ts`).
+  made-up keys (`test/pilot-seal.test.ts`, `test/growth-desk.test.ts`, `test/company-crm.test.ts`).
 - **A company's data key** (since 10 December; `cloud/src/tenantDek.ts` `rotateTenantDek`): the active DEK is retired and the next version, a new random key, seals from then on; the retired one still opens what it sealed. The daily job seals those values again under the active DEK, rotates any DEK older than a year (`DEK_MAX_AGE_DAYS`, `rotated`) and deletes a retired DEK a day after its retirement once no stored value names it (`destroyed`): what it sealed is gone with it. No route rotates one on demand yet: the platform calls `rotateTenantDek` (a suspected leak of one company's data key). Step by step in `docs/runbook.md` ("A leaked key, session or admin token"). Tested with made-up keys (`test/cloud-seal-rotation.test.ts`); not yet exercised on a deployment.
 - **Audit checkpoint secret** (`PURSER_CLOUD_CHECKPOINT_KEY`, since 30 November): never only replaced, or every company's engine refuses payments, loosening policy changes and key enrolments (`audit_checkpoint_mismatch`: its checkpoints are signed by the old key). Set the old value as `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` and the new one as `PURSER_CLOUD_CHECKPOINT_KEY` together; at each company engine's next start the old key signs a checkpoint that hands the company's chain to the new key (`cloud/src/engine/checkpoints.ts`), and `GET /v1/engine` shows the new `audit_checkpoints.key_id`. Delete `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` once every company's engine has started since **and** one daily run has logged `security_checkpoints` since the rotation (each company's newest security-event checkpoint is then under the new key; deleted earlier, a company whose newest is under the old key reads `not_own_key`, its chain stops and a false tamper alarm is raised); a company not started by then is refused until it is, with the previous secret set again.
 
@@ -210,7 +216,7 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   above is not possible. Leave it as it is: never overwrite or delete the secret, never delete the Worker, never recreate it
   under another name. What would end that state is a version of the Worker that wraps the data keys again under a
   second secret from inside, where the old one is still readable by the code: proposed, not built.
-- **Lost for good** (overwritten or deleted, and no copy anywhere): an explicit act of the operator, never automatic. First
+- **Lost for good** (overwritten or deleted, and no copy anywhere; never for one that leaked, which is rotated: [Compromise](#compromise)): an explicit act of the operator, never automatic. First
   look for a copy: this gives up every file, token and alert target the lost key held. Then set the new
   `OAUTH_TOKEN_KEY`, and the Worker setting `PURSER_SEALING_KEYS_LOST` to the missing key's id (from the alarm, or
   `SELECT DISTINCT kek_id FROM tenant_deks`; several with commas). From then on each company gets a new data key on its next stored value,
@@ -220,7 +226,10 @@ in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covere
   data keys' rows are marked (`tenant_deks.lost_at`) and never deleted by the daily job, and each engine keeps its old wrapped key: if the
   key is found, set it as `OAUTH_TOKEN_KEY_PREVIOUS`; the files and the engines' older documents open again by themselves, and stay open once
   the daily job has wrapped every data key under the new secret (`left` 0) and the previous one is taken away, with
-  the setting left in place or removed. One limit: an engine's old key does not open while the company uses its own KMS key. A key this
+  the setting left in place or removed. A document or transcription that an engine's
+  old key opens is encrypted again under the engine's current key as it is read, so it no longer needs the old one. One limit:
+  once a company sets its own KMS key, its engine's old key never opens again, and what was not opened before then stays
+  closed: open those documents first. A key this
   cloud has is never treated as lost. The setting stays set. Tested with made-up keys
   (`test/cloud-sealing-key-exchanged.test.ts`); never done on a deployment.
 
@@ -265,7 +274,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_DEK_PQ_KEY_PREVIOUS` | The post-quantum key before a rotation, set only during one: it opens the inner wraps it made; the daily job (`hybridWrapDeks`) wraps every data key again under `PURSER_DEK_PQ_KEY` | Worker secret | maintainer | removed once no data key names it (`tenant_deks_hybrid_wrapped` logs none left) |
 | `PURSER_DEK_CLASSICAL_REFUSED` | Since 12 December: "1" refuses every data key wrapped classically only (`w1`), read or written, for every company: the no-downgrade anchor outside the database (the `tenant_pq_policy` row is defence in depth only). Set once the daily job logs `tenant_deks_hybrid_wrapped` with `classical_left` 0 | Worker setting | maintainer | stays set |
 | `PILOT_SHARE_KEY` | Since 21 December: HMAC key of a trial report's share link in the pilot in 5 minutes (`cloud/src/try/pilotFive.ts`); at least 32 characters, else no report is shared (503) | Worker secret (purser-try) | maintainer | 1 year; at once on suspicion (a new key ends every shared link) |
-| `PURSER_SEALING_KEYS_LOST` | Since 22 December, only after a loss: the public ids of sealing keys the operator declares lost for good, so that new data keys may be made beside what they wrapped ([The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)); no secret | Worker setting | maintainer | stays set |
+| `PURSER_SEALING_KEYS_LOST` | Since 22 December, only after a loss (never for a key that leaked): the public ids of sealing keys the operator declares lost for good, so that new data keys may be made beside what they wrapped ([The sealing key: set, and left alone](#the-sealing-key-set-and-left-alone)); no secret | Worker setting | maintainer | stays set |
 | `PURSER_PLAIN_FILES_REFUSED` | Since 22 December: "1" refuses every company file that stands unencrypted, whatever the database says: the no-downgrade anchor outside it ([The company's files](#the-companys-files)). Set once every company's older files are encrypted | Worker setting | maintainer | stays set |
 | Each file's key (`sealed_files`) and each engine's (`engine_file_keys`) | Since 22 December: a random AES-256 key per file, and one per company for its engine's documents, stored only wrapped under the company's `documents` data key or its own KMS key | D1, wrapped | the code | the file's life; wrapped again when the data key is rotated; deleted with the company |
 | Each company's data keys (`tenant_deks`) | One AES-256-GCM key per company and purpose sealing its tokens, fields and, since 22 December, its files' keys (`v4`); 32 random bytes, stored only wrapped by `OAUTH_TOKEN_KEY`, never exported or restored | D1, wrapped | the code (the daily job) | 1 year (`DEK_MAX_AGE_DAYS`), and on demand (`rotateTenantDek`); deleted when retired and unused, and with the company |
@@ -314,10 +323,12 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `OPERATOR_NTFY_URL` | The platform operator's ntfy topic for testers' feedback (an https URL; cloud/src/app.ts operatorPing): each note pings it with the company and the kind, never the text | Worker secret (purser-cloud) | maintainer | 1 year; at once on suspicion |
 | `MAIL_ROUTE_TOKEN` | A Cloudflare API token that may only edit the Email Routing rules of the purseragent.com zone (cloud/src/mailRoute.ts): a new company's address `<slug>@in.purseragent.com` is routed to the Worker when it is made; it only lists rules and adds one, never changes or deletes one | Worker secret (purser-cloud) | maintainer | 1 year; at once on suspicion |
 | `OPERATOR_NTFY_TOKEN` | Its bearer token (ntfy access token), when the topic needs one | Worker secret (purser-cloud) | maintainer | 1 year; at once on suspicion |
-| `PILOT_SEAL_KEY` | Seals the pilot desk's sample invoices and optional fields at rest, and everything of a company or a person on the Growth desk (`growth_leads`, `growth_drafts`, `growth_sent`, `growth_blocked`; worker/src/growthDesk.ts) (AES-256-GCM, a key per row by HKDF; worker/src/pilotSeal.ts), while it is set; at least 32 characters, else nothing is sealed and /inbox says so, and the Growth desk stores no company at all | Worker secret (kit11) | maintainer | 1 year, with a previous key (Rotation); at once on suspicion |
-| `PILOT_SEAL_KEY_PREVIOUS` | The seal key before a rotation: opens what it sealed until the hourly job has sealed it again under `PILOT_SEAL_KEY`; set only while rotating | Worker secret (kit11) | maintainer | deleted once every count in `sealing.under_previous_key` is 0: `files`, `fields` and `growth` |
+| `PILOT_SEAL_KEY` | Seals the pilot desk's requests at rest (name, address, sample invoice, optional fields), the owner's records of companies (`crm_*`; worker/src/crmDesk.ts), and everything of a company or a person on the Growth desk (`growth_leads`, `growth_drafts`, `growth_sent`, `growth_blocked`; worker/src/growthDesk.ts) (AES-256-GCM, a key per row by HKDF; worker/src/pilotSeal.ts), while it is set; at least 32 characters, else nothing is sealed and /inbox says so, and the Growth desk stores no company at all | Worker secret (kit11) | maintainer | 1 year, with a previous key (Rotation); at once on suspicion |
+| `GITHUB_READ_TOKEN` | Optional, since 22 December: a fine-grained GitHub token that reads public repositories only, so Watch (src/company/watchReads.ts) can ask which scheduled checks failed without being turned away; sent to api.github.com only | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_SEAL_KEY_PREVIOUS` | The seal key before a rotation: opens what it sealed until the hourly job has sealed it again under `PILOT_SEAL_KEY`; set only while rotating | Worker secret (kit11) | maintainer | deleted once the desk says "The old key may go": every count in `sealing.under_previous_key` is 0: `files`, `fields`, `who`, `growth` and `records`; then kept offline 30 days more, because a restore can need it |
 | `PILOT_TICKET_KEY` | Since 21 December: HMAC key of the short-lived ticket with which a visitor signed in on the site starts the pilot in 5 minutes on purser-try (`src/business/pilotTicket.ts`): kit11 signs it, purser-try checks it, so both hold the same value; at least 32 characters, else no pilot starts | Worker secret (kit11 and purser-try) | maintainer | 1 year; at once on suspicion, on both Workers together |
-| `PILOT_INBOX_KEY` | The owner's key to /inbox (worker/src/pilotDesk.ts): reads the pilot requests and sets their status; at least 32 characters, else it opens nothing | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_OWNER_EMAILS` | Who may open /inbox by signing in at Cloudflare Access (worker/src/inboxSession.ts): the owner's address. Unset or empty, nobody can, and an existing session opens nothing; the typed inbox key still works. Set it before the deploy | Worker secret (kit11) | maintainer | when the owner's address changes |
+| `PILOT_INBOX_KEY` | The owner's key to /inbox (worker/src/pilotDesk.ts): reads the pilot requests and sets their status, and is the only key to Today, the records and Growth (on a deployment without one the relay token opens the requests, never those, and no copy or erasure by e-mail address, which reaches them); at least 32 characters, else it opens nothing | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `PILOT_TELEGRAM_BOT_TOKEN` | The Telegram bot the owner is told of each stored pilot request through (from @BotFather; the notice carries the reference, the name and the work e-mail address) | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `PILOT_TELEGRAM_CHAT_ID` | The owner's Telegram chat the bot writes to (an identifier, kept as a secret with its token) | Worker secret (kit11) | maintainer | with PILOT_TELEGRAM_BOT_TOKEN |
 | `PILOT_WHATSAPP_PHONE` | The owner's own WhatsApp number CallMeBot writes to (personal data, kept as a secret) | Worker secret (kit11) | maintainer | with PILOT_WHATSAPP_APIKEY |
@@ -441,3 +452,13 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_NOTARY_GENESIS` | Not a secret: the SHA-256 of the first version of the company's notary policy (src/notary/policyChain.ts), the anchor the execution guard verifies the policy's chain of versions from; held outside the ledger so a writer of the database cannot replace the policy | runner environment (in Purser Cloud a Worker secret, not wired yet); a copy with the notary key backup | company owner | for the life of the policy chain; a new genesis is a new chain |
 | `NOTARY_KEYS` | Each approval notary's own hybrid key pair (Ed25519 PKCS#8 PEM and a 32-byte ML-DSA-65 seed; docs/security/approval-notary.md), made on the notary's machine at first start from its OS CSPRNG, never derived from a Purser key; public halves pinned in the company's notary policy | the notary's data folder: NTFS ACL (only its service account and Administrators) on Windows, 0600 files of its own user on Linux; backed up as `npm run key-split` shares; N3's only as shares | the owner | until the notary is replaced: a new key pair is a new notary in a CFO-signed policy change |
 | `PASSKEYS` | People's passkeys: the private key on their device, the public key in `credentials` | the person's authenticator | the person | until removed or lost |
+
+## When each was last set
+
+One row per secret of the inventory, with the day its present value was set; never the value, nor a part of it. The
+company desk ([company-desk.md](../growth/company-desk.md)) counts each key's crypto-period from this day and says 30 days
+ahead that it is time. Change the date with every rotation.
+
+| Name | Set on |
+|---|---|
+| *none yet* | |

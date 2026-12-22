@@ -253,6 +253,44 @@ describe("the ways out", () => {
     });
   }
 
+  it("what a found key opened is encrypted again under the current one: it opens without the found key; what could not be written again stays as it was", async () => {
+    const e = engineOf(A), row = (b: Uint8Array) => e.object.prepare("SELECT hex(iv) AS iv FROM do_sealed_docs WHERE sha256 = ? AND n = 0").get(sha(b)) as { iv: string };
+    const first = e.open();
+    await first.enter();
+    for (const b of [INVOICE, OLDER, NEXT]) first.docs.put(sha(b), Buffer.from(b));
+    const kept = `\u0001purser-sealed/1:${first.seal.seal("read from a scan", "scan|1")}`;
+    e.object.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, transcription) VALUES ('AP-1', 'x', ?)").run(kept);
+    await first.leave();
+    useFieldKey(K1);
+    useLostSealingKeys(await idOf(K0));
+    const next = e.open();
+    await next.enter();
+    await next.leave();
+    useFieldKey(K1, K0);
+    const found = e.open();
+    await found.enter();
+    const text = () => (e.object.prepare("SELECT transcription AS t FROM ap_scan_readings").get() as { t: string }).t.slice("\u0001purser-sealed/1:".length);
+    // The write refused: the document is still given, and stands as it stood.
+    const was = row(INVOICE);
+    e.object.exec("CREATE TRIGGER full BEFORE INSERT ON do_sealed_docs BEGIN SELECT RAISE(ABORT, 'full'); END");
+    expect(Buffer.from(found.docs.get(`do:${sha(INVOICE)}`))).toEqual(Buffer.from(INVOICE));
+    expect(row(INVOICE)).toEqual(was);
+    e.object.exec("DROP TRIGGER full");
+    expect(Buffer.from(found.docs.get(`do:${sha(INVOICE)}`))).toEqual(Buffer.from(INVOICE));
+    expect(row(INVOICE)).not.toEqual(was);
+    found.docs.put(sha(OLDER), Buffer.from(OLDER)); // sent again: the same
+    expect(found.seal.open(text(), "scan|1")).toBe("read from a scan");
+    await found.leave();
+    // The found key gone for good (as when the company sets its own KMS key): opened since, they stay; the one never opened does not.
+    await sql.run("DELETE FROM tenant_deks WHERE lost_at IS NOT NULL");
+    const later = e.open();
+    await later.enter();
+    expect(Buffer.from(later.docs.get(`do:${sha(INVOICE)}`))).toEqual(Buffer.from(INVOICE));
+    expect(Buffer.from(later.docs.get(`do:${sha(OLDER)}`))).toEqual(Buffer.from(OLDER));
+    expect(later.seal.open(text(), "scan|1")).toBe("read from a scan");
+    expect(() => later.docs.get(`do:${sha(NEXT)}`)).toThrow(DocUnopenable);
+  });
+
   it("a key this cloud has is never lost, whatever the setting says; what is not a key's id is ignored and logged", async () => {
     await files.put(doc(A, INVOICE), INVOICE);
     useSealingKeys({ OAUTH_TOKEN_KEY: K0, PURSER_SEALING_KEYS_LOST: `${await idOf(K0)}, *` }, sql);

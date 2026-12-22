@@ -37,6 +37,7 @@ import { openPilotTicket, usableTicketKey } from "../../../src/business/pilotTic
 import type { InvoiceView } from "../../../src/engine/host.js";
 import { claudeReadsUsed, companyClaudeOff } from "../pilotReads.js";
 import { companyMode, PILOT_DEFAULTS } from "../pilot.js";
+import { COPY_RANGE, copyInputs, copyRangeRefusal, type CopyLabel } from "../../../src/lib/practiceCopy.js";
 import type { TryEngineCtx } from "./engineRoutes.js";
 import { addressKey, TRY_PREFIX, TryRefused, type TryConfig } from "./start.js";
 import { on, readSwitches } from "./switches.js";
@@ -49,7 +50,9 @@ export const PILOT_FIVE_STARTS = { per_address_hour: 10, per_person_day: 5, per_
 /** A report's link ends with its trial: the trial's own end (7 days), or sooner when the visitor deletes it. */
 export const PILOT_FIVE_REPORT_DAYS = PILOT_FIVE_DAYS;
 /** The test copy's amount range: the compose path's (src/engine/tryWorld.ts checkCompose). */
-export const STANDIN_RANGE = { min_cents: 10_000, max_cents: 500_000 } as const;
+const STANDIN_RANGE = COPY_RANGE;
+/** What the trial's copy says it is (src/lib/practiceCopy.ts makes it, as it makes a pilot company's practice copy). */
+const TEST_COPY: CopyLabel = { prefix: "T-", own: "TEST-", note: "Test copy of an invoice you uploaded, made by Purser for the sandbox" };
 const VISITOR = "You (CFO)";
 const DAY_MS = 86_400_000;
 
@@ -354,19 +357,6 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
 
 // ---- The test copy -------------------------------------------------------------------------------------------------
 
-const addDays = (now: Date, d: number) => new Date(Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`) + d * DAY_MS).toISOString().slice(0, 10);
-
-/**
- * The reference the test copy carries: the invoice's own number marked as the copy's ("T-" before it), where the compose
- * path takes it, else one of its own. Never the number bare: the same number and total from another supplier is what a
- * copied invoice looks like, and the checks rightly hold it as a possible duplicate.
- */
-function referenceOf(no: string, id: string): string[] {
-  const clean = no.replace(/[^A-Za-z0-9/-]/g, "-").replace(/-+/g, "-").replace(/^[-/]+/, "").slice(0, 28);
-  const own = `TEST-${id.replace(/[^A-Za-z0-9]/g, "").slice(-6) || "1"}1`;
-  return [...(clean && /^.+\d/.test(clean) ? [`T-${clean}`.slice(0, 32)] : []), own];
-}
-
 export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string, originalId: string, now: Date): Promise<{ standin: InvoiceView; original_id: string; due_date_moved: boolean; again: boolean }> {
   const links = await standinsOf(sql, tenantId);
   if (links.some((l) => l.standin_id === originalId)) throw new TryRefused(409, "standin_of_standin", "That one is already a test copy.");
@@ -380,18 +370,15 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
   // A held invoice is a person's to look at first: no test copy of it is signed (the owner, 21 Dec 2026).
   const row = await trialOf(sql, tenantId);
   if (verdictOf(inv, row.limit_cents).verdict === "held") throw new TryRefused(409, "standin_held", "Purser holds this invoice for a person first, so it isn't signed. Pick one that would be paid or needs you.");
-  const cents = toCents(inv.total);
-  if (cents === null || cents < STANDIN_RANGE.min_cents || cents > STANDIN_RANGE.max_cents) throw new TryRefused(409, "standin_amount", `A test copy takes ${euro(STANDIN_RANGE.min_cents)} to ${euro(STANDIN_RANGE.max_cents)} in the sandbox.`);
-  if (inv.currency !== "EUR" && inv.currency !== "USD") throw new TryRefused(409, "standin_currency", "A test copy takes euros or dollars in the sandbox.");
-  const suppliers = await engine.suppliers();
-  const sup = suppliers[0];
+  const range = copyRangeRefusal({ ...inv, due_date: inv.due_date ?? null });
+  if (range === "amount") throw new TryRefused(409, "standin_amount", `A test copy takes ${euro(STANDIN_RANGE.min_cents)} to ${euro(STANDIN_RANGE.max_cents)} in the sandbox.`);
+  if (range) throw new TryRefused(409, "standin_currency", "A test copy takes euros or dollars in the sandbox.");
+  const sup = (await engine.suppliers())[0];
   if (!sup) throw new TryRefused(503, "no_supplier", "The sandbox has no supplier on file right now.");
-  const today = addDays(now, 0), latest = addDays(now, 60);
-  const due = inv.due_date && inv.due_date >= today && inv.due_date <= latest ? inv.due_date : addDays(now, 30);
-  let out: Awaited<ReturnType<EngineApi["compose"]>> | null = null;
-  for (const ref of referenceOf(inv.invoice_no, inv.id)) {
-    out = await engine.compose({ supplier_key: sup.key, invoice_no: ref, amount: inv.total, issue_date: today, due_date: due, iban: sup.iban, currency: inv.currency,
-      note: "Test copy of an invoice you uploaded, made by Purser for the sandbox" });
+  let out: Awaited<ReturnType<EngineApi["compose"]>> | null = null, due: string | null = null;
+  for (const input of copyInputs({ ...inv, due_date: inv.due_date ?? null }, sup, TEST_COPY, now)) {
+    due = input.due_date;
+    out = await engine.compose(input);
     if (!("refused" in out) || out.refused.field !== "invoice_no") break;
   }
   if (!out || "refused" in out) throw new TryRefused(409, "standin_refused", out && "refused" in out ? out.refused.message : "The test copy couldn't be filed.");
@@ -561,7 +548,7 @@ const Reader = z.strictObject({ claude: z.boolean() });
 const Delete = z.strictObject({ confirm: z.literal("delete") });
 
 /** The trial's session routes (a pilot company's own; the gate refuses every other company: ./gate.ts). */
-export function pilotFiveRoutes<C extends PilotFiveCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function pilotFiveRoutes<C extends PilotFiveCtx>(kit: Omit<EngineKit<C>, "legalHold">): EngineRoute<C>[] {
   const { json, err } = kit;
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);

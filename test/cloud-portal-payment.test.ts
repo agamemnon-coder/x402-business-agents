@@ -41,6 +41,8 @@ describe("which keys sign, in the engine's own state", () => {
     const i = { id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [] };
     expect(payState(i, { status: "PENDING_APPROVAL" }, true)).toMatch(/^Held until you decide/);
     expect(payState(i, { status: "PENDING_APPROVAL" })).not.toMatch(/^Held/);
+    // Signed and not gone through (22 Dec 2026): never "waits for a signature".
+    for (const [state, w] of [["not_started", /did not leave/], ["expired", /has passed/], ["unknown", /has not answered/]] as const) expect(payState(i, { status: "FAILED", again: { state } })).toMatch(w);
   });
 });
 
@@ -173,6 +175,10 @@ describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)"
     signBar({ facts: [["", "EUR 484.00"], ["", "Zeeland Verpakkingen B.V."]] }, button, true);
     const go = nodes.find((n) => n.onclick)!;
     expect(go.textContent).toBe("Read and sign");
+    // A Dutch company's payment, read in English: the bar says the amount as an English reader writes it.
+    const from = nodes.length;
+    signBar({ facts: [["", "EUR 1.850,00"], ["", "Z"]], other_language: { lang: "en", facts: [["", "EUR 1,850.00"], ["", "Z"]], warnings: [] } }, button, true);
+    expect(nodes.slice(from).map((n) => n.textContent)).toContain("EUR 1,850.00");
     go.onclick!();
     expect(did).toEqual(["terms"]);
     go.onclick!(); go.onclick!();

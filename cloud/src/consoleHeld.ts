@@ -11,8 +11,9 @@ import { NO_ALERT_TARGET } from "./alerts.js";
 /** Why it is held, in words, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
 export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
 // Why something signed does not go out when its waiting time (at) ends, so no page names that time then: all payments of the
-// company are stopped, Purser stopped for everybody, or its pilot is over by then. Null: it goes out at that time.
-const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
+// company are stopped, Purser stopped for everybody, or its pilot is over by then. An alarm's pause ends by itself: it only
+// counts when it is still on at that time. Null: it goes out at that time.
+const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on||eng.person_stop||eng.alarm_pause&&!(at&&Date.parse(eng.alarm_pause.until)<=Date.parse(at))?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
 
 export const HELD_JS = String.raw`
 // --- Signed, and not on its way by itself (cloud/src/consoleHeld.ts) ----------------------------------------------------
@@ -24,13 +25,13 @@ const goesNote=(eng,at,when,cls)=>{const no=goesNever(eng,at);return no?note(no,
 // When it goes out, in the words of its way: a payment from the company's own bank goes nowhere, its file is made (./consoleOwnBank.ts).
 const goesAt=(q,at,told)=>q.kind===OB_KIND?obw('waits',{when:stamp(at)}):told?t('cs.eng.waits_until',{when:stamp(at)}):t('cs.eng.goes_at',{when:stamp(at)});
 const channelLink=(cls)=>{const a=el('a',cls||'',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a};
-// o: draw(kids) into its place, said (its status line), foot() what stands below, approve and admin (what this person may do), moved() after a change.
+// o: draw(kids) into its place, said (its status line), foot() what stands below, approve and admin (what this person may do), above (the page itself says why, over this card), moved() after a change.
 function decidedParts(q,o){
-  const path='/v1/engine/proposals/'+encodeURIComponent(q.id),said=o.said,facts=(fs)=>{const d=dl(fs);d.classList.add('facts');return d},fs=q.facts||[];
+  const path='/v1/engine/proposals/'+encodeURIComponent(q.id),said=o.said,facts=(fs)=>{const d=dl(fs);d.classList.add('facts');return d},fs=factsIn(q).facts||[];
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
     try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
-  const terms=()=>[...(q.warnings||[]).map((w)=>note(w,'warn')),facts(fs.slice(0,4)),fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),facts(fs.slice(4))]):null];
+  const terms=()=>[...(factsIn(q).warnings||[]).map((w)=>note(w,'warn')),facts(fs.slice(0,4)),fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),facts(fs.slice(4))]):null];
   const print=()=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),q.terms_sha256,'mono'],[t('cs.eng.proposal_id'),q.id,'mono']])]);
   const cancel=()=>{if(!o.approve)return null;const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall(path+'/cancel',{method:'POST'});engineStale();o.draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
   return {path,act,terms,print,cancel,draw:(kids)=>o.draw([o.batch?el('p','sub',t('cs.eng.in_batch')):null,...kids,said,...(o.foot?o.foot():[]),print()])}}
@@ -40,11 +41,18 @@ function decidedCard(q,eng,o){
   if(q.status!=='APPROVED')return false;
   if(h&&h.state!=='held'){P.draw([note(t('cs.eng.telling'),'info'),P.cancel()]);tellingAgain(q,o,1);return true}
   if(h&&o.approve){heldView(q,eng,h,o,P);return true}
-  if(!h&&q.blocked){const again=o.admin&&!q.batch&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
+  if(!h&&q.blocked){
+    // The payment's own page says why above this card, and offers the one second try there (./consolePilotOps.ts opsAgain).
+    if(o.above&&q.again){P.draw([...P.terms(),P.cancel()]);return true}
+    // Never where running the same terms again cannot help, another payment of the invoice first of all.
+    // After a pilot's last day its place says why there is no button, only where the button would have been.
+    const check=q.blocked.check,may=o.admin&&!q.batch&&!OP_ANEW.concat(OP_OTHER).includes(check)&&TD_STOP[check]!=='b_terms',over=may&&opsOver(eng),again=may&&!over?btn(t('cs.eng.blocked_again'),'primary'):null;
     if(again)P.act(again,async()=>{const r=await engineCall(P.path+'/retry',{method:'POST'});await decidedAfter(q,r,o)});
-    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):o.admin?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
+    P.draw([note(check==='payment_unchecked'?again?opw('unchecked_b'):stoppedWhy(check):t('cs.eng.blocked',{why:stoppedWhy(check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):over?el('p','fine',opw('over_b')):o.admin||OP_OTHER.includes(check)?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
   return false}
 function heldView(q,eng,h,o,P){
+  // Nothing is paid after a pilot's last day (the engine refuses it): not let go either, only cancelled.
+  if(opsOver(eng)){P.draw([note(opw('over_b'),'warn'),P.cancel()]);return}
   const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{o.said.replaceChildren();
     const yes=btn(q.kind===OB_KIND?obw('yes_file'):t('cs.eng.held_yes'),'primary','scan-face'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldView(q,eng,h,o,P);
     P.act(yes,async()=>{const r=await engineCall(P.path+'/release',{method:'POST'});await decidedAfter(q,r,o)});

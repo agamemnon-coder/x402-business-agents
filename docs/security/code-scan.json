@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 231,
+  "network": 237,
   "process": 144,
   "file-write": 476,
   "dynamic-code": 15,
@@ -843,6 +843,9 @@
   "src/ops/gateDeps.ts": {
    "process": 2
   },
+  "src/ops/inboxCompanies.ts": {
+   "network": 1
+  },
   "src/ops/inboxPage.ts": {
    "network": 2
   },
@@ -1132,7 +1135,13 @@
   "worker/src/awxRead.ts": {
    "network": 2
   },
+  "worker/src/companyDesk.ts": {
+   "network": 1
+  },
   "worker/src/core.ts": {
+   "network": 1
+  },
+  "worker/src/crmDesk.ts": {
    "network": 1
   },
   "worker/src/fxQuote.ts": {
@@ -1142,13 +1151,13 @@
    "network": 1
   },
   "worker/src/index.ts": {
-   "network": 30
+   "network": 31
   },
   "worker/src/metalInspector.ts": {
    "network": 1
   },
   "worker/src/pilotDesk.ts": {
-   "network": 2
+   "network": 4
   },
   "worker/src/pilotSignin.ts": {
    "network": 3

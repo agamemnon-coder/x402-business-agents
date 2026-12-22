@@ -15,6 +15,7 @@ import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/
 import type { SecurityArea, SecurityChange } from "../../../src/policy/securitySettings.js";
 import type { MoneySli } from "../../../src/ops/moneySli.js";
 import type { CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
+import type { ContactErasure, ContactPerson } from "../../../src/policy/callbackVerify.js";
 export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
@@ -51,6 +52,8 @@ export interface EngineStatus {
   alarm_pause?: { id: string; armed_at: string; until: string; trigger: string };
   /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/engine/host.ts). */
   practice_first?: string;
+  /** A person's stop of all payments (src/policy/personStop.ts), only while it stands: who, since when, and what it does not reach. */
+  person_stop?: { id: string; at: string; by: string; by_id: string | null; sent: number; files: number; waiting: number };
   /**
    * 30 Nov: the audit log against its latest signed checkpoint (./checkpoints.ts): state off (PURSER_CLOUD_CHECKPOINT_KEY
    * not set, as before), ok, mismatch (payments, loosening policy changes and key enrolments are refused) or broken; the
@@ -101,6 +104,10 @@ export interface EngineApi {
   proposeSecondKey(changes: { key: string; to: string }[], by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
   /** The CFO's emergency stop, pulled (true) or lifted (false), as a policy change that changes nothing until the CFO approves it with the passkey; `by` as for proposeSecondKey. */
   emergencyStop(on: boolean, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
+  /** A signed-in person stops every payment at once, with no signature (src/policy/personStop.ts); stopping twice is one stop. */
+  paymentStop(a: { by: string; by_id: string }): Promise<{ stop: { id: string; at: string; by: string; by_id: string | null }; already: boolean; sent: number; files: number; waiting: number }>;
+  /** Started again: a policy change that names exactly the stop standing now, and changes nothing until an approval passkey signs it. */
+  paymentStart(by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
   /** A passkey's signature over a proposal's exact terms; only an approval pays, and what follows is in settled. */
   /** A key in its cooling-off is refused: code cooling_off, with cooling_until. */
   /**
@@ -124,8 +131,9 @@ export interface EngineApi {
   /**
    * Try again: an approved payment whose execution failed is run once more by the executor's own resume path (never a
    * second payment), then followed, booked, archived and fed. Anything else answers nothing_to_retry and nothing runs.
+   * neverLeft: refused while a payout of it may be at the bank (the payment's page asks so).
    */
-  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }>;
+  retry(proposalId: string, o?: { neverLeft?: boolean }): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }>;
   /**
    * 30 Nov (security review item 2): whether the confirmation of an approval in the cancel window reached an alert
    * target. Delivered: it is paid when its window ends. Not: it is held (retry refuses it) until a person releases or
@@ -240,6 +248,12 @@ export interface EngineApi {
    * The pilot sandbox's reset (src/engine/host.ts sandboxReset): never a wipe. Refused while any payment is not settled
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).
    */
+  /** 22 Dec: "Do not pay this", a held invoice ended for good by a person who may handle invoices (src/engine/host.ts doNotPay): refused when it sets another free. */
+  doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }>;
+  /** 22 Dec: "I checked it, carry on": a signed-in owner's passkey ends one invoice's hold for exactly the reasons shown (src/engine/host.ts clearInvoiceHold). */
+  clearInvoiceHold(a: { person: string; invoice_id: string; note: string; hold_sha256: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "changed" | "refused"; reason: string }>;
+  /** 22 Dec: a practice copy of the company's own invoice, a sandbox company only (src/engine/host.ts practiceCopy): the original is not touched. */
+  practiceCopy(id: string, by: string): Promise<{ ok: true; copy: InvoiceView; of: string; again: boolean } | { ok: false; code: string; reason: string }>;
   sandboxReset(by: string): Promise<{ ok: true; archived: string[] } | { ok: false; reason: string }>;
   /**
    * A proposal's stored terms, their canonical text and hash, and whether an approval is stored; fx_quote: on purser-try,
@@ -270,7 +284,7 @@ export interface EngineApi {
   /** v1.7.0: the SEPA credit transfer file (pain.001.001.09) an approved bank_file_payment was executed as; null when none was filed. It makes no file; `by` who takes it goes on an audit row, and it is refused while the emergency stop is on, for a blocked payee and once a statement line shows it. */
   bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null>;
   /** The flagged bank statement lines that keep a payment on "check" (src/payouts/ownBank.ts openFlags). */
-  ownBankFlags(proposalId: string): Promise<FlaggedLine[]>;
+  ownBankFlags(proposalId: string, answer: BankAnswer): Promise<{ lines: FlaggedLine[]; reopens: boolean }>;
   /** What the bank said of exactly those lines (it paid, or it did not); the route takes an owner's passkey over it. No second payment comes free. */
   clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }>;
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): the last four digits only. */
@@ -316,6 +330,10 @@ export interface EngineApi {
   callbacks(): Promise<CallbackQueue>;
   /** A contact added to a supplier's master data by a signed-in person (`by`: the cloud's id for them). */
   callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }>;
+  /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
+  callbackContactExport(contactId: string): Promise<ContactPerson | null>;
+  /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure>;
   /** A call-back task opened for a new or changed account (its id in the queue), on a contact from before the change. */
   callbackOpen(a: { by: string; account: string; contact_id?: string }): Promise<{ ok: true; task: CallbackTaskView } | { ok: false; code: "not_found" | "conflict"; reason: string }>;
   /** The statement the person's passkey signs for this outcome now, its challenge, and the person's own keys to sign with. */
@@ -337,4 +355,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "doNotPay", "clearInvoiceHold"] as const);

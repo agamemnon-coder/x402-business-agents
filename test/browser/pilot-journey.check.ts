@@ -198,7 +198,7 @@ try {
   await full("13-proposal-why-faceid");
   ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
   await C.page.click("#pay .btn");
-  await C.page.waitForSelector("text=Approval is set up on this device.", { timeout: 20_000 });
+  await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   await full("14-approval-set-up");
   const approving = C.page.waitForResponse((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
   await C.page.click("#pay .btn");

@@ -178,6 +178,29 @@ export function transitions(prev: readonly AlertState[], conds: readonly Conditi
   return { next: [...next.values()].sort((a, b) => a.key.localeCompare(b.key)), notices };
 }
 
+/** An address that stays down is told again after this long, and then this often, until it answers or the owner has seen it. */
+export const REPEAT = { first_ms: 15 * 60_000, every_ms: 30 * 60_000 } as const;
+/** Which incident of which alarm, as the owner's "Seen" names it. */
+export const incidentId = (a: Pick<AlertState, "key" | "incident">): string => `${a.key}#${a.incident}`;
+export const REPEAT_MARK = ":again:";
+
+/**
+ * The reminder that is due now, or null (22 Dec 2026: one message in the night was all there was, and who slept through it
+ * found the portal down in the morning). Only for an address that is down: a missed objective can wait for the morning. One
+ * message for all of them. Its id carries the turn, so a turn is sent once.
+ */
+export function repeatNotice(alerts: readonly AlertState[], seen: ReadonlySet<string>, nowMs: number): Notice | null {
+  const open = alerts.filter((a) => a.firing && a.key.startsWith("down:") && !seen.has(incidentId(a))).sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : a.key < b.key ? -1 : 1)), first = open[0];
+  if (!first) return null;
+  const waited = nowMs - Date.parse(first.since);
+  if (!(waited >= REPEAT.first_ms)) return null;
+  const turn = 1 + Math.floor((waited - REPEAT.first_ms) / REPEAT.every_ms), at = new Date(nowMs).toISOString();
+  return {
+    id: `${incidentId(first)}${REPEAT_MARK}${turn}`, key: first.key, kind: "alert", at, subject: `Purser STILL DOWN (${Math.floor(waited / 60_000)} minutes): ${open.map((a) => a.summary.split(" is down")[0]).join(", ")}`,
+    text: `${open.map((a) => a.summary).join("\n")}\n\nTold again every ${REPEAT.every_ms / 60_000} minutes until it answers, or until you tap "I saw it" on Today: ${STATUS_PAGES}/inbox`,
+  };
+}
+
 // ── The owner's alert channels ──
 
 /** The channels set by one https URL (and an optional token). */

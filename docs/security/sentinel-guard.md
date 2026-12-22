@@ -86,13 +86,17 @@ target** supports it. A finding made by the daily canary supports nothing.
 for it.
 
 - **In Purser Cloud,** the proposal is a row the owner sees under Security. "Review and confirm with your passkey"
-  opens the existing stop card. That card files the stop (`POST /v1/engine/emergency-stop`), and the CFO signs it with
-  the passkey over its exact terms.
+  opens the existing stop card. Since 22 December that card stops every payment at once with the person's session
+  (`POST /v1/engine/payment-stop`), and starting again takes an approval passkey. The CFO's signed stop
+  (`POST /v1/engine/emergency-stop`) stays for whoever calls it.
 - **On the runner,** the proposal is an ordinary pending policy change (`freeze` to `on`, created by `purser-guard`).
   Nothing stops until the CFO approves it with the passkey.
 
 This keeps the guard from being turned against the company. An attacker who can make findings cannot use the guard to
 stop the company's payments.
+
+A **person** can stop them at once since 22 December: a signed-in owner, or whoever may approve, with no signature
+([person-stop.md](person-stop.md)). The guard, an agent or an API key cannot use that route.
 
 **The alarm pause (10 December, X-PLAN-053).** Before it proposes the stop, the same critical finding pauses every
 payment automatically, for at most one hour, and the owner is told at once ([alarm-pause.md](alarm-pause.md)). The port

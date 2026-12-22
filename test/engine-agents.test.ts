@@ -7,6 +7,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { unmatchedWarning } from "../src/payouts/unmatchedLines.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { actionBudget, budgetedClient, type ClaudeAccess, type CappedReason } from "../src/engine/budget.js";
@@ -205,6 +206,37 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     expect(decided(db, "ap.payer_proposed").at(-1)!.fields).toMatchObject({ outcome: "ask_cfo", overridden_by: "above_alone_limit" });
     expect(h.invoice(big.invoice!.id)!.status).toBe("waiting_cfo");
   });
+
+  // 22 Dec 2026: the bank's statement shows a payment without Purser's reference to this supplier for this amount: the bill
+  // may be paid already, so code does not pay it alone (src/payouts/unmatchedLines.ts). Another amount or account changes nothing.
+  for (const [what, cents, own, alone] of [["this supplier and amount", 12_000, true, false], ["another amount", 12_001, true, true], ["another account", 12_000, false, true]] as const) {
+    it(`within the limit, a bank line without a reference for ${what}: ${alone ? "still paid alone" : "a person signs, and the terms say why"}`, async () => {
+      const s = standInClaude();
+      const { access: a } = access({ client: s.client });
+      const { db, host: h } = host(a, { aloneLimit: { ...TRY_ALONE_LIMIT } });
+      await h.seed();
+      const small = SAMPLE_SOURCES.find((x) => x.key === ALONE_SAMPLE)!;
+      const up = await h.upload({ bytes: await samplePdf(small), filename: small.filename });
+      const sha = own ? (db.prepare("SELECT iban_sha256 AS s FROM beneficiaries WHERE name = ?").get(up.invoice!.vendor) as { s: string }).s : "0".repeat(64);
+      db.exec("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES ('s', 'm', 'v', '4300', 1, 'cli', 't')");
+      db.prepare("INSERT INTO bank_statement_entries (entry_key, statement_sha256, stmt_id, outcome, entry_status, credit_debit, reversal, amount_cents, currency, remittance, detail, content_sha256, recorded_at, iban_sha256) VALUES ('k', 's', 'st', 'unknown_end_to_end_id', 'BOOK', 'DBIT', 0, ?, 'EUR', '', '', 'c', 't', ?)").run(cents, sha);
+      const p = await h.propose(up.invoice!.id);
+      if (alone) { expect(p).toMatchObject({ ok: true, alone: { by: "agents" }, proposal: { status: "EXECUTED" } }); return; }
+      expect(p).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: expect.stringMatching(/without Purser's reference, so a person checks it first/) as string } });
+      const id = (p as { proposal: { id: string } }).proposal.id, seen = h.proposal(id)!, line = { amount: "120.00", currency: "EUR", on: null };
+      expect(seen.warnings.join(" ")).toMatch(/^A line we could not match: EUR 120\.00\. Your bank statement shows/);
+      // A reader of the other language is told the same, in that language, and not in this one.
+      expect(seen.other_language).toMatchObject({ lang: "nl" });
+      expect(seen.other_language!.warnings).toContain(unmatchedWarning(line, "nl"));
+      expect(seen.other_language!.warnings).not.toContain(unmatchedWarning(line, "en"));
+      // Also where the terms read the same in both languages, and only that warning differs.
+      db.prepare("UPDATE proposals SET terms_json = '{}' WHERE proposal_id = ?").run(id);
+      expect(h.proposal(id)).toMatchObject({ facts: [], warnings: [unmatchedWarning(line, "en")], other_language: { lang: "nl", facts: [], warnings: [unmatchedWarning(line, "nl")] } });
+      expect(h.invoice(up.invoice!.id)).toMatchObject({ status: "waiting_cfo", unmatched_lines: [{ amount: "120.00", currency: "EUR", on: null }] });
+      db.exec("DELETE FROM bank_statement_entries");
+      expect(h.proposal(id)!.other_language).toBeUndefined();
+    });
+  }
 
   // 21 Nov: walk 2 of docs/runs/2026-11-21-phone-try had its EUR 120.00 invoice, within the limit, sent to the CFO while
   // code's checks said pay, and neither the pay answer nor the record could say which agent had not. Now the answer and

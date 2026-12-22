@@ -49,7 +49,8 @@ own bank, and again before its file is made, Purser asks what a restore does not
 - Airwallex, by the bill's request id and its next three attempts, when the payee on file is one Airwallex holds; and,
   whoever holds the payee, Purser's own record of what this company sent to Airwallex.
 
-A hit means no plan, no file and no payment, and a person looks. So does no answer. A company whose payees are all at the
+A hit means no plan, no file and no payment, and a person looks. No answer stops it too, but is no sign of another
+payment: a signed payment stays signed (`payment_unchecked`), and an owner can try it again once the look-up answers. A company whose payees are all at the
 stand-in bank never waits for Airwallex. Not covered: D1 itself restored to before the file, and the runner on a company's
 own machine, which keeps no such register ([backup-and-restore.md](../ops/backup-and-restore.md)).
 
@@ -64,7 +65,7 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
 1. **The company's own account.** Settings, "Your own bank account", or Connections, "Your own bank": an owner sets its name, IBAN and BIC with
    their passkey over exactly those three values, used once (`POST /v1/engine/own-account`, `cloud/src/holdActions.ts`): a
    stolen session cannot swap one of them. A key, an agent and a model are refused. A published test IBAN only: a
-   real account number is refused and not saved. The page, the audit row (`bank_file.account_set`) and the notice to every
+   real account number is refused and not saved, and the refusal comes before the passkey is asked. The page, the audit row (`bank_file.account_set`) and the notice to every
    owner show the last four digits. A payment already proposed keeps the account it was signed with.
 2. **The choice.** On a bill that is ready, "Pay from your own bank" (`POST /v1/engine/invoices/{id}/pay` with
    `{ "from": "own_bank" }`) proposes a `bank_file_payment`. The payee check is `not_checked`, since no provider is
@@ -81,7 +82,16 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    The lines stay as recorded, the payout stays `FILED`, so the bill takes no second file and no other payment. A new line that
    does not match asks again. After "paid" the bill reads "Your bank paid it, an owner recorded" and its file stays closed for
    good. After "did not pay" the same file can be downloaded again, under a warning that the bank may still hold it and that a
-   second upload can pay twice.
+   second upload can pay twice; not while another line still shows the payment (booked before a flagged return, or pending):
+   then the bill reads "Your bank did not pay it, an owner recorded" and the file stays closed. The words signed say which of
+   the two it will be. A "did not pay" that was wrong is put right with "The bank paid it after all", by any owner; both
+   answers stay on record. "Paid" is never taken back: the ledger itself refuses it.
+7. **A line without Purser's reference.** Someone may have paid the bill at the bank by hand, or the bank may have dropped the
+   reference. When such a debit is of the bill's amount and currency and went to the supplier's account, the bill shows "A line
+   we could not match: €X on <day>" (`unmatched_lines`), and so does the page where a payment of it is signed. Once the bill's
+   file was made, a debit of that amount with no reference and no account counts too, and one still pending; the bill and the
+   download then say "This may be this payment: ask your bank before you upload the file". It only tells: nothing is matched,
+   booked, cleared or refused from it. The one thing it stops is code paying the bill alone, within a company's own limit.
 
 Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
 asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that
@@ -129,6 +139,13 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 - The pilot's cap per payment holds for a bank file. The caps per day and month guard the shared Airwallex test balance
   and do not count files. **They must count files before the first real IBAN is allowed**: until then this route takes
   test IBANs only.
+- **Lines that are not shown beside a bill**: a payment dated before the invoice (a prepayment); one to an account that is
+  neither on the invoice nor on file; without a file, one whose account the bank left out; and, once the bill is booked under
+  Purser's reference, one that does not name the invoice's number. The import's own answer lists them all. A line shown there
+  cannot be dismissed: it goes when the bill is booked, paid or refused. Two bills of one supplier for the same amount both
+  show it. Lines imported before 22 December 2026 carry no account and are not looked up.
+- **The command line** (`npm run bank-file -- <proposal>`) follows the same rule for a file asked again, and prints the
+  warning on its error output.
 - No EBICS, no bank API, no upload: the company sends the file. Purser does not see the bank's balance (the bank
   refuses an uncovered file) and learns whether the bank executed it only from a camt.053 statement the company
   imports ([camt053.md](camt053.md)).

@@ -13,7 +13,7 @@ function render(draw: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
 }
 
 export const pdfOf = (text: string): Promise<Buffer> => render((doc) => { for (const line of text.split("\n")) doc.text(line); });
-export const scanPdf = (): Promise<Buffer> => render((doc) => { doc.rect(50, 50, 300, 200).fill("#888"); });
+export const scanPdf = (width = 300): Promise<Buffer> => render((doc) => { doc.rect(50, 50, width, 200).fill("#888"); });
 
 /** An e-mail (RFC 822) with one PDF attached, as a mail client saves it. */
 export function emlWith(pdf: Buffer, filename = "invoice.pdf", body = "Please find our invoice attached."): Buffer {

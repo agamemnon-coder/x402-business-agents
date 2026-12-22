@@ -37,9 +37,13 @@ ervan af, dan gaat deze overeenkomst voor. *Counsel: open. Purser is een eenmans
    evalueren die inkoopfacturen lezen, controleren en betalingen voorstellen, die de goedkeurders van de onderneming
    goedkeuren of afwijzen.
 2. De pilot loopt **30 dagen** vanaf de dag dat hij in Purser Cloud begint, voor ten hoogste **100 eigen facturen**
-   van de onderneming. Na de 30 dagen, of zodra de 100 facturen zijn gebruikt, blijft de onderneming leesbaar
-   (facturen, betalingen, de boekhouding, het audittrail en het rapport), maar neemt zij geen nieuwe factuur meer in en
-   wordt geen betaling meer ingediend of verstuurd, totdat Purser haar op verzoek van de onderneming heropent.
+   van de onderneming. Na de 30 dagen, of zodra de 100 facturen zijn gebruikt, neemt de onderneming geen nieuwe
+   factuur meer in en wordt geen betaling meer ingediend of verstuurd; zij blijft leesbaar (facturen, betalingen, de
+   boekhouding, het audittrail en het rapport). Purser kan de pilot op verzoek van de onderneming verlengen. De
+   eigenaren van de onderneming horen het vijf dagen voor het einde van de 30 dagen en bij dat einde. Wordt de pilot
+   niet verlengd, dan sluit Purser de onderneming **14 dagen** na het einde van de 30 dagen (later als het bericht over
+   het einde nog geen eigenaar heeft bereikt): inloggen, passkeys, sleutels en meldingsadressen eindigen dan, en de
+   gegevens van de onderneming worden **30 dagen** na de sluiting verwijderd. Zolang een legal hold geldt, wordt niets gesloten of verwijderd.
 3. De reikwijdte van de pilot, de deelnemers en wat succes is, staan in **[bijlage A, samen ingevuld]**.
 4. Iedere partij mag de pilot op elk moment per e-mail beëindigen; artikel 7.3 is dan van toepassing.
 
@@ -85,6 +89,9 @@ ervan af, dan gaat deze overeenkomst voor. *Counsel: open. Purser is een eenmans
    helemaal niets naar de openbare demo of Ask Purser.
 3. Na de pilot neemt de onderneming haar export mee; Purser verwijdert haar gegevens 30 dagen na haar vertrek, tenzij
    de onderneming Purser schriftelijk opdraagt haar administratie te archiveren (de verwerkersovereenkomst, artikel 9).
+   Sluit Purser een pilot die geëindigd is en niet verlengd (artikel 2.2), dan archiveert Purser niets: de gegevens
+   worden 30 dagen na de sluiting verwijderd; een onderneming die haar administratie gearchiveerd wil hebben, vertrekt
+   eerst zelf, met die opdracht.
 
 ## 8. Geheimhouding
 

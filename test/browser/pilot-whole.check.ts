@@ -45,7 +45,9 @@ const server = createServer(async (req, res) => {
   const r = await handle(new Request(`${ORIGIN}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), c.env);
   const said = r.status >= 400 ? (await r.clone().text()).slice(0, 160) : "";
   // Asked for: letting a held payment go, and her data going out, ask the passkey again, and the page then asks once more.
-  if (r.status >= 400 && !(r.status === 403 && said.includes("step_up_required"))) bad.push(`(${at}) ${r.status} ${req.method} ${req.url!.split("?")[0]} ${said}`);
+  // An invoice with no payment yet has no dossier: the page asks, and shows no card (cloud/src/consoleDossier.ts).
+  const noDossier = r.status === 404 && /^\/v1\/engine\/proposals\/AP-\d+\/dossier$/.test(req.url!) && said.includes('"no payment"');
+  if (r.status >= 400 && !noDossier && !(r.status === 403 && said.includes("step_up_required"))) bad.push(`(${at}) ${r.status} ${req.method} ${req.url!.split("?")[0]} ${said}`);
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done()));

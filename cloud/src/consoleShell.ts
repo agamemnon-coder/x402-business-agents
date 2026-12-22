@@ -70,7 +70,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
   ["overview", ["overview"], "house"],
   ["money", ["invoices", "transactions", "suppliers", "cash", "receivables", "books"], "receipt"],
   ["agents", ["agents", "passports", "tokenisation"], "bot"],
-  ["security", ["security", "register", "pq"], "shield-check"],
+  ["security", ["security", "register", "pq", "records"], "shield-check"],
   ["connect", ["connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"], "menu"],
 ];
 
@@ -83,7 +83,7 @@ export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoice
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "house", invoices: "receipt", transactions: "arrow-left-right", suppliers: "users", cash: "coins", receivables: "arrow-down-left", books: "book-open", agents: "bot", passports: "key-round",
-  tokenisation: "credit-card", security: "shield-check", register: "check", pq: "scan-face", connections: "plug", airwallex: "landmark", claude: "sparkles", pilot: "flag", sandbox: "flask", onboarding: "circle-check", exit: "file-text", settings: "sliders-horizontal",
+  tokenisation: "credit-card", security: "shield-check", register: "check", pq: "scan-face", connections: "plug", airwallex: "landmark", claude: "sparkles", pilot: "flag", sandbox: "flask", onboarding: "circle-check", exit: "file-text", records: "file-check", settings: "sliders-horizontal",
 };
 
 /**
@@ -95,7 +95,7 @@ export const TAB_KEYS: Readonly<Record<string, string | null>> = {
   overview: "cs.nav.overview", invoices: "nav.invoices", suppliers: "cs.nav.suppliers", receivables: "cs.nav.ar", cash: "cs.nav.cash",
   transactions: "cs.nav.payments", books: "cs.nav.ledger", agents: "cs.nav.agents", passports: "cs.nav.passports", tokenisation: "cs.nav.tokens",
   airwallex: "cs.nav.awx", claude: null, connections: "cs.nav.connections", pilot: "cs.nav.pilot", sandbox: "cs.nav.sandbox", onboarding: "cs.nav.onboarding",
-  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", settings: "cs.nav.settings",
+  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", records: "cs.nav.records", settings: "cs.nav.settings",
 };
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -158,12 +158,12 @@ const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.hr
 {const m=$('#helpmenu');if(m){m.prepend(outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
-// Settings (stopCard). Nothing stops or starts again before that signature; who may not ask reads the state.
+// Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it.
 async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){old.scrollIntoView({block:'center'});const f=old.querySelector('button');if(f)f.focus();return}
   const card=await stopCard();if(!card)return;const x=btn('','ghost','x');x.setAttribute('aria-label',t('close'));
-  const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();d.onclose=()=>d.remove();d.onclick=(e)=>{if(e.target===d)d.close()};
+  const d=el('dialog','stopdlg',[x,card]);d.id='stopdlg';d.setAttribute('aria-label',sw('stop'));x.onclick=()=>d.close();const away=()=>d.close();addEventListener('hashchange',away);d.onclose=()=>{removeEventListener('hashchange',away);d.remove()};d.onclick=(e)=>{if(e.target===d)d.close()};
   document.body.append(d);d.showModal()}
-function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=on&&st.emergency_stop.on;for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
+function stopSync(st){const on=!!(st&&st.emergency_stop),stopped=stopOn(st);for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 // More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
 async function moreView(){title(sw('more_h'));const m=await me();shell();

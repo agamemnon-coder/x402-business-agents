@@ -291,7 +291,7 @@ describe("signed, with nobody told on a second channel", () => {
     const ids: string[] = []; for (const s of ["clean", "within"]) { const up = await c.req("POST", `/v1/engine/samples/${s}`, { key: A.session }); ids.push((up.json.invoice as { id: string }).id); }
     const r = await c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ids } }), b = r.json.proposal as Proposal, line = (r.json.planned as { id: string; proposal_id: string }[])[0]!;
     expect((await approve(b)).json).toMatchObject({ status: "approved" });
-    const old = (await c.req("GET", `/v1/engine/proposals/${line.proposal_id}`, { key: A.session })).json.proposal.terms_sha256 as string, cancel = (id: string) => c.req("POST", `/v1/engine/proposals/${id}/cancel`, { key: A.session });
+    const old = ((await c.req("GET", `/v1/engine/proposals/${line.proposal_id}`, { key: A.session })).json.proposal as Proposal).terms_sha256 as string, cancel = (id: string) => c.req("POST", `/v1/engine/proposals/${id}/cancel`, { key: A.session });
     expect((await cancel(line.proposal_id)).status, "a line goes with its batch while that still runs").toBe(409);
     const stop = async (on: boolean) => { const q = (await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on } })).json.proposal as Proposal; expect((await approve(q)).json).toMatchObject({ status: "approved" }); };
     await stop(true); await minutes(11);

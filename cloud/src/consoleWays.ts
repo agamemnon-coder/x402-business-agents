@@ -1,0 +1,102 @@
+// What a person can do with an invoice the checks hold (22 Dec 2026), on the invoice's own page. Two ways out, from the
+// engine's own view (src/engine/host.ts InvoiceView.hold, src/lib/holdClear.ts):
+//
+// - "Do not pay this": anyone who may handle invoices, with a reason, final. No passkey: it can only stop money.
+// - "I checked it, carry on": an owner, with their passkey over this invoice, its content and exactly the reasons shown.
+//   It ends the hold and nothing else. The two steps are holdForm's (./consoleHolds.ts): the reasons listed before the
+//   passkey are the ones the server bound, and the page works out what is signed from that very list.
+//
+// Where looking cannot end the hold (a changed account, a copy, a cap, stopped payments), the button is the step that
+// does, with one sentence why. What an invoice says is shown as text, never as markup.
+
+export const WAYS_WORDS = {
+  en: {
+    h: "Purser holds this invoice", carry: "I checked it, carry on", stop: "Do not pay this", back: "Go back",
+    clear: "Look at the reasons below. If you checked them and it is right, carry on. The payment still needs its own signature.",
+    clear_who: "If this is right after all, an owner can carry on with their passkey. You can say it is not paid.",
+    clear_read: "An owner can carry on with this, with their passkey.",
+    callback: "This bank account is not the one Purser knows. Call the supplier on a number you already had. Nobody can skip that, because this is how invoice fraud works.", callback_go: "Go to call-backs",
+    compare: "Another supplier's invoice has the same number and total. Compare the two and decide there.", compare_go: "Compare the two",
+    supplier: "Purser does not know this supplier yet. Its bank account is checked and signed first.",
+    reject: "This invoice cannot be paid as it is, and looking at it does not change that. If you owe it, ask the supplier for a new one.",
+    paid_before: "A payment for this invoice went out before. Look at that payment first.",
+    over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
+    stopped: "All payments are stopped. Start them again first, then you can carry on with this one.", stopped_go: "Start payments again",
+    carry_s: "This ends the hold, not more. Say how you checked it; that is kept with the invoice.", carry_f: "How you checked it (10 characters or more)",
+    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "On record",
+    carry_done: "Recorded. {id} is no longer held; its payment still needs a signature.", carry_now: "{id} now reads: {status}.",
+    stop_s: "This is final: the invoice is never paid here. Say why; that is kept with it. Every owner is told.", stop_f: "Why it is not paid", stop_go: "Yes, do not pay this", stop_done: "{id} is not paid. That is final.",
+    e_short: "Say in a few words why.",
+  },
+  nl: {
+    h: "Purser houdt deze factuur aan", carry: "Ik heb het nagekeken, ga door", stop: "Deze niet betalen", back: "Terug",
+    clear: "Bekijk de redenen hieronder. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
+    clear_who: "Klopt het toch, dan kan een eigenaar doorgaan met een passkey. Jij kunt zeggen dat hij niet betaald wordt.",
+    clear_read: "Een eigenaar kan hiermee doorgaan, met een passkey.",
+    callback: "Dit is niet het rekeningnummer dat Purser kent. Bel de leverancier op een nummer dat je al had. Niemand kan dat overslaan, want zo werkt factuurfraude.", callback_go: "Naar terugbellen",
+    compare: "Een factuur van een andere leverancier heeft hetzelfde nummer en totaal. Vergelijk ze en beslis daar.", compare_go: "Vergelijk de twee",
+    supplier: "Purser kent deze leverancier nog niet. Eerst wordt het rekeningnummer gecontroleerd en getekend.",
+    reject: "Deze factuur kan zo niet betaald worden, en nakijken verandert dat niet. Moet je hem wel betalen, vraag de leverancier dan om een nieuwe.",
+    paid_before: "Er is al eerder een betaling voor deze factuur gedaan. Bekijk eerst die betaling.",
+    over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
+    stopped: "Alle betalingen zijn gestopt. Start ze eerst weer, dan kun je met deze doorgaan.", stopped_go: "Start betalingen weer",
+    carry_s: "Dit heft alleen het aanhouden op. Zeg hoe je het nakeek; dat blijft bij de factuur bewaard.", carry_f: "Hoe je het nakeek (10 tekens of meer)",
+    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "Vastgelegd als",
+    carry_done: "Vastgelegd. {id} wordt niet meer aangehouden; de betaling vraagt nog een handtekening.", carry_now: "{id} staat nu op: {status}.",
+    stop_s: "Dit is definitief: de factuur wordt hier nooit betaald. Zeg waarom; dat blijft erbij bewaard. Elke eigenaar krijgt bericht.", stop_f: "Waarom hij niet betaald wordt", stop_go: "Ja, niet betalen", stop_done: "{id} wordt niet betaald. Dat is definitief.",
+    e_short: "Zeg in een paar woorden waarom.",
+  },
+} as const;
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+export const WAYS_JS = String.raw`
+// --- A held invoice's two ways out (cloud/src/consoleWays.ts) -------------------------------------------------------------
+const WY_W=` + json(WAYS_WORDS) + String.raw`;
+const wyw=(k,v)=>{let s=WY_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+/** What the card offers: which sentence, which step ends the hold, and whether "do not pay this" is offered. Pure.
+ *  h: the engine's hold; o.may: may handle invoices; o.owner; o.stopped: all payments are stopped. */
+function waysOf(h,o){
+  // Another supplier's copy is decided where both are shown: saying no to one of them can set the other free.
+  const compare=h.next==='compare';
+  if(!h.clear){const k=h.because==='over_cap'?'over_cap':h.next||'paid_before';
+    return {say:k,go:k==='callback'||k==='over_cap'||compare?k:null,carry:false,stop:!!o.may&&!compare}}
+  if(o.stopped)return {say:'stopped',go:o.owner?'stopped':null,carry:false,stop:!!o.may};
+  return {say:o.owner?'clear':o.may?'clear_who':'clear_read',go:null,carry:!!o.owner,stop:!!o.may}}
+/** The card: v is the engine's view of the invoice; o.may, o.owner, o.stopped; o.moved(): the page is read again. Null when nothing holds it. */
+function waysCard(v,o){
+  const h=v&&v.hold;if(!h||(!h.next&&!h.reasons.length))return null;
+  const w=waysOf(h,o),box=el('section','card panel ways');box.id='ways';const form=holdForm(),no=el('div','ho-form');no.hidden=true;
+  const at='/v1/engine/invoices/'+encodeURIComponent(v.id),acts=[];
+  if(w.carry){const b=btn(wyw('carry'),'primary','check');b.dataset.act='clear_hold';acts.push(b);
+    b.onclick=()=>{no.hidden=true;form.open(b,{kind:'clear_hold',action:'clear_hold',target:v.id,path:at+'/hold-cleared',body:(note)=>({note}),title:wyw('carry'),words:wyw('carry_s'),label:wyw('carry_f'),min:10,list:(x)=>x,
+      read:async()=>{const i=((await api('/v1/engine/invoices',{bg:true})).items||[]).find((x)=>x.id===v.id);if(!i)throw new Error(v.id);return statusWords(i.status,i.status_words)},
+      now:(x)=>wyw('carry_now',{id:v.id,status:x}),done:()=>({text:wyw('carry_done',{id:v.id}),tone:'ok'}),moved:o.moved})}}
+  if(w.go){const c=w.go,b=c==='callback'||c==='over_cap'?el('a','btn'+(w.carry?'':' primary'),wyw(c+'_go')):btn(wyw(c+'_go'),'primary');
+    if(c==='callback')b.href='#/callbacks';else if(c==='over_cap')b.href='#/sandbox';else if(c==='stopped')b.onclick=openStop;
+    else b.onclick=()=>{const s=$('#same-invoice');if(s){s.tabIndex=-1;s.scrollIntoView({block:'start'});s.focus({preventScroll:true})}};
+    b.dataset.act='go_'+c;acts.push(b)}
+  if(w.stop){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
+  // Final, so it takes two taps and a reason; no passkey, since it can only stop money.
+  function refuse(from){
+    const i=el('textarea','field');i.id='ways-why';i.maxLength=300;i.rows=2;i.autocomplete='off';const err=el('div','ho-err');err.setAttribute('role','status');
+    const go=btn(wyw('stop_go'),'danger'),back=btn(wyw('back'));back.onclick=()=>{no.hidden=true;from.focus()};
+    go.onclick=async()=>{if(i.value.trim().length<3){err.replaceChildren(note(wyw('e_short'),'bad'));i.focus();return}
+      go.disabled=i.disabled=true;err.replaceChildren();
+      try{await api(at+'/do-not-pay',{method:'POST',body:{reason:i.value.trim()}});hoKeep(wyw('stop_done',{id:v.id}),'ok');await o.moved()}
+      catch(e){if(e instanceof Expired)return;go.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?how('lost'):e.message,'bad'))}};
+    no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
+  box.replaceChildren(...[el('h2','',wyw('h')),el('p','lead',wyw(w.say)),
+    h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',[ic('triangle-alert'),el('span','',wyReason(r))]))):null,
+    acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
+  return box}
+/** One reason in words, and in Dutch the engine's own recorded text under it: that text is what is signed. */
+const wyReason=(r)=>{const s=finding(r);return s===r.detail?[cap(s)]:[cap(s),el('span','ways-rec',wyw('recorded')+': '+r.detail)]};
+`;
+
+export const WAYS_CSS = `
+.ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; }
+.ways-why { list-style: none; margin: 14px 0 0; padding: 0; } .ways-why li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ways-why li:last-child { border-bottom: 1px solid var(--border); } .ways-why .ic { flex: none; margin-top: 2px; } .ways-why li > span:last-child { min-width: 0; }
+.ways-rec { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) { .ways .acts .btn { width: 100%; min-height: 44px; } }
+`;

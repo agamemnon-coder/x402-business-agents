@@ -48,6 +48,7 @@ import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
+import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
@@ -272,6 +273,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
   const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
+  // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
+  const keptStops = await reapplyKeptStops({ db, sql, tenantId });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -309,13 +312,15 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     securityKeyFinish: async (a) => host.securityKeyFinish(a),
     proposeSecondKey: async (changes, by, byId) => host.proposeSecondKey(changes, by, byId),
     emergencyStop: async (stop, by, byId) => host.emergencyStop(stop, by, byId),
+    paymentStop: async (a) => host.paymentStop(a),
+    paymentStart: async (by, byId) => host.paymentStart(by, byId),
     approve: async (a) => kept(acts.approve(a)),
     securitySettings: async () => host.securitySettings(),
     moneySlo: async (d) => host.moneySlo(d),
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
-    retry: async (proposalId) => kept(acts.retry(proposalId)),
+    retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
@@ -358,6 +363,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
+    doNotPay: async (a) => host.doNotPay(a),
+    clearInvoiceHold: async (a) => host.clearInvoiceHold(a),
+    practiceCopy: async (id, by) => host.practiceCopy(id, by),
     sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
     terms: async (id) => {
@@ -383,7 +391,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     exportBatch: async () => host.exportBatch(),
     exportPdf: async () => host.exportPdf(),
     bankFile: async (id, by) => host.bankFile(id, by),
-    ownBankFlags: async (id) => host.ownBankFlags(id),
+    ownBankFlags: async (id, answer) => host.ownBankFlags(id, answer),
     clearOwnBankCheck: async (a) => host.clearOwnBankCheck(a),
     ownAccount: async () => host.ownAccount(),
     setOwnAccount: async (a) => host.setOwnAccount(a),
@@ -396,6 +404,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     callbacks: async () => host.callbacks(),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
+    callbackContactExport: async (id) => host.callbackContactExport(id),
+    callbackContactErase: async (a) => host.callbackContactErase(a),
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),
@@ -420,7 +430,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
   await companyFiles.leave();
   const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
