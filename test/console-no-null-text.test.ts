@@ -33,6 +33,6 @@ describe("the console writes no 'null' into a page", () => {
   });
   it("the Invoices totals and the Pay selected panel spread their optional parts instead", () => {
     expect(src).toContain("totals.replaceChildren(line,...(ct.skipped?[el('p','sub',t('cs.il.skipped',{n:ct.skipped}))]:[]));");
-    expect(src).toContain("batchTable(ids,r,st),...(st?[]:[sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info')]));");
+    expect(src).toContain("...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]");
   });
 });

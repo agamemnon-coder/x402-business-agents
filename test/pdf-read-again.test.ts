@@ -181,7 +181,7 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     expect(say(f())).toMatch(/niet gelezen.*Purser leest dit vanzelf opnieuw op 2 dec 2026, 09:02 UTC/);
     for (let i = 0; i < 3; i++) { c.clock.now = new Date(c.host.readAgainAt()!); await c.host.readAgain(); }
     expect(say(f())).toMatch(/niet gelezen.*Purser leest dit niet vanzelf opnieuw/);
-    expect(say({ code: "no_text", detail: "x" })).toMatch(/een scan/);
+    expect(say({ code: "no_text", detail: "x" })).toBe("Purser kon dit niet lezen. Typ de bedragen zelf in, of upload de pdf die je leverancier stuurde.");
   });
 
   it("a try is on the record, and kept, before the PDF is opened: one that stops the process is not tried for ever", async () => {

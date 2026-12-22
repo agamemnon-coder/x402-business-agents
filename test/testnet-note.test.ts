@@ -39,6 +39,7 @@ describe("the testnet note", () => {
 
   it("a page without such a link is left as it is; one with a link and no main is refused", () => {
     expect(withTestnetNote("<main><p>x</p></main>")).toBe("<main><p>x</p></main>");
+    expect(withTestnetNote("<main></main>", 'const u=`https://testnet.metalntwx.com/tx/${h}`')).toContain('id="testnet-note"');
     expect(() => withTestnetNote('<a href="https://testnet.metalntwx.com/tx/0x1">x</a>')).toThrow(/no main/);
   });
 });

@@ -178,7 +178,8 @@ describe("red team 5: invite links", () => {
       const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const inv = await start(c, t.session, u.json.id as string);
       const q = new URLSearchParams(inv.link.split("#/enrol?")[1]);
-      expect([...q.keys()].sort()).toEqual(["e", "k"]);
+      // l: the language the invited person's page opens in (22 Dec 2026), nothing about the company or the person.
+      expect([...q.keys()].sort()).toEqual(["e", "k", "l"]); expect(["en", "nl"]).toContain(q.get("l"));
       const info = await c.req("POST", "/v1/auth/invite", { body: { enrolment_id: q.get("e"), token: q.get("k") } });
       expect(info.status).toBe(200);
       expect(info.json).toMatchObject({ tenant: "acme", company: "acme test company", person: "Fleur" });

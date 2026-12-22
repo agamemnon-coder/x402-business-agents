@@ -116,6 +116,8 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "worker/src/awxPayout.ts queue": OBJECT,
   "worker/src/awxRead.ts inFlight": OBJECT,
   "worker/src/awxRead.ts loggingIn": OBJECT,
+  "worker/src/companyDesk.ts looking": OBJECT,
+  "worker/src/crmDesk.ts turn": OBJECT,
   "worker/src/metalInspector.ts inflight": OBJECT,
   "worker/src/pilotDesk.ts key": OBJECT,
   "worker/src/pilotSeal.ts keys": OBJECT,

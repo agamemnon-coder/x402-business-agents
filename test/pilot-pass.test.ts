@@ -13,7 +13,7 @@ import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_SIGNIN_PATH, signinStart
 
 const PAGE = businessPage();
 const dialog = /<div class="bzr" id="pilot" popover>[\s\S]*?<\/main>/.exec(PAGE)![0];
-const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 describe("the dialog: the pass beside the sign-up", () => {

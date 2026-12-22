@@ -8,7 +8,7 @@ import { homePage } from "../src/redesign/home.js";
 import { esc } from "../src/redesign/ui.js";
 
 const raw = () => JSON.parse(readFileSync(new URL(`../${INVOICE_RUN_FILE}`, import.meta.url), "utf8")) as InvoiceRun;
-const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ");
+const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("one invoice, four agents", () => {
   const f = oneInvoice()!;

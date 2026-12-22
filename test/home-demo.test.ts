@@ -40,7 +40,7 @@ describe("a page where someone signs loads no third party's script", () => {
 
 describe("the demo asks before it does anything", () => {
   it("hands the CFO's own link on before any other line of the page runs", () => {
-    const js = /<script>([\s\S]*?)<\/script>/.exec(home.html)![1]!, at = js.indexOf(CFO_FORWARD_JS.trim()); expect(at).toBeGreaterThanOrEqual(0);
+    const js = /<script>([\s\S]*?)<\/script\b[^>]*>/i.exec(home.html)![1]!, at = js.indexOf(CFO_FORWARD_JS.trim()); expect(at).toBeGreaterThanOrEqual(0);
     expect(at).toBeLessThan(js.search(/\bfetch\(|sendBeacon\(/)); expect(/\blocation\.|\bhistory\b|document\.URL/.test(MOTION_JS)).toBe(false);
   });
   it("reaches the engine through one function, started by the button alone, and never reads a viewer or runner key", () => {

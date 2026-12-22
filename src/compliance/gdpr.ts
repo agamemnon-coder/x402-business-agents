@@ -85,7 +85,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
-    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
+    // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -102,11 +103,13 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R5", controller: "customer", name: "Disputes and the agents' work", purpose: "Handle customer disputes and keep what the agents said and did",
     basis: "Art. 6(1)(b) contract; (f) investigating a disputed payment", interests: "The company's interest in resolving a disputed payment and in being able to show what its agents did and why", subjects: "Customers in a dispute, suppliers quoted in a message",
-    data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies",
+    data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies, the owners' monthly report",
     // 30 Nov (the merge): the company's own evidence sink, where the record of what its agents did is copied.
     // 2 Dec: an agent's own words and a person's message from new audit rows, sealed beside the chain, erasable.
     // 4 Dec: the record of each AI step on an invoice (ai_provenance).
-    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
+    // 22 Dec: the monthly report kept for the owners (payees, amounts, who signed; cloud/src/monthlyDigest.ts). Its e-mail
+    // carries counts and totals only, no name.
+    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "monthly_digests", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
     retention: "disputes with the books; the agents' messages a year ([retention](retention.md)); the words in audit rows, sealed beside the chain, until erased ([crypto-shredding](../privacy/crypto-shredding.md))",
   },
   {

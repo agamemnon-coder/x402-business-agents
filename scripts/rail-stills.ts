@@ -40,5 +40,5 @@ for (const scheme of ["light", "dark"] as const) {
 }
 await browser.close();
 const put = (path: string, change: (s: string) => string) => writeFileSync(at(path), change(readFileSync(at(path), "utf8")));
-put("src/ui/assetVersions.ts", (s) => Object.entries(versions).reduce((t, [f, v]) => t.replace(new RegExp(`("${f.replace(/\./g, "\\.")}": ")[0-9a-f]*(")`), `$1${v}$2`), s));
+put("src/ui/assetVersions.ts", (s) => Object.entries(versions).reduce((t, [f, v]) => t.replace(new RegExp(`("${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}": ")[0-9a-f]*(")`), `$1${v}$2`), s));
 put("src/ui/railScenes.ts", (s) => facts.reduce((t, f) => t.replace(new RegExp(`(RAIL_STILLS_OF[^\\n]*\\b${f.k}: ")[0-9a-f]*(")`), `$1${railStamp(f)}$2`), s));

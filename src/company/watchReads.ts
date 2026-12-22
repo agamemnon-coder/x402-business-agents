@@ -67,7 +67,7 @@ export async function readDomainEnds(get: Get): Promise<string | null> {
 export async function readCertificateEnds(get: Get): Promise<string | null> {
   const certs = await data(get, `https://crt.sh/?q=${DOMAIN}&output=json&exclude=expired`, z.array(z.object({ name_value: z.string(), not_after: z.string().max(40) })), 3_000_000);
   // crt.sh writes UTC without a zone.
-  const ends = (certs ?? []).filter((c) => c.name_value.split("\n").includes(DOMAIN)).map((c) => Date.parse(/Z$/.test(c.not_after) ? c.not_after : `${c.not_after}Z`)).filter(Number.isFinite);
+  const ends = (certs ?? []).filter((c) => c.name_value.split("\n").some((name) => name === DOMAIN)).map((c) => Date.parse(/Z$/.test(c.not_after) ? c.not_after : `${c.not_after}Z`)).filter(Number.isFinite);
   return ends.length ? new Date(Math.max(...ends)).toISOString() : null;
 }
 
