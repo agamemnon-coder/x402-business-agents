@@ -108,6 +108,7 @@ describe("what is drawn", () => {
     expect(cutFs).toContain("uniform float px, side, layer, size, ext, dark, wet;"); expect(litFs).not.toMatch(/wetA|wetB/); // the shine belongs to the pass, not to a place on the clock
     for (const g of Object.values(PLATE_SHADERS)) for (const [, from, to] of g.matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)) expect(Number(from), g.slice(0, 40)).toBeLessThan(Number(to)); // the other way round is undefined
   });
+  it("the ring goes the way of the last pass: clockwise with a passkey alone, back with a second key", () => { expect(PLATE_SHADERS.litFs).toContain("(enam - (ahead > .5 ? an : 1. - an))"); expect(PLATE_JS).toContain('p.ahead = which() === "a" ? 1 : 0;'); });
   it("has room for the button in its middle at every width of a desktop's stage", () => {
     const num = (re: RegExp, t: string) => { const m = re.exec(t); expect(m, String(re)).not.toBeNull(); return m!.slice(1).map(Number); };
     const [hub] = num(/g\.hub = small \? [\d.]+ : ([\d.]+);/, PLATE_JS), [R] = num(/g\.R = w \* \(small \? [\d.]+ : ([\d.]+)\)/, PLATE_JS), wide = DEMO_CSS.slice(0, DEMO_CSS.indexOf("@media (max-width: 1180px) {\n  .pay"));

@@ -106,7 +106,7 @@ ${BREAK}
 void main() { vec2 at = (gl_FragCoord.xy / size * 2. - 1.) * ext; if (fract(atan(at.x, at.y) / 6.2831853 - wedge.x) > wedge.y || side * (at.x - brk(at.y)) < 0.) discard; o0 = o1 = vec4(0.); }`;
 /** The seal as it is seen: the ribbons with their shadow, the ring, the middle. */
 const LIT = `precision highp sampler2D;
-uniform sampler2D tN, tI, tD; uniform vec2 c, O0, O1; uniform float R, dark, lod, hub, split, crack, asked, enam, inked, wipe, blank, soft1;
+uniform sampler2D tN, tI, tD; uniform vec2 c, O0, O1; uniform float R, dark, lod, hub, split, crack, asked, enam, ahead, inked, wipe, blank, soft1;
 uniform mat3 M0, M1, Mm; uniform vec3 Lw, inkC, badC, teal;
 out vec4 o;
 float px; // one pixel, in the seal's own unit
@@ -143,8 +143,8 @@ vec4 sheet(vec3 rd, mat3 M, vec2 O, float s) {
     vec3 k = ik.rgb / max(ia, .001);
     k *= dark < .5 ? .50 + .78 * df : .40 + .86 * df; k += (dark < .5 ? vec3(.62, .68, .74) : vec3(.55, .66, .74)) * sp * (.55 + .5 * n.z / max(n.a, .01)); k = mix(k, vec3(1.), clamp(sw * .5, 0., .8)); col = lay(vec4(k, 1.) * ia * keep, col);
   }
-  // The ring: a thin thread of enamel. The last pass runs back, and so does the ring. It is not there before.
-  float x = (r - RING) / RINGW; if (enam > 0. && abs(x) < 2.) { float dd = (enam - (1. - an)) * 6.2831853 * r, on = over(RINGW - abs(r - RING)) * over(dd - x * x * .004) * keep, up = dot(p / r, li); vec3 k = (s > 0. ? mix(teal, badC, step(an, asked)) : teal) * (.86 - .34 * x * up); k += (dark < .5 ? .55 : .5) * gauss((x - up * .4) / .3) * (.25 + .75 * max(up, 0.) + sw); col = lay(vec4(k, 1.) * on, col); }
+  // The ring: a thin thread of enamel. It goes the way of the last pass (ahead: clockwise). It is not there before.
+  float x = (r - RING) / RINGW; if (enam > 0. && abs(x) < 2.) { float dd = (enam - (ahead > .5 ? an : 1. - an)) * 6.2831853 * r, on = over(RINGW - abs(r - RING)) * over(dd - x * x * .004) * keep, up = dot(p / r, li); vec3 k = (s > 0. ? mix(teal, badC, step(an, asked)) : teal) * (.86 - .34 * x * up); k += (dark < .5 ? .55 : .5) * gauss((x - up * .4) / .3) * (.25 + .75 * max(up, 0.) + sw); col = lay(vec4(k, 1.) * on, col); }
   if (crack > 0. && s == 0.) { float y = (1.1 - p.y) / 2.2, on = smoothstep(0., .03, crack * 1.04 - y); col *= 1. - on * (1. - smoothstep(.001, .0045, abs(p.x - brk(p.y)))); } // the crack: a hair of nothing
   return col;
 }
@@ -439,7 +439,7 @@ const Plate = (() => {
       gl.uniformMatrix3fv(P2.u("Mm"), false, MM); gl.uniformMatrix3fv(P2.u("M0"), false, M0); gl.uniformMatrix3fv(P2.u("M1"), false, M1); gl.uniform2f(P2.u("O0"), -sp * wide, sp * .026); gl.uniform2f(P2.u("O1"), sp * wide, -sp * .026);
       const lx = Math.cos(s.az) * s.el, ly = Math.sin(s.az) * s.el, lz = 3.7; for (let i = 0; i < 3; i++) light[i] = REST[i] * lx + REST[3 + i] * ly + REST[6 + i] * lz; // the lamp is set by the seal at rest, so the light is where it is meant to be
       const lod = Math.max(0, Math.log2(size / (2 * G.EXT * R)) - .25); gl.uniform3fv(P2.u("Lw"), light); gl.uniform2f(P2.u("c"), g.x * k, H - g.y * k); gl.uniform1f(P2.u("R"), R); gl.uniform1f(P2.u("dark"), I.dark); gl.uniform1f(P2.u("lod"), lod); gl.uniform1f(P2.u("soft1"), Math.round(Math.log2(size) - 6)); gl.uniform1f(P2.u("hub"), g.hub);
-      gl.uniform1f(P2.u("split"), sp); gl.uniform1f(P2.u("crack"), s.crack); gl.uniform1f(P2.u("asked"), s.mix > 0 ? clamp(s.mix * .75, 0, .5) : 0); gl.uniform1f(P2.u("enam"), s.enam); gl.uniform1f(P2.u("inked"), s.inked); gl.uniform1f(P2.u("wipe"), s.wipe); gl.uniform1f(P2.u("blank"), s.blank);
+      gl.uniform1f(P2.u("split"), sp); gl.uniform1f(P2.u("crack"), s.crack); gl.uniform1f(P2.u("asked"), s.mix > 0 ? clamp(s.mix * .75, 0, .5) : 0); gl.uniform1f(P2.u("enam"), s.enam); gl.uniform1f(P2.u("ahead"), s.ahead); gl.uniform1f(P2.u("inked"), s.inked); gl.uniform1f(P2.u("wipe"), s.wipe); gl.uniform1f(P2.u("blank"), s.blank);
       gl.uniform3fv(P2.u("inkC"), I.word); gl.uniform3fv(P2.u("badC"), I.bad); gl.uniform3fv(P2.u("teal"), I.teal); gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (s.wet && s.pen.on > 0) { view.W = W; view.H = H; view.R = R; view.cx = g.x * k; view.cy = H - g.y * k; view.dark = I.dark; view.hub = g.hub; view.M = MM; pen.draw(view, s.pen); }
     };
@@ -451,7 +451,7 @@ const Plate = (() => {
      Refusing: the right half is drawn again to the terms that were asked (MIX); the seal cracks (CRACK) and parts (SPLIT): only then the word. */
   const T = { WIPE: 4.22, WIPED: 5.02, WORD: 4.92, DONE: 5.30 }, B = { MIX0: .18, MIX1: 1.05, CRACK: .98, SPLIT: 1.30, SETTLED: 3.6 }, REST = 11, AGAIN = 1.3, FULL = 1.3;
   /** A pose to write in: pose() fills it again each time. */
-  const blank = () => ({ cutA: -.03, cutB: -.03, mix: 0, crack: 0, split: 0, wipe: -1, blank: 1, enam: 0, inked: 0, wet: false, pen: Pen.blank(), az: 0, el: 0, tiltX: 0, tiltY: 0 });
+  const blank = () => ({ cutA: -.03, cutB: -.03, mix: 0, crack: 0, split: 0, wipe: -1, blank: 1, enam: 0, ahead: 0, inked: 0, wet: false, pen: Pen.blank(), az: 0, el: 0, tiltX: 0, tiltY: 0 });
   /** path: pathOf(); hand: the pen's size on this seal; again: "Start again" was pressed t ago, the halves close and the ink goes;
       one: the payment has one signature, so there is one pass and the ring fills with that. */
   const pose = (s, state, t, idle, again, path, hand, one) => {
@@ -505,7 +505,7 @@ const JOIN_JS = String.raw`  // ---- On the page: it takes its place among the p
       const closing = state === "waiting" && again && clock < Plate.AGAIN; if (again && !closing) { again = false; swap = .001; }
       if (swap) { swap += dt; if (swap >= .2) load(); if (swap >= .45) swap = 0; } else if (hole !== g.hole) load();
       if (!colours) colours = Plate.look(PurserSeal.kit.inks()); g.dpr = kit.ratio();
-      Plate.pose(p, state, clock, idle, again, path, hand, which() !== "ab"); if (swap) p.blank = swap < .2 ? 1 - swap / .2 : (swap - .2) / .25;
+      Plate.pose(p, state, clock, idle, again, path, hand, which() !== "ab"); p.ahead = which() === "a" ? 1 : 0; if (swap) p.blank = swap < .2 ? 1 - swap / .2 : (swap - .2) / .25;
       // The pointer takes the light with it, and the seal a degree. The words stay where they are.
       const swing = kit.follow(eye, kit.pointer.x, -kit.pointer.y, dt), far = Math.hypot(eye[0], eye[1]); if (far > .001) { const pull = state === "signing" ? .25 : 1, d = ((Math.atan2(eye[1], eye[0]) - p.az) % TAU + TAU * 1.5) % TAU - TAU / 2; p.az += Math.max(-.9, Math.min(.9, d)) * Math.min(1, far * 1.2) * .7 * pull; p.tiltX += eye[1] * .040 * pull; p.tiltY += eye[0] * .050 * pull; }
       D.draw(p, g, colours); if (!live) { live = true; root.dataset.live = "1"; }

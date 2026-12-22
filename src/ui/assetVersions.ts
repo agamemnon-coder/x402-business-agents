@@ -13,7 +13,7 @@ export const ASSET_VERSIONS = {
   "globe-dark.webp": "90451b5a5262",
   "purser-motion.js": "42d2aff023b9",
   "purser-rails.js": "0a657e64e64b",
-  "purser-plate.js": "9c065bdb234d",
+  "purser-plate.js": "b9d894967836",
   "plate-waiting-light.webp": "62890c74b6ca",
   "plate-waiting-light-small.webp": "bda9237278dd",
   "plate-waiting-dark.webp": "b7c0ae756d56",
