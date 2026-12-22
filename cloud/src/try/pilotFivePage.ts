@@ -17,6 +17,7 @@ import { footer, header } from "../../../src/redesign/ui.js";
 import { FOOTER_NAV_CSS } from "../../../src/ui/footerNav.js";
 import { SITE_BASE_CSS, SITE_LAST_CSS, SITE_TOKENS, siteFontFace, tickCss } from "../../../src/ui/siteLook.js";
 import { SIGN_JS } from "../tryPage.js";
+import { KEY_STEP_JS } from "../keyStep.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
 import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { SEAL_CSS, SEAL_JS } from "../../../src/ui/seal.js";
@@ -179,6 +180,7 @@ __NLX__
 const X=(s,v)=>{let o=NL?nlx(s):s;for(const k in v||{})o=o.replace('{'+k+'}',()=>String(v[k]));return o};
 const LOC=NL?'nl-NL':'en-US',DAYS=NL?'nl-NL':'en-GB',CUR={EUR:NL?'€\u00a0':'€',USD:NL?'$\u00a0':'$'};
 const {fromB64u,b64u}=signKit;
+__FACTS__
 // Face ID and a post-quantum key (the console's own helper, ./pqHybridUi.ts, unchanged): the passkey (ES256, as the
 // owner set it: the device's passkey and an ML-DSA-87 leg beside it, not an ML-DSA passkey) asks for its PRF
 // output in each ceremony; a dedicated worker holds the ML-DSA-87 key wrapped under it and signs the same challenge.
@@ -370,9 +372,11 @@ function step4(){
     const p=await api('POST','/v1/engine/invoices/'+encodeURIComponent(s.id)+'/pay');
     if(p.status!==200){card.append(el('div','x w1',[el('div','',[el('b','',X('Not proposed')),el('div','m s',words(p.json,''))])]));return}
     if(p.json.alone){card.append(el('div','x',[el('div','',[el('b','',X('Paid by the agent')),el('div','m s',C.aloneLine)])]));return finish()}
-    const prop=p.json.proposal;
+    // The amount and the payee as the engine reads them in the terms that are signed, never the copy's own row above; without both, no button.
+    const prop=p.json.proposal,unseen=noSign(prop),fs=factsIn(prop).facts||[];
+    if(unseen){card.append(el('div','x w1',el('div','m s',unseen)));return}
     const eng=await api('GET','/v1/engine');let pk=eng.status===200&&eng.json.passkey?eng.json.passkey.credential_id:null;
-    const x=el('div','x',[el('div','',[el('b','',C.signLineNow),el('div','m s',X('{n} to {m}. ',{n:money(s.currency,s.total),m:s.vendor})+C.signHow)])]);
+    const x=el('div','x',[el('div','',[el('b','',C.signLineNow),el('div','m s',X('{n} to {m}. ',{n:fs[0][1],m:fs[1][1]})+C.signHow)])]);
     const act=btn('p',pk?C.sign:C.setUp,null,'face');x.append(act);const kind=el('div','');card.append(x,kind);
     act.addEventListener('click',async()=>{
       if(busy)return;busy=true;act.disabled=true;
@@ -472,7 +476,7 @@ export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"):
   const pqWords = nl ? Object.fromEntries(Object.entries(PQ_WORDS).map(([k, v]) => [k, nlText(v)])) : PQ_WORDS;
   const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
-  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
+  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(copy.lede)}"><meta name="robots" content="noindex">

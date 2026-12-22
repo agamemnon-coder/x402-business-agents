@@ -149,6 +149,9 @@ function avBatch(t,lang){const sums={};let whole=Array.isArray(t.lines)&&t.lines
   const signed=t.totals&&typeof t.totals==='object'&&!Array.isArray(t.totals)?t.totals:{},cs=Object.keys(sums);
   if(t.count!==String(lines.length)||Object.keys(signed).length!==cs.length||!cs.every((c)=>cents(signed[c])===sums[c]))whole=false;
   return {whole,count:lines.length,lines}}
+// Whether each line's own hash is that of the terms beside it: the whole batch's hash covers both, so it does not tell them
+// apart, and the executor pays a line by its own. Hashed here, from the same text the page shows.
+async function avLinesHashed(t){for(const l of Array.isArray(t.lines)?t.lines:[]){let h=null;try{h=await avSha256Hex(avCanon(l.terms))}catch(e){}if(!h||h!==l.terms_sha256)return false}return true}
 // What the screen puts first, from the signed fields only (each with the path it was read from).
 function avModel(t,lang){
   const s=(k)=>typeof t[k]==='string'?t[k]:null;const blocked=[],warnings=[];
@@ -253,6 +256,7 @@ async function start(){
   const check=await avCheck(v,p);
   if(!check.ok){draw([note(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad'),back()]);return}
   const m=avModel(check.terms,LANG);
+  if(m.batch&&!(await avLinesHashed(check.terms)))m.blocked.push('batch_line');
   // EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them.
   const ai=p.read_by_ai?note(t('av.ai'),'info'):null;if(ai){ai.id='av-ai';ai.setAttribute('data-ai-generated','true')}
   // Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures.
@@ -262,7 +266,8 @@ async function start(){
   // A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words.
   const facts=factsIn(p,LANG).facts||[];
   const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
-  const unseen=m.batch?null:noSign(p,LANG);
+  // The engine's own answer too, for a batch as for any other: what it found wrong is said, and there is no button.
+  const unseen=noSign(p,LANG);
   const kids=[headline(m),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
@@ -275,9 +280,8 @@ async function start(){
   const say=(n)=>{status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
   if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
-  else if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));
   // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
-  else if(unseen)act.append(note(unseen,'bad'));
+  else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
   // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));

@@ -572,6 +572,11 @@ function otherFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts:
   const f = describeTerms(terms, {});
   if (terms.kind === "policy_change") return { facts: f.rows, warnings: lang === "nl" ? f.warnings.map(LOOSENS_NL) : f.warnings };
   if (terms.kind === "dev_test") return { facts: f.rows, warnings: [] };
+  // Agents' new budgets: what the CFO signs as money is their total, as the terms bind it, not the price of one query.
+  if (terms.kind === "mandate_replace") {
+    const total = f.rows.at(-1)!, sum = typeof terms.total_budget === "string" && terms.total_budget ? total : null;
+    return { facts: sum && f.recipient ? [sum, [t(lang, "ph.payee"), f.recipient], ...f.rows.slice(0, -1)] : [], warnings: f.warnings };
+  }
   if (!f.approvable || !f.amount || !f.recipient) return { facts: [], warnings: f.warnings };
   const rows = f.rows.filter(([k, v]) => !(k === "Amount" && v === f.amount));
   return { facts: [[f.amountLabel ?? t(lang, "ph.amount"), f.amount], [t(lang, "ph.payee"), f.recipient], ...rows, ...firstScreenFacts(terms).filter(([k]) => !rows.some(([r]) => r === k))], warnings: f.warnings };

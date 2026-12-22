@@ -1158,7 +1158,7 @@ async function invoicesView(q,embed){
   function drawSel(){if(!canSel)return;const n=SEL.size;selBar.hidden=!n;if(!n){selBar.replaceChildren();return}
     const pay=btn(t('cs.sel.pay',{n}),'primary','wallet');pay.onclick=()=>paySelected(pay);const clr=btn(t('cs.sel.clear'),'','x');clr.onclick=()=>{SEL.clear();draw()};
     selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
-  // This batch with each invoice it was given: in it (its line's proposal, then its status once signed), or
+  // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
   // not, with the engine's reason.
   // Who is paid and how much: from the batch's signed lines; the list's own figures only for an invoice that is not in it.
   function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),cd=r.proposal&&factsIn(r.proposal).batch_card,line=new Map(((cd&&cd.lines)||[]).map((l)=>[l.id,l])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));

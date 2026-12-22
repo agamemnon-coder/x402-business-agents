@@ -18,14 +18,17 @@ import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly, termsFacts, type ProposalView } from "../src/engine/host.js";
 import { noticeFor, slackPayload } from "../src/integrations/approvalNotify.js";
 import { standInBank } from "../src/engine/standInBank.js";
-import { termsHash, type Terms } from "../src/lib/terms.js";
+import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
 import { TERMS_BINDINGS } from "../src/lib/termsBinding.js";
 import { PARTNER_ENROLMENT_KIND } from "../src/notary/partners.js";
 import { NOTARY_ENROLMENT_KIND } from "../src/notary/enrolment.js";
 import { BATCH_KIND } from "../src/policy/batchLines.js";
 import { PAYMENT_KINDS } from "../src/policy/paymentOf.js";
+import { MESSAGES } from "../src/ui/i18n.js";
 
 type T = Record<string, unknown>;
+const ORIGIN = "https://app.example.invalid", RPID = "app.example.invalid";
 const at = "2099-01-01T00:00:00Z", SHA = "a".repeat(64);
 const cents = (s: string) => BigInt(s.replace(".", "")), text = (c: bigint) => `${c / 100n}.${String(c % 100n).padStart(2, "0")}`;
 
@@ -269,14 +272,66 @@ describe("what stands above the button", () => {
     expect(bad.all("note-bad")).toHaveLength(1);
   });
 
-  it("the approval page and the payment card ask the same question before they offer a button", () => {
-    const html = approveViewPage("n", { origin: "https://app.example.invalid", rpId: "app.example.invalid" }), card = consolePage("n", { origin: "https://app.example.invalid", rpId: "app.example.invalid" } as never);
-    expect(html).toContain("const unseen=m.batch?null:noSign(p,LANG);");
-    expect(html.indexOf("else if(unseen)")).toBeGreaterThan(0);
-    expect(html.indexOf("else if(unseen)")).toBeLessThan(html.indexOf("b.id='av-approve'"));
-    const guard = card.indexOf("const unseen=noSign(p);if(unseen)");
+  it("the payment card asks before it offers a button", () => {
+    const card = consolePage("n", { origin: ORIGIN, rpId: RPID } as never), guard = card.indexOf("const unseen=noSign(p);if(unseen)");
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(card.indexOf("const b=mine?(keyNext?"));
+  });
+});
+
+/** The approval page's whole script, run as the browser runs it, over the engine's own answer: what stands on the screen. */
+async function approvePage(p: ProposalView, t: T, lang: "en" | "nl"): Promise<{ text: string; button: boolean; bad: string[] }> {
+  class N { kids: (N | string)[] = []; dataset: T = {}; className = ""; id = ""; type = ""; dir = ""; isConnected = true; hidden = false; constructor(readonly tag: string) {}
+    append(...k: (N | string)[]) { this.kids.push(...k); } replaceChildren(...k: (N | string)[]) { this.kids = k; } setAttribute() { /* not read here */ } remove() { /* not read here */ }
+    set textContent(v: string) { this.kids = [v]; } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(" "); }
+    all(): N[] { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [k, ...k.all()])); } }
+  const html = approveViewPage("n", { origin: ORIGIN, rpId: RPID }), main = new N("main"), words = new N("script"), id = p.id;
+  const cut = (from: string) => { const a = html.indexOf(from) + from.length; return html.slice(a, html.indexOf("</script>", a)); };
+  words.append(cut('<script type="application/json" id="av-words" nonce="n">'));
+  const meta = html.match(/<meta name="purser-approve" content="([^"]*)">/)![1]!.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const answers: Record<string, unknown> = { [`/v1/engine/proposals/${id}`]: { proposal: p }, [`/v1/engine/proposals/${id}/terms`]: { proposal_id: id, status: p.status, terms_sha256: p.terms_sha256, canonical: canonicalTerms(t as Terms), expires_at: at },
+    "/v1/engine": { my_passkey: { credential_id: "AAAA", label: "Test CFO" }, my_passkeys: [{ credential_id: "AAAA" }], cancel_window: null, alert_channels: 1 }, "/v1/me": { scopes: ["approve"] } };
+  const store = { getItem: (k: string) => (k === "purser.cloud.session" ? JSON.stringify({ token: "t", exp: Date.now() + 60_000 }) : k === "purser.cloud.language" ? lang : null), setItem: () => undefined, removeItem: () => undefined };
+  const document = { getElementById: (x: string) => (x === "av" ? main : x === "av-words" ? words : main.all().find((e) => e.id === x) ?? null), createElement: (x: string) => new N(x), createTextNode: (x: string) => x, documentElement: {}, title: "",
+    querySelector: (q: string) => (q.includes("purser-approve") ? { content: meta, getAttribute: () => meta } : null), addEventListener: () => undefined };
+  const g: T = { document, sessionStorage: store, localStorage: store, location: { pathname: `/approve/${id}`, origin: ORIGIN, hash: "" }, navigator: { language: lang, credentials: {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Date, btoa, atob, setTimeout, clearTimeout, URL, addEventListener: () => undefined, console,
+    fetch: (path: string) => Promise.resolve({ ok: path in answers, status: path in answers ? 200 : 404, statusText: "none", json: () => Promise.resolve(JSON.parse(JSON.stringify(answers[path] ?? { error: path }))) }) };
+  g.window = g; g.self = g;
+  runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
+  for (let n = 0; n < 200 && !main.all().some((e) => e.className === "act"); n++) await new Promise((r) => setTimeout(r, 5));
+  return { text: main.textContent, button: main.all().some((e) => e.id === "av-approve"), bad: main.all().filter((e) => e.className === "note bad").map((e) => e.textContent) };
+}
+
+describe("the approval page, by its own script", () => {
+  const show = async (t: T, lang: "en" | "nl", over: Partial<ProposalView> = {}) => { const w = world(lang), get = w.fileBatch(t); return approvePage({ ...get(), ...over }, t, lang); };
+  const crossed = (): T => { const t = batch([pay(1), pay(2)]); (t.lines as T[])[1]!.terms_sha256 = SHA; return t; };
+
+  it("offers the button for a batch that is whole, under every line of it", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const r = await show(twenty, lang);
+      expect(r).toMatchObject({ button: true, bad: [] });
+      for (let n = 1; n <= 20; n++) expect(r.text).toContain(`Supplier ${n} B.V.`);
+    }
+  });
+
+  it("a line whose own hash is not that of the terms beside it, in a batch whose hash, total and count are right: no button, and both the page and the engine say so", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const r = await show(crossed(), lang);
+      expect(r.button).toBe(false);
+      expect(r.bad).toHaveLength(2);
+      expect(r.bad[0]).toMatch(lang === "en" ? /a payment in this batch no longer matches its SHA-256/ : /de SHA-256 van een betaling in deze batch klopt niet meer/);
+      expect(r.bad[1]).toBe(MESSAGES[lang]["ph.batch_changed"]);
+    }
+  });
+
+  it("each of the two stops it alone: the page's own hash when the engine says nothing, and the engine's word when the page finds nothing", async () => {
+    const signedAs = (b: T) => ({ terms_sha256: termsHash(b as Terms), challenge: challengeFor(termsHash(b as Terms)) });
+    const t = crossed(), quiet = await approvePage(view(t, signedAs(t)), t, "en");
+    expect(quiet.button).toBe(false);
+    expect(quiet.bad).toEqual([expect.stringMatching(/a payment in this batch no longer matches its SHA-256/)]);
+    const whole = batch([pay(1), pay(2)]), card = view(whole).batch_card!, told = { batch_card: { ...card, problem: "The engine found something." } };
+    expect(await approvePage(view(whole, { ...signedAs(whole), ...told }), whole, "en")).toMatchObject({ button: false, bad: ["The engine found something."] });
+    expect(await approvePage(view(whole, { ...signedAs(whole), batch_card: undefined }), whole, "en")).toMatchObject({ button: false, bad: [expect.stringMatching(/cannot show every payment/)] });
   });
 });
 
@@ -290,7 +345,7 @@ const KINDS: Record<string, { t: T; pays: [string, string] | null }> = {
   bank_file_payment: { t: { kind: "bank_file_payment", expires_at: at, invoice_no: "INV-1", vendor: "Bergtex GmbH", amount: "1850.00", currency: "EUR", reference: "INV-1", requested_execution_date: "2026-12-23", creditor: { name: "Bergtex GmbH", iban_last4: "3000", iban_sha256: SHA, bic: "COBADEFFXXX", beneficiary_id: "b1" }, debtor: { name: "Northwind", iban: "BE68539007547034", bic: "GKCCBEBB" }, payee_check: { result: "match", checked_at: at } }, pays: ["1,850.00", "Bergtex GmbH"] },
   [BATCH_KIND]: { t: twenty, pays: ["15,150.70", "Supplier 1 B.V."] },
   refund_batch: { t: { kind: "refund_batch", total: "0.30", customer: "0x" + "1".repeat(40), refunds: [{ to: "0x" + "1".repeat(40), amount: "0.30", sale_id: "7" }], reason: "wrong stock" }, pays: ["0.30", "0x1111"] },
-  mandate_replace: { t: { kind: "mandate_replace", option: "A", query_price: "0.05", upstream_price: "0.04", margin: "0.01", total_budget: "20.00", steps: [{ order: "1", agent: "sourcing", cap: "0.04", budget: "12.00", payees: ["0x" + "2".repeat(40)] }] }, pays: ["0.05", "0x2222"] },
+  mandate_replace: { t: { kind: "mandate_replace", option: "A", query_price: "0.05", upstream_price: "0.04", margin: "0.01", total_budget: "20.00", currency: "USDZ", steps: [{ order: "1", agent: "sourcing", cap: "0.04", budget: "12.00", payees: ["0x" + "2".repeat(40)] }] }, pays: ["20.00", "0x2222"] },
   task_card: { t: { kind: "task_card", label: "Hotel", amount: "180.00", currency: "EUR", merchant_categories: ["7011"], valid_until: at, purpose: "trade fair", asked_by: "cfo-at-runner" }, pays: ["180.00", "a hotel"] },
   agent_onboard: { t: { kind: "agent_onboard", display_name: "Acme Bot", agent_id: "ext:acme", purpose: "ads", card: { per_tx: "50.00", monthly: "500.00", currency: "EUR" } }, pays: ["500.00", "merchants the agent pays"] },
   quarantine_release: { t: { kind: "quarantine_release", action: "return", amount: "12.00", originator: "Unknown Ltd", to: "0x" + "3".repeat(40), tx_hash: "0x" + "4".repeat(64) }, pays: ["12.00", "Unknown Ltd"] },
