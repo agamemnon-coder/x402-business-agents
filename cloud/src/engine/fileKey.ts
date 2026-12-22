@@ -40,8 +40,8 @@ const RESEAL_DOCS = 3, RESEAL_TEXTS = 50;
 const IV = 12, TAG = 16;
 const DOCS_TABLE = "CREATE TABLE IF NOT EXISTS do_sealed_docs (sha256 TEXT NOT NULL, n INTEGER NOT NULL, pieces INTEGER NOT NULL, bytes INTEGER NOT NULL, iv BLOB NOT NULL, data BLOB NOT NULL, PRIMARY KEY (sha256, n)) WITHOUT ROWID";
 const BAD_TABLE = "CREATE TABLE IF NOT EXISTS do_unopenable (sha256 TEXT PRIMARY KEY, at TEXT NOT NULL) WITHOUT ROWID";
-/** do_state: the key's fingerprint; when no plain document was left; the counts last written to the cloud's database. */
-const FINGERPRINT = "file_key", NO_PLAIN = "docs_plain_refused_at", COUNTS = "file_counts";
+/** do_state: the key's fingerprint; when no plain document, and no plain transcription, was left; the counts last written to the cloud's database. */
+const FINGERPRINT = "file_key", NO_PLAIN = "docs_plain_refused_at", NO_PLAIN_TEXT = "texts_plain_refused_at", COUNTS = "file_counts";
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 export interface EngineFileKeyOptions {
@@ -229,6 +229,7 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   const textAad = (aad: string) => Buffer.from(`purser.text/v1|${tenantId}|${aad}`);
   const seal: LedgerSeal = {
     on: () => key.is !== "off",
+    plainRefused: () => o.plainRefused === true || state.get(NO_PLAIN_TEXT) !== null,
     seal(text, aad) {
       const iv = randomBytes(IV);
       const c = createCipheriv("aes-256-gcm", textKey(need("a text read from a document cannot be kept")), iv);
@@ -266,12 +267,13 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     }
     // A scan's transcription may be written again (the table has no rule against it); the keys beside the audit chain may
     // not (audit_blob_keys_no_update), so those from before stay as they are.
-    const texts = db.exec("SELECT invoice_id, doc_sha256, transcription FROM ap_scan_readings WHERE transcription IS NOT NULL AND substr(transcription, 1, ?) <> ? LIMIT ?", LEDGER_SEALED.length, LEDGER_SEALED, RESEAL_TEXTS).toArray() as { invoice_id: string; doc_sha256: string; transcription: string }[];
+    const texts = seal.plainRefused!() ? [] : db.exec("SELECT invoice_id, doc_sha256, transcription FROM ap_scan_readings WHERE transcription IS NOT NULL AND substr(transcription, 1, ?) <> ? LIMIT ?", LEDGER_SEALED.length, LEDGER_SEALED, RESEAL_TEXTS).toArray() as { invoice_id: string; doc_sha256: string; transcription: string }[];
     for (const t of texts) {
       const aad = transcriptionAad(t.doc_sha256), sealed = seal.seal(t.transcription, aad);
       if (seal.open(sealed, aad) !== t.transcription) throw new Error("a transcription did not read back; it is as it was");
       db.exec("UPDATE ap_scan_readings SET transcription = ? WHERE invoice_id = ? AND transcription = ?", LEDGER_SEALED + sealed, t.invoice_id, t.transcription);
     }
+    if (!state.get(NO_PLAIN_TEXT) && texts.length < RESEAL_TEXTS) state.set(NO_PLAIN_TEXT, now().toISOString());
     if (!state.get(NO_PLAIN) && !db.exec("SELECT 1 AS x FROM do_doc_chunks LIMIT 1").toArray().length) state.set(NO_PLAIN, now().toISOString());
   }
 
@@ -282,7 +284,7 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     const sealed = n("SELECT COUNT(*) AS n FROM do_sealed_docs WHERE n = 0"), left = n("SELECT COUNT(*) AS n FROM do_doc_chunks WHERE n = 0"), bad = n("SELECT COUNT(*) AS n FROM do_unopenable") + (key.is === "unavailable" ? 1 : 0);
     const is = `${sealed}|${left}|${bad}`;
     if (state.get(COUNTS) === is) { changed = false; return; }
-    await sql.run("INSERT INTO file_seal_state (tenant_id, id, engine_sealed, engine_plain_left, engine_unopenable, engine_checked_at) VALUES (?, 'main', ?, ?, ?, ?) ON CONFLICT(tenant_id, id) DO UPDATE SET engine_sealed = excluded.engine_sealed, engine_plain_left = excluded.engine_plain_left, engine_unopenable = excluded.engine_unopenable, engine_checked_at = excluded.engine_checked_at", [tenantId, sealed, left, bad, now().toISOString()]);
+    await sql.run("INSERT INTO file_seal_state (tenant_id, id, engine_encrypted, engine_plain_left, engine_unopenable, engine_checked_at) VALUES (?, 'main', ?, ?, ?, ?) ON CONFLICT(tenant_id, id) DO UPDATE SET engine_encrypted = excluded.engine_encrypted, engine_plain_left = excluded.engine_plain_left, engine_unopenable = excluded.engine_unopenable, engine_checked_at = excluded.engine_checked_at", [tenantId, sealed, left, bad, now().toISOString()]);
     state.set(COUNTS, is);
     changed = false;
   }

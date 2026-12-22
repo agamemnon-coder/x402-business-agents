@@ -16,7 +16,7 @@ import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
 import { sealedFiles } from "../../cloud/src/sealedFiles.js";
-import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
+import { tenantKeySql, useTenantKeys } from "../../cloud/src/tenantKeys.js";
 import { randomToken, sha256Hex } from "../../cloud/src/crypto.js";
 import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
@@ -71,6 +71,8 @@ export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
   label: "a test company's own values (the test sets them; not Purser Cloud's defaults)",
   values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values),
 };
+/** The databases of the test clouds not closed yet. */
+const open: Sql[] = [];
 export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; ledgerFor?: NodeEngineEnv["ledgerFor"]; keyLogSecret?: string } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
@@ -90,6 +92,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   };
   // A company's own key (cloud/src/tenantKeys.ts): this database, no KMS reached unless a test says which (useTenantKeys).
   useTenantKeys(sql);
+  open.push(sql);
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
@@ -178,7 +181,13 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
       if (k.status !== 201) throw new Error(`owner key: ${JSON.stringify(k.json)}`);
       return { ...bare, key: k.json.api_key as string, session };
     },
-    close() { sql.close(); rmSync(dir, { recursive: true, force: true }); },
+    close() {
+      // The keys' database is one per isolate: a test's other cloud, still open, takes it back.
+      open.splice(open.indexOf(sql), 1);
+      if (open.length && tenantKeySql() === sql) useTenantKeys(open.at(-1)!);
+      sql.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
   };
 }
 

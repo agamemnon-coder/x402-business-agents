@@ -50,7 +50,7 @@ const enc = new TextEncoder();
 
 /** Also in cloud/migrations/0045_sealed_files.sql and 0001_init.sql. */
 export const SEALED_FILES_TABLE = "CREATE TABLE IF NOT EXISTS sealed_files (tenant_id TEXT NOT NULL, blob_key TEXT NOT NULL, fid TEXT NOT NULL, wrapped TEXT NOT NULL, bytes INTEGER NOT NULL CHECK (bytes >= 0), live INTEGER NOT NULL DEFAULT 0 CHECK (live IN (0, 1)), sealed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, blob_key, fid))";
-export const FILE_SEAL_STATE_TABLE = "CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_sealed INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_checked_at TEXT, PRIMARY KEY (tenant_id, id))";
+export const FILE_SEAL_STATE_TABLE = "CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_encrypted INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_checked_at TEXT, PRIMARY KEY (tenant_id, id))";
 export const ENGINE_FILE_KEYS_TABLE = "CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), wrapped TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id))";
 /** The tables of this scheme, made on first use for a database from before them. */
 export const fileSealTables = oncePerDb([SEALED_FILES_TABLE, FILE_SEAL_STATE_TABLE, ENGINE_FILE_KEYS_TABLE]);

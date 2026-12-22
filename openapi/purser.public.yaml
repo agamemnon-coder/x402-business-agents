@@ -573,7 +573,7 @@ paths:
       operationId: getSecuritySettings
       tags:
         - Access
-      summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always)."
+      summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always); and files, how the company's invoice files are kept: state (encrypted: all of them, under the company's own key; partly; none; unopenable; off), how many wait to be encrypted and how many did not open. Encryption at rest: Purser opens them to do its work."
       security:
         - bearer:
             - admin

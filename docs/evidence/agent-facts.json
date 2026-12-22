@@ -77,21 +77,21 @@
       "claim": "Cryptographic uses in Purser, each with a reason",
       "value": 79,
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
+      "record_sha256": "fb5c346bb302af6cc017e7be95424f633179ea33e17f423f9c71c918cd106e65"
     },
     {
       "id": "crypto-post-quantum",
       "claim": "Of those, post-quantum / hybrid / symmetric / classical only",
       "value": "21 / 17 / 20 / 21",
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
+      "record_sha256": "fb5c346bb302af6cc017e7be95424f633179ea33e17f423f9c71c918cd106e65"
     },
     {
       "id": "cbom-assets",
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "b8195a04c0bbdff7e45fea8148b929bb332a8c54543ca2077b5a040e75a8ac1e"
+      "record_sha256": "d79fbaf738d75878cd44e10173b6c9bac2d956195e25fb313e4873f2d01e2b88"
     },
     {
       "id": "fuzz-runs",
@@ -136,5 +136,5 @@
       "record_sha256": "bdbed8f0f37475164a231db581f22d3c9ecb7729e6cdc95a4d837582583c5c2c"
     }
   ],
-  "bundle_sha256": "6882f2e9f5176622de670356f158f2766492ce9e4301707df3f5cf84d14eafac"
+  "bundle_sha256": "5ae2c2c2f81273a19f7a5165e55c66b3e68d0c4a6963d82206cd421b707135c0"
 }

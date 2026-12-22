@@ -63,8 +63,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
-    // sealed_files, engine_file_keys, file_seal_state (22 Dec): the keys of the company's files, wrapped, and their counts (cloud/src/sealedFiles.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "engine_file_keys", "file_seal_state", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -84,7 +84,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_clone_holds", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks"],
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_clone_holds", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },

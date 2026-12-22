@@ -82,6 +82,7 @@ const OBJECT = "a field of one Durable Object's desk: all its requests share tha
 const COMPANY = "a field of one company's engine, inside that company's own Durable Object: no other company or request context shares it";
 const REVIEWED: Readonly<Record<string, string>> = {
   "cloud/src/engine/client.ts stub": "one request's own: engineStubs is made anew for every request (cloud/src/worker.ts envOf)",
+  "cloud/src/engine/fileKey.ts asking": COMPANY,
   "cloud/src/engine/node.ts engines": "the engines of a runner in Node, which keeps no request to end",
   "cloud/src/engine/object.ts host": COMPANY,
   "cloud/src/engine/sanctionsLoad.ts running": COMPANY,

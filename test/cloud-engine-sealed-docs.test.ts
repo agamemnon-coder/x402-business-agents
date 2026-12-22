@@ -20,7 +20,7 @@ import { useFieldKey } from "../cloud/src/sealedFields.js";
 import { shredFileKeys } from "../cloud/src/sealedFiles.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { useTenantKeys } from "../cloud/src/tenantKeys.js";
-import { auditKeyAad, DocUnopenable, LEDGER_SEALED, openLedgerText, sealLedgerText, transcriptionAad, useLedgerSeal } from "../src/db/ledgerSeal.js";
+import { auditKeyAad, DocUnopenable, LEDGER_SEALED, openLedgerText, readTranscription, sealLedgerText, transcriptionAad, useLedgerSeal } from "../src/db/ledgerSeal.js";
 import { openDb } from "../src/db/open.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -361,5 +361,11 @@ describe("the text read from a document, and the keys beside the audit chain", (
     expect(a!.t!.startsWith(LEDGER_SEALED)).toBe(true);
     expect(files.seal.open(a!.t!.slice(LEDGER_SEALED.length), transcriptionAad("d1"))).toBe("Rechnung 21");
     expect(b!.t).toBeNull();
+    // Downgrade: a plain one put in its place afterwards is refused, and never encrypted as if it were the company's.
+    const db = openDb(":memory:");
+    useLedgerSeal(db, files.seal);
+    expect(readTranscription(db, { doc_sha256: "d1", transcription: a!.t })).toBe("Rechnung 21");
+    expect(() => readTranscription(db, { doc_sha256: "d1", transcription: "Rechnung 99" })).toThrow(DocUnopenable);
+    expect(readTranscription(openDb(":memory:"), { doc_sha256: "d1", transcription: "Rechnung 21" })).toBe("Rechnung 21");
   });
 });

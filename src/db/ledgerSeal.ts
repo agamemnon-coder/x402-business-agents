@@ -23,6 +23,8 @@ export interface LedgerSeal {
   open(sealed: string, aad: string): string;
   /** True where a key is kept (false: this deployment stores plain, as before). */
   on(): boolean;
+  /** True once every transcription from before is encrypted: a plain one found after that was put there, and is refused. */
+  plainRefused?(): boolean;
 }
 
 /** What marks an encrypted value: a control character first, which no transcription (src/ap/scan.ts) or key begins with. */
@@ -53,5 +55,7 @@ export const auditKeyAad = (keyId: string): string => `audit_blob_keys.key|${key
 
 /** A stored transcription as text; null where none was kept. */
 export function readTranscription(db: DB, row: { doc_sha256: string; transcription: string | null } | undefined): string | null {
-  return row?.transcription == null ? null : openLedgerText(db, row.transcription, transcriptionAad(row.doc_sha256));
+  if (row?.transcription == null) return null;
+  if (!row.transcription.startsWith(LEDGER_SEALED) && seals.get(db)?.plainRefused?.()) throw new DocUnopenable("a scan's text stands unencrypted where only an encrypted one may: it is refused and not used");
+  return openLedgerText(db, row.transcription, transcriptionAad(row.doc_sha256));
 }
