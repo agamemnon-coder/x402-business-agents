@@ -6,8 +6,9 @@
 // nothing: a company uploads it itself), so its state is read from its own guide. Names in use, no endorsement implied.
 import { readFileSync } from "node:fs";
 import { connectionsCatalogue, HUB_DOC, REPO_BLOB, type ConnectionKind, type ConnectionsCatalogue } from "../../cloud/src/connections.js";
+import { CONNECTION_PRODUCTS } from "../../cloud/src/connectionProducts.js";
 import { SEED_BATCHES } from "../../cloud/src/guest/seed.gen.js";
-import { T0_ZERO_CSS } from "../ui/railScenes.js";
+import { T0_ZERO_CSS, t0Name } from "../ui/railScenes.js";
 import { t0Rail } from "./railFacts.js";
 import { esc, page } from "./ui.js";
 
@@ -17,23 +18,70 @@ export const STATE_WORDS: Record<State, string> = {
   sandbox: "ran live in a sandbox", testnet: "ran live on a test network", live: "live, with test data", "built, run once in a sandbox": "ran once in a sandbox",
   "built, not tested live": "built, not tried live yet", "format export": "file export", planned: "planned",
 };
-const STATE_MEANS: Record<State, string> = {
-  sandbox: "Real calls to the other company's test system. No real money.", testnet: "Real transactions on a public test network. No real money.", live: "Runs today, with made-up companies and test money.",
-  "built, run once in a sandbox": "One recorded run against the other company's test system.", "built, not tested live": "The code is there and passes our own tests. It has not run against the real service.",
-  "format export": "A file you download and import there. No live link.", planned: "Not built.",
-};
 const ORDER = Object.keys(STATE_WORDS) as State[];
 const first = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-/** Who stands where. The names, words and states come from the catalogue. */
+/** Who stands where, a small firm's own things first. The states come from the catalogue. */
 export const CONNECT_GROUPS: readonly { id: string; title: string; line: string; ids: readonly string[] }[] = [
-  { id: "money", title: "Payments", line: "Where a payment leaves from. Each stays inside the limits you set.", ids: ["airwallex", "alta", "visa-airi", "agent-api"] },
-  { id: "books", title: "Your books", line: "Purser sends each booked bill to the books you already keep. Someone on your side checks it there.", ids: ["t0", "moneybird", "xero-csv", "quickbooks-csv", "exact-csv", "exact", "xero", "xero-runner", "quickbooks", "bc-odoo"] },
-  { id: "bank", title: "Your own bank", line: "No new account needed. You sign a payment, and Purser writes it as a SEPA file. You upload it yourself at your bank. No bank has taken one yet.", ids: ["bank-file", "iso20022"] },
-  { id: "ai", title: "Your own AI", line: "Ask the assistant you already use what is waiting, what you spent, or for a report on the month. It can never approve or pay. That takes your Face ID.", ids: ["mcp", "a2a", "rest", "claude", "chatgpt", "ms-copilot", "gh-copilot", "lechat", "gemini", "cursor", "vscode", "windsurf", "awx-codemode"] },
-  { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "slack-teams", "alerts", "workplace", "peppol-ubl", "peppol-network", "sign-in"] },
-  { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "sdks", "zapier-make", "n8n", "export"] },
+  { id: "books", title: "Your books", line: "Purser hands over each booked bill. Someone on your side checks it there.", ids: ["moneybird", "exact-csv", "exact", "xero-csv", "xero", "xero-runner", "quickbooks-csv", "quickbooks", "bc-odoo", "t0"] },
+  { id: "bank", title: "Your own bank", line: "You keep your bank. No bank has taken a file from Purser yet.", ids: ["bank-file"] },
+  { id: "money", title: "Payments", line: "Each payment stays inside the limits you set.", ids: ["airwallex", "visa-airi", "alta", "agent-api"] },
+  { id: "ai", title: "Your own AI", line: "Ask the assistant you already use. It can never approve or pay.", ids: ["claude", "chatgpt", "mcp", "ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"] },
+  { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "alerts", "slack-teams", "workplace", "peppol-ubl", "peppol-network", "sign-in"] },
+  { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] },
 ];
+/** What stands in a group's closed fold: apps never tried, and everything for developers. */
+const FOLDED: Readonly<Record<string, readonly string[]>> = { ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
+
+/** Each product in the words of the owner or bookkeeper who looks for it: its name, and what they get. The catalogue's own text is in the row's fold. */
+const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
+  moneybird: { name: "Moneybird", line: "Purser puts your booked bills into Moneybird." },
+  exact: { name: "Exact Online", line: "Download your booked bills for Exact, or let Purser send them there." },
+  xero: { name: "Xero", line: "Download your booked bills for Xero, or send them there as drafts." },
+  quickbooks: { name: "QuickBooks Online", line: "Download your booked bills in the columns QuickBooks asks for." },
+  "bc-odoo": { name: "Business Central and Odoo", line: "Purser puts your booked bills into your business software." },
+  t0: { name: "T:0", line: "A second ledger next to Purser's, so you can compare the two." },
+  "bank-file": { name: "SEPA payment file", line: "You sign a payment, Purser writes the file, you upload it at your bank." },
+  airwallex: { name: "Airwallex", line: "Pays your invoices. Above your limit, only after your Face ID." },
+  "visa-airi": { name: "Visa, through Airwallex", line: "An agent gets a card for one purchase. Above your limit, you approve first." },
+  alta: { name: "Alta (formerly Metal)", line: "An agent's spending limit, kept outside Purser and out of the agent's reach." },
+  "agent-api": { name: "An outside agent with a card", line: "An agent you allow asks for a card. You approve each one with Face ID." },
+  claude: { name: "Claude", line: "Ask Claude what is waiting, what you spent, or for a report." },
+  chatgpt: { name: "ChatGPT", line: "Ask ChatGPT the same questions about your books." },
+  mcp: { name: "Any AI that speaks MCP", line: "One address where your AI can read your books, if you allow it." },
+  "ms-copilot": { name: "Microsoft Copilot", line: "Ask about your books from Microsoft 365 or Teams." },
+  lechat: { name: "Mistral Le Chat", line: "Ask about your books in Le Chat." },
+  gemini: { name: "Gemini", line: "Ask about your books in Google's Gemini on the command line." },
+  "gh-copilot": { name: "GitHub Copilot", line: "Read your books while you work on code in GitHub." },
+  cursor: { name: "Cursor", line: "Read your books from the Cursor code editor." },
+  vscode: { name: "VS Code", line: "Read your books from the VS Code editor." },
+  windsurf: { name: "Windsurf", line: "Read your books from the Windsurf code editor." },
+  a2a: { name: "A2A", line: "A public card that tells other agents what Purser can do." },
+  "awx-codemode": { name: "Airwallex test account, read only", line: "Your AI looks up balances and transfers, and can change nothing." },
+  inbox: { name: "Invoices by e-mail", line: "Forward your supplier invoices, and Purser reads them." },
+  alerts: { name: "Alerts by e-mail or WhatsApp", line: "A message when a payment waits for your Face ID." },
+  "slack-teams": { name: "Slack and Microsoft Teams", line: "A message when something is paid, waits for you, or the month closes." },
+  workplace: { name: "Google Workspace and Microsoft 365", line: "Purser picks up invoices from your mail and your files." },
+  peppol: { name: "Peppol invoices", line: "Add a Peppol invoice file, and Purser checks it like a PDF." },
+  "sign-in": { name: "Your Google, Microsoft, GitHub or Apple account", line: "Sign in with it to read. Approving still takes your passkey." },
+  webhook: { name: "Webhooks", line: "Your software gets a signed message when something happens." },
+  rest: { name: "Read API", line: "Your software reads invoices, payments and the ledger." },
+  export: { name: "Full export", line: "Everything Purser holds for your company, for the owner to download." },
+  iso20022: { name: "ISO 20022", line: "A paid invoice as a standard bank message." },
+  sdks: { name: "SDKs", line: "Ready-made code for TypeScript and Python." },
+  "zapier-make": { name: "Zapier and Make", line: "Recipes to link Purser to your other apps." },
+  n8n: { name: "n8n", line: "A ready-made block for your n8n flows." },
+};
+/** A state that stands alone in a row: clear without a key. */
+const ROW_WORDS: Record<State, string> = {
+  live: "Works today, with test data.", sandbox: "Ran live in WHOSE test system.", testnet: "Ran live on a public test network.", "built, run once in a sandbox": "Ran once in WHOSE test system.",
+  "built, not tested live": "Built, not tried live yet.", "format export": "Writes a file. No live link.", planned: "Planned, not built.",
+};
+/** Whose test system it was: Visa's card and the outside agent's ran in Airwallex's, not in Visa's. */
+const WHOSE: Readonly<Record<string, string>> = { airwallex: "Airwallex's", "visa-airi": "Airwallex's", "agent-api": "Airwallex's", t0: "T:0's", moneybird: "Moneybird's" };
+const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+/** What a part is called where a product has more than one. */
+const PART: Readonly<Record<string, string>> = { "peppol-ubl": "Reading a file", "peppol-network": "Receiving from the network" };
 
 export interface SiteConnection { id: string; name: string; kind: State; state: string; what: string; needs: string; guide: string; record: { href: string; day: string } | null }
 const day = (path: string) => { const d = /(\d{4}-\d{2}-\d{2})/.exec(path)?.[1]; return d ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`)) : ""; };
@@ -67,7 +115,28 @@ export function connectGroups(cat: ConnectionsCatalogue = connectionsCatalogue("
   const bank = bankFile(); if (bank) all.set(bank.id, bank);
   const placed = CONNECT_GROUPS.flatMap((g) => g.ids).filter((id) => bank || id !== "bank-file"), lost = [...all.keys()].filter((id) => !placed.includes(id)), unknown = placed.filter((id) => !all.has(id));
   if (lost.length || unknown.length || new Set(placed).size !== placed.length) throw new Error(`connections: no group for ${lost.join(", ") || "none"}; no connection named ${unknown.join(", ") || "none"} (src/redesign/connectionsPage.ts)`);
-  return CONNECT_GROUPS.map((g) => ({ id: g.id, title: g.title, line: g.line, items: g.ids.flatMap((id) => all.get(id) ?? []).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)) }));
+  return CONNECT_GROUPS.map((g) => ({ id: g.id, title: g.title, line: g.line, items: g.ids.flatMap((id) => all.get(id) ?? []) }));
+}
+
+export interface ConnectionRow { id: string; name: string; line: string; parts: SiteConnection[] }
+/** The page's rows: a product once, with all its entries of the catalogue. In sight, or in the group's closed fold. */
+export function connectRows(groups = connectGroups()): { id: string; title: string; line: string; rows: ConnectionRow[]; more: ConnectionRow[] }[] {
+  return groups.map((g) => {
+    const rows: ConnectionRow[] = [];
+    for (const c of g.items) {
+      const id = CONNECTION_PRODUCTS.find((p) => p.ids.includes(c.id))?.id ?? c.id, had = rows.find((r) => r.id === id), plain = PLAIN[id];
+      if (!plain) throw new Error(`connections: no plain words for ${id} (src/redesign/connectionsPage.ts)`);
+      if (had) had.parts.push(c); else rows.push({ id, ...plain, parts: [c] });
+    }
+    const folded = FOLDED[g.id] ?? [];
+    return { id: g.id, title: g.title, line: g.line, rows: rows.filter((r) => !folded.includes(r.id)), more: rows.filter((r) => folded.includes(r.id)) };
+  });
+}
+/** How far a product is: the state of each of its parts, the weakest one too, and what a link can't do yet. */
+export function rowStatus(r: ConnectionRow): string {
+  if (r.parts.length === 1) return ROW_WORDS[r.parts[0]!.kind].replace("WHOSE", WHOSE[r.id] ?? "a");
+  const says = (c: SiteConnection) => (c.kind === "format export" ? "File download works." : c.kind === "built, not tested live" ? `${PART[c.id] ?? "Live link"} ${STATE_WORDS[c.kind]}.` : `${PART[c.id] ?? "Live link"}: ${STATE_WORDS[c.kind]}.`);
+  return [...new Set([...r.parts.map(says), ...(r.parts.some((c) => /Sending bills is planned/.test(c.what)) ? ["It can't send bills yet."] : [])])].join(" ");
 }
 
 export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement implied.";
@@ -81,11 +150,11 @@ export const HOME_GROUPS: readonly { id: string; line: (names: string[]) => stri
 const short = (c: SiteConnection) => ({ mcp: "MCP", a2a: "A2A", rest: "API" })[c.id] ?? c.name.replace(/ \([^)]*\)$/, "").replace(/ bills(?: \(.*)?$/, "");
 const listed = (names: string[], last = "and") => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${last} ${names.at(-1)}`);
 /** How far a group is, in one line: each state with its names; the state most of them have comes last, as the rest. */
-export function statusLine(items: readonly SiteConnection[]): string {
+export function statusLine(items: readonly SiteConnection[], name: (c: SiteConnection) => string = short): string {
   const by = ORDER.map((s) => items.filter((c) => c.kind === s)).filter((l) => l.length).sort((x, y) => Number(x[0]!.kind === "built, not tested live") - Number(y[0]!.kind === "built, not tested live"));
-  const says = (l: SiteConnection[]) => { const k = l[0]!.kind, many = l.length > 1; return k === "format export" ? (many ? "take a file you import" : "takes a file you import") : `${/^ran/.test(STATE_WORDS[k]) ? "" : many ? "are " : "is "}${STATE_WORDS[k]}`; };
+  const says = (l: SiteConnection[]) => { const k = l[0]!.kind, many = l.length > 1; return k === "format export" ? (many ? "write a file" : "writes a file") : `${/^ran/.test(STATE_WORDS[k]) ? "" : many ? "are " : "is "}${STATE_WORDS[k]}`; };
   if (by.length === 1) return `${first(STATE_WORDS[by[0]![0]!.kind])}.`;
-  return by.map((l, i) => (i === by.length - 1 ? `The rest ${says([l[0]!])}.` : `${listed(l.map(short))} ${says(l)}.`)).join(" ");
+  return by.map((l, i) => (i === by.length - 1 ? `The rest ${says([l[0]!])}.` : `${listed(l.map(name))} ${says(l)}.`)).join(" ");
 }
 
 /** Home's compact part: what the reader gets, the names, and one line on how far they are. The rails stand above it, with their scenes; all the rest is on /connections. */
@@ -113,27 +182,36 @@ const showed = (id: string): string => {
 const ran = (k: State) => k === "sandbox" || k === "testnet" || k === "live" || k === "built, run once in a sandbox";
 /** The first sentence of what it does; the guide beside it has the rest. */
 export const inShort = (what: string): string => /^[\s\S]*?\.(?=\s+["A-Z]|$)/.exec(what)?.[0] ?? what;
-const itemHtml = (c: SiteConnection) => `<li data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><div><h3>${esc(c.name)}</h3><p class="cx-st${ran(c.kind) ? " ran" : ""}">${esc(first(c.state))}</p></div><div><p>${esc(inShort(c.what))}</p>${showed(c.id) ? `<p><strong>${esc(showed(c.id))}</strong></p>` : ""}${c.record ? "" : `<p class="cx-n"><b>${ran(c.kind) || c.kind === "format export" || c.needs.startsWith("Nothing") ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>`}
-<p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name.replace(" (formerly Metal)", ""))}</span></a></p></div></li>`;
+/** The fold of a row: each entry of the catalogue in its own words, what is still needed, the run and the guide. */
+const partHtml = (c: SiteConnection) => `<div class="cx-p" data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><p><b>${esc(c.name.replace(" (formerly Metal)", ""))}:</b> ${esc(STATE_WORDS[c.kind])}. ${esc(inShort(c.what))}${showed(c.id) ? ` <strong>${esc(showed(c.id))}</strong>` : ""}</p><p><b>${ran(c.kind) || c.kind === "format export" || c.needs.startsWith("Nothing") ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>
+<p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name.replace(" (formerly Metal)", ""))}</span></a></p></div>`;
+const rowHtml = (r: ConnectionRow) => `<li data-product="${esc(r.id)}"><h3>${r.id === "t0" ? t0Name(esc(r.name)) : esc(r.name)}</h3><div class="cx-w"><p>${esc(r.line)}</p><p class="cx-st${r.parts.every((c) => ran(c.kind)) ? " ran" : ""}">${(r.id === "t0" ? t0Name : String)(esc(rowStatus(r)))}</p></div><details><summary>How to connect<span class="cx-sr"> ${esc(r.name.replace(" (formerly Metal)", ""))}</span></summary>${r.parts.map(partHtml).join("")}</details></li>`;
+const rowsHtml = (rows: readonly ConnectionRow[]) => (rows.length ? `<ul>${rows.map(rowHtml).join("")}</ul>` : "");
+/** A group's closed fold. Where all of it is at one point its summary says so; where not, the line above it does. */
+function moreHtml(rows: readonly ConnectionRow[]): string {
+  if (!rows.length) return "";
+  const parts = rows.flatMap((r) => r.parts), one = new Set(parts.map((c) => c.kind)).size === 1, names = rows.slice(0, 3).map((r) => r.name), rest = rows.length - names.length;
+  return `${one ? "" : `<p class="cx-st">${esc(statusLine(parts, (c) => rows.find((r) => r.parts.includes(c))!.name))}</p>`}<details class="cx-fold"><summary>${one ? `${esc(ROW_WORDS[parts[0]!.kind].slice(0, -1))}: ${esc(rest > 0 ? `${names.join(", ")} and ${NUMBER[rest] ?? rest} more` : listed(names))}` : `Show all ${NUMBER[rows.length] ?? rows.length}`}</summary>${rowsHtml(rows)}</details>`;
+}
 
 const CSS = `${T0_ZERO_CSS}${ASK_CSS}
 .cx-ask { max-width: 40em; margin: 0 0 40px; }
 .cx { padding: 76px 0 128px; } .cx h1 { max-width: 10em; } .cx .lead { max-width: 32em; margin: 26px 0 0; }
 .cx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.cx-key { margin: 56px 0 0; padding: 26px 0 0; border-top: 2px solid var(--text); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 20px 40px; } .cx-key dt { font-weight: 640; } .cx-key dd { margin: 0; font-size: 16px; color: var(--muted); }
-.cx-g { margin-top: 104px; scroll-margin-top: 24px; } .cx-g > p { margin: 16px 0 34px; color: var(--muted); max-width: 34em; }
-.cx-g ul { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--text); } .cx-g li { position: relative; display: grid; grid-template-columns: 5fr 7fr; gap: 8px 60px; padding: 26px 0 14px; border-bottom: 1px solid var(--line); }
-.cx-g li p { margin: 0 0 10px; overflow-wrap: anywhere; } .cx-g h3 { font-size: 23px; } .cx-st { color: var(--muted); } .cx-st.ran { color: var(--ok); font-weight: 640; } .cx-n { font-size: 16px; line-height: 1.5; color: var(--muted); } .cx-n b { color: var(--text); }
-.cx-g li .cx-l { display: flex; flex-wrap: wrap; gap: 0 26px; margin: 0; } .cx-l a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
+.cx-g { margin-top: 84px; scroll-margin-top: 24px; } .cx-g > p { margin: 12px 0 0; color: var(--muted); max-width: 40em; } .cx-g > p.cx-st { margin-top: 6px; } .cx-g .cx-ask { margin: 24px 0 0; padding: 18px 0 14px; border-bottom: 0; }
+.cx-g ul { list-style: none; margin: 24px 0 0; padding: 0; border-top: 2px solid var(--text); } .cx-g li { position: relative; display: grid; grid-template-columns: 4fr 7fr 132px; gap: 0 48px; align-items: start; padding: 16px 0 14px; border-bottom: 1px solid var(--line); }
+.cx-g li p { margin: 0; overflow-wrap: anywhere; } .cx-g h3 { font-size: 21px; line-height: 1.35; margin: 0; } .cx-st { color: var(--muted); font-size: 17px; } .cx-st.ran { color: var(--ok); font-weight: 640; }
+.cx-g summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; list-style: none; } .cx-g summary::-webkit-details-marker { display: none; } .cx-g li summary { font-size: 17px; position: absolute; top: 8px; right: 0; } .cx-g li details { grid-column: 2 / 3; } .cx-g li details[open] { padding-top: 10px; }
+.cx-p { padding: 6px 0 4px; max-width: 46em; font-size: 16px; line-height: 1.5; color: var(--muted); } .cx-p b, .cx-p strong { color: var(--text); } .cx-g .cx-p p + p { margin-top: 6px; } .cx-p + .cx-p { border-top: 1px solid var(--line); padding-top: 14px; }
+.cx-l { display: flex; flex-wrap: wrap; gap: 0 26px; } .cx-l a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 4px; }
+.cx-fold { margin-top: 10px; } .cx-fold > summary { font-weight: 640; } .cx-fold ul { margin-top: 8px; }
 .cx-foot { margin: 56px 0 0; color: var(--muted); font-size: 16px; }
-@media (max-width: 820px) { .cx { padding: 34px 0 60px; } .cx-g { margin-top: 68px; } .cx-g li { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 820px) { .cx { padding: 34px 0 60px; } .cx-g { margin-top: 60px; } .cx-g li { grid-template-columns: minmax(0, 1fr); padding: 16px 0 6px; } .cx-g li summary { position: static; } .cx-g li details { grid-column: 1; } .cx-g li details[open] { padding-top: 0; } }
 `;
 
 export function connectionsPage(groups = connectGroups()): string {
-  const used = ORDER.filter((s) => groups.some((g) => g.items.some((c) => c.kind === s)));
-  const body = `<main id="main" class="cx"><div class="wrap"><h1>It connects to what you already have.</h1><p class="lead">Your books, your bank and your own AI. Each one here says how far it really is. Test money only.</p>
-<dl class="cx-key">${used.map((s) => `<div><dt>${esc(first(STATE_WORDS[s]))}</dt><dd>${esc(STATE_MEANS[s])}</dd></div>`).join("")}</dl>
-${groups.map((g) => `<section class="cx-g" id="${esc(g.id)}" aria-labelledby="h-${esc(g.id)}"><h2 id="h-${esc(g.id)}">${esc(g.title)}</h2><p>${esc(g.line)}</p>${g.id === "ai" ? exampleHtml() : ""}<ul>${g.items.map(itemHtml).join("")}</ul></section>`).join("\n")}
+  const body = `<main id="main" class="cx"><div class="wrap"><h1>It connects to what you already have.</h1><p class="lead">Each one says how far it really is. Test money only.</p>
+${connectRows(groups).map((g) => `<section class="cx-g" id="${esc(g.id)}" aria-labelledby="h-${esc(g.id)}"><h2 id="h-${esc(g.id)}">${esc(g.title)}</h2><p>${esc(g.line)}</p>${g.id === "ai" ? exampleHtml() : ""}${rowsHtml(g.rows)}${moreHtml(g.more)}</section>`).join("\n")}
 <p class="cx-foot">${esc(NO_ENDORSEMENT)}</p></div></main>`;
   return page({ title: "Connections", description: "Every connection Purser has, from Airwallex and Alta to Xero, Claude and Slack, each with how far it is: ran in a sandbox, built, a file export or planned.", path: "/connections", tab: null, css: CSS, body,
     links: [[`${REPO_BLOB}${HUB_DOC}`, "Set up a connection"]], source: "The list is Purser Cloud's own (cloud/src/connections.ts), the one its Connections page and docs/integrations/README.md use." });

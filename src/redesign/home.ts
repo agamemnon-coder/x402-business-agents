@@ -332,7 +332,7 @@ ${globeHtml()}
 ${oneInvoiceHtml()}
 ${builtHtml()}
 ${connectsHtml()}
-${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
+${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`, "docs/privacy/data-inventory.md")}
 ${whoHtml()}
 </main>`;
   return page({
