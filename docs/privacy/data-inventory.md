@@ -312,7 +312,7 @@ is in these tables:
 
 | Tables | What they hold | Category |
 |---|---|---|
-| `ap_invoices`, `ap_documents`, `ap_scan_readings`, `ap_codings`, `invoices`, `receivables`, `receipts` | Invoices received and sent, their readings and codings, money received (payer, reference) | Financial; personal for sole traders |
+| `ap_invoices`, `ap_documents`, `ap_scan_readings`, `ap_corrections`, `ap_codings`, `invoices`, `receivables`, `receipts` | Invoices received and sent, their readings and codings, money received (payer, reference) | Financial; personal for sole traders |
 | `beneficiaries`, `payee_adds`, `payee_changes`, `payee_name_checks` | Suppliers' bank details (name, IBAN, BIC), changes to them and the bank's name check | Financial; personal for sole traders |
 | `ledger_entries`, `ledger_lines`, `ledger_locks`, `stock_items`, `stock_moves` | The general ledger | Financial |
 | `audit_log` | The hash-chained audit log | Financial audit evidence |

@@ -8,7 +8,7 @@
 import { ANSWER_SCHEMA, TURN_MAX_TOKENS, TURN_TIMEOUT_MS, type AgentAnswer, type Speak } from "./negotiate.js";
 import { minimiseModelBody } from "../lib/modelMinimise.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
-import { aiStopped, type AiInit, type AiStop } from "../lib/aiChain.js";
+import { aiRefused, aiStopped, type AiInit, type AiStop } from "../lib/aiChain.js";
 
 /** Claude Haiku 5.5 (src/try/claude.ts HAIKU). */
 export const NEGOTIATE_MODEL = "claude-haiku-5-5";
@@ -52,6 +52,7 @@ export function claudeSpeak(key: string, budget: Budget, fetcher: typeof fetch =
         })),
       } as AiInit);
       if (aiStopped(res)) { budget.spend(-worst); throw new TurnFailed("the company reads without AI"); }
+      if (aiRefused(res)) budget.spend(-worst);
       if (!res.ok) throw new TurnFailed(`Claude answered HTTP ${res.status}`);
       const j = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
       if (j.stop_reason === "refusal") throw new TurnFailed("Claude declined the turn");

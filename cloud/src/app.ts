@@ -10,6 +10,7 @@ import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
+import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
@@ -256,9 +257,10 @@ export interface CloudEnv {
   /**
    * 21 Dec 2026 (src/lib/aiChain.ts): which AI hop answers now, per task, for GET /v1/health: anthropic (direct or through
    * the gateway), bedrock, workers_ai (Ask Purser only, labelled) or parser (Purser's code; an invoice is held for a
-   * person). Never a key, a region or a model id. Absent (tests, local runs): not known.
+   * person). Never a key, a region or a model id. Absent (tests, local runs): not known. It is handed what refuses now
+   * because of the key or the bill (./aiOutage.ts).
    */
-  ai?: () => AiStatus;
+  ai?: (refused: readonly AiOutage[]) => AiStatus;
   /**
    * Sentinel Guard (./guard.ts): the model the owner set for its triage (GUARD_MODEL; the pinned default otherwise) and
    * whether the triage may run (a key and GUARD_TRIAGE not "off"). The guard itself runs from the cron either way.
@@ -806,7 +808,7 @@ export const ROUTES: Route[] = [
     // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
     // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
     const sanctions = await sanctionsHealth(c.env.sql, c.now);
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.() ?? null, sanctions });
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.(await aiOutages(c.env.sql)) ?? null, sanctions });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {

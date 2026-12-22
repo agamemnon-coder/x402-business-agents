@@ -96,7 +96,14 @@ model's own transcription, the CFO signs.
   Ask Purser, the negotiation) it is not retried and does not fall through; the action counts its worst case once, as
   before. The runner's reader, which has no action budget, lets a hop that took over 60 s fall through.
 - **Refusals** are answers: returned as they are, never retried and never sent to another hop. Any other 4xx is
-  returned as it is too.
+  returned as it is too, except the next one.
+- **The key or the bill** (22 December 2026): 401 (the key) and 402 (the bill) mean this service is down for every
+  call, so the next hop is asked at once and the breaker opens. A 403 counts only with Anthropic's typed
+  `permission_error`, and as one failure, not as proof; a 400 or 429 only with the typed `error.details.error_code` of a
+  spend limit. The error's sentence is never read: it can repeat what an invoice said. A plain
+  400 stays the fault of that one request, and the invoice is held for a person. It is counted, not read: three in a
+  row, about at least two different invoices or requests and with no call that worked between them, say that the account
+  or its settings are at fault (`cloud/src/aiOutage.ts`).
 - **Circuit breaker** per hop, per process or Worker isolate: 3 failures in a row open it for 30 s, then one trial call.
 - **All hops down:** the chain answers 503 with `x-purser-ai: unavailable` and `x-should-retry: false`; the SDK does not
   retry it, and the reader marks the reading `held: "unavailable"`.
@@ -115,6 +122,12 @@ model's own transcription, the CFO signs.
 `parser`), who answers Ask Purser (`ask`: the same, or `workers_ai`), and each hop's `configured` and breaker `state`
 (`closed`, `open`, `half_open`); `scope: "isolate"`, because breakers are per Worker isolate. A hop being down does not
 turn the health 503: Purser keeps working on the next hop, or on its parser with the hold. No key, region or model id.
+
+`ai.refuses` names a service that refuses because of the key or the bill, in fixed words ("Claude refuses: the bill",
+"Claude refuses: the key", or "Claude refuses every request" after the count above) and since when. It comes from one row a service in `ai_outages` (`cloud/src/aiOutage.ts`),
+shared by every isolate and company, and clears by itself when a call works again. The uptime monitor reads it every five
+minutes and sends one alert, and one when Claude answers again ([runbook](../runbook.md)); it does not count against the
+uptime target. A company that switched Claude off, a cap reached and an overloaded service are none of this.
 
 ## The owner's settings
 

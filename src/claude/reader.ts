@@ -9,7 +9,7 @@
 import { untagged } from "../lib/untagged.js";
 import { ensurePqTls } from "../lib/pqTls.js";
 import { anthropicBaseUrl } from "../lib/anthropicBase.js";
-import { aiFetch, aiStopped, aiUnavailable } from "../lib/aiChain.js";
+import { aiFetch, aiRefused, aiStopped, aiUnavailable } from "../lib/aiChain.js";
 import Anthropic, { type Middleware } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
@@ -71,6 +71,8 @@ export function claudeClient(env = process.env): Anthropic | null {
  */
 export interface ReaderOptions {
   budget?: Budget; maxTokens?: number; announce?: boolean;
+  /** Which invoice these calls are about: a hash or an id, never its text (src/lib/aiChain.ts AiInit). */
+  about?: string;
   /** The models whose answer may be used (default EVALUATED_MODELS, src/claude/models.ts); the model benchmark passes its own. */
   evaluatedModels?: readonly string[];
   /**
@@ -122,6 +124,8 @@ const ROLE_WORD: Record<Role, string> ={ classify: "classify", act: "read", revi
 export class ClaudeReader {
   /** `models` swaps the model for a role; the model benchmark (src/evals/bench.ts) and the demo's engine (cloud/src/engine/claudeAccess.ts, Haiku for speed) pass one. */
   constructor(private readonly db: DB, private readonly client: Anthropic | null = claudeClient(), private readonly clock: () => number = Date.now, private readonly models: Partial<Record<Role, string>> = {}, private readonly opts: ReaderOptions = {}) {}
+
+  private about(): { fetchOptions?: object } { return this.opts.about ? { fetchOptions: { about: this.opts.about } as object } : {}; }
 
   private get maxTokens(): number { return this.opts.maxTokens ?? 16000; }
 
@@ -231,7 +235,7 @@ export class ClaudeReader {
         output_config: { effort: a.effort ?? "low", format },
         // No server-side fallback (v1.7.0, AI-governance review): the model asked for answers or the parser does; a
         // refusal falls back to the parser, as any refusal does.
-      }, { middleware: rid.middleware });
+      }, { middleware: rid.middleware, ...this.about() });
       const latencyMs = this.clock() - started;
       const requestId = rid.id(res);
       const billed = billedOf(res, requestId);
@@ -256,8 +260,9 @@ export class ClaudeReader {
       return { value: fits.data as z.infer<S>, source: "claude", model: res.model };
     } catch (err) {
       if (aiStopped(err)) return useFallback(this.stopped(a, model));
-      // Sent and failed: it may have been billed, so the action counts its worst case.
-      this.opts.budget?.spend(go.worst);
+      // Sent and failed: it may have been billed, so the action counts its worst case; refused because of the key or the
+      // bill, no model read it and nothing was.
+      if (!aiRefused(err)) this.opts.budget?.spend(go.worst);
       const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
       // Down, slow, rate-limited or every configured hop failed (src/lib/aiChain.ts): "unavailable"; any other failure
       // of a sent call (a 4xx, a body that would not parse) is a reading that did not come back right: "malformed".
@@ -308,7 +313,7 @@ export class ClaudeReader {
         }],
         output_config: { effort: a.effort ?? "medium", format },
         // No server-side fallback (v1.7.0): a refusal falls back to the parser, as any refusal does.
-      }, { middleware: rid.middleware });
+      }, { middleware: rid.middleware, ...this.about() });
       const latencyMs = this.clock() - started;
       const requestId = rid.id(res);
       const billed = billedOf(res, requestId);
@@ -331,8 +336,9 @@ export class ClaudeReader {
       return { value: fits.data as z.infer<S>, source: "claude", model: res.model };
     } catch (err) {
       if (aiStopped(err)) return useFallback(this.stopped(a, model));
-      // Sent and failed: it may have been billed, so the action counts its worst case.
-      this.opts.budget?.spend(go.worst);
+      // Sent and failed: it may have been billed, so the action counts its worst case; refused because of the key or the
+      // bill, no model read it and nothing was.
+      if (!aiRefused(err)) this.opts.budget?.spend(go.worst);
       const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
       // Down, slow, rate-limited or every configured hop failed (src/lib/aiChain.ts): "unavailable"; any other failure
       // of a sent call (a 4xx, a body that would not parse) is a reading that did not come back right: "malformed".

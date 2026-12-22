@@ -379,7 +379,7 @@ export interface InvoiceView {
    */
   fix?: { can: boolean; unread: boolean; again: boolean; fields: { field: string; read: string; now: string }[]; times: { by: string; at: string }[] };
   /** What a correction starts from: the fields as they stand that no other field here carries (never the account). */
-  reading?: { subtotal: string; tax: string; bic: string };
+  reading?: { subtotal: string; tax: string; bic: string; reference: string };
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -636,6 +636,9 @@ export class EngineHost {
     };
   }
 
+  /** What an action's calls are about: the invoice's document, by its hash, whether the action names the document or the invoice. */
+  private aboutOf(idOrSha: string): string { return apInvoice(this.deps.db, idOrSha)?.doc_sha256.slice(0, 16) ?? idOrSha; }
+
   /**
    * One action that may ask Claude: its ceiling reserved first. Refused, the parser reads and a claude.capped row says
    * why. Reserved, `run` gets a reader spending from the action's budget, and afterwards the reservation is settled to
@@ -658,7 +661,8 @@ export class EngineHost {
     const budget = actionBudget(micros);
     const from = lastSeq(db);
     try {
-      return await run(claude.reader(db, budget), { on: agentsOn, client: claude.agents?.(budget) ?? null });
+      const about = this.aboutOf(task.slice(task.lastIndexOf(":") + 1));
+      return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null });
     } finally {
       await settle(Math.min(micros, Math.max(claudeCost(db, from), micros - budget.left())));
     }
@@ -689,7 +693,7 @@ export class EngineHost {
         const budget = actionBudget(micros);
         let cost = 0;
         try {
-          slot.value = await earlyPayer(db, rails.rail, invoiceId, this.now(), claude.agents!(budget));
+          slot.value = await earlyPayer(db, rails.rail, invoiceId, this.now(), claude.agents!(budget, this.aboutOf(invoiceId)));
           cost = slot.value?.out.run.costMicros ?? 0;
         } finally {
           slot.done = true;
@@ -872,7 +876,7 @@ export class EngineHost {
   private view(inv: ApInvoiceRow): InvoiceView {
     const same = this.sameInvoice(inv);
     return {
-      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
+      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
       issue_date: inv.issue_date, paid_at: inv.paid_at, received_at: inv.received_at,
       findings: findingsTold(inv).map((f) => this.findingView(f)),
@@ -899,7 +903,7 @@ export class EngineHost {
     if (!c && !can) return {};
     return {
       fix: { can, unread, again: unread && this.modelReads(), ...(c ? correctionView(c) : { fields: [], times: [] }) },
-      reading: { subtotal: inv.subtotal, tax: inv.tax, bic: inv.bic },
+      reading: { subtotal: inv.subtotal, tax: inv.tax, bic: inv.bic, reference: inv.reading.reference },
     };
   }
 
