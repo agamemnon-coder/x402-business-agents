@@ -85,7 +85,8 @@ import { ibanSha } from "../agents/invoice.js";
 import { personName } from "../lib/personName.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
-import { BANK_FILE_FORMAT, bankFileOf } from "../payouts/bankFile.js";
+import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
+import { bankFileFacts, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -353,6 +354,12 @@ export interface InvoiceView {
    */
   same_invoice?: { held: boolean; mine: InvoiceSide; others: InvoiceSide[] };
   /**
+   * Paid from the company's own bank (src/payouts/ownBank.ts), once its file was made: filed (made, not paid), or what the
+   * bank's statement says (pending, booked, returned, or check: a person reads the line). Read from the statement lines on
+   * record; the invoice's own status and the books do not follow it.
+   */
+  own_bank?: OwnBankState;
+  /**
    * 16 Nov: the company's limit to pay an invoice alone, and whether this invoice's total is within it (src/ap/checkerCore.ts
    * limitRule); null when the company sets none (the CFO signs every invoice). Within it, Pay lets the agent pay alone
    * when the agents and code's checks say pay (src/ap/pay.ts payAlone).
@@ -461,6 +468,7 @@ const callbackWords = (e: unknown): string => (e instanceof Error && e.name === 
 
 /** What the phone's approval page shows of these terms, in the company's language, and what it warns about. */
 function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
+  if (terms.kind === BANK_FILE_KIND) return bankFileFacts(terms as unknown as BankFileTerms, lang);
   if (!isPayablesPayment(terms)) return { facts: firstScreenFacts(terms), warnings: [] };
   // The phone page's words come with the page (src/relay/assets.ts ships them as PURSER_PHRASES); here they are the same catalogue's.
   const g = globalThis as { PURSER_PHRASES?: unknown };
@@ -861,7 +869,7 @@ export class EngineHost {
   }
 
   private view(inv: ApInvoiceRow): InvoiceView {
-    const same = this.sameInvoice(inv);
+    const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
@@ -872,6 +880,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
+      ...(own ? { own_bank: own } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
@@ -918,8 +927,9 @@ export class EngineHost {
    * payAlone), code approves the exact terms and the agent's payment runs at once, like an approved one: `alone` says
    * so, and `settled` what followed (the proposal comes back EXECUTED, or FAILED with the reason in settled.error).
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal.
+   * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
@@ -929,9 +939,9 @@ export class EngineHost {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
-        const early = this.takeEarlyPayer(invoiceId);
+        const early = from ? null : this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
@@ -1831,7 +1841,7 @@ export class EngineHost {
         // 30 Nov (security review item 2): it waits for the cloud to say its confirmation reached someone. Until then,
         // and if it never does, the window's end pays nothing (retry refuses it): the second channel fails closed.
         this.awaitConfirmation(out.proposalId, now);
-        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then it is paid; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
+        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then ${window.kind === BANK_FILE_KIND ? "its file is made" : "it is paid"}; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
       }
       return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
     });
@@ -1905,7 +1915,10 @@ export class EngineHost {
       // adopt it, but whether to send anything on it again is the hourly reconciliation's and a person's
       // (src/payouts/reconcileOpen.ts), never this route's.
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
-      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun;
+      // 22 Dec: and a payment from the company's own bank, which waits out the cancel window like any payout and was then never
+      // filed. APPROVED only, so nothing of it has begun; its file and payout row are written in one transaction.
+      const fileRerun = p.kind === BANK_FILE_KIND && p.status === "APPROVED" && (blocked || due);
+      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun;
       if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
@@ -2832,6 +2845,16 @@ export class EngineHost {
   bankFile(proposalId: string): BankFileView | null {
     const f = bankFileOf(this.deps.db, proposalId);
     return f ? { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at } : null;
+  }
+
+  /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
+  ownAccount(): OwnAccountView {
+    return ownAccountView(this.deps.db);
+  }
+
+  /** Sets it. Who may ask is the route's: a signed-in owner after a fresh passkey assertion. Audited with the last four digits. */
+  setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }> {
+    return this.act(async () => setOwnAccount(this.deps.db, a, this.now()));
   }
 
   /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */

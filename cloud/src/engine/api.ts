@@ -24,6 +24,7 @@ import type { EvidenceAnswer } from "../../../src/evidence/disputePack.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { PasskeyProof } from "../../../src/guard/undo.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
+import type { OwnAccountView } from "../../../src/payouts/ownBank.js";
 import type { KeyLogAnswer } from "../../../src/keylog/log.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
@@ -71,7 +72,8 @@ export interface EngineApi {
   /** Files the invoice's payment for approval; a reason not to comes back in the engine's words, and no proposal is made. */
   /** Within the company's limit to pay alone, the agent's payment also runs: `alone` and `settled` say so (src/engine/host.ts propose). */
   /** `via` (v1.7.0, agent identity): an outside agent's channel and key id, recorded on the proposal (src/engine/requestedBy.ts). */
-  propose(invoiceId: string, via?: ProposeVia): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
+  /** `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts): always a person's Face ID, never paid alone. */
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
   proposal(id: string): Promise<ProposalView | null>;
   /**
    * `rp`: the relying party of the request's host (cloud/src/hostOrigin.ts); without it, the engine's own. `add`: one more
@@ -264,6 +266,10 @@ export interface EngineApi {
   exportPdf(): Promise<Uint8Array>;
   /** v1.7.0: the SEPA credit transfer file (pain.001.001.09) an approved bank_file_payment was executed as; null when none was filed. Reads only. */
   bankFile(proposalId: string): Promise<BankFileView | null>;
+  /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): the last four digits only. */
+  ownAccount(): Promise<OwnAccountView>;
+  /** Sets it, a published test IBAN only. The route lets a signed-in owner alone ask, after a fresh passkey assertion. */
+  setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }>;
   /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute: read only; null when the engine holds no such payment. */
   dossier(id: string): Promise<PaymentDossier | null>;
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
@@ -324,4 +330,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal"] as const);

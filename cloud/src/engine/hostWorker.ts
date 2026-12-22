@@ -284,7 +284,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via) => withAlonePayout(await kept(acts.propose(invoiceId, via)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
@@ -368,6 +368,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     exportBatch: async () => host.exportBatch(),
     exportPdf: async () => host.exportPdf(),
     bankFile: async (id) => host.bankFile(id),
+    ownAccount: async () => host.ownAccount(),
+    setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
     evidence: async (id) => host.evidence(id),

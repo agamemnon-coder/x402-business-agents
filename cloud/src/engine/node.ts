@@ -175,10 +175,10 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       invoices: async () => (await host()).invoices(),
       invoice: async (id) => (await host()).invoice(id),
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
-      propose: async (invoiceId, via) => {
+      propose: async (invoiceId, via, from) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await (await acts()).propose(invoiceId, via);
+        const out = await (await acts()).propose(invoiceId, via, from);
         const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
@@ -275,6 +275,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       exportBatch: async () => (await host()).exportBatch(),
       exportPdf: async () => (await host()).exportPdf(),
       bankFile: async (id) => (await host()).bankFile(id),
+      ownAccount: async () => (await host()).ownAccount(),
+      setOwnAccount: async (a) => (await host()).setOwnAccount(a),
       dossier: async (id) => (await host()).dossier(id),
       dossierPdf: async (id) => (await host()).dossierPdf(id),
       evidence: async (id) => (await host()).evidence(id),

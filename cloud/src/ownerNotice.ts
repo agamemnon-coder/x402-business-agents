@@ -23,6 +23,7 @@ export interface OwnerNoticeEnv { sql: Sql; outbound?: Outbound | undefined; ret
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
   "evidence.revealed": "What an agent was asked behind a payment was revealed",
+  "own_account.set": "The company's own bank account for bank files was set",
   "passkey.enrolled": "A passkey was added",
   "passkey.removed": "A passkey was removed",
   "approval_key.added": "An approval key was added",

@@ -172,10 +172,12 @@ export function airwallexActions(d: ActDeps) {
   };
 
   return {
-    async propose(invoiceId: string, via?: ProposeVia): Promise<Propose> {
+    async propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<Propose> {
       // Checked before the bank is chosen or anything planned (should-fix 6); recorded with the proposal by the engine.
       const refused = proposeViaRefusal(via);
       if (refused) return { ok: false, reason: refused };
+      // From the company's own bank (src/payouts/ownBank.ts): no bank is called or chosen, so none is labelled on it.
+      if (from) return rail.within("simulated", () => host.propose(invoiceId, via, from));
       const vendor = invoiceVendor(invoiceId);
       return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via), (o) => (o.ok ? o.proposal.id : null));
     },

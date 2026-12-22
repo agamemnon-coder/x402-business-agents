@@ -12,7 +12,7 @@
 // Worker's bundle through this file.
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
-import { AuthError, companyHasCfo, deviceOfAttestKey, hasScope, type Caller } from "../auth.js";
+import { AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller } from "../auth.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
@@ -181,11 +181,17 @@ const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300), .
 const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500), ...HoldProof }).strict();
 const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldProof }).strict();
 
+/** The company's own account for bank files (src/payouts/ownBank.ts): the engine takes a published test IBAN only. */
+const OwnAccount = z.object({ name: z.string().trim().min(1).max(140), iban: z.string().trim().min(15).max(42), bic: z.string().trim().min(8).max(11) }).strict();
+/** Which way an invoice is paid: as usual without it, or as a file for the company's own bank. */
+const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
+
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
+  "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
   "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
@@ -446,6 +452,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       await kit.body(c, CallbackConfirmed, 200);
       return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "callback_confirmed", null, c.now), approves: false, note: CALLBACK_NOTE });
     }) },
+    // Paying from the company's own bank (src/payouts/ownBank.ts, docs/integrations/bank-file.md): the account its files
+    // are paid from. The number goes in once and never comes back out here: a reader sees the last four digits.
+    { method: "GET", path: "/v1/engine/own-account", summary: "The company's own bank account that a bank file is paid from: { account: { set, name, iban_last4, bic, set_at, waiting } }, where waiting counts the files made whose bank statement has not come in yet. The last four digits only, never the full number.", need: "read", run: on(async (_c, e) => json(200, { account: await e.ownAccount() })) },
+    { method: "POST", path: "/v1/engine/own-account", summary: "Set the company's own bank account that a bank file is paid from (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { name, iban, bic }. A published test IBAN only: a real account number is refused and not saved. Answers { account } with the last four digits; an audit row and a notice to every owner say who set it. A payment already proposed keeps the account it was signed with.", need: "admin", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner sets the company's own bank account; a key, an agent or a model cannot");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to set the company's own bank account");
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+      const out = await e.setOwnAccount({ ...(await kit.body(c, OwnAccount, 2_000)), by: who.user });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "own_account.set", { person: who.user, name: out.account.name, account_ending: out.account.iban_last4 });
+      return json(200, { account: out.account });
+    }) },
     // The out-of-band call-back of a new or changed payee account (X-PLAN-062, docs/security/fraud-defense.md): with
     // payee.callback_verify on (a real company's default), every payment to such an account is refused by the execution
     // guard until a person recorded a CONFIRMED call-back with their passkey. These routes are the company's own
@@ -544,14 +563,16 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       return json(200, { task: out.task, lifted: out.lifted, approves: false });
     }) },
     { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
-    { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves.", need: "propose", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file.", need: "propose", run: on(async (c, e) => {
       const inv = await e.invoice(c.params[0]!);
       if (!inv) return err(404, "no invoice");
       const paused = await guarded(c, "pay");
       if (paused) return paused;
       // A pilot company's test-money caps (../pilot.ts): over one, the payment is refused with the reason and nothing is filed.
       if (c.env.sql) await pilotPrecheck(c.env.sql, c.caller!.tenantId, [inv.total], c.now);
-      const out = await e.propose(c.params[0]!);
+      // As a file for the company's own bank, when the person chose that (src/payouts/ownBank.ts).
+      const { from } = c.req.body && c.req.headers.get("content-type") ? await kit.body(c, PayFrom, 1_000) : {};
+      const out = await e.propose(c.params[0]!, undefined, from);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }.", need: "read", run: on(async (c, e) => {
@@ -562,13 +583,13 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const bankFile = await e.bankFile(c.params[0]!);
       return bankFile ? json(200, { bank_file: bankFile }) : err(404, "no bank file for this proposal");
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}/dossier", summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}/dossier", summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number.", need: "read", run: on(async (c, e) => {
       const format = c.url.searchParams.get("format") ?? "json";
       if (format !== "json" && format !== "pdf") throw new BadRequest("format is json or pdf");
-      if (format === "json") {
-        const dossier = await e.dossier(c.params[0]!);
-        return dossier ? json(200, { dossier }) : err(404, "no payment");
-      }
+      const dossier = await e.dossier(c.params[0]!);
+      if (!dossier) return err(404, "no payment");
+      ownAccountGate(c.caller!, dossier.payment.kind);
+      if (format === "json") return json(200, { dossier });
       const pdf = await e.dossierPdf(c.params[0]!);
       if (!pdf) return err(404, "no payment");
       const name = `purser-dossier-${c.params[0]!.replace(/[^\w-]+/g, "_").slice(0, 60)}.pdf`;

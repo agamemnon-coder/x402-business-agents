@@ -87,11 +87,12 @@ export function bankFileDebtor(db: DB): { ok: true; debtor: BankFileTerms["debto
   const missing = Object.values(DEBTOR_KEYS).filter((k) => !setting(db, k));
   if (missing.length) return { ok: false, reason: `the company's own account for bank files is not set (${missing.join(", ")})` };
   if (!ibanValid(iban)) return { ok: false, reason: `${DEBTOR_KEYS.iban} is not a valid IBAN` };
-  if (!BIC.test(bic)) return { ok: false, reason: `${DEBTOR_KEYS.bic} is not a BIC` };
+  if (!BANK_FILE_BIC.test(bic)) return { ok: false, reason: `${DEBTOR_KEYS.bic} is not a BIC` };
   return { ok: true, debtor: { name: sepaText(name, 70), iban, bic } };
 }
 
-const BIC = /^[A-Z]{6}[A-Z2-9][A-NP-Z0-9]([A-Z0-9]{3})?$/;
+/** A BIC as a SEPA file takes it: 8 or 11 characters. */
+export const BANK_FILE_BIC = /^[A-Z]{6}[A-Z2-9][A-NP-Z0-9]([A-Z0-9]{3})?$/;
 
 /**
  * The SEPA character set (EPC guidance: a-z A-Z 0-9 / - ? : ( ) . , ' + space): letters with marks lose them, ß becomes
@@ -132,7 +133,7 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   const { iban } = invoiceIban(db, inv.invoice_no);
   if (!iban || !ibanValid(iban)) return no(`invoice ${inv.invoice_no} carries no valid IBAN as read`);
   if (ibanSha(iban) !== ben.iban_sha256 || ibanSha(iban) !== inv.iban_sha256) return no(`the IBAN ending ${iban.slice(-4)} on invoice ${inv.invoice_no} is not the account on file for ${ben.name}; nothing is planned`);
-  if (!BIC.test(ben.bic)) return no(`the payee on file has no BIC Purser can put in a SEPA file (${ben.bic || "none"})`);
+  if (!BANK_FILE_BIC.test(ben.bic)) return no(`the payee on file has no BIC Purser can put in a SEPA file (${ben.bic || "none"})`);
   // Where payouts may go (P13-024): a SEPA file pays EUR by the local rail, to the IBAN's and the BIC's countries.
   const corridor = corridorRefusalFor(db, bankCountries(iban, ben.bic), "EUR", "LOCAL");
   if (corridor) return no(`${corridor}; nothing is planned`);
