@@ -6,6 +6,7 @@ import { useDocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { standInBank } from "../src/engine/standInBank.js";
+import { termsHash } from "../src/lib/terms.js";
 import { BATCH_KIND } from "../src/policy/batchLines.js";
 import { PAYMENT_KINDS } from "../src/policy/paymentOf.js";
 
@@ -25,13 +26,19 @@ const full: Terms = {
 const invoice = { kind: "invoice_payment", iban_last4: "3000", bic: "COBADEFFXXX" }, supplier = { kind: "supplier_payment", account: "IBAN …3000" };
 const file = (result: string): Terms => ({ kind: "bank_file_payment", expires_at: "2099-01-01T00:00:00Z", invoice_no: NO, vendor: "Bergtex Textil GmbH", amount: "1234567.80", currency: "EUR", reference: NO, requested_execution_date: "2026-12-23",
   creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000", iban_sha256: SHA, bic: "COBADEFFXXX", beneficiary_id: "b1" }, debtor: { name: "Northwind Outdoor B.V.", iban: "BE68539007547034", bic: "GKCCBEBB" }, payee_check: { result, checked_at: "2026-12-22T09:00:00Z", provider_ref: "vop-1" } });
+/** A batch of these payments, with its totals: each line has its own hash, and its warnings stand at it. */
+const batch = (...sums: [string, string][]): Terms => {
+  const lines = sums.map(([amount, currency], i) => { const terms = { ...full, schema: "kit11.approval-terms/v1", ...supplier, fee_reserve: "0.00", platform_fee: undefined, proposal_id: `P-10${i}`, amount, currency }; const t = JSON.parse(JSON.stringify(terms)) as Terms; return { proposal_id: t.proposal_id, kind: t.kind, terms_sha256: termsHash(t as never), terms: t }; });
+  const cents = (c: string) => sums.filter(([, x]) => x === c).reduce((n, [a]) => n + Number(a.replace(".", "")), 0);
+  return { schema: "kit11.approval-terms/v1", kind: BATCH_KIND, expires_at: "2099-01-01T00:00:00Z", count: String(lines.length), totals: Object.fromEntries([...new Set(sums.map(([, c]) => c))].sort().map((c) => [c, (cents(c) / 100).toFixed(2)])), lines };
+};
 /** The terms tried for each kind; `one`: the kinds whose lines have no words of a language, so there is only one version. */
 const CASES: Record<string, { terms: Terms[]; one?: true }> = {
   invoice_payment: { terms: [{ ...plain, ...invoice, fee_max: "0.00" }, { ...full, ...invoice, fee_max: "20.00" }] },
-  supplier_payment: { terms: [{ ...plain, ...supplier, fee_reserve: "0.00" }, { ...full, ...supplier, fee_reserve: "1250.00" }] },
+  supplier_payment: { terms: [{ ...plain, ...supplier, fee_reserve: "0.00" }, { ...full, schema: "kit11.approval-terms/v1", ...supplier, fee_reserve: "1250.00" }] },
   bank_file_payment: { terms: ["match", "close_match", "no_match", "not_checked"].map(file) },
   mcp_firewall_call: { terms: [{ kind: "mcp_firewall_call", expires_at: "2099-01-01T00:00:00Z", tool: "pay", server: "s", arguments: { amount: "10.00" } }], one: true },
-  [BATCH_KIND]: { terms: [{ kind: BATCH_KIND, expires_at: "2099-01-01T00:00:00Z", amount: "500.00", currency: "EUR" }], one: true },
+  [BATCH_KIND]: { terms: [batch(["12345.60", "EUR"], ["99.00", "EUR"], ["1250.00", "USD"])] },
 };
 
 /** The amounts in a line, in cents, as a reader of that language reads them; what the invoice itself says ("…" in quotes) as it stands. */
@@ -45,7 +52,7 @@ const view = (db: DB, lang: "en" | "nl", terms: Terms) => {
   const bank = standInBank({ load: () => null, save: () => undefined });
   const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Test Co", lang }, vault: null, feed: null });
   const id = `P-${String((db.prepare("SELECT COUNT(*) AS n FROM proposals").get() as { n: number }).n + 1).padStart(4, "0")}`, t = { ...terms, proposal_id: id };
-  db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'treasury', 'PENDING_APPROVAL', ?, '2026-12-22T09:00:00Z')").run(id, terms.kind, JSON.stringify(t), SHA, terms.expires_at);
+  db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'treasury', 'PENDING_APPROVAL', ?, '2026-12-22T09:00:00Z')").run(id, terms.kind, JSON.stringify(t), terms.kind === BATCH_KIND ? termsHash(t as never) : SHA, terms.expires_at);
   return host.proposal(id)!;
 };
 
@@ -65,7 +72,7 @@ describe("what a payment says in the two languages", () => {
       p.facts.forEach(([label, value], i) => expect(amounts(o!.facts[i]![1], other), `${at}: ${label}`).toEqual(amounts(value, company)));
       p.warnings.forEach((w, i) => expect(amounts(o!.warnings[i]!, other), `${at}: ${w}`).toEqual(amounts(w, company)));
       // The first line is what is paid, to the cent of the terms that are signed, and the words are another language's.
-      for (const [facts, lang] of [[p.facts, company], [o!.facts, other]] as const) expect(amounts(facts[0]![1], lang), at).toEqual([String(t.amount).replace(".", "")]);
+      for (const [facts, lang] of [[p.facts, company], [o!.facts, other]] as const) expect(amounts(facts[0]![1], lang), at).toEqual((t.totals ? Object.values(t.totals) : [String(t.amount)]).map((x) => String(x).replace(".", "")));
       expect(o!.facts.map(([k]) => k), at).not.toEqual(p.facts.map(([k]) => k));
     }
   });

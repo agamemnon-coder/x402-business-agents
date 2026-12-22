@@ -162,6 +162,12 @@ async function walk(width: number, prf: boolean, nl = false): Promise<void> {
   // 4. Sign one: the test copy, Face ID (and the post-quantum key where the passkey has a PRF), one cent changed.
   await page.getByRole("heading", { name: W.signHead }).waitFor();
   const frame = page.locator(".card .row").filter({ hasText: eur("2,904.00") }).first();
+  // An answer that names no payee: a sentence, and no button to sign.
+  await page.route("**/v1/engine/invoices/*/pay", (r) => r.fulfill({ json: { proposal: { id: "P-0000", kind: "supplier_payment", status: "PENDING_APPROVAL", facts: [["Amount", eur("2,904.00")]], warnings: [] } } }));
+  await frame.getByRole("button", { name: W.pick }).click();
+  await page.getByText(nl ? "geen knop om te tekenen" : "there is no button to sign").waitFor({ timeout: 30_000 });
+  ok(!(await page.getByRole("button", { name: W.setUp }).isVisible()) && !(await page.getByRole("button", { name: W.sign }).isVisible()), `${tag}: no payee in the engine's answer, no button to sign`);
+  await page.unroute("**/v1/engine/invoices/*/pay");
   await frame.getByRole("button", { name: W.pick }).click();
   await page.getByRole("button", { name: W.setUp }).click();
   await page.getByRole("button", { name: W.sign }).waitFor({ timeout: 30_000 });

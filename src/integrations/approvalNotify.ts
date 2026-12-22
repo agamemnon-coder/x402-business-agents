@@ -16,10 +16,12 @@
 // Purser Cloud's own per-company alerts (cloud/src/alerts.ts) and the polling script for a Cloud deployment
 // (scripts/approval-chat.ts, src/integrations/approvalChat.ts) follow the same rule; this is the runner's own.
 
+import { batchCard } from "../approve/client.js";
 import { audit } from "../audit/log.js";
 import { kindTitle } from "../dashboard/snapshot.js";
 import type { DB } from "../db/open.js";
 import { aloneLimitInForce } from "../policy/aloneLimit.js";
+import { BATCH_KIND } from "../policy/batchLines.js";
 import { fourEyes } from "../policy/fourEyes.js";
 import { twoPeopleWhy } from "../policy/usualAmount.js";
 import { simulationLine } from "../policy/simulate.js";
@@ -107,6 +109,8 @@ function paymentWhy(db: DB, p: { proposal_id: string; kind: string; terms_json: 
 /** The last four letters or digits of an account as the terms show it (already masked there), or null. */
 function lastFour(t: T): string | null {
   const raw = typeof t.iban_last4 === "string" ? t.iban_last4 : typeof t.account === "string" ? t.account : "";
+  const said = /…\s?([0-9A-Za-z]{4})\b/.exec(raw)?.[1];
+  if (said) return said;
   const alnum = raw.replace(/[^A-Za-z0-9]/g, "");
   return alnum.length >= 4 ? alnum.slice(-4) : null;
 }
@@ -131,6 +135,17 @@ export function noticeFor(db: DB, proposalId: string, link: string, now = new Da
       lines: [`Payee: ${payee}`, `Amount: ${amount}`, ...(four ? [`Account: ending ${four}`] : []), ...(t.invoice_no ? [`Invoice: ${inert(t.invoice_no, 60)}`] : []), `Why: ${inert(paymentWhy(db, p, t), 200)}`],
     };
   }
+  // A batch: the total of each currency, the number of payments, and every one of them, from the batch's own signed terms.
+  if (p.kind === BATCH_KIND) {
+    const c = batchCard(t, "en"), n = `${c.count} payment${c.count === 1 ? "" : "s"}`;
+    if (c.problem) return { ...base, kind: "payment", headline: `${tag}Batch ${p.proposal_id} cannot be signed`, lines: [c.problem] };
+    const totals = Object.entries(t.totals as Record<string, string>).map(([cur, v]) => `${inert(cur, 3)} ${grouped(v)}`).join(" and ");
+    return {
+      ...base, kind: "payment",
+      headline: `${tag}Batch ${p.proposal_id} waits for the CFO's passkey: ${totals} in ${n}`,
+      lines: [`Total: ${totals}`, ...(t.lines as { terms: T }[]).map((l) => `${inert(l.terms.beneficiary_name ?? l.terms.vendor, 40)}: ${inert(l.terms.currency, 3)} ${grouped(l.terms.amount)}, account ending ${lastFour(l.terms) ?? "?"}`)],
+    };
+  }
   if (p.kind === "policy_change") {
     const changes = Array.isArray(t.changes) ? (t.changes as T[]) : [];
     const shown = changes.slice(0, 5).map((c) => `${inert(c.label ?? c.key, 80)}: ${inert(c.from, 40) || "off"} → ${inert(c.to, 40) || "off"}`);
@@ -141,7 +156,7 @@ export function noticeFor(db: DB, proposalId: string, link: string, now = new Da
       lines: [...shown, ...(changes.length > 5 ? [`and ${changes.length - 5} more`] : []), ...(t.reason ? [`Reason: ${inert(t.reason, 200)}`] : []), ...(sim ? [inert(sim, 300)] : [])],
     };
   }
-  // Anything else (a new supplier, changed bank details, a batch, a card): its title only. Its terms (a full IBAN among
+  // Anything else (a new supplier, changed bank details, a card): its title only. Its terms (a full IBAN among
   // them) stay on the approval page.
   return { ...base, kind: "other", headline: `${tag}${kindTitle(p.kind)} ${p.proposal_id} waits for the CFO's passkey`, lines: [] };
 }

@@ -27,6 +27,7 @@ import { TIMING_JS } from "./consoleSignCard.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
+import { BATCH_CARD_CSS } from "./batchCard.js";
 import { KEY_STEP_JS } from "./keyStep.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 
@@ -134,6 +135,23 @@ function avRows(t){const out=[];
       for(const k of ks)walk(v[k],Array.isArray(v)?path+'['+k+']':(path?path+'.':'')+k);return}
     out.push({path,value:typeof v==='string'?v:JSON.stringify(v),raw:v,flags:typeof v==='string'?avFlags(v):[]})};
   walk(t,'');return out}
+// A batch, read here from the signed lines: who, how much and which account on each, and the total per currency added up
+// from them (Purser's fee included). whole: false when a line cannot be read or the signed count or totals are not theirs.
+function avBatch(t,lang){const sums={};let whole=Array.isArray(t.lines)&&t.lines.length>0;const cents=(v)=>avAmountOk(v)?BigInt(v.replace('.','')):null;
+  const lines=(Array.isArray(t.lines)?t.lines:[]).map((l,i)=>{const x=l&&l.terms&&typeof l.terms==='object'&&!Array.isArray(l.terms)?l.terms:{},at='lines['+i+'].terms.',s=(k)=>typeof x[k]==='string'?x[k]:'';
+    const fee=x.platform_fee&&typeof x.platform_fee==='object'?x.platform_fee:null,name=s('beneficiary_name'),amount=avAmount(x.currency,x.amount,lang),feeSaid=fee?avAmount(fee.currency,fee.amount,lang):null;
+    const ap=s('account')?'account':s('iban_last4')?'iban_last4':null,acct=ap?avAccount(ap,x[ap]):null;
+    if(!name.trim()||!amount||!acct||!(ap==='account'?/\u2026[0-9A-Za-z]{4}(?![0-9A-Za-z])/:/^[0-9A-Za-z]{4}$/).test(x[ap])||!['invoice_payment','supplier_payment'].includes(x.kind)||l.kind!==x.kind||fee&&(!feeSaid||fee.currency!==x.currency))whole=false;
+    else sums[x.currency]=(sums[x.currency]||0n)+cents(x.amount)+(fee?cents(fee.amount):0n);
+    const no=s('invoice_no'),end=' \u00B7 '+s('vendor');
+    return {id:l&&typeof l.proposal_id==='string'?l.proposal_id:'',invoice_no:avVisible(s('vendor')&&no.endsWith(end)?no.slice(0,-end.length):no),payee:avVisible(name),payee_flags:avFlags(name),payee_path:at+'beneficiary_name',
+      account:ap==='account'?avVisible(x[ap]):acct?acct.text:'',account_path:at+(ap||'account'),amount:amount||'',amount_path:at+'amount',...(feeSaid?{fee:feeSaid}:{}),warnings:[]}});
+  const signed=t.totals&&typeof t.totals==='object'&&!Array.isArray(t.totals)?t.totals:{},cs=Object.keys(sums);
+  if(t.count!==String(lines.length)||Object.keys(signed).length!==cs.length||!cs.every((c)=>cents(signed[c])===sums[c]))whole=false;
+  return {whole,count:lines.length,lines}}
+// Whether each line's own hash is that of the terms beside it: the whole batch's hash covers both, so it does not tell them
+// apart, and the executor pays a line by its own. Hashed here, from the same text the page shows.
+async function avLinesHashed(t){for(const l of Array.isArray(t.lines)?t.lines:[]){let h=null;try{h=await avSha256Hex(avCanon(l.terms))}catch(e){}if(!h||h!==l.terms_sha256)return false}return true}
 // What the screen puts first, from the signed fields only (each with the path it was read from).
 function avModel(t,lang){
   const s=(k)=>typeof t[k]==='string'?t[k]:null;const blocked=[],warnings=[];
@@ -149,7 +167,9 @@ function avModel(t,lang){
     if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
   const account=cr?{...avAccount('iban_last4',cr.iban_last4),path:'creditor.iban_last4'}:s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
-  const lines=Array.isArray(t.lines)?t.lines.length:0;
+  const lines=Array.isArray(t.lines)?t.lines.length:0,batch=t.kind==='payment_batch'?avBatch(t,lang):null;
+  if(batch){if(!batch.whole)blocked.push('batch');
+    for(const l of batch.lines)for(const x of l.payee_flags){if(AV_HIDING.includes(x))blocked.push('payee_hidden');else warnings.push(x)}}
   // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
   // first is named before signing.
   const bound=s('schema')==='kit11.approval-terms/v3'?{tenant:s('tenant'),policy_version:s('policy_version'),attempt:s('attempt')}:null;
@@ -162,7 +182,8 @@ function avModel(t,lang){
   for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}
   if(payee)shown.push({path:payee.path,role:'payee',text:payee.visible});
   if(account)shown.push({path:account.path,role:'account',text:account.text});
-  return {kind:s('kind')||'',amounts,payee,account,shown,lines,bound,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
+  if(batch)for(const l of batch.lines)shown.push({path:l.amount_path,role:'amount',text:l.amount},{path:l.payee_path,role:'payee',text:l.payee},{path:l.account_path,role:'account',text:l.account});
+  return {kind:s('kind')||'',amounts,payee,account,shown,lines,batch,bound,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
     rows,blocked:[...new Set(blocked)],warnings:[...new Set(warnings)],odd}}
 `;
 
@@ -235,20 +256,32 @@ async function start(){
   const check=await avCheck(v,p);
   if(!check.ok){draw([note(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad'),back()]);return}
   const m=avModel(check.terms,LANG);
+  if(m.batch&&!(await avLinesHashed(check.terms)))m.blocked.push('batch_line');
   // EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them.
   const ai=p.read_by_ai?note(t('av.ai'),'info'):null;if(ai){ai.id='av-ai';ai.setAttribute('data-ai-generated','true')}
+  // Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures.
+  const sent=(factsIn(p,LANG).batch_card||{}).lines||[];
+  if(m.batch)for(const l of m.batch.lines)l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];
+  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG)]):null;if(every)every.id='av-batch';
+  // A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words.
+  const facts=factsIn(p,LANG).facts||[];
+  const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
+  // The engine's own answer too, for a batch as for any other: what it found wrong is said, and there is no button.
+  const unseen=noSign(p,LANG);
   const kids=[headline(m),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
-  for(const w of factsIn(p,LANG).warnings||[])kids.push(note(w,'warn'));
+  for(const w of warningsOf(p,LANG))kids.push(note(w,'warn'));
   const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
+  kids.push(every||inWords);
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
   const say=(n)=>{status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
   if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
-  else if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));
+  // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
+  else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
   // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
@@ -311,6 +344,7 @@ main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
 .exact{margin:4px 0 14px;color:var(--sub);font-size:14px}
 .who{margin:2px 0 0;font-size:18px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .acct{margin:4px 0 0;color:var(--sub)}
+.fact{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.fact p{margin:0}
 .badge{display:inline-block;margin:0 0 10px;color:var(--sub);font-size:14px}
 code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
 .note{margin:8px 0;padding:12px 16px;border-radius:12px;background:var(--raise);font-size:14px}
@@ -335,6 +369,7 @@ button.primary{display:block;width:100%;min-height:52px;padding:12px 24px;border
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
+${BATCH_CARD_CSS.trim().replace(/\n/g, "")}
 @media (min-width:720px){main{padding-top:32px}.terms .row{display:grid;grid-template-columns:minmax(160px,38%) 1fr;gap:12px}.terms dd{margin:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
