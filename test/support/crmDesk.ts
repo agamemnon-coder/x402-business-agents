@@ -13,12 +13,12 @@ import { PILOT_REQUEST_PATH } from "../../src/business/pilotRequest.js";
 export const BASE = "https://purseragent.com", INBOX = "i".repeat(INBOX_KEY_MIN) + "nbox-key", SEAL = "s".repeat(40), SEAL2 = "t".repeat(40), DAY = 86_400_000, T0 = Date.parse("2026-12-22T09:12:00Z");
 export const SITE = "molenaar-techniek.example";
 export interface Answer { error?: string; code?: string; id?: string; stopped?: boolean; list: CrmList; record?: CompanyRecord; out?: { file: string; type: string; text: string }; support?: SupportRead }
-export interface Setup { db?: Database.Database; sealKey?: string | null; previous?: string }
+export interface Setup { db?: Database.Database; sealKey?: string | null; previous?: string; inboxKey?: null }
 export function setup(o: Setup = {}) {
   const db = o.db ?? new Database(":memory:"), logs: Record<string, unknown>[] = [];
   let clock = T0, ip = 0;
   const desk = new PilotDesk(sqlOver(db), {
-    adminToken: "relay-token", inboxKey: INBOX, ...(o.sealKey === null ? {} : { sealKey: o.sealKey ?? SEAL }), ...(o.previous ? { sealKeyPrevious: o.previous } : {}), now: () => new Date(clock), log: (l) => logs.push(l),
+    adminToken: "relay-token", ...(o.inboxKey === null ? {} : { inboxKey: INBOX }), ...(o.sealKey === null ? {} : { sealKey: o.sealKey ?? SEAL }), ...(o.previous ? { sealKeyPrevious: o.previous } : {}), now: () => new Date(clock), log: (l) => logs.push(l),
     growth: { agents: "off", page: async (a) => ({ ok: true, url: a, text: "Molenaar Techniek builds machines in Tilburg." }), sender: growthSender({}), work: [] },
     company: { get: fakeGet(), uptime: async () => ({ open_alerts: [], last_run_at: new Date(clock).toISOString(), alerting: { ok: true, channels: ["ntfy"], problems: [] } }), settings: { missing: [], off: [] }, deadlines: [] },
   });

@@ -705,6 +705,7 @@ export class PilotDesk {
    * a desk that was set up without a key of its own must not hand it a list of companies and people.
    */
   private refuseUnlessKeyed(req: Request): Promise<Response | null> { return this.refuse(req, true); }
+  private inboxKey(): string | null { const key = this.o.inboxKey?.trim() ?? ""; return key.length >= INBOX_KEY_MIN ? key : null; }
   private async refuse(req: Request, keyed: boolean): Promise<Response | null> {
     const fail = `fail:${this.addr(req)}`;
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
@@ -712,8 +713,7 @@ export class PilotDesk {
     const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
     // Trimmed first (14 Dec 2026): a secret piped in from Windows PowerShell can end in "\r\n", which no typed key matches;
     // the minimum length counts the key itself, never the whitespace around it.
-    const key = this.o.inboxKey?.trim() ?? "";
-    const inbox = key.length >= INBOX_KEY_MIN ? key : null;
+    const inbox = this.inboxKey();
     // 21 Dec 2026 (security audit): once there is an inbox key, only it reads people's requests; the relay token, which
     // sits on the runner's machine, does so only on a deployment without one.
     if (!given || !(await sameSecret(given, inbox ?? this.o.adminToken))) {
@@ -789,7 +789,10 @@ export class PilotDesk {
    * the owner, with the inbox key, asks for everything held for one e-mail address (compared without case) or one
    * reference, as a copy (`export`, JSON: the person's portable copy) or to be erased (`erase`: the request, its status,
    * its optional fields, its sign-in provider, its sample invoice and its key against duplicates, in one go, before the
-   * 12 months). By e-mail address the Growth desk's outreach to it goes with it (./growthDesk.ts). Nothing of another person is read or touched. The log line names the action and how many requests,
+   * 12 months). By e-mail address the Growth desk's outreach to it (./growthDesk.ts) and the company's record (./crmDesk.ts)
+   * go with it, so that takes the inbox key and never the relay token; half an answer would say "nothing held" of what it
+   * could not look at. By reference the relay token of a desk without a key still reaches the request, and nothing of the
+   * record. Nothing of another person is read or touched. The log line names the action and how many requests,
    * never the address. Copies outside this desk (the notices already sent to the owner's own channels and mailbox) are
    * listed in the answer for the owner to delete by hand.
    */
@@ -804,6 +807,8 @@ export class PilotDesk {
     const parsed = PilotSubjectBody.safeParse(raw);
     if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}" });
     const ask = parsed.data;
+    if (ask.email !== undefined && (this.growth || this.crm)) { const shut = await this.refuseUnlessKeyed(req); if (shut) return shut; }
+    const keyed = this.inboxKey() !== null;
     const refs = ask.email !== undefined ? (await this.refsOf(ask.email)).map((ref) => ({ ref })) : this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ask.reference!).toArray() as { ref: string }[];
     // Never "nothing held" when a row could not be read: the answer counts those apart.
     const hidden = ask.email !== undefined ? await this.unreadableWho() : 0, unreadable = hidden ? { requests_unreadable: hidden } : {};
@@ -830,7 +835,7 @@ export class PilotDesk {
         };
       }));
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
-      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm ? ask.email !== undefined ? await this.crm.exportFor(ask.email) : await this.crm.outlives(this.crm.recordsOf(refs.map((r) => r.ref))) : {}), elsewhere });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), ...(this.crm ? ask.email !== undefined ? await this.crm.exportFor(ask.email) : await this.crm.outlives(this.crm.recordsOf(refs.map((r) => r.ref)), keyed) : {}), elsewhere });
     }
     // Counted, then deleted: the Sql interface answers rows, not how many a statement changed.
     const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0 };
@@ -839,7 +844,7 @@ export class PilotDesk {
     const records = this.crm && ask.email !== undefined ? await this.crm.eraseFor(ask.email) : null, of = this.crm?.recordsOf(refs.map((r) => r.ref)) ?? [];
     for (const { ref } of refs) this.eraseRequest(ref);
     const outreach = this.growth && ask.email !== undefined ? await this.growth.eraseFor(ask.email) : {};
-    const stay = this.crm ? records ? await this.crm.staysIn(records.ids) : await this.crm.outlives(of) : {};
+    const stay = this.crm ? records ? await this.crm.staysIn(records.ids) : await this.crm.outlives(of, keyed) : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
     return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, ...records?.answer, ...stay, elsewhere });
   }
