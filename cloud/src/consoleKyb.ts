@@ -45,8 +45,12 @@ function kybBody(f){const out={};
   if(s.result==='potential'&&!out.potential_hit_review)return {error:kyw('e_review'),field:'potential_hit_review'};
   if(f.confirmed!==true)return {error:kyw('e_confirm'),field:'confirmed'};
   out.confirmed=true;return {body:out}}
-/** The fields; read() gives kybBody's answer, refused(code) opens the question a refusal asks for. */
-function kybForm(name){const F={},W={};
+const KY_ORDER=['company_name','registration_number','country','signatory_name','signatory_email','company_domain','screening','potential_hit_review','confirmed'];
+/** Whether one field is right now, whatever the others are: kybBody names the first that is not. Pure. */
+const kybRight=(f,k)=>{const r=kybBody(f);return !r.error||KY_ORDER.indexOf(r.field)>KY_ORDER.indexOf(k)};
+/** The fields; read() gives kybBody's answer, refused(code) opens the question a refusal asks for. right(): the field the
+ *  last answer named is right now, so what was said about it goes. */
+function kybForm(name,right){const F={},W={};let wrong=null;
   const add=(k,tag,o)=>{const i=el(tag||'input','field');i.id='pf-kyb-'+k.split('_').join('-');i.autocomplete='off';Object.assign(i,o||{});const l=el('label','ky-f',[el('span','',kyw(k)),i]);F[k]=i;W[k]=l;return l};
   const cmd=el('code','cmd'),cp=btn(kyw('copy'),'r','copy'),line=el('div','ky-cmd',[cmd,cp]),wait=el('p','fine',kyw('screen_wait'));cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(cmd.textContent)};
   const ok=el('input','');ok.type='checkbox';ok.id='pf-kyb-confirmed';F.confirmed=ok;
@@ -59,8 +63,10 @@ function kybForm(name){const F={},W={};
   const draw=()=>{const c=F.company_name.value.trim(),s=F.signatory_name.value.trim(),on=!!(c&&s);line.hidden=!on;wait.hidden=on;if(on)cmd.textContent=kybCommand(c,s);
     let r='';try{r=JSON.parse(F.screening.value.slice(F.screening.value.indexOf('{'),F.screening.value.lastIndexOf('}')+1)).result}catch(e){}if(r==='potential')W.potential_hit_review.hidden=false};
   name.addEventListener('input',follow);F.company_name.addEventListener('input',()=>{own=true});box.addEventListener('input',draw);follow();
+  const typed=()=>{const f={};for(const k in F)f[k]=k==='confirmed'?F[k].checked:F[k].value;return f};
+  const look=()=>{if(wrong&&kybRight(typed(),wrong)){wrong=null;if(right)right()}};box.addEventListener('input',look);box.addEventListener('change',look);name.addEventListener('input',look);
   const at=(k)=>{if(W[k])W[k].hidden=false;if(F[k])F[k].focus()};
-  return {box,read:()=>{const f={};for(const k in F)f[k]=k==='confirmed'?F[k].checked:F[k].value;const r=kybBody(f);if(r.error)at(r.field);return r},
+  return {box,read:()=>{const r=kybBody(typed());wrong=r.error?r.field:null;if(r.error)at(r.field);return r},
     refused:(code)=>{const k={kyb_domain_mismatch:'domain_mismatch_reason',kyb_review_missing:'potential_hit_review',kyb_screening:'screening',kyb_country:'country'}[code];if(k)at(k)}}}
 `;
 

@@ -2389,7 +2389,7 @@ function platformView(){
       const nPilot=el('input','');nPilot.type='checkbox';nPilot.id='pf-new-pilot';nPilot.checked=true;
       const nBtn=btn(t('cs.pf.new.make'),'primary','users');const nOut=el('div','');nOut.setAttribute('role','status');
       // A pilot is made only with its business identity check (./consoleKyb.ts): asked here, judged by the API.
-      const kyb=kybForm(nName);nPilot.onchange=()=>{kyb.box.hidden=!nPilot.checked};
+      const kyb=kybForm(nName,()=>nOut.replaceChildren());nPilot.onchange=()=>{kyb.box.hidden=!nPilot.checked};
       nBtn.onclick=async()=>{const k=nPilot.checked?kyb.read():null;if(k&&k.error){nOut.replaceChildren(note(k.error,'bad'));return}nBtn.disabled=true;nOut.replaceChildren();
         const body={slug:nSlug.value.trim().toLowerCase(),name:nName.value.trim(),owner:{display_name:nOwner.value.trim()},pilot:nPilot.checked,...(k?{kyb:k.body}:{})};
         try{let {r,j}=await adminCall('/v1/admin/tenants',body);

@@ -24,7 +24,7 @@ export const CO_WORDS = {
     left_min: "Ends in {n} min", left_h: "Ends in {h} h {m} min", left_lt1: "Ends in under a minute", guest: "Guest", session: "Session",
     // The switcher
     switch: "Switch company", this_company: "This company", open_page: "Company page", other_companies: "Signed in before on this browser",
-    sign_in_to: "Sign in to {slug}", demo_company: "Demo company", demo_sub: "Made-up data, read only", open_demo: "Open the demo company",
+    sign_in_to: "Sign in to this one", demo_company: "Demo company", demo_sub: "Made-up data, read only", open_demo: "Open the demo company",
     sign_in_co: "Sign in to your company", sign_in_sub: "With its address and your passkey",
     add_company: "Set up a new company", add_sub: "With the starter key Purser gives you", signs_out: "Switching signs you out of {name}: a session is one company's.",
     // The Company page
@@ -63,7 +63,7 @@ export const CO_WORDS = {
     tap_open: "Tik nog eens om te openen", click_open: "Klik om de lijst te openen", key_open: "Enter opent de lijst", open_tab: "Open de pagina", net_so_far: "Netto tot nu",
     left_min: "Nog {n} min", left_h: "Nog {h} u {m} min", left_lt1: "Nog minder dan een minuut", guest: "Gast", session: "Sessie",
     switch: "Ander bedrijf", this_company: "Dit bedrijf", open_page: "Bedrijfspagina", other_companies: "Eerder aangemeld in deze browser",
-    sign_in_to: "Aanmelden bij {slug}", demo_company: "Demobedrijf", demo_sub: "Verzonnen gegevens, alleen lezen", open_demo: "Open het demobedrijf",
+    sign_in_to: "Aanmelden bij deze", demo_company: "Demobedrijf", demo_sub: "Verzonnen gegevens, alleen lezen", open_demo: "Open het demobedrijf",
     sign_in_co: "Aanmelden bij je bedrijf", sign_in_sub: "Met het adres en je passkey",
     add_company: "Een nieuw bedrijf instellen", add_sub: "Met de startsleutel die Purser je geeft", signs_out: "Wisselen meldt je af bij {name}: een sessie hoort bij één bedrijf.",
     co_h: "Bedrijf", co_lede: "{name} in één oogopslag: profiel, geld, limieten en koppelingen, uit de eigen gegevens.",
@@ -104,6 +104,8 @@ const CO_W=` + json(CO_WORDS) + String.raw`;
 function cw(k,v){const W=CO_W[L.lang==='nl'?'nl':'en'];let s=W[k]??CO_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 // The company's own name, without the bracketed part the demo carries ("Northwind Outdoor (demo company)").
 const coName=(n)=>String(n||'').replace(/\s+\([^)]*\)$/,'');
+// What a company is called wherever the switcher names it: its name, and its address only when it has none.
+const coCalled=(x)=>coName(x&&x.name).trim()||String(x&&x.slug||'');
 // How long the session has left, in words that read well: "Ends in 8 min", "Ends in 1 h 5 min", "Ends in under a minute".
 function leftWords(ms){const m=Math.floor(Math.max(0,ms)/60000);if(m<1)return cw('left_lt1');if(m<60)return cw('left_min',{n:m});return cw('left_h',{h:Math.floor(m/60),m:m%60})}
 // The session block at the foot of the sidebar: initials, the person, the countdown; sign out beside it.
@@ -126,22 +128,22 @@ async function switchTo(hash,slug){workStop();try{await api('/v1/auth/logout',{m
 // The company block: the name opens the Company page; the chevron opens the switcher.
 function companyBlock(){
   const co=$('#co'),more=$('#co-more'),menu=$('#co-menu');if(!co||!S)return;
-  const c=ME&&ME.tenant?ME.tenant.name:'';co.href='#/company';co.replaceChildren();
+  const c=ME&&ME.tenant?coCalled(ME.tenant):'';co.href='#/company';co.replaceChildren();
   // The name and, under it, what the money is (21 Dec 2026, the owner's design): a sandbox or the demo says so here.
   if(c){const aw=ME.airwallex,line=ME.demo?sw('line_demo'):ME.sandbox&&ME.sandbox.on?sw('line_test'):ENG_ON?sw('line_eng'):aw?'Airwallex: '+tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none');
-    co.append(el('span','cn',coName(c)),el('span','aw',line));
+    co.append(el('span','cn',c),el('span','aw',line));
     co.title=cw('open_page')+': '+c+(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')}
   if(more){more.hidden=!c;more.setAttribute('aria-label',cw('switch'));more.title=cw('switch')}
   if(menu&&!menu.hidden)drawCoMenu()}
 function drawCoMenu(){
-  const menu=$('#co-menu');if(!menu||!ME)return;const c=ME.tenant.name;
+  const menu=$('#co-menu');if(!menu||!ME)return;const c=coCalled(ME.tenant);
   const item=(icon,b,sub,fn,cls)=>{const x=el('button','co-it'+(cls?' '+cls:''),[el('span','co-ic',typeof icon==='string'?ic(icon):icon),el('span','co-tx',[el('b','',b),sub?el('span','',sub):null])]);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeCoMenu();fn()};return x};
-  const kids=[el('p','co-lab',cw('this_company')),item(el('span','av',coName(c).charAt(0).toUpperCase()),coName(c),ME.demo?t('cs.demo.chip'):ME.tenant.slug,()=>go('#/company'),'cur')];
+  const kids=[el('p','co-lab',cw('this_company')),item(el('span','av',c.charAt(0).toUpperCase()),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
   const others=seenCompanies().filter((x)=>x.slug!==ME.tenant.slug);
-  if(others.length){kids.push(el('p','co-lab',cw('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coName(o.name||o.slug).charAt(0).toUpperCase()),coName(o.name)||o.slug,cw('sign_in_to',{slug:o.slug}),()=>switchTo('#/sign-in',o.slug)))}
+  if(others.length){kids.push(el('p','co-lab',cw('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coCalled(o).charAt(0).toUpperCase()),coCalled(o),cw('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
   if(!ME.demo)kids.push(item('flask',cw('open_demo'),cw('demo_sub'),()=>switchTo('#/guest')));
   else kids.push(item('scan-face',cw('sign_in_co'),cw('sign_in_sub'),()=>switchTo('#/sign-in')));
-  kids.push(el('hr',''),item('arrow-right',cw('add_company'),cw('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cw('signs_out',{name:coName(c)})));
+  kids.push(el('hr',''),item('arrow-right',cw('add_company'),cw('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cw('signs_out',{name:c})));
   menu.replaceChildren(...kids)}
 function openCoMenu(){const m=$('#co-menu'),b=$('#co-more');if(!m||!ME)return;drawCoMenu();m.hidden=false;b.setAttribute('aria-expanded','true');const f=m.querySelector('[role=menuitem]');if(f)f.focus()}
 function closeCoMenu(back){const m=$('#co-menu'),b=$('#co-more');if(!m||m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()}

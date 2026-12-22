@@ -107,7 +107,7 @@ describe("where a payment ran, from its own record", () => {
 });
 
 describe("the business identity check in the admin's form (cloud/src/consoleKyb.ts)", () => {
-  const { kybBody, kybCommand } = runInNewContext(`${KYB_JS};({kybBody,kybCommand})`, { NL: false }) as { kybBody(f: object): { error?: string; field?: string; body?: unknown }; kybCommand(a: string, b: string): string };
+  const { kybBody, kybCommand, kybRight } = runInNewContext(`${KYB_JS};({kybBody,kybCommand,kybRight})`, { NL: false }) as { kybRight(f: object, k: string): boolean; kybBody(f: object): { error?: string; field?: string; body?: unknown }; kybCommand(a: string, b: string): string };
   const good = testKyb("Acme BV", new Date("2026-12-22T00:00:00Z"));
   const typed = (o: object = {}) => ({ ...good, screening: `> purser sanctions:screen\n\n${JSON.stringify(good.screening, null, 2)}\n`, ...o });
   it("sends nothing unticked, unfinished, or with a listed name left unexplained", () => {
@@ -115,6 +115,12 @@ describe("the business identity check in the admin's form (cloud/src/consoleKyb.
     for (const k of ["company_name", "registration_number", "country", "signatory_name", "signatory_email", "company_domain", "screening"]) expect(kybBody(typed({ [k]: " " })).field, k).toBe(k);
     expect(kybBody(typed({ screening: "clear" })).field).toBe("screening");
     expect(kybBody(typed({ screening: JSON.stringify({ ...good.screening, result: "potential" }) })).field).toBe("potential_hit_review");
+  });
+  it("what was said about a field goes as soon as that field is right, whatever else is still wrong", () => {
+    expect(kybRight(typed({ confirmed: false }), "confirmed")).toBe(false);
+    expect(kybRight(typed(), "confirmed")).toBe(true);
+    expect(kybRight(typed({ country: "", confirmed: false }), "company_name")).toBe(true);
+    expect(kybRight(typed({ company_name: "" }), "company_name")).toBe(false);
   });
   it("what it sends is what the API reads", () => {
     const r = kybBody(typed({ country: "nl" }));
