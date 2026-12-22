@@ -5293,7 +5293,7 @@
    "title": "Data residency, cross-border transfers and subprocessors inventory",
    "status": "partial",
    "evidence": "docs/privacy/where-data-is-processed.md; docs/compliance/third-parties.md; docs/compliance/transfers.md",
-   "gap": "D1 and R2 are EU-placed; Durable Object location for company engines is not documented and no provider agreement is recorded.",
+   "gap": "D1 is EU-placed, with the documents in it (no R2 bucket yet); Durable Object location for company engines is not documented and no provider agreement is recorded.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"

@@ -19,7 +19,7 @@ export interface TrustAnswer { id: string; icon: string; q: string; a: string; l
 
 export const TRUST_ANSWERS: readonly TrustAnswer[] = [
   { id: "where", icon: "globe", q: "Where is our data stored?",
-    a: "In the EU. Purser Cloud keeps a company's books in its database in western Europe and its documents in a store under EU jurisdiction (Cloudflare D1 and R2). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
+    a: "In the EU. Purser Cloud keeps a company's books and documents in one database under EU jurisdiction (Cloudflare D1). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
     links: [["/privacy#where", "Where data lives"], [doc("docs/privacy/data-inventory.md"), "The data inventory"]] },
   { id: "ai-train", icon: "sparkles", q: "Does the AI train on our invoices?",
     a: "No. Purser reads invoices with Claude through Anthropic's API, which does not train models on them without permission. Anthropic deletes what it receives and answers within 30 days, except content its safety systems flag (up to two years) or what the law requires. The invoice text does pass through Anthropic in the United States while it is read: see the open points below.",
@@ -40,7 +40,7 @@ export const TRUST_ANSWERS: readonly TrustAnswer[] = [
     a: "Not a prohibited practice and, on our reading, not high-risk: the AI proposes and a person decides above the limit. The classification, the AI policy and the impact assessment are published.",
     links: [[doc("docs/compliance/ai-act-classification.md"), "The classification"], [doc("docs/compliance/ai-impact-assessment.md"), "The impact assessment"]] },
   { id: "security", icon: "shield-check", q: "How is it secured, and how do we report a problem?",
-    a: "Passkeys for every sign-in and approval, post-quantum signatures beside the classical ones, a tenant id on every query, and webhooks that only ask. A security problem goes privately to the address in security.txt.",
+    a: "A passkey for every approval. You sign in with a passkey, or with Google, Microsoft, GitHub or Apple to read only. Post-quantum signatures beside the classical ones, a tenant id on every query, and webhooks that only ask. A security problem goes privately to the address in security.txt.",
     links: [["/security", "Security"], ["/.well-known/security.txt", "security.txt"]] },
 ];
 

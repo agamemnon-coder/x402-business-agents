@@ -130,7 +130,7 @@
         { "level": "Internal", "what": "Only when WEB_ANALYTICS_TOKEN is set: each view of a counted public page, sent by the visitor's browser (the page's address and the referrer without query or fragment, the browser's user agent and load timings, and the network address the request comes from, as with every request Cloudflare serves); no cookie, no browser storage, nothing kept by Purser" },
         { "level": "Restricted", "what": "Only when ANTHROPIC_GATEWAY_URL is set: the Claude API requests and answers pass through AI Gateway on their way to and from Anthropic (what the Anthropic row lists); the gateway's logging is off, so no prompt or answer is stored at Cloudflare" }
       ],
-      "location": "D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned (docs/privacy/data-inventory.md)",
+      "location": "Purser Cloud's D1 database, created in the EU jurisdiction, holds the data and, while no R2 bucket is bound, the documents too (cloud/wrangler.jsonc; a bucket, once made, is to be created with --jurisdiction eu); a new company's Durable Object is in the EU jurisdiction too; Workers Logs not pinned (docs/privacy/data-inventory.md)",
       "contract": "none negotiated: the maintainer's account on Cloudflare's standard terms",
       "substitutes": "Without the relay no passkey approval reaches the runner, so payments above the limits wait (they fail safe); Purser Cloud would move to another Workers-compatible host",
       "exit_plan": "exit-plans.md#cloudflare",

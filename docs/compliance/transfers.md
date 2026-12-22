@@ -29,7 +29,7 @@
 
 ```mermaid
 flowchart LR
-  EU["In the EU<br/>Purser Cloud's D1, western Europe<br/>R2, EU jurisdiction"]
+  EU["In the EU<br/>Purser Cloud's database and files,<br/>EU jurisdiction"]
   US["United States<br/>Anthropic, Resend, Twilio"]
   NK["Not recorded in full<br/>Airwallex, Cloudflare's logs,<br/>bookkeeping and sign-in providers"]
   PC["Public testnet<br/>Alta: copied to every node"]
@@ -63,7 +63,7 @@ Generated from the [third-party register](third-parties.json) and the record of 
 | **Visa, through Airwallex Airi** | Through Airwallex's sandbox (no Visa host is called by Purser's code) | R4 | not known | **Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment | none |
 | **Alta (formerly Metal)** | Public testnet: written for good (docs/privacy/data-inventory.md) | R4 | everywhere its nodes run | **None can cover it.** A public chain is copied wherever its nodes run: keep personal data off it | none |
 | **Anthropic (Claude API)** | United States (docs/privacy/data-inventory.md) | R3, R5, R8, R11, R18 | **yes** | **Needed.** The EU-US Data Privacy Framework only if the recipient is listed under it for this data on the day; otherwise Standard Contractual Clauses (Module 3 from Purser Cloud's operator, Module 2 where the business contracts directly) with a transfer impact assessment ([template](templates/tia.md)) | none |
-| **Cloudflare** | D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned (docs/privacy/data-inventory.md) | R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18 | not known | **Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment | none |
+| **Cloudflare** | Purser Cloud's D1 database, created in the EU jurisdiction, holds the data and, while no R2 bucket is bound, the documents too (cloud/wrangler.jsonc; a bucket, once made, is to be created with --jurisdiction eu); a new company's Durable Object is in the EU jurisdiction too; Workers Logs not pinned (docs/privacy/data-inventory.md) | R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18 | not known | **Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment | none |
 | **GitHub** | not documented in this repository | R1, R16 | not known | **Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment | none |
 | **T:0** | The provider's (docs/privacy/data-inventory.md) | R3 | not known | **Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment | none |
 | **Moneybird** | The provider's (docs/privacy/data-inventory.md) | R3 | not known | **Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment | none |
@@ -111,7 +111,7 @@ These hold in the code today; they reduce what is transferred, they are not a tr
   passkey ([phone-approval.md](../phone-approval.md)).
 - **Alta's testnet** receives agents' addresses and amounts, never a name; whether an address is personal data depends
   on whether it can be linked to a person, which the deployer decides before production.
-- **Purser Cloud's database and documents** are placed in the EU (D1 in western Europe, R2 in the EU jurisdiction);
+- **Purser Cloud's database and documents** are in one D1 database created in the EU jurisdiction (`cloud/wrangler.jsonc`; there is no R2 bucket yet, and one is to be created there too), and so is a new company's Durable Object;
   Cloudflare's Durable Objects and logs are not pinned ([data-inventory.md](../privacy/data-inventory.md)).
 
 ## Transfer impact notes per recipient

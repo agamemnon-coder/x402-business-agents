@@ -198,7 +198,7 @@ In this order, because the later ones depend on the earlier:
    second reviewer for the money path, and a ruleset that requires a review.
 4. **An independent penetration test** of the approval path and Purser Cloud, its report and fixes committed.
 5. **Purser Cloud's restore drill** ([backup-and-restore.md](../ops/backup-and-restore.md#the-restore-drill)) and a
-   second copy of the R2 documents; then update the control map's rows that still read "no recorded restore test"
+   second copy of the documents (in the same D1 database today); then update the control map's rows that still read "no recorded restore test"
    (DORA Art. 12(1), ISO/IEC 27001 A.8.13), written before the runner's drill of 30 November.
 6. **The providers**: read and file each critical and important provider's assurance report; negotiate the clause
    checklist into the production contracts; fill the register's TODO(owner) fields in
