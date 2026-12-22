@@ -100,6 +100,12 @@ describe("every public page's Markdown", () => {
 });
 
 describe("the converter, on the site's own markup", () => {
+  it("finds a script's end where it is, also after letters whose small form is longer (review of 22 Dec 2026, finding 44)", () => {
+    const md = htmlToMarkdown(`<html><body><main><p>${"İ".repeat(12)}</p><script>x()</script><p>Four</p></main></body></html>`, { url: "https://purseragent.com/" });
+    expect(md).toContain("Four");
+    expect(md).not.toContain("script");
+  });
+
   it("writes headings, paragraphs, lists, tables, quotes and code, links made absolute, the rest left out", () => {
     const html = `<!doctype html><html><head><title>T &amp; T · Purser</title><meta name="description" content="D &quot;x&quot;"></head><body>
 <header><nav><a href="/x">Menu</a></nav></header>
