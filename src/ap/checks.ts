@@ -17,6 +17,7 @@ import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { floorCents, fundingCurrency } from "../payouts/plan.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
+import { collectsOf, debitRelease } from "../policy/debitHold.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
@@ -110,7 +111,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256 },
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, collects: ctx.docSha ? collectsOf(db, ctx.docSha) : null },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
@@ -132,6 +133,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).
     released: ctx.selfId ? releasedWords(db, ctx.selfId) : null,
+    releasedDebit: ctx.selfId ? debitRelease(db, ctx.selfId) : null,
     // The CFO's past decisions on this supplier and amount band, for the Checker agent (code's checks never read them).
     ...((): { precedents?: Precedent[] } => { const p = invoicePrecedents(db, ctx.selfId ?? null, r, ctx.now.toISOString()); return p.length ? { precedents: p } : {}; })(),
   };

@@ -47,6 +47,7 @@ import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
+import { directDebitRefusal } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -363,6 +364,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // Round 7: an invoice held as a possible clone of another supplier's is never approved by code (src/policy/cloneHold.ts).
     const clone = cloneHoldRefusal(db, p.proposal_id);
     if (clone) return no(`${p.proposal_id}: ${clone}`, "clone");
+    // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
+    const debit = directDebitRefusal(db, p.proposal_id);
+    if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
@@ -491,7 +495,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -765,6 +769,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts).
         const clone = cloneHoldRefusal(db, proposalId);
         if (clone) throw new Error(`${proposalId}: ${clone}`);
+        // 22 Dec 2026: a bill the supplier collects itself by direct debit is paid nothing, signed or not, whatever filed
+        // the payment, until a person releases it (src/policy/debitHold.ts).
+        const debit = directDebitRefusal(db, proposalId);
+        if (debit) throw new Error(`${proposalId}: ${debit}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).

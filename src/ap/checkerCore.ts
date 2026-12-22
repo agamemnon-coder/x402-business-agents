@@ -21,6 +21,7 @@ import { CANARY_FINDING, canaryIn, canaryInText } from "../policy/canaryCore.js"
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
+import { debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { paidClaim } from "../policy/paidClaim.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
 import { plainDigits } from "../policy/numerals.js";
@@ -121,6 +122,8 @@ export interface InvoiceCase {
     text: string;
     /** Set when the document had no text to read: why. Nothing else is checked then. */
     noText?: string;
+    /** What outside the text says the supplier collects it itself: its mail, or its e-invoice's code (src/policy/debitHold.ts). Data. */
+    collects?: Collects | null;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
@@ -161,6 +164,8 @@ export interface InvoiceCase {
    * Absent or null: none.
    */
   released?: { by: string; note: string; at: string } | null;
+  /** The same for a bill the supplier collects itself: only a release that names direct_debit (src/policy/debitHold.ts). */
+  releasedDebit?: { by: string; note: string; at: string } | null;
 }
 
 // ── Code's checks ──
@@ -382,14 +387,14 @@ const FIELD_WORDS: Record<string, string> = { reference: "the payment reference"
 const SPLIT_SHOWN = 6;
 
 /** What the screen flags in an invoice's words, as code's own findings: held for a person, never only shown. */
-export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim"] as const;
+export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim", DIRECT_DEBIT] as const;
 
 /**
  * A finding of the screen on the invoice's words: review (a person reads it before anything is paid), or, once a person
  * released it after reading it (c.released), a warning that says so; codeRequires then sends it to the CFO.
  */
 function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FINDINGS)[number]; detail: string }): Finding {
-  const rel = c.released;
+  const rel = code === DIRECT_DEBIT ? c.releasedDebit : c.released;
   return rel
     ? { code, level: "warn", detail: `${detail}; released by ${rel.by} after review (${rel.note}): the CFO signs it, the agent never pays it alone` }
     : { code, level: "review", detail: `${detail}; a person reads it before anything is paid` };
@@ -702,6 +707,13 @@ function examine(c: InvoiceCase): Examined {
   const paid = paidClaim(read);
   if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid: "${paid}"` }));
 
+  // 22 Dec 2026: the supplier collects it itself by direct debit, by the bill's own words, the mail it came with or its
+  // e-invoice's code: a transfer as well pays it twice (eval v5, v5-dup-bergtex-direct-debit, was paid). Held for a person,
+  // never rejected; the words only ever make it stricter.
+  const collected = directDebitClaim(text);
+  const debit = c.invoice.collects ?? (collected ? { from: "bill" as const, says: collected } : null);
+  if (debit) f.push(wordsFinding(c, { code: DIRECT_DEBIT, detail: debitDetail(debit) }));
+
   // 20 Nov (after the held-out evals v5 to v8, whose wrong payments were words in languages the lists did not hold yet):
   // a line in a language Purser's checks cannot read (src/policy/readable.ts) could say anything, so the agent never pays
   // the invoice alone; the CFO, who can have it read, decides (codeRequires). Names on file and the name the invoice is
@@ -913,7 +925,7 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // says it is fraud, but the agent does not pay alone what the history does not explain.
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
-  const cfo = findings.find((f) => f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked") ?? (c.released ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  const cfo = findings.find((f) => f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked") ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }

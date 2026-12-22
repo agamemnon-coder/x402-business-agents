@@ -247,6 +247,8 @@ async function start(){
   else if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));
   // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
   else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
+  // A bill its supplier collects itself (409 supplier_collects).
+  else if(p.supplier_collects)act.append(note(t('av.supplier_collects'),'bad'));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));

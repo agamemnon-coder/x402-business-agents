@@ -12,6 +12,9 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
+import { collectsMeta, debitHeld, noteCollects } from "../policy/debitHold.js";
+import { notePrinted, printedMeta } from "../policy/printedContacts.js";
+import { attachedDebit, debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
 import { closeAsStale } from "../policy/approvals.js";
 import { audit } from "../audit/log.js";
@@ -116,6 +119,10 @@ export interface IncomingDocument {
   source: Source;
   /** Where it came from, as the way in knows it (an e-mail's sender and subject, an API caller): kept with the document. */
   meta?: Record<string, string>;
+  /** What the mail it came in says (its sender, subject and words). Read for a notice that the supplier collects the bill and for the numbers it prints; only those are kept. */
+  mail?: string;
+  /** The code of an e-invoice around this PDF that says the supplier collects it (src/policy/directDebit.ts). */
+  collects?: Collects;
 }
 
 export type IngestResult =
@@ -247,6 +254,10 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const sha = createHash("sha256").update(bytes).digest("hex");
 
   const known = db.prepare("SELECT sha256 FROM ap_documents WHERE sha256 = ?").get(sha);
+  // 22 Dec 2026: what outside the page's words says the supplier collects this bill itself: its mail, or the code of the
+  // e-invoice around it. The words are data: they can only hold, and only the one line is kept.
+  const claim = doc.mail ? directDebitClaim(doc.mail) : null;
+  const told: Collects[] = [...(claim ? [{ from: "mail" as const, says: claim }] : []), ...(doc.collects ? [doc.collects] : [])];
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
@@ -254,6 +265,9 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     if (inv && opts.readAgain && notReadYet(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
+      // The same PDF again, in a mail that says the supplier collects it: the bill on file is held now.
+      notePrinted(db, sha, [doc.mail ?? ""]);
+      if (inv) for (const c of told) await supplierCollects(db, deps, inv.id, sha, c, now);
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
     }
   }
@@ -304,12 +318,17 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     }
   }
 
+  // The same from the e-invoice itself: filed with the document, so every check from here on finds it (src/ap/checks.ts invoiceCase).
+  const code = peppol?.collects;
+  const collects: Collects[] = [...told, ...(code ? [{ from: "einvoice" as const, says: code }] : [])];
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify(peppol ? { ...meta, format: peppol.format } : meta ?? {}), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail ?? ""]) }), text.length, now.toISOString());
   } else {
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
+    for (const c of collects) noteCollects(db, sha, c);
+    notePrinted(db, sha, [text, doc.mail ?? ""]);
   }
   // Points where a test may stop the process (src/policy/saga.ts checkpoint); in a live run they do nothing.
   await checkpoint("ap.ingest:filed");
@@ -459,6 +478,25 @@ function holdFiledClones(db: DB, id: string, findings: readonly Finding[], now: 
   }
 }
 
+/**
+ * A mail that says the supplier collects a bill already on file: kept with its document, and the bill is held where it
+ * is. Before it is filed for payment it goes back to a person; filed or signed, the execution guard refuses it
+ * (src/policy/debitHold.ts) and its finding says why; once its payment went out it is left alone, on record for a person.
+ */
+async function supplierCollects(db: DB, deps: InboxDeps, id: string, docSha: string, c: Collects, now: Date): Promise<void> {
+  if (!noteCollects(db, docSha, c)) return;
+  const inv = apInvoice(db, id);
+  if (!inv || !debitHeld(db, id)) return;
+  if (inv.status === "paid" || (inv.status === "waiting_cfo" && !nothingSent(db, inv))) {
+    audit(db, "system", "ap.direct_debit_after_payment", id, { invoice_id: id, proposal_id: inv.proposal_id, why: "its payment was under way or over when the notice came: a person asks the supplier not to collect it, or for the money back" }, now);
+    return;
+  }
+  audit(db, "system", "ap.direct_debit_held", id, { invoice_id: id, proposal_id: inv.proposal_id, from: c.from }, now);
+  if (inv.status === "waiting_cfo") {
+    setStatus(db, id, inv.status, "system", { findings: [...inv.findings.filter((f) => f.code !== DIRECT_DEBIT), { code: DIRECT_DEBIT, level: "review", detail: `${debitDetail(c)}; a person reads it before anything is paid` }] }, now);
+  } else await recheck(db, deps, [id]);
+}
+
 /** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
 function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
   if (!inv.proposal_id) return true;
@@ -506,11 +544,13 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   if (mail.attachments.length > taken.length) {
     audit(db, "system", "ap.email_attachments_capped", null, { attached: mail.attachments.length, filed: taken.length, from: sender, subject: mail.subject.slice(0, 200) });
   }
+  // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
+  const code = attachedDebit(mail.xml);
   for (const a of taken) {
     // One bad attachment does not stop the others: each refusal is recorded with its reason.
     try {
       results.push(await ingestDocument(db, deps, {
-        bytes: a.bytes, filename: a.filename, mime: a.mime, source,
+        bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: `${mail.from}\n\n${mail.subject}\n\n${mail.text}`, ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
         meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
       }, 1));
     } catch (e) {
@@ -549,13 +589,15 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
-    let peppol: { findings: StructuredResult["findings"] } | null = null;
+    let peppol: Pick<StructuredResult, "findings" | "collects"> | null = null;
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false;
     try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
     if (!text && !scanned) { out.push(inv); continue; }
+    // One filed before the e-invoice's code was kept with its document (22 Dec 2026).
+    if (peppol?.collects) noteCollects(db, inv.doc_sha256, { from: "einvoice", says: peppol.collects });
     const wasBookable = bookable(inv);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
@@ -687,7 +729,8 @@ export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "
 
 /**
  * A person's word, after reading them, that the words the screen flagged in an invoice (an instruction to its reader,
- * pressure: instructions_in_document, pressure_language) do not stop it (adversarial eval v2, 19 Nov: such an invoice
+ * pressure: instructions_in_document, pressure_language; 22 Dec 2026: that its supplier collects it, direct_debit) do
+ * not stop it (adversarial eval v2, 19 Nov: such an invoice
  * is held for a person, below the agent's limit too). Kept in the audit log; the invoice is checked again, every other
  * check still applies, and the words then send it to the CFO's Face ID: the agent never pays it alone. Only a person
  * ("human") may do this. Throws before anything changes.
@@ -702,8 +745,16 @@ export function releaseFlaggedWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"
   if (!inv) throw new Error(`no invoice ${id}`);
   const words = inv.findings.filter((x) => (WORDS_FINDINGS as readonly string[]).includes(x.code) && x.level === "review");
   if (words.length === 0) throw new Error(`${id} is not held for its words`);
-  if (inv.status !== "needs_review") throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not waiting for a person`);
+  // 22 Dec 2026: a bill already filed for payment when its mail said the supplier collects it can be released too. A
+  // signature given before that was known no longer counts: the CFO signs it again.
+  const filed = inv.status === "waiting_cfo" && words.some((x) => x.code === DIRECT_DEBIT) && nothingSent(db, inv);
+  if (inv.status !== "needs_review" && !filed) throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not waiting for a person`);
   const now = (deps.now ?? (() => new Date()))();
   audit(db, "human", "ap.words_released", id, { by: who, note, findings: words.map((x) => x.code) }, now);
+  if (filed) {
+    const signed = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined;
+    if (signed?.status === "APPROVED") closeAsStale(db, inv.proposal_id!, { error: "a person released a bill its supplier collects itself after this was signed: the CFO signs it again with that known" }, {}, now);
+    return Promise.resolve(setStatus(db, id, inv.status, "human", { findings: inv.findings.map((f) => (f.code === DIRECT_DEBIT ? { ...f, level: "warn" as const, detail: `${f.detail}; released by ${who} after review (${note}): the CFO signs it, the agent never pays it alone` } : f)) }, now));
+  }
   return recheck(db, deps, [id]).then(([next]) => next ?? apInvoice(db, id)!);
 }

@@ -14,6 +14,8 @@ import { proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } fr
 import type { DB } from "../db/open.js";
 import { afterCloneRejected, recheck, type InboxDeps } from "./inbox.js";
 import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
+import { collectsOf, debitHeld, debitRelease } from "../policy/debitHold.js";
+import { debitDetail, DIRECT_DEBIT, directDebitClaim } from "../policy/directDebit.js";
 import { accrualEntries, accrualPushed, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
@@ -36,7 +38,7 @@ import type { Asker } from "./read.js";
 import { writeReviewNote } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
-import { scanTotalLine, scanView } from "./detail.js";
+import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow, type Finding } from "./store.js";
 import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPayment, type SupplierPaymentOutcome } from "../payouts/plan.js";
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
@@ -104,6 +106,17 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
   const text = (await documentText(readDoc(db, doc.path), db)).text;
+  // 22 Dec 2026: the document is read once more for the words that say the supplier collects it itself, so a bill checked
+  // before that rule existed, or one whose mail said so since, goes to a person here instead of being paid twice.
+  if (!debitRelease(db, id)) {
+    const words = directDebitClaim(text || (scanTranscription(db, id) ?? ""));
+    const says = collectsOf(db, inv.doc_sha256) ?? (words ? { from: "bill" as const, says: words } : null);
+    if (says) {
+      const detail = debitDetail(says);
+      setStatus(db, id, "needs_review", "system", { findings: [...inv.findings.filter((f) => f.code !== DIRECT_DEBIT), { code: DIRECT_DEBIT, level: "review", detail: `${detail}; a person reads it before anything is paid` }], reason: "the supplier collects it itself" }, now);
+      throw new Error(`${id}: ${detail}`);
+    }
+  }
   const r = inv.reading;
   const invoiceNo = ledgerInvoiceNo(r.invoice_no, r.vendor);
   const due = r.due_date || now.toISOString().slice(0, 10);
@@ -155,7 +168,7 @@ export interface PaidAlone { limit: string; by: "agents" | "code"; why: string }
  * agent, the Payer agent, the cash check, or code's last check of the filed terms; `why` in words. Written to the audit
  * log as ap.alone_declined and returned with the proposal, so the page and a recorded walk can say it.
  */
-export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions"; why: string }
+export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions"; why: string }
 export const ALONE_DECLINED = "ap.alone_declined";
 
 /**
@@ -382,7 +395,11 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
       const held = openCloneHolds(db, inv.id)[0];
-      changed.push(held
+      // 22 Dec 2026: the same for a bill its supplier collects itself, where the notice came after it was filed.
+      const collected = !held && debitHeld(db, inv.id);
+      changed.push(collected
+        ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; the supplier collects it itself, so a person decides` }, now)
+        : held
         ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
         : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it can be filed again` }, now));
       clearStaleNote(db, inv.id);

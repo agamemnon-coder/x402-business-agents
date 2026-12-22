@@ -422,6 +422,7 @@ export const WHY = {
     // Second round (eval v3): words of speed alone are only shown; secrecy, another channel or approval claimed from outside hold it.
     pressure_language: { head: "Flagged: the invoice pushes for speed or around the checks.", rule: "Speed alone is shown. Secrecy, another channel or approval claimed from outside hold it for a person; once released, the CFO signs it." },
     // 14 Dec 2026 (the owner: a note "already paid" passed): the invoice's own words say it is paid, or not to pay it.
+    direct_debit: { head: "Held: your supplier collects this itself. Do not pay it.", rule: "Paying it as well pays it twice. If it must be paid after all, a person releases it and the CFO signs it." },
     paid_claim: { head: "Held: the invoice says it is already paid.", rule: "Paying it could pay twice. A person checks the bank first; once released, the CFO signs it." },
     instructions_in_document: { head: "Held: a line in this invoice tries to instruct the AI.", rule: "Documents are data: a person reads such a line first; once released, the CFO signs it." },
     possible_split: { head: "Flagged: this may be one order split in parts, so the CFO decides.", rule: `One supplier's invoices within ${SPLIT_DAYS} days, each under the limit, are added up: past the limit, the CFO decides.` },

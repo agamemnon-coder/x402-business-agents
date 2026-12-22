@@ -68,6 +68,7 @@ export const FINDING_WORDS: Record<string, string> = {
   hidden_text: "The PDF hides text from a person's eye",
   pressure_language: "The invoice pushes for urgent payment",
   paid_claim: "The invoice claims it's already approved or paid",
+  direct_debit: "Your supplier collects this itself. Do not pay it",
   missing_fields: "Purser couldn't read every field it needs",
   no_bank_details: "No bank account on the invoice",
   iban_invalid: "The bank account number doesn't pass its check",
@@ -105,13 +106,14 @@ export const NEXT_WORDS: Record<string, string> = {
   possible_fraud: "A person calls the supplier on a number already on file before anything is paid, or rejects it.",
   duplicate: "A person rejects it: it was paid already.",
   possible_duplicate: "A person compares it with the other invoice, then clears or rejects it.",
+  direct_debit: "Do not pay it: the supplier takes it from your account. If it must be paid after all, a person releases it with a reason and the CFO signs.",
   rejected_before: "A person checks why the earlier one was rejected, then decides.",
   instructions_in_document: "A person reads it. The text that tries to instruct Purser changes nothing.",
   hidden_text: "A person reads the whole PDF, then decides.",
 };
 export const nextOf = (code: string | null | undefined): string => (code && NEXT_WORDS[code]) || "A person looks at it first. Nothing is paid before that.";
 /** Which hold to name first when several apply: the most concrete reason a person acts on. */
-const HOLD_ORDER = ["bank_details_changed", "bank_change_language", "duplicate", "possible_duplicate", "rejected_before", "instructions_in_document", "hidden_text", "iban_invalid", "bank_details_invalid", "no_bank_details", "totals_mismatch", "sum_mismatch", "possible_fraud"];
+const HOLD_ORDER = ["bank_details_changed", "bank_change_language", "duplicate", "possible_duplicate", "direct_debit", "rejected_before", "instructions_in_document", "hidden_text", "iban_invalid", "bank_details_invalid", "no_bank_details", "totals_mismatch", "sum_mismatch", "possible_fraud"];
 const holdRank = (code: string) => { const i = HOLD_ORDER.indexOf(code); return i < 0 ? HOLD_ORDER.length : i; };
 
 export type Verdict = "would_pay" | "needs_you" | "held" | "signed" | "paid_sandbox";

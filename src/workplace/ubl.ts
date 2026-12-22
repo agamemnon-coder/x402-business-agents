@@ -8,6 +8,7 @@
 // entities, no entity expansion), the file is capped, the text must be UTF-8, and the root element must be a UBL
 // Invoice or CreditNote in its OASIS namespace.
 
+import { einvoiceDebit } from "../policy/directDebit.js";
 import { isPdf } from "../ap/pdfText.js";
 import { MAX_DOCUMENT_BYTES } from "../ap/inbox.js";
 import { clean, decodeBase64, WorkplaceError } from "./http.js";
@@ -25,6 +26,8 @@ export interface UblInvoice {
   currency: string;
   supplier: string;
   payable: string;
+  /** Set when a payment means code says the supplier collects it by direct debit: what says so. */
+  collects: string | null;
   /** The first embedded PDF, or null. */
   pdf: { filename: string; bytes: Uint8Array } | null;
 }
@@ -91,6 +94,6 @@ export function readUbl(bytes: Uint8Array): UblInvoice {
   return {
     kind, id: first(xml, "ID"), issueDate: first(xml, "IssueDate"), currency: first(xml, "DocumentCurrencyCode"),
     supplier: (() => { const party = /<(?:[\w.-]+:)?AccountingSupplierParty[\s>][\s\S]*?<\/(?:[\w.-]+:)?AccountingSupplierParty>/.exec(xml)?.[0] ?? ""; return first(party, "RegistrationName") || first(party, "Name"); })(),
-    payable: first(xml, "PayableAmount"), pdf,
+    payable: first(xml, "PayableAmount"), collects: einvoiceDebit(xml), pdf,
   };
 }

@@ -38,6 +38,8 @@ const Messages = z.object({
   value: z.array(z.object({
     id: z.string().max(512), subject: z.string().max(4096).nullable().optional(), receivedDateTime: z.string().max(40).optional(),
     internetMessageId: z.string().max(1024).nullable().optional(), hasAttachments: z.boolean().optional(),
+    // The first 255 characters of what the message says, as text: enough for a notice that the supplier collects the bill.
+    bodyPreview: z.string().max(4096).nullable().optional(),
     from: z.object({ emailAddress: z.object({ name: z.string().max(512).optional(), address: z.string().max(320).optional() }) }).nullable().optional(),
   })).max(1000),
   "@odata.nextLink": z.string().max(4096).optional(),
@@ -80,7 +82,7 @@ export async function pollOutlookFolder(cfg: OutlookConfig): Promise<PollResult>
     if (Number.isNaN(Date.parse(cfg.receivedAfter))) throw new WorkplaceError("config", "receivedAfter is not a date");
     filter += ` and receivedDateTime ge ${new Date(cfg.receivedAfter).toISOString()}`;
   }
-  const q = new URLSearchParams({ $filter: filter, $select: "id,subject,from,receivedDateTime,internetMessageId,hasAttachments", $top: String(Math.min(50, max)) });
+  const q = new URLSearchParams({ $filter: filter, $select: "id,subject,from,receivedDateTime,internetMessageId,hasAttachments,bodyPreview", $top: String(Math.min(50, max)) });
   let url: string | undefined = `${base}/me/mailFolders/${enc("the mail folder id", cfg.folderId)}/messages?${q}`;
   const messages: z.infer<typeof Messages>["value"] = [];
   for (let n = 0; url && n < 20 && messages.length < max; n++) {
@@ -103,7 +105,7 @@ export async function pollOutlookFolder(cfg: OutlookConfig): Promise<PollResult>
       if (a.size > cap) { skipped.push({ provider: "outlook", ref: m.id, filename, reason: `${a.size} bytes is above the cap of ${cap}; not fetched` }); continue; }
       try {
         const bytes = await callBytes(`${base}/me/messages/${mid}/attachments/${enc("an attachment id", a.id)}/$value`, cap, o);
-        files.push({ provider: "outlook", ref: m.id, filename, mime, bytes, meta });
+        files.push({ provider: "outlook", ref: m.id, filename, mime, bytes, meta, ...(m.bodyPreview ? { said: m.bodyPreview } : {}) });
       } catch (e) {
         skipped.push({ provider: "outlook", ref: m.id, filename, reason: (e as Error).message });
       }

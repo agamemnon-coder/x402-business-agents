@@ -811,8 +811,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
         await kit.tellOwners?.(c, "approval.refused_cooling_off", { person: c.caller!.user, proposal: c.params[0]!, cooling_until: out.cooling_until ?? null });
         return json(403, { error: out.message, code: "cooling_off", status: "refused", message: out.message, cooling_until: out.cooling_until ?? null });
       }
-      // Held as a possible copy of another supplier's invoice: a conflict to settle first, not a refused signature.
-      if (out.code === "copy_held") return json(409, { error: out.message, code: "copy_held", status: "refused", message: out.message });
+      // Held as a possible copy of another supplier's invoice, or a bill its supplier collects itself: a conflict to settle first, not a refused signature.
+      if (out.code === "copy_held" || out.code === "supplier_collects") return json(409, { error: out.message, code: out.code, status: "refused", message: out.message });
       if (kit.approved && c.caller!.tenantId.startsWith("t_try_")) await kit.approved(c, out).catch(() => undefined);
       // 30 Nov (layer 4): the confirmation of what was signed goes to the company's alert targets, not in the answer only.
       // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).

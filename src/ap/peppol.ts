@@ -21,6 +21,7 @@
 // validates incoming messages against the full set before it delivers them; these checks are Purser's own, for what
 // it pays. docs/integrations/peppol.md says what receiving takes.
 
+import { debitCode } from "../policy/directDebit.js";
 import type { Finding } from "./checkerCore.js";
 import { ibanValid, type ApReading } from "./reading.js";
 import { attr, child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "./xmlStrict.js";
@@ -109,6 +110,8 @@ export interface PeppolResult {
   text: string;
   /** What the inbox files with it: each broken rule, and Purser's own payment flags, held for a person. */
   findings: Finding[];
+  /** Set when a payment means code says the supplier collects it by direct debit: what says so (src/policy/directDebit.ts). */
+  collects?: string;
 }
 
 export class PeppolRefused extends Error {
@@ -350,12 +353,13 @@ export function receivePeppol(bytes: Uint8Array | string): PeppolResult {
   }
   const accounts = new Set(payments.filter((p) => p.account).map((p) => p.account.toUpperCase()));
   if (accounts.size > 1) findings.push({ code: "peppol_several_accounts", level: "review", detail: `the invoice names ${accounts.size} accounts to pay: a person chooses the one on file` });
-  const debit = payments.find((p) => p.code === "49" || p.code === "59");
-  if (debit) findings.push({ code: "peppol_direct_debit", level: "review", detail: `payment means ${debit.code}: the supplier collects it by direct debit, so a transfer as well would pay it twice; a person checks` });
   if (invoice.kind === "invoice" && (pay ?? 0n) < 0n) findings.push({ code: "credit_note", level: "review", detail: "a negative amount due: the supplier owes this, nothing is paid; a person sets it against the next invoice" });
 
   const reading = readingOf(invoice);
-  return { invoice, violations: v, reading, text: renderText(invoice), findings };
+  // The supplier collects it (UNTDID 4461 codes 49 and 59): kept with the document, and one of the inbox's own findings
+  // (direct_debit, src/policy/debitHold.ts), so a person can release it as they can the same words on a PDF.
+  const collects = payments.map((p) => debitCode(p.code)).find((x) => x !== null) ?? null;
+  return { invoice, violations: v, reading, text: renderText(invoice), findings, ...(collects ? { collects } : {}) };
 }
 
 /** The fields Purser's checks take, from their UBL places. */

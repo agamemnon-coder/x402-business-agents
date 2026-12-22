@@ -12,6 +12,7 @@
 // Built and tested against a mock (test/workplace-google.test.ts); needs the owner's OAuth app to run live.
 
 import { z } from "zod";
+import { mailText } from "../ap/eml.js";
 import { callJson, clean, decodeBase64, safeId, setting, type Fetch, type TokenSource } from "./http.js";
 import { invoiceLike, MAX_FETCH_BYTES, type FetchedFile, type PollResult, type SkippedFile } from "./inbox.js";
 
@@ -95,6 +96,7 @@ export async function pollGmail(cfg: GmailConfig): Promise<PollResult> {
   for (const id of ids) {
     const msg = await callJson(`${base}/messages/${id}?format=full`, Message, o);
     const meta = { from: clean(header(msg.payload, "From")), subject: clean(header(msg.payload, "Subject")), date: clean(header(msg.payload, "Date"), 80), message_id: clean(header(msg.payload, "Message-ID")), gmail_id: id };
+    const said = mailText(partsOf(msg.payload).filter((p) => !p.filename && /^text\/(plain|html)$/i.test(p.mimeType ?? "") && p.body?.data).map((p) => ({ mime: p.mimeType!, text: Buffer.from(p.body!.data!, "base64url").toString("utf8") })));
     for (const p of partsOf(msg.payload)) {
       const filename = clean(p.filename, 200);
       if (!filename) continue;
@@ -110,7 +112,7 @@ export async function pollGmail(cfg: GmailConfig): Promise<PollResult> {
         data = p.body.data;
       } else continue;
       try {
-        files.push({ provider: "gmail", ref: id, filename, mime, bytes: decodeBase64(data, cap, true), meta });
+        files.push({ provider: "gmail", ref: id, filename, mime, bytes: decodeBase64(data, cap, true), meta, ...(said ? { said } : {}) });
       } catch (e) {
         skipped.push({ provider: "gmail", ref: id, filename, reason: (e as Error).message });
       }

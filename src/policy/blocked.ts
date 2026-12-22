@@ -33,6 +33,7 @@ export function blockedCheck(reason: string): string {
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/held as a possible invoice clone/, "clone_hold"],
+    [/Your supplier collects this itself/, "direct_debit"],
     [/already paid|already has a payout/, "already_paid"],
     [/quote/, "quote"],
   ];

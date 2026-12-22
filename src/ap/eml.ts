@@ -3,7 +3,7 @@
 // is trusted: its attachments are filed and read like any other document.
 
 export interface EmlAttachment { filename: string; mime: string; bytes: Buffer }
-export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; attachments: EmlAttachment[] }
+export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached (an e-invoice beside its PDF): looked at for one payment code (src/policy/directDebit.ts attachedDebit), not filed from here. */ xml: { bytes: Buffer }[] }
 
 interface Part { headers: Map<string, string>; body: Buffer }
 
@@ -36,7 +36,34 @@ function decode(body: Buffer, encoding: string): Buffer {
   return body;
 }
 
-function walk(part: Part, out: EmlAttachment[], depth = 0): void {
+/** The most of a mail's own words that is read. */
+const MAX_MAIL_TEXT = 100_000;
+
+/** HTML as the words a person sees, a line per block: tags, styles and scripts out, the common entities read. */
+function htmlText(html: string): string {
+  return html.slice(0, 4 * MAX_MAIL_TEXT).replace(/<(style|script|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/td)\b[^>]*>/gi, "\n").replace(/<[^>]{0,2000}>/g, " ")
+    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(nbsp|amp|lt|gt|quot|apos|euro|shy|[a-z]{1,2}(?:uml|acute|grave|circ|cedil|tilde)|szlig));/gi, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+      if (name) return NAMED[name.toLowerCase()] ?? accented(name) ?? whole;
+      const cp = dec ? Number(dec) : parseInt(hex!, 16);
+      return cp > 31 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : " ";
+    }).replace(/[ \t]+/g, " ");
+}
+const NAMED: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", euro: "\u20ac", shy: "", szlig: "\u00df" };
+const MARKS: Record<string, string> = { uml: "\u0308", acute: "\u0301", grave: "\u0300", circ: "\u0302", cedil: "\u0327", tilde: "\u0303" };
+const accented = (name: string): string | null => { const m = /^([a-z])(uml|acute|grave|circ|cedil|tilde)$/i.exec(name); return m ? `${m[1]}${MARKS[m[2]!.toLowerCase()]}`.normalize("NFC") : null; };
+
+/** A message's text and HTML parts as the words a person reads (a mailbox's own reader hands them over decoded). */
+export const mailText = (parts: readonly { mime: string; text: string }[]): string => parts.map((p) => (/^text\/html/i.test(p.mime) ? htmlText(p.text) : p.text).slice(0, MAX_MAIL_TEXT)).join("\n\n").slice(0, 2 * MAX_MAIL_TEXT);
+
+/** A text part's words in the character set it names; UTF-8 when it names none the runtime knows. */
+function words(part: Part, type: string): string {
+  const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
+  let text: string;
+  try { text = new TextDecoder(param(type, "charset") || "utf-8").decode(bytes); } catch { text = new TextDecoder("utf-8").decode(bytes); }
+  return mailText([{ mime: type, text }]);
+}
+
+function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], depth = 0): void {
   if (depth > 8) return;
   const type = part.headers.get("content-type") ?? "text/plain";
   const mime = type.split(";")[0]!.trim().toLowerCase();
@@ -47,13 +74,22 @@ function walk(part: Part, out: EmlAttachment[], depth = 0): void {
     const pieces = text.split(new RegExp(`\\r?\\n?--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*\\r?\\n?`));
     for (const piece of pieces.slice(1)) {
       if (!piece.trim()) continue;
-      walk(splitPart(Buffer.from(piece, "latin1")), out, depth + 1);
+      walk(splitPart(Buffer.from(piece, "latin1")), out, said, xml, depth + 1);
     }
     return;
   }
   const filename = param(part.headers.get("content-disposition"), "filename") || param(type, "name");
   if (mime === "application/pdf" || /\.pdf$/i.test(filename) || (mime === "application/octet-stream" && /\.pdf$/i.test(filename))) {
     out.push({ filename: filename || "attachment.pdf", mime: "application/pdf", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
+    return;
+  }
+  if (/^(?:application|text)\/(?:[\w.-]+\+)?xml$/.test(mime) || /\.xml$/i.test(filename)) {
+    if (xml.length < 10) xml.push({ bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
+    return;
+  }
+  // The mail's own words. A text file attached to it is no part of what it says.
+  if ((mime === "text/plain" || mime === "text/html") && !filename && !(part.headers.get("content-disposition") ?? "").trim().toLowerCase().startsWith("attachment")) {
+    if (said.reduce((n, x) => n + x.length, 0) < MAX_MAIL_TEXT) said.push(words(part, type).slice(0, MAX_MAIL_TEXT));
     return;
   }
   // A photo of an invoice attached as a file. Not an inline picture (a logo in the signature: shown in the body, or it
@@ -73,7 +109,9 @@ export const EML_MIN_IMAGE_BYTES = 8 * 1024;
 export function parseEml(raw: Buffer): ParsedEml {
   const top = splitPart(raw);
   const attachments: EmlAttachment[] = [];
-  walk(top, attachments);
+  const said: string[] = [];
+  const xml: ParsedEml["xml"] = [];
+  walk(top, attachments, said, xml);
   const h = (k: string) => top.headers.get(k) ?? "";
-  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), attachments };
+  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml };
 }

@@ -57,7 +57,7 @@ describe("Outlook mail folder (Mail.Read)", () => {
     const list = api.calls[0]!;
     expect(list.url.pathname).toBe(`/v1.0/me/mailFolders/${encodeURIComponent(FOLDER)}/messages`);
     expect(list.url.searchParams.get("$filter")).toBe("hasAttachments eq true and receivedDateTime ge 2026-11-01T00:00:00.000Z");
-    expect(list.url.searchParams.get("$select")).toBe("id,subject,from,receivedDateTime,internetMessageId,hasAttachments");
+    expect(list.url.searchParams.get("$select")).toBe("id,subject,from,receivedDateTime,internetMessageId,hasAttachments,bodyPreview");
     expect(list.headers.authorization).toBe("Bearer eyJ0eXAiOi.test.graph-token");
     expect(api.to("GET", /\/attachments$/)[0]!.url.searchParams.get("$select")).toBe("id,name,contentType,size,isInline");
     expect(api.to("GET", /\/\$value$/).map((c) => c.url.pathname)).toEqual([`/v1.0/me/messages/${encodeURIComponent(MSG)}/attachments/${encodeURIComponent("AAMkAtt1=")}/$value`]);

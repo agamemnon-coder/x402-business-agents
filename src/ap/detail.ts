@@ -19,7 +19,7 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
   { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "receipt", "credit_note", "reminder", "no_text", "read_from_scan"] },
   { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total"] },
-  { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim"] },
+  { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "direct_debit"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },
   { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency"] },
   { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text"] },
@@ -73,6 +73,10 @@ export function scanView(db: DB, id: string): ScanView | null {
     { agreed: number; differ_json: string; boxes_json: string; readings: number; model: string } | undefined;
   return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: JSON.parse(r.boxes_json) as Box[] } : null;
 }
+
+/** The words of a scan's pages as they were read, or null (none kept, or no scan). */
+export const scanTranscription = (db: DB, id: string): string | null =>
+  (db.prepare("SELECT transcription FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { transcription: string | null } | undefined)?.transcription ?? null;
 
 /** The line the CFO sees beside the amount for a scan: there is no text line on it, so it says what was read and how. */
 export function scanTotalLine(inv: { currency: string; total: string }, scan: ScanView): string {

@@ -146,7 +146,8 @@ describe("the Peppol BIS 3.0 reader", () => {
     const two = changed(pm, `${pm}\n  ${pm.replace("DE89370400440532013000", "DE02120300000000202051")}`);
     expect(receivePeppol(two).findings.map((f) => f.code)).toEqual(["peppol_several_accounts"]);
     const debit = changed('<cbc:PaymentMeansCode name="SEPA credit transfer">58</cbc:PaymentMeansCode>', "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>");
-    expect(receivePeppol(debit).findings.map((f) => f.code)).toEqual(["peppol_direct_debit"]);
+    // The inbox's own finding (direct_debit), so a person can release it: test/direct-debit-hold.test.ts.
+    expect(receivePeppol(debit)).toMatchObject({ findings: [], collects: expect.stringContaining("code 59") as unknown });
   });
 
   it("reads a credit note as one: kind credit_note, every rule checked holds", () => {
