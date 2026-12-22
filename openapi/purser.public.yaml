@@ -4711,7 +4711,7 @@ paths:
       operationId: setOwnAccount
       tags:
         - Engine (payments)
-      summary: "Set the company's own bank account that a bank file is paid from (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { name, iban, bic }. A published test IBAN only: a real account number is refused and not saved. Answers { account } with the last four digits; an audit row and a notice to every owner say who set it. A payment already proposed keeps the account it was signed with."
+      summary: "Set the company's own bank account that a bank file is paid from (a signed-in owner, with their passkey over exactly these three values: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action own_account, target own-account and text the name, the IBAN and the BIC on a line each; never a key, an agent or a model): { name, iban, bic }. A published test IBAN only: a real account number is refused and not saved. Answers { account } with the last four digits; an audit row and a notice to every owner say who set it. A payment already proposed keeps the account it was signed with."
       requestBody:
         required: true
         content:
@@ -4723,6 +4723,7 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 140
+                  pattern: "^[^\\p{Cc}]*$"
                 iban:
                   type: string
                   minLength: 15
@@ -4731,17 +4732,44 @@ paths:
                   type: string
                   minLength: 8
                   maxLength: 11
+                challenge_id:
+                  type: string
+                  pattern: "^h[A-Za-z0-9_-]{16,64}$"
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 512
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
               required:
                 - name
                 - iban
                 - bic
+                - challenge_id
+                - credential_id
+                - assertion
               additionalProperties: false
       security:
         - session:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4821,7 +4849,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold (a signed-in owner; never a key): { action (reject, release_copy or ask_bank), target (the invoice, AP-…, or the payee's id), other (release_copy: the other invoice), text (the reason, the note, or the IBAN) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account or clears a bank statement line (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account or clear_check), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: the statement lines it is about) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -4835,6 +4863,8 @@ paths:
                     - reject
                     - release_copy
                     - ask_bank
+                    - own_account
+                    - clear_check
                 target:
                   type: string
                   pattern: "^[A-Za-z0-9_.:-]{1,80}$"
@@ -5390,7 +5420,7 @@ paths:
       operationId: getBankFile
       tags:
         - Engine (payments)
-      summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at } }; 404 when none was filed. Reads only: the file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes. Purser sends it to no bank; test money only."
+      summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at } }; 404 when none was filed. A signed-in person who may approve, never a key: the file holds both full account numbers. The file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes and writes one audit row: who took it, for which payment. 409, with the reason, while the emergency stop is on, when the payee was blocked since, once the bank's statement shows the payment, and while Purser cannot note that the file was made. Purser sends it to no bank; test money only."
       parameters:
         - name: id
           in: path
@@ -5401,6 +5431,78 @@ paths:
         - bearer:
             - approve
       x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/proposals/{id}/own-bank-check":
+    post:
+      operationId: clearOwnBankCheck
+      tags:
+        - Engine (payments)
+      summary: "Record that the flagged bank statement lines of a payment from the company's own bank were checked with the bank (a signed-in owner, with their passkey over exactly those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 300
+                challenge_id:
+                  type: string
+                  pattern: "^h[A-Za-z0-9_-]{16,64}$"
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 512
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - reason
+                - challenge_id
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
       responses:
         "200":
           description: OK

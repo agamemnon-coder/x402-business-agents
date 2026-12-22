@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:387ca422-f0e7-5582-a094-408a4cfae6c4",
+  "serialNumber": "urn:uuid:c2506e38-7748-5440-8ad4-6ea0e541fe58",
   "version": 1,
   "metadata": {
     "component": {
@@ -546,6 +546,9 @@
             "location": "src/redesign/legal.ts"
           },
           {
+            "location": "src/redesign/pilotPass.ts"
+          },
+          {
             "location": "src/redesign/verifyTerms.ts"
           },
           {
@@ -634,6 +637,9 @@
           },
           {
             "location": "src/try/verify.ts"
+          },
+          {
+            "location": "src/ui/railScenes.ts"
           },
           {
             "location": "src/ui/sealMotion.ts"
@@ -760,6 +766,9 @@
           },
           {
             "location": "cloud/src/securityCheckpoints.ts"
+          },
+          {
+            "location": "cloud/src/securityLog.ts"
           },
           {
             "location": "cloud/src/tenantDek.ts"
