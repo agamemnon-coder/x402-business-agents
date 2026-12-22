@@ -29,10 +29,23 @@ describe("one invoice, four agents", () => {
     expect(invoiceRun().ok).toBe(true); const bad = raw(); bad.ok = false; expect(oneInvoice(bad)).toBeNull();
   });
 
-  it("lets the invoice pass the agents and stop at you: the books' part is another run", () => {
-    // The sheet on the line stands at the fifth stop without a scroll-tied motion, and moves only for a reader who wants motion.
-    expect(ONE_INVOICE_CSS).toMatch(/\.oi::after \{[^}]*\/ 6 \* 4 \+/); expect(ONE_INVOICE_CSS).toMatch(/@supports \(animation-timeline: view\(\)\) \{ @media \(prefers-reduced-motion: no-preference\)/);
-    expect(ONE_INVOICE_CSS).not.toContain("infinite"); expect([...oneInvoiceHtml().matchAll(/<h3>(?:<span[^>]*>)?([^<]+)/g)].map((m) => m[1])[4]).toBe("You");
+  it("is one sheet of paper with every fact from the record, that takes one mark from each step and ends unsigned", () => {
+    const html = oneInvoiceHtml(), sheet = html.slice(html.indexOf('class="oi-stage"'), html.indexOf('<ol class="oi">')), seen = sheet.replace(/aria-label="[^"]*"/, "");
+    for (const [n, fact] of [[1, f.supplier], [2, f.number], [3, f.amount], [4, f.coder.account], [5, f.payer.rail]] as const) expect({ n, there: seen.includes(esc(fact)) }).toEqual({ n, there: true });
+    // Nothing else is written on it: no figure or word that the record does not hold.
+    const words = text(seen).replace(/class="oi-stage">/, "").trim(), known = [f.supplier, f.number, `Due ${f.due.replace(/ \d{4}$/, "")}`, "Total", f.amount, f.coder.account, "VAT", f.payer.rail, f.amount];
+    expect(words.replace(/\s/g, "")).toBe(known.join("").replace(/\s/g, ""));
+    // One mark for each of the first five steps, in the steps' order; the books' part is another run and leaves none.
+    expect([...new Set([...sheet.matchAll(/oi-m(\d)/g)].map((m) => Number(m[1])))].sort()).toEqual([1, 2, 3, 4, 5]);
+    expect([...html.matchAll(/<h3>(?:<span[^>]*>)?([^<]+)/g)].map((m) => m[1])).toEqual(["Reader", "Checker", "Coder", "Payer", "You", "T:0"]);
+    // Unsigned: the empty rings, and the sheet's name says so.
+    expect(sheet).toMatch(/class="oi-ring"[^>]*>(?:<circle r="[\d.]+"\/>){10}/); expect(sheet).toMatch(/aria-label="[^"]*still empty\."/); expect(sheet).not.toMatch(/>[^<]*[Ss]igned/);
+  });
+
+  it("stands finished without motion; with it, a mark moves only as far as the page is scrolled", () => {
+    const css = ONE_INVOICE_CSS, at = css.indexOf("@supports (timeline-scope: --a) and (animation-timeline: view())"), tied = css.slice(at, css.indexOf("@keyframes", at));
+    expect(tied).toContain("prefers-reduced-motion: no-preference"); expect(css.replace(tied, "")).not.toMatch(/animation(?!: none)[\w-]*:/); expect(css).not.toContain("infinite");
+    for (let n = 1; n <= 5; n++) { expect(tied).toContain(`nth-child(${n}) { view-timeline-name: --oi-${n}; }`); expect(tied).toMatch(new RegExp(`\\.oi-m${n}[^}]*animation-timeline: --oi-${n};`)); }
   });
 
   it("says who does what, and what the agents left to a person", () => {
