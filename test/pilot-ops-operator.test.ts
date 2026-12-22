@@ -9,6 +9,7 @@ import { newStarterLink } from "../cloud/src/starterLink.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { ADMIN_TOKEN, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { claimsFor, fakeOidc, FakeIdp } from "./support/fakeIdp.js";
 
 const DAY = 86_400_000;
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
@@ -156,6 +157,58 @@ describe("a new start link for a company nobody started", () => {
   });
 });
 
+// The first link reached the wrong person, who accepted it with an account of their own and made no passkey: a session
+// and a linked account outlive the key, so the new link ends those too.
+describe("a new start link after someone used the older one with their own account", () => {
+  let idp: FakeIdp;
+  beforeAll(async () => { idp = new FakeIdp(); await idp.init(); c.env.oidc = fakeOidc(idp); });
+  type P = "google" | "github";
+  const start = async (p: P, body: object) => { const s = await c.req("POST", `/v1/auth/oidc/${p}/start`, { body }); expect(s.status, JSON.stringify(s.json)).toBe(200); return s.json as { url: string; browser_secret: string }; };
+  const finish = (p: P, s: { url: string; browser_secret: string }, sub: string) => c.req("POST", `/v1/auth/oidc/${p}/finish`, { body: { code: idp.issue(p, s.url, claimsFor(p, sub)), state: new URL(s.url).searchParams.get("state"), browser_secret: s.browser_secret } });
+  const accept = (e: Record<string, unknown>) => ({ invite: { enrolment_id: e.enrolment_id, token: e.token }, privacy_notice: PRIVACY_NOTICE.version });
+
+  it("ends their session, their account's sign-in and what they still had open; the owner's own passkey then works", async () => {
+    const t = await c.tenant("wrong-person", { bare: true });
+    const theirs = await finish("google", await start("google", accept((await enrolment(t, t.starter)).json)), "g-stranger");
+    expect(theirs.json, JSON.stringify(theirs.json)).toMatchObject({ user_id: t.owner, role: "owner", read_only: true });
+    const session = theirs.json.session as string;
+    expect((await c.req("GET", "/v1/invoices", { key: session })).status).toBe(200);
+    // And a second account of theirs, still at the provider when the new link is made.
+    const open = await start("github", accept(theirs.json.passkey as Record<string, unknown>));
+
+    const r = await link(t.id);
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(r.json).toMatchObject({ unlinked: ["google"] });
+    expect(await c.env.sql.all("SELECT provider FROM identity_links WHERE tenant_id = ?", [t.id])).toEqual([]);
+    expect(await c.env.sql.all("SELECT purpose FROM oidc_states WHERE tenant_id = ?", [t.id])).toEqual([]);
+    expect((await enrol("wrong-person", await enrolment(t, r.json.api_key as string))).status).toBe(201);
+
+    expect((await c.req("GET", "/v1/invoices", { key: session })).status).toBe(401);
+    expect((await c.req("GET", "/v1/me", { key: session })).status).toBe(401);
+    for (const body of [{}, { tenant: "wrong-person" }]) {
+      const back = await finish("google", await start("google", body), "g-stranger");
+      expect(back.status, JSON.stringify(back.json)).toBeGreaterThanOrEqual(400);
+      expect(back.json.session).toBeUndefined();
+    }
+    expect((await finish("github", open, "583231")).json.session).toBeUndefined();
+    expect((await enrol("wrong-person", { json: theirs.json.passkey as Record<string, unknown> })).status).toBeGreaterThanOrEqual(400);
+
+    // Said in the company's log and in the platform's: which kind of account, never whose.
+    const mine = (await events(t.id)).find((e) => e.kind === "starter_link.renewed")!;
+    expect(JSON.parse(mine.detail_json)).toMatchObject({ accounts_unlinked: "google" });
+    const log = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_log WHERE kind = 'admin.action' AND route LIKE '%/starter-link' ORDER BY seq DESC LIMIT 1");
+    expect(JSON.parse(log[0]!.detail_json)).toMatchObject({ company: t.id, accounts_unlinked: "google" });
+    expect(JSON.stringify(r.json) + mine.detail_json + log[0]!.detail_json).not.toMatch(/g-stranger|owner@example/);
+  });
+
+  it("says so when nobody had linked one, and leaves another company's account alone", async () => {
+    const t = await c.tenant("nobody-yet", { bare: true }), other = await c.tenant("linked-elsewhere", { bare: true });
+    expect((await finish("google", await start("google", accept((await enrolment(other, other.starter)).json)), "g-elsewhere")).status).toBe(200);
+    expect((await link(t.id)).json).toMatchObject({ unlinked: [] });
+    expect((await finish("google", await start("google", {}), "g-elsewhere")).json).toMatchObject({ user_id: other.owner });
+  });
+});
+
 describe("a pilot's limits: what goes up needs a reason, and both logs keep it", () => {
   let t: TestTenant;
   const set = (body: Record<string, unknown>, key = ADMIN_TOKEN) => c.req("POST", `/v1/admin/tenants/${t.id}/pilot`, { key, body });
@@ -190,6 +243,24 @@ describe("a pilot's limits: what goes up needs a reason, and both logs keep it",
     expect((await set({ day_eur: 10_000, invoice_quota: 50 })).status).toBe(200);
     for (const key of [t.key, t.session]) expect((await set({ day_eur: 90_000, reason: "we would like more" }, key)).status).toBeGreaterThanOrEqual(401);
     expect((await row(t.id)).limits).toMatchObject({ day_eur: 10_000, invoice_quota: 50 });
+  });
+
+  it("more days or invoices, and leaving the pilot, need a reason too: both let more through", async () => {
+    const more = (body: Record<string, unknown>) => c.req("POST", `/v1/admin/tenants/${t.id}/pilot/window`, { key: ADMIN_TOKEN, body });
+    const kept = () => c.env.sql.all("SELECT ends_at, invoice_limit FROM pilot_window WHERE tenant_id = ?", [t.id]);
+    const was = await kept();
+    for (const reason of [undefined, "  ", "x"]) expect((await more({ days: 30, invoices: 100, ...(reason === undefined ? {} : { reason }) })).status, String(reason)).toBe(400);
+    expect((await more({ days: 30, invoices: 100 })).json).toMatchObject({ code: "reason_required" });
+    expect(await kept()).toEqual(was);
+    expect((await set({ pilot: false })).json).toMatchObject({ code: "reason_required", error: expect.stringMatching(/out of the pilot/) });
+    expect(await c.env.sql.first("SELECT pilot FROM company_modes WHERE tenant_id = ? AND id = 'main'", [t.id])).toEqual({ pilot: 1 });
+
+    const last = async () => ({ mine: JSON.parse((await events(t.id)).filter((e) => e.kind === "pilot.settings_changed").at(-1)!.detail_json) as object,
+      ours: JSON.parse((await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_log WHERE kind = 'admin.action' ORDER BY seq DESC LIMIT 1"))[0]!.detail_json) as object });
+    expect((await more({ days: 30, invoices: 100, reason: "They asked for one more month" })).json).toMatchObject({ window: { invoice_limit: 200 } });
+    expect(await last()).toMatchObject({ mine: { reason: "They asked for one more month", days_added: "30" }, ours: { company: t.id, days_added: 30, change_reason: "They asked for one more month" } });
+    expect((await set({ pilot: false, reason: "The pilot is done" })).json).toMatchObject({ mode: { pilot: false } });
+    expect(await last()).toMatchObject({ mine: { reason: "The pilot is done", pilot: "no" }, ours: { company: t.id, pilot: "no", change_reason: "The pilot is done" } });
   });
 
   it("raisedLimits: a cap above the default counts when none was set, and no quota is the highest", () => {

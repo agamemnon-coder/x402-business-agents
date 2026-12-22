@@ -1142,14 +1142,14 @@ export const ROUTES: Route[] = [
     return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, ...(mail ? { mail } : {}), owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
   // 22 Dec 2026 (./starterLink.ts): the first start link lasts seven days; a company nobody started gets a new one here.
-  { method: "POST", path: "/v1/admin/tenants/{id}/starter-link", summary: "For the platform operator: a new start link for a company whose first owner has no passkey yet (a start link lasts 7 days). Answers { tenant, owner, api_key, expires_at, ended } once, as making the company does; the older starter key and any invite it started stop in the same write. 409 already_started once anyone at the company has, or had, a passkey: then it is an owner recovery, with two platform admins. The company's log and its owner's e-mail are told, never with the link.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/starter-link", summary: "For the platform operator: a new start link for a company whose first owner has no passkey yet (a start link lasts 7 days). Answers { tenant, owner, api_key, expires_at, ended, unlinked } once, as making the company does; the older starter key, any invite it started, every session of that owner and every account linked with it (unlinked: google, github, ...) stop in the same write. 409 already_started once anyone at the company has, or had, a passkey: then it is an owner recovery, with two platform admins. The company's log and its owner's e-mail are told, never with the link.", need: "platform", run: async (c) => {
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const r = await newStarterLink(c.env.sql, tenantId, c.now);
     const by = `platform:${c.audit.admin ?? "legacy"}`;
-    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, starter_key_id: r.key_id, ended: r.ended };
-    await tellEveryOwner(c.env, tenantId, { kind: "starter_link.renewed", actor: by, hook: "security.starter_link_renewed", detail: { owner: r.owner_id, starter_key: r.key_id, expires_at: r.expires_at, older_links_ended: String(r.ended) } }, c.now);
-    return json(201, { tenant: { id: tenantId, slug: r.slug }, owner: { id: r.owner_id }, api_key: r.key, expires_at: r.expires_at, ended: r.ended, note: "shown once; it makes the first owner's passkey only, and stops working once that passkey exists; every older start link of this company has stopped" });
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, starter_key_id: r.key_id, ended: r.ended, ...(r.unlinked.length ? { accounts_unlinked: r.unlinked.join(" ") } : {}) };
+    await tellEveryOwner(c.env, tenantId, { kind: "starter_link.renewed", actor: by, hook: "security.starter_link_renewed", detail: { owner: r.owner_id, starter_key: r.key_id, expires_at: r.expires_at, older_links_ended: String(r.ended), ...(r.unlinked.length ? { accounts_unlinked: r.unlinked.join(" ") } : {}) } }, c.now);
+    return json(201, { tenant: { id: tenantId, slug: r.slug }, owner: { id: r.owner_id }, api_key: r.key, expires_at: r.expires_at, ended: r.ended, unlinked: r.unlinked, note: "shown once; it makes the first owner's passkey only, and stops working once that passkey exists; every older start link of this company has stopped" });
   } },
   { method: "POST", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: put a company's records on legal hold (P15-017): { reason } (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ reason: z.string().trim().min(3).max(500) }).strict(), 2_000);
@@ -1172,7 +1172,7 @@ export const ROUTES: Route[] = [
     const items = await c.env.sql.all<{ tenant_id: string; reason: string; set_by: string; set_at: string }>("SELECT tenant_id, reason, set_by, set_at FROM legal_holds ORDER BY set_at LIMIT 200");
     return json(200, { items: items.map((h) => ({ tenant: h.tenant_id, reason: h.reason, set_by: h.set_by, set_at: h.set_at })) });
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/pilot", summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros), reason? }. A limit that goes up needs a reason (400 reason_required), kept in the company's log and the platform's; lowering one does not. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/pilot", summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros), reason? }. A limit that goes up and pilot: false (a pilot's last day then stops nothing) need a reason (400 reason_required), kept in the company's log and the platform's; lowering one does not. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }.", need: "platform", run: async (c) => {
     const eur = z.number().int().min(0).max(10_000_000).optional();
     const b = await body(c, z.object({ sandbox: z.literal(true).optional(), pilot: z.boolean().optional(), invoice_quota: z.number().int().min(0).max(100_000).nullable().optional(),
       invoice_max_eur: eur, day_eur: eur, month_eur: eur, budget_eur: eur, reason: z.string().trim().min(3).max(300).optional() }).strict(), 2_000);
@@ -1188,10 +1188,13 @@ export const ROUTES: Route[] = [
       .flatMap(([k, v]) => { const x = cents(v); return "v" in x ? [[k, x.v]] : []; }));
     // 22 Dec 2026: what lets more money move, or more invoices in, says why; the reason goes in both logs. Lowering never waits for one.
     const raised = raisedLimits(was, { ...caps, ...(b.invoice_quota !== undefined ? { invoice_quota: b.invoice_quota } : {}) });
+    // So does taking a company out of the pilot: its last day no longer stops anything.
+    const leaves = b.pilot === false && was.pilot;
+    if (leaves && !b.reason) throw new PilotRefused(400, "reason_required", "taking a company out of the pilot needs a reason (3 letters or more); nothing was changed");
     if (raised.length && !b.reason) throw new PilotRefused(400, "reason_required", `raising a pilot's limits needs a reason (3 letters or more): ${raised.join(", ")} would go up; nothing was changed`);
     const mode = await setCompanyMode(c.env.sql, tenantId, { sandbox: true, pilot: b.pilot ?? was?.pilot ?? false, ...(b.invoice_quota !== undefined ? { invoice_quota: b.invoice_quota } : {}), caps },
       `platform:${c.audit.admin ?? "legacy"}`, c.now);
-    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, ...(raised.length ? { raised: raised.join(" ") } : {}), ...(b.reason ? { change_reason: b.reason } : {}) };
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, ...(raised.length ? { raised: raised.join(" ") } : {}), ...(leaves ? { pilot: "no" } : {}), ...(b.reason ? { change_reason: b.reason } : {}) };
     await tellEveryOwner(c.env, tenantId, { kind: "pilot.settings_changed", actor: `platform:${c.audit.admin ?? "legacy"}`, hook: "pilot.settings_changed",
       detail: { sandbox: "yes", ...(b.reason ? { reason: b.reason } : {}), pilot: mode.pilot ? "yes" : "no", invoice_quota: mode.invoice_quota === null ? "none" : String(mode.invoice_quota), ...Object.fromEntries(Object.entries(mode.caps ?? {}).map(([k, v]) => [k, String(v)])) } }, c.now);
     return json(200, { mode });
@@ -1232,16 +1235,18 @@ export const ROUTES: Route[] = [
     logEvent(mail.routed ? "info" : "warn", mail.routed ? "mail_route_made" : "mail_route_not_made", { tenant: tenantId, ...(mail.routed ? { created: mail.created } : { why: mail.why }) }, c.now);
     return json(200, { mail });
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/pilot/window", summary: "For the platform owner, after a pilot company asked to go on: extends its window (a pilot runs 30 days and 100 of its own invoices, then stays readable with nothing new taken in, released or paid): { days (0 to 365: added from now, or from its end if that is later), invoices (0 to 10,000: added to its limit) }. Answers { window }; every owner of the company is told. 404 for a company that is not a pilot.", need: "platform", run: async (c) => {
-    const b = await body(c, z.object({ days: z.number().int().min(0).max(365), invoices: z.number().int().min(0).max(10_000) }).strict(), 500);
+  { method: "POST", path: "/v1/admin/tenants/{id}/pilot/window", summary: "For the platform owner, after a pilot company asked to go on: extends its window (a pilot runs 30 days and 100 of its own invoices, then stays readable with nothing new taken in, released or paid): { days (0 to 365: added from now, or from its end if that is later), invoices (0 to 10,000: added to its limit), reason (3 letters or more, kept in the company's log and the platform's; 400 reason_required without one) }. Answers { window }; every owner of the company is told. 404 for a company that is not a pilot.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ days: z.number().int().min(0).max(365), invoices: z.number().int().min(0).max(10_000), reason: z.string().trim().min(3).max(300).optional() }).strict(), 2_000);
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
     if (!tenant || tenant.closed_at || !(await companyMode(c.env.sql, tenantId))?.pilot) return notFound("company");
+    if (!b.reason) throw new PilotRefused(400, "reason_required", "more days or invoices for a pilot need a reason (3 letters or more); nothing was changed");
     const by = `platform:${c.audit.admin ?? "legacy"}`;
     const window = await extendPilotWindow(c.env.sql, tenantId, b, by, c.now);
+    c.audit.detail = { ...(c.audit.detail ?? {}), company: tenantId, days_added: b.days, invoices_added: b.invoices, change_reason: b.reason };
     await tellEveryOwner(c.env, tenantId, { kind: "pilot.settings_changed", actor: by, hook: "pilot.settings_changed",
-      detail: { pilot_ends: window.ends_at.slice(0, 10), invoice_limit: String(window.invoice_limit), days_added: String(b.days), invoices_added: String(b.invoices) } }, c.now);
+      detail: { pilot_ends: window.ends_at.slice(0, 10), invoice_limit: String(window.invoice_limit), days_added: String(b.days), invoices_added: String(b.invoices), reason: b.reason } }, c.now);
     return json(200, { window });
   } },
 
