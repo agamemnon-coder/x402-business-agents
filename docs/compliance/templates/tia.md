@@ -6,7 +6,7 @@
 
 **One form per recipient outside the EEA without an adequacy decision, following the six steps of the EDPB's Recommendations 01/2020, for Purser's transfers to the United States and any added later.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Arts. 44 and 46](https://img.shields.io/badge/GDPR-Arts._44%2C_46-007f78?style=flat-square&labelColor=0b1c2c)](../transfers.md)&nbsp;[![Filled in: for none](https://img.shields.io/badge/filled_in-for_none-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Arts. 44 and 46](https://img.shields.io/badge/GDPR-Arts._44%2C_46-007f78?style=flat-square&labelColor=0b1c2c)](../transfers.md)&nbsp;[![Filled in: one draft](https://img.shields.io/badge/filled_in-one_draft-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [When](#when-one-is-needed) · [The form](#the-form) · [Step 1](#step-1-know-the-transfer) · [Step 3](#step-3-assess-the-law-and-practice-of-the-third-country) · [Step 4](#step-4-supplementary-measures) · [Record](#record)
 
@@ -16,14 +16,14 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Filled in for |
 |---|---|---|---|---|---|
-| The maintainer; in a deployment, the controller's data protection lead | 1.0 | 30 November 2026 | 30 May 2027, and when a recipient's entity, country or mechanism changes in the [register](../third-parties.json) | No | Nobody yet |
+| The maintainer; in a deployment, the controller's data protection lead | 1.0 | 30 November 2026 | 30 May 2027, and when a recipient's entity, country or mechanism changes in the [register](../third-parties.json) | No | [Anthropic](tia-anthropic.md), a draft (22 December 2026) |
 
 > [!IMPORTANT]
-> **Template, not legal advice; not reviewed by counsel.** Test money only. No transfer impact assessment has been
-> made for any recipient, and no transfer mechanism is in place ([transfers.md](../transfers.md)). This form is what
-> the owner, with an adviser, fills in for each recipient the [third-party register](../third-parties.md#transfers-gdpr-chapter-v)
-> marks **"transfer: needs a mechanism"**: today Anthropic, Resend and Twilio. Fill in the facts from the provider's
-> own documents; do not copy them from this repository, which records none of them yet.
+> **Template, not legal advice; not reviewed by counsel.** Test money only. One transfer impact
+> assessment exists, [for Anthropic](tia-anthropic.md), and it is a draft that no lawyer has read
+> ([transfers.md](../transfers.md)). This form is what the owner, with an adviser, fills in for each recipient the
+> [third-party register](../third-parties.md#transfers-gdpr-chapter-v) marks as a **transfer**: today Anthropic. Fill in
+> the facts from the provider's own documents, on the day.
 
 ## When one is needed
 
@@ -107,7 +107,7 @@ and `mechanism` ("adequacy: DPF, checked YYYY-MM-DD").
 
 | Recipient | Assessment | Conclusion | Date |
 |---|---|---|---|
-| None yet | | | |
+| Anthropic | [tia-anthropic.md](tia-anthropic.md), draft | None yet: a lawyer has to read it | 22 December 2026 |
 
 ## See also
 

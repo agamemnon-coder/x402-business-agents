@@ -211,12 +211,12 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     // 21 Dec 2026 (pilot KYB-lite, docs/pilot/kyb.md): the platform owner's business identity check of a company before
     // it becomes a pilot, with the sanctions screening of the company and its signatory (cloud/src/pilotKyb.ts).
-    id: "R17", controller: "purser", name: "Pilot customer checks", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot",
-    basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for (the identity check); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
+    id: "R17", controller: "purser", name: "Pilot customer checks and agreements", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot; and record which agreement it signed, before its own invoices are taken in",
+    basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for, and that agreement (the identity check, the record of who signed); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
     subjects: "The person who signs for a company that asks for a pilot, and anyone the sanctions list names in a hit",
-    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher",
-    rows: ["pilot_kyb"], recipients: ["cloudflare"],
-    retention: "Until 31 December of the seventh year after the check, with the pilot agreement, then deleted by the daily job ([retention](../privacy/retention.md))",
+    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher; of the signed agreement, its version, the day and the name and role of who signed (never the signed file)",
+    rows: ["pilot_kyb", "pilot_agreement"], recipients: ["cloudflare"],
+    retention: "Until 31 December of the seventh year after the check, or after the agreement was recorded (and as long as the company is open), then deleted by the daily job ([retention](../privacy/retention.md))",
   },
   {
     // 21 Dec 2026 (the owner: agents for lead generation): the Growth desk behind /inbox (worker/src/growthDesk.ts), under
@@ -239,8 +239,8 @@ export const CONTROLLER_ACTIVITIES = ACTIVITIES.filter((a) => a.controller === "
  * Where each recipient is, from the register (30 Nov, compliance review item 5): a third country is a recipient outside
  * the EEA in a country without an adequacy decision (./thirdParties.ts chapterV), no longer "anything in the United States".
  */
-export function transfers(r: Register = loadRegister()): { id: string; name: string; location: string; chapter_v: ChapterV; third_country: boolean }[] {
-  return r.providers.map((p) => { const c = chapterV(p); return { id: p.id, name: p.name, location: p.location, chapter_v: c, third_country: c === "third-country" }; });
+export function transfers(r: Register = loadRegister()): { id: string; name: string; location: string; chapter_v: ChapterV; third_country: boolean; mechanism: string }[] {
+  return r.providers.map((p) => { const c = chapterV(p); return { id: p.id, name: p.name, location: p.location, chapter_v: c, third_country: c === "third-country", mechanism: p.transfer?.mechanism ?? "none recorded" }; });
 }
 
 /** An activity's transfers in words, from its recipients' Chapter V class and the register's mechanism. */
@@ -248,8 +248,11 @@ export function activityTransfers(a: Activity, r: Register = loadRegister()): st
   const out = a.recipients.map((id) => r.providers.find((p) => p.id === id)).filter((p): p is Provider => !!p);
   const third = out.filter((p) => chapterV(p) === "third-country");
   const unknown = out.filter((p) => chapterV(p) === "not-recorded");
+  // Outside the EEA under an adequacy decision (for the United States: listed under the Data Privacy Framework on that day).
+  const adequate = out.filter((p) => chapterV(p) === "adequate");
   const parts: string[] = [];
   if (third.length) parts.push(`${third.map((p) => `${p.name.split(" (")[0]} (${p.transfer?.data_country ?? "?"})`).join(", ")}: outside the EEA without adequacy; safeguard: ${third.every((p) => p.transfer?.mechanism === "none recorded") ? "none recorded yet (gap, Art. 46)" : third.map((p) => p.transfer?.mechanism).join(", ")}`);
+  if (adequate.length) parts.push(`${adequate.map((p) => `${p.name.split(" (")[0]} (${p.transfer!.data_country})`).join(", ")}: outside the EEA with an adequacy decision; recorded: ${[...new Set(adequate.map((p) => p.transfer!.mechanism))].join(", ")}`);
   if (unknown.length) parts.push(`${unknown.map((p) => p.name.split(" (")[0]).join(", ")}: country not recorded yet`);
   return parts.length ? parts.join("; ") : "none: kept in the EEA";
 }
@@ -273,7 +276,7 @@ export function ropaMarkdown(r: Register = loadRegister()): string {
   const used = new Set(ACTIVITIES.flatMap((a) => a.recipients));
   const OUT: Record<ChapterV, string> = { "third-country": "**yes**", "not-recorded": "not known: a country is not recorded", "public-chain": "public chain: everywhere its nodes run", adequate: "no: adequate", eea: "no: in the EEA" };
   for (const t of transfers(r).filter((x) => used.has(x.id))) {
-    L.push(`| ${t.name} | ${cell(t.location)} | ${OUT[t.chapter_v]} | ${t.third_country ? "**none** (gap: GDPR Art. 44)" : "none recorded"} |`);
+    L.push(`| ${t.name} | ${cell(t.location)} | ${OUT[t.chapter_v]} | ${t.mechanism !== "none recorded" ? cell(t.mechanism) : t.third_country ? "**none** (gap: GDPR Art. 44)" : "none recorded"} |`);
   }
   L.push("", "<!-- ropa:end -->");
   return L.join("\n");

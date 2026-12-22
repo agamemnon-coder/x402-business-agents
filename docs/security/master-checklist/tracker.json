@@ -4093,7 +4093,7 @@
    "title": "Model provider and fine-tuning supply-chain review",
    "status": "partial",
    "evidence": "docs/compliance/third-parties.md; docs/compliance/exit-plans.md; src/claude/deprecations.ts",
-   "gap": "Anthropic is in the register but terms, retention and transfer mechanism are 'not recorded'; no fine-tuning is used.",
+   "gap": "Anthropic's terms and transfer mechanism are in the register (22 Dec 2026), its retention for Purser's account is not confirmed; no fine-tuning is used.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7953,7 +7953,7 @@
    "title": "GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md; docs/compliance/dpia-purser-cloud.md; docs/compliance/templates/dpa.md; docs/compliance/transfers.md",
-   "gap": "Records, DPIA draft, notice and DPA template exist; no DPA signed, no transfer mechanism, no lawyer review, and the controller is a private person with no entity.",
+   "gap": "Records, DPIA draft, notice and DPA template exist; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review, and the controller is a private person with no entity.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8333,7 +8333,7 @@
    "title": "Vendor due diligence, subprocessors, service agreements, DPAs and exit plans",
    "status": "partial",
    "evidence": "docs/compliance/third-parties.md; docs/compliance/third-parties.json; docs/compliance/exit-plans.md; docs/compliance/transfers.md",
-   "gap": "Register tested against code hosts and exit plans exist; every provider account is a test account, no DPAs signed, no transfer mechanisms.",
+   "gap": "Register tested against code hosts and exit plans exist; every provider account is a test account, no DPAs signed, transfer mechanisms recorded for four of them.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"

@@ -451,8 +451,8 @@
       {
         "clause": "Art. 30(2)(b)", "asks": "Where the services are provided and data is processed and stored, and advance notice before a location changes.",
         "answer": "Purser Cloud's D1 database is placed in western Europe and its R2 bucket in the EU jurisdiction; Durable Objects and logs are not pinned; Anthropic processes in the United States. Self-run, the runner's ledger stays where the customer runs it.",
-        "evidence": ["docs/compliance/third-parties.json :: D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned", "docs/privacy/data-inventory.md", "docs/compliance/transfers.md"],
-        "status": "partial", "owner_action": "Pin or document the Durable Objects' and logs' location; commit to advance notice of a change; put a transfer mechanism in place for Anthropic."
+        "evidence": ["docs/compliance/third-parties.json :: D1 and the R2 bucket created in the EU jurisdiction (cloud/wrangler.jsonc); a new company's Durable Object too; Workers Logs not pinned", "docs/privacy/data-inventory.md", "docs/compliance/transfers.md"],
+        "status": "partial", "owner_action": "Pin or document the Durable Objects' and logs' location; commit to advance notice of a change; confirm the recorded transfer mechanism for Anthropic and have a lawyer read the draft assessment."
       },
       {
         "clause": "Art. 30(2)(c)", "asks": "Provisions on the availability, authenticity, integrity and confidentiality of data, personal data included.",
@@ -662,7 +662,7 @@
       "B_05.01.0010": "TODO(owner): Purser is an eenmanszaak (KvK 99470160) with no LEI yet; obtain one (after converting to a BV, or for the eenmanszaak where the issuer accepts a sole trader)",
       "B_05.01.0050": "TODO(owner): the eenmanszaak's name as registered with the KvK (99470160), or the BV's once converted",
       "B_02.02.0060": "TODO(owner): proposed S19 (SaaS) for Purser Cloud, or S13 (software licensing) where the entity runs the runner itself under the MIT licence",
-      "B_02.02.0150": "Purser Cloud: D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned. A self-run runner: wherever the entity runs it",
+      "B_02.02.0150": "Purser Cloud: D1 and the R2 bucket created in the EU jurisdiction (cloud/wrangler.jsonc); a new company's Durable Object too; Workers Logs not pinned. A self-run runner: wherever the entity runs it",
       "B_02.02.0160": "TODO(owner): not documented for Durable Objects and logs; Anthropic processes in the United States",
       "B_07.01.0080": "TODO(owner): the entity's own exit plan; Purser offers a company's export and a tested import, and the open-source runner"
     },

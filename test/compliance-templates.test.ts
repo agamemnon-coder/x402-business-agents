@@ -28,9 +28,10 @@ describe("the generated per-provider tables", () => {
     const recipients = personalDataRecipients(r);
     expect(recipients.length).toBeGreaterThan(10);
     for (const p of recipients) { expect(sub, p.id).toContain(`| **${p.name}** |`); expect(tr, p.id).toContain(`| **${p.name}** |`); }
-    // The three providers the register places in the United States are outside the EU, and no mechanism is recorded.
-    expect(recipients.filter((p) => transferClass(p) === "third-country").map((p) => p.id).sort()).toEqual(["anthropic", "resend", "twilio"]);
-    for (const line of tr.split("\n").filter((l) => l.startsWith("| **"))) expect(line.endsWith("| none |"), line).toBe(true);
+    // Outside the EEA with no adequacy decision: Anthropic (its two neighbours in the United States are on the Data Privacy
+    // Framework list). A mechanism is recorded for the four whose terms were read, and for no other.
+    expect(recipients.filter((p) => transferClass(p) === "third-country").map((p) => p.id).sort()).toEqual(["anthropic"]);
+    for (const line of tr.split("\n").filter((l) => l.startsWith("| **"))) expect(line.endsWith("| none |"), line).toBe(!/^\| \*\*(?:Anthropic|Cloudflare|Resend|Twilio)\b/.test(line));
   });
 
   it("claim no contract while the register records none, and DORA Art. 30(1) and GDPR Art. 44 stay gaps", () => {

@@ -53,6 +53,7 @@ const NOT_CALLED: Record<string, string> = {
   "docs.mistral.ai": "links to Mistral's documentation (the Le Chat connector steps on /connect-ai)",
   "mail.google.com": "the Gmail OAuth scope's name, not a host called",
   "platform.claude.com": "a link to Anthropic's pricing page",
+  "privacy.claude.com": "a link to Anthropic's own retention page on /privacy, for a person to read",
   "claude.ai": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
   "claude.com": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
   "eur-lex.europa.eu": "links to the regulations in the control map",

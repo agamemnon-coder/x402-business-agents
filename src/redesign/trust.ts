@@ -46,7 +46,7 @@ export const TRUST_ANSWERS: readonly TrustAnswer[] = [
 
 /** What is not done yet, said plainly; each line is a gap the compliance records also show. */
 export const TRUST_OPEN: readonly string[] = [
-  "No GDPR Chapter V transfer mechanism is recorded yet for the services outside the EU, Anthropic included (docs/compliance/transfers.md).",
+  "For Anthropic, Cloudflare, Resend and Twilio we recorded the transfer basis their own terms name. The assessment for Anthropic is a draft no lawyer has read, and most other services are not recorded yet (docs/compliance/transfers.md).",
   "Claude does not run through an EU region yet.",
   "The DPA and these answers have not been reviewed by a lawyer.",
   "No ISO 27001 or SOC 2 certification: the controls are mapped, not audited.",

@@ -22,7 +22,7 @@ describe("the record of processing activities", () => {
   it("names recipients from the register, and flags the transfers to the United States", () => {
     const ids = new Set(loadRegister().providers.map((p) => p.id));
     for (const a of ACTIVITIES) for (const id of a.recipients) expect(ids.has(id), `${a.id}: ${id}`).toBe(true);
-    expect(transfers().filter((t) => t.third_country).map((t) => t.id).sort()).toEqual(["anthropic", "resend", "twilio"]);
+    expect(transfers().filter((t) => t.third_country).map((t) => t.id).sort()).toEqual(["anthropic"]);
   });
 
   // 30 Nov (compliance review items 1 to 3): who decides, per activity. Purser itself is controller of the site, the
@@ -49,8 +49,11 @@ describe("the record of processing activities", () => {
     expect(controllerRecordMarkdown()).toContain("Autoriteit Persoonsgegevens");
     expect(controllerRecordMarkdown()).not.toMatch(/@/);
     expect(processorRecordMarkdown()).toContain("None yet: no customer");
-    // R11 sends questions to Anthropic in the United States: the record says no safeguard is in place, not that one is.
-    expect(activityTransfers(ACTIVITIES.find((a) => a.id === "R11")!)).toMatch(/Anthropic \(US\): outside the EEA without adequacy; safeguard: none recorded yet/);
+    // R11 sends questions to Anthropic in the United States: the record names the clauses in Anthropic's own terms, and that
+    // the assessment is a draft (22 Dec 2026).
+    expect(activityTransfers(ACTIVITIES.find((a) => a.id === "R11")!)).toMatch(/Anthropic \(US\): outside the EEA without adequacy; safeguard: EU standard contractual clauses .* the transfer assessment is a draft/);
+    // A recipient in the United States under the Data Privacy Framework is outside the EEA too: never "kept in the EEA".
+    expect(activityTransfers(ACTIVITIES.find((a) => a.id === "R17")!)).toMatch(/Cloudflare \(US\): outside the EEA with an adequacy decision/);
   });
 
   it("is on docs/compliance/gdpr.md as the code holds it, with the rights' routes Purser Cloud has", () => {

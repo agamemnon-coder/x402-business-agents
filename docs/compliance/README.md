@@ -143,7 +143,7 @@ flowchart LR
 | [nis2.md](nis2.md) | Why the Cyberbeveiligingswet (in force 15 August 2026) does not reach Purser yet, and when it would | NIS2 scope |
 | [marketing-outreach.md](marketing-outreach.md) | The rules for the owner's hand-sent e-mail, LinkedIn and calls, with a do and don't list | Telecommunicatiewet Art. 11.7, GDPR Art. 21 |
 | [controls.json](controls.json) | The pack's machine-readable source; `npx tsx scripts/compliance-map.ts --check` holds every path, quoted phrase and generated page to it | |
-| [transfers.md](transfers.md) | Where personal data goes, per provider, and which Chapter V mechanism it would need | GDPR Art. 44 stays a gap: no mechanism in place |
+| [transfers.md](transfers.md) | Where personal data goes, per provider, and which Chapter V mechanism it would need | GDPR Art. 44 stays a gap: recorded for four providers, confirmed for none, no lawyer has read it |
 | [../legal/eidas-qes.md](../legal/eidas-qes.md) | The passkey as an electronic signature, the JAdES export, RFC 3161 time-stamps and the QES adapter (tested against mocks) | eIDAS (new, mapped) |
 | [../security/README.md](../security/README.md) | The security index: key management, data classification, ASVS L2, SBOM, signed releases, OpenSSF | NIS2 Art. 21(2), ISO/IEC 27001 Annex A (new, mapped) |
 | [controls.md](controls.md) | The control map, generated: every row, its status and what is missing | |
