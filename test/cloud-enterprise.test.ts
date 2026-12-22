@@ -225,7 +225,7 @@ describe("the console", () => {
   it("has no 'Purser Cloud is…' box, and says whose figures they are above the menu on every page", () => {
     expect(html).not.toContain("whatCloud(");
     expect(html).toContain('<a class="co" id="co" href="#/company"></a>');
-    expect(html).toContain("co.append(el('span','cn',coName(c)),el('span','aw',line));");
+    expect(html).toContain("co.append(el('span','cn',c),el('span','aw',line));");
   });
   it("labels the demo's fallback decisions as a simulated month, from its own count (jury, 13 Nov)", async () => {
     expect((await get("/v1/dashboard")).json.agents).toEqual({ decisions: 33, by_fallback: 8 });

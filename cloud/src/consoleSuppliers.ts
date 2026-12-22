@@ -52,7 +52,7 @@ async function payeeView(id){
   if(!await engineStatus()){view().replaceChildren(back,el('p','lede',suw('p_gone')));return}
   const [P,who]=await Promise.all([api('/v1/engine/payees'),me()]),p=(P.items||[]).find((x)=>x.beneficiary_id===id);
   if(!p){view().replaceChildren(back,holdSaid(),el('h1','',suw('p_gone')));return}
-  title(p.name);
+  title(p.name);{const b=$('#crumbs b');if(b)b.textContent=p.name}
   const D=await api('/v1/suppliers/summary?q='+encodeURIComponent(p.name.slice(0,80))),s=(D.items||[]).find((x)=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
   const inv=s&&s.invoices?dl([[suw('invoices'),[String(s.invoices),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).join(' · ')],[suw('totals'),s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' · ')||'–'],
     ...(s.last_invoice?[[suw('last'),el('span','',[vxLink(s.last_invoice.invoice_id,s.last_invoice.invoice_no||s.last_invoice.invoice_id),', '+day(s.last_invoice.received_at)])]]:[])]):el('p','sub',suw('p_none'));

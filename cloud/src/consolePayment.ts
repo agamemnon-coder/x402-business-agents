@@ -97,7 +97,9 @@ function happenedOf(i,evs,x){
       else if(e.event==='ap.status'&&f.status!=='waiting_cfo'){
         if(f.status==='paid'){if(!paid)add(at,pmw('p',{where:ppWhere(x&&x.bank)}));paid=true}
         else if(f.status==='needs_review'&&(f.from==='waiting_cfo'||f.from==='paid')){paid=false;add(at,pmw('fail'),'',true)}
-        else if(f.status!=='rejected')add(at,pmw('st',{status:statusWords(f.status,'')}))}
+        // Rejected on the invoice itself (./consoleHolds.ts); a rejected payment has its own event, below.
+        else if(f.status==='rejected'){if(!evs.some((y)=>pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),true)}
+        else add(at,pmw('st',{status:statusWords(f.status,'')}))}
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
     else if(pid.has(e.subject)){const k=String(e.event).replace('proposal.','');
       if(k==='created')asked(at);else if(k==='within_limit')add(at,pmw('alone'));else if(k==='approved'&&f.method==='passkey')signed(at);

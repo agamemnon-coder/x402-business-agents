@@ -4750,7 +4750,7 @@ paths:
       operationId: startHoldActionConfirmation
       tags:
         - Engine (payments)
-      summary: "Start the passkey confirmation of one action that ends a hold (a signed-in owner; never a key): { action (reject, release_copy or ask_bank), target (the invoice, AP-…, or the payee's id), other (release_copy: the other invoice), text (the reason, the note, or the IBAN) }. Answers 200 { challenge_id, statement_sha256, nonce }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
+      summary: "Start the passkey confirmation of one action that ends a hold (a signed-in owner; never a key): { action (reject, release_copy or ask_bank), target (the invoice, AP-…, or the payee's id), other (release_copy: the other invoice), text (the reason, the note, or the IBAN) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes."
       requestBody:
         required: true
         content:
@@ -4932,6 +4932,29 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/payees":
+    get:
+      operationId: listPayees
+      tags:
+        - Engine (payments)
+      summary: "The payees on file and what each payee's bank last said about its account (Verification of Payee): { on (payee.vop), items: [{ beneficiary_id, name, iban_last4, bank (check_id, result, matched_name, checked_at) or null, no_match (its latest conclusive answer), not_asked (a later question that did not reach the bank) or null }] }. The account's last four only. Reads only; this company's own."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -6026,7 +6049,7 @@ paths:
       operationId: approveProposal
       tags:
         - Engine (payments)
-      summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners."
+      summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held."
       parameters:
         - name: id
           in: path

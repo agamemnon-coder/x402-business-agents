@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { KYB_JS, KYB_WORDS } from "../cloud/src/consoleKyb.js";
 import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
+import { COMPANY_JS } from "../cloud/src/consoleCompany.js";
 import { PAYMENT_JS, PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { KybBody } from "../cloud/src/pilotKyb.js";
@@ -103,6 +104,35 @@ describe("where a payment ran, from its own record", () => {
       expect(P.bankOf({ invoices: [{ invoice_id: "AP-2", bank: "airwallex" }] }, "AP-1")).toBeNull();
       expect(P.bankOf(null, "AP-1")).toBeNull();
     }
+  });
+});
+
+describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)", () => {
+  interface N { textContent: string; type?: string; onclick?: () => void; setAttribute(k: string, v: string): void }
+  it("brings the reader to the terms, then to the card's own button, and never presses it: no prompt opens from the bar", () => {
+    const did: string[] = [], nodes: N[] = [];
+    const el = (_: string, __: string, x: unknown) => { const n: N = { textContent: typeof x === "string" ? x : "", setAttribute: () => undefined }; nodes.push(n); return n; };
+    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${TODAY_JS};${PAYMENT_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
+    const card = { scrollIntoView: () => did.push("terms") };
+    const button = { disabled: false, closest: () => card, scrollIntoView: () => did.push("button"), focus: () => did.push("focus"), click: () => did.push("click"), onclick: () => did.push("click") };
+    signBar({ facts: [["", "EUR 484.00"], ["", "Zeeland Verpakkingen B.V."]] }, button, true);
+    const go = nodes.find((n) => n.onclick)!;
+    expect(go.textContent).toBe("Read and sign");
+    go.onclick!();
+    expect(did).toEqual(["terms"]);
+    go.onclick!(); go.onclick!();
+    expect(did).toEqual(["terms", "button", "focus", "button", "focus"]);
+  });
+});
+
+describe("the company switcher", () => {
+  it("calls a company by its name everywhere, and by its address only when it has none", () => {
+    const line = /const coName=.*\n[\s\S]*?const coCalled=.*;/.exec(COMPANY_JS)![0];
+    const { coCalled } = runInNewContext(`${line};({coCalled})`, {}) as { coCalled(x: object | null): string };
+    expect(coCalled({ name: "Veldhoven Bikes", slug: "veldhoven-bikes" })).toBe("Veldhoven Bikes");
+    for (const name of ["", "  ", null, undefined]) expect(coCalled({ name, slug: "veldhoven-bikes" })).toBe("veldhoven-bikes");
+    // Nothing in the block or the menu shows the address beside the name.
+    expect(COMPANY_JS).not.toMatch(/'\):ME\.tenant\.slug|cw\('sign_in_to',\{slug/);
   });
 });
 

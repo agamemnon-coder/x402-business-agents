@@ -23,6 +23,7 @@ const c = testCloud({ engine: true });
 c.clock.now = new Date();
 const t = await c.tenant("veldhoven-bikes", { pilot: true });
 const key = t.session;
+await c.env.sql.run("UPDATE tenants SET name='Veldhoven Bikes' WHERE id=?", [t.id]);
 await c.req("POST", "/v1/company", { key, body: { language: "en" } });
 const bill = (vendor: string, no: string, iban: string) => `${vendor}\nBTW-nummer: NL123456789B01\nFactuur\nFactuurnummer: ${no}\nFactuurdatum: 07-12-2026\nVervaldatum: 08-01-2027\nSubtotaal € 400,00\nBTW 21% € 84,00\nTotaal te betalen € 484,00\nIBAN: ${iban}\nBIC: ABNANL2A\nBetalingskenmerk: ${no}`;
 await c.req("POST", "/v1/sandbox/generate", { key, body: { pack: "mixed", n: 14 } });
@@ -86,6 +87,10 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok(box.y + box.height <= tabs.y + 1 && box.y > 0, `${at}: the bar to sign stands above the tabs`);
     const said = (await bar.textContent()) ?? "", facts = await p.$$eval("#pay > dl.facts dd", (d) => d.map((x) => x.textContent ?? ""));
     ok(said.includes(facts[0]!) && said.includes(facts[1]!), `${at}: with the same amount and payee as the terms (${facts.slice(0, 2).join(", ")})`);
+    await bar.locator(".btn").click(); await p.waitForTimeout(300);
+    const card = (await p.locator("#pay").boundingBox())!;
+    ok(card.y < 300 && (await p.evaluate(() => (window as unknown as { asked: number }).asked)) === 0, `${at}: a tap on it brings the terms into view (${Math.round(card.y)} px) and asks for no passkey`);
+    await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200);
   }
   await narrow("the payment page");
   await shot("waiting");
@@ -95,7 +100,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   ok(await p.locator("#pay .acts .btn.sign:enabled, .signbar .btn:enabled").count() === 0, `${at}: held as a possible copy, it is not offered for signing`);
   ok(await p.locator("#same-invoice tbody tr").count() >= 8 && /Kustwerk/.test((await p.textContent("#same-invoice")) ?? ""), `${at}: both invoices stand side by side`);
   const labels = await p.$$eval("#same-invoice .btn", (bs) => bs.map((b) => b.textContent));
-  ok(["Reject this one", "Both are real", "Ask the bank whose account it is"].every((x) => labels.includes(x)), `${at}: three acts for an owner (${labels.join(", ")})`);
+  ok(["Reject this copy", "Release: not a copy"].every((x) => labels.includes(x)), `${at}: an owner can reject the copy or release both (${labels.join(", ")})`);
+  ok(await p.locator("#open-approve-view").count() === 0, `${at}: a held payment links to no other page to sign it on`);
   ok(!/NL\d\d ?[A-Z]{4}/.test((await p.textContent("#view")) ?? ""), `${at}: never a whole account number`);
   await narrow("the held payment");
   await shot("held");
@@ -103,8 +109,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     await p.route("**/v1/engine/hold-actions/challenge", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ challenge_id: "h".padEnd(24, "x"), statement_sha256: "0".repeat(64), nonce: Buffer.alloc(32).toString("base64url") }) }));
     await p.click("#same-invoice [data-act=reject]");
     await p.fill("#ho-text", "a copy under another name");
-    await p.click("#same-invoice .ho-form .btn.sign");
-    await p.waitForSelector("#same-invoice .ho-form :is(.note, .note-bad)");
+    await p.click("#same-invoice .ho-form .btn.primary");
+    await p.waitForSelector("#same-invoice .ho-err > *");
     ok(/Nothing was signed/.test((await p.textContent("#same-invoice .ho-form")) ?? "") && (await p.evaluate(() => (window as unknown as { asked: number }).asked)) === 0, `${at}: a statement that is not the one chosen is never signed: the passkey is not asked`);
     await p.unroute("**/v1/engine/hold-actions/challenge");
   }

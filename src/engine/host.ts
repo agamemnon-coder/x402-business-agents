@@ -32,7 +32,7 @@ import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding } from "../policy/vop.js";
-import { rejectionWords } from "../ap/holdWords.js";
+import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";

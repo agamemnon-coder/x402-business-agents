@@ -111,7 +111,7 @@ function holdAct(a){
 // What an act said, kept over the page's own redraw: shown once, on the page and in the session it belongs to.
 let HO_SAID=null;
 const hoKeep=(text,tone)=>{HO_SAID={at:location.hash,by:S&&S.token,text,tone}};
-function holdSaid(){const x=HO_SAID;HO_SAID=null;const box=el('div','ho-said');box.id='ho-said';box.setAttribute('role','status');if(x&&S&&x.by===S.token&&x.at===location.hash)box.append(note(x.text,x.tone));else box.hidden=true;return box}
+function holdSaid(){const x=HO_SAID;HO_SAID=null;const box=el('div','ho-said');box.id='ho-said';box.setAttribute('role','status');if(x&&S&&x.by===S.token&&x.at===location.hash){box.append(note(x.text,x.tone));box.tabIndex=-1;setTimeout(()=>{if(box.isConnected){box.focus({preventScroll:true});box.scrollIntoView({block:'center'})}},60)}else box.hidden=true;return box}
 /** The two steps on the page. open(from,a): a is holdAct's, with kind, title, words, label, min, list(id) (a freed
  *  invoice in words), now(x) (what was read after a lost answer, in words), done(r) and moved(). */
 function holdForm(){
@@ -186,6 +186,6 @@ export const HOLDS_CSS = `
 .ho-t :is(th, td) { padding: 6px 12px 6px 0 !important; text-align: left; vertical-align: top; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ho-t thead :is(th, td) { border-top: 0; } .ho-t tr > :first-child { width: 112px; color: var(--muted); }
 .ho-warn { color: var(--warn); font-weight: 600; } .ho-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; } .ho-acts p { margin: 0; } .ho-both { padding-top: 12px; border-top: 1px solid var(--border); }
 .ho-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); max-width: 560px; } .ho-form[hidden] { display: none; } .ho-form .field { width: 100%; } .ho-form .acts { margin-top: 12px; } .ho-form h3 { margin: 0 0 6px; outline: 0; } .ho-says { margin: 0 0 12px; } .ho-err { margin-top: 12px; } .ho-err:empty { display: none; }
-.ho-frees { margin: 0 0 12px; } .ho-frees ul { list-style: none; margin: 6px 0 0; padding: 0; } .ho-frees li { padding: 7px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ho-frees li:last-child { border-bottom: 1px solid var(--border); } .ho-mine { color: var(--text); overflow-wrap: anywhere; } .ho-bank { display: block; margin-top: 2px; } .ho-said { margin: 0 0 16px; }
+.ho-frees { margin: 0 0 12px; } .ho-frees ul { list-style: none; margin: 6px 0 0; padding: 0; } .ho-frees li { padding: 7px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ho-frees li:last-child { border-bottom: 1px solid var(--border); } .ho-mine { color: var(--text); overflow-wrap: anywhere; } .ho-bank { display: block; margin-top: 2px; } .ho-said { margin: 0 0 16px; outline: 0; } #payee-bank > .acts { margin-top: 14px; }
 @media (max-width: 760px) { .holds { padding: 16px; } .ho-t tr > :first-child { width: 76px; } .ho-t :is(th, td) { padding-right: 8px; } .ho-acts .btn { width: 100%; height: auto !important; min-height: 44px !important; padding: 8px 10px !important; white-space: normal !important; } }
 `;

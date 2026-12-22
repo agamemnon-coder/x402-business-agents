@@ -23,7 +23,7 @@ import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { pilotPrecheck, reserveIntake } from "../pilot.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
-import { askBankWords, rejectionWords, releaseWords } from "../../../src/ap/holdWords.js";
+import { askBankWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";

@@ -52,6 +52,13 @@ describe("what happened, from the engine's own events", () => {
     expect(rows.at(-1)).toMatchObject({ bad: true });
     expect(rows.map((r) => r.b).join(" ")).not.toMatch(/[Ss]igned (with|by)|^Paid/);
   });
+  it("one an owner rejected as a copy ends with that, not with the hold before it", () => {
+    const got = ev("ap.received", "AP-0001", { status: "blocked" }), no = ev("ap.status", "AP-0001", { status: "rejected", from: "blocked" });
+    const rows = P.happenedOf(inv({ status: "rejected" }), [got, ev("ap.status", "AP-0001", { status: "blocked" }), no], null);
+    expect(rows.at(-1)).toMatchObject({ bad: true, b: expect.stringMatching(/[Rr]ejected/) });
+    // A rejected payment says it once.
+    expect(P.happenedOf(inv({ status: "rejected", proposal_id: "P-1" }), [got, ev("proposal.rejected", "P-1"), no], null).filter((r) => /[Rr]ejected|said no|No\b/.test(r.b))).toHaveLength(1);
+  });
   it("another invoice's events are left out", () => {
     expect(P.happenedOf(inv(), [ev("ap.received", "AP-0002", { status: "ready" }), ev("proposal.executed", "P-7", { status: "PAID" })], null)).toEqual([]);
   });
