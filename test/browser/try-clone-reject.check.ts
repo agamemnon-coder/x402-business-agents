@@ -59,8 +59,8 @@ try {
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 
-  await page.goto(`${ORIGIN}/try?v=1`);
-  await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+  await page.goto(`${ORIGIN}/try/full?v=1`); // 22 Dec 2026: the full demo's own address (/try leads to Home)
+  await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
   // A supplier's invoice, paid with the demo passkey created on the way: the company now has its passkey.
   await page.locator(".samples .btn:not(.skel)").first().waitFor();
