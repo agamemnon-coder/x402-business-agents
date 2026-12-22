@@ -73,14 +73,18 @@ function stage(now: Partial<Told>) {
   const css = { matches: false, addEventListener() {} }, make = new Function("document", "matchMedia", "MutationObserver", "ResizeObserver", "innerWidth", "devicePixelRatio", "Path2D", "PurserMotion", `${SEAL_JS}; ${PLATE_JS.replace('"use strict";', "")}; return PurserPlate;`);
   make(doc, () => css, noop, noop, 1440, 1, class { addPath() {} }, { join: (g: (k: object) => unknown) => g(kit) }); expect(item).not.toBeNull();
   for (const k of ["clientWidth", "clientHeight", "offsetLeft", "offsetTop"] as const) for (const e of [box, box.parentElement as ReturnType<typeof el>]) { const v = e[k]; Object.defineProperty(e, k, { get: () => { reads++; return v; } }); }
-  return { says, root, item: item!, reads: () => reads, run: (seconds: number, hz: number) => { let more = true; for (let i = 0; i < Math.round(seconds * hz); i++) more = item!.paint(1 / hz); return more; } };
+  return { says, root, item: item!, reads: () => reads, run: (seconds: number, hz: number | "mixed") => {
+    let more = true; if (hz !== "mixed") { for (let i = 0; i < Math.round(seconds * hz); i++) more = item!.paint(1 / hz); return more; }
+    // A screen that changes its rate by itself: two beats of 120, one of 60, one of 40.
+    for (let t = 0, i = 0; t < seconds - 1e-9;) { const g = Math.min(seconds - t, [1 / 120, 1 / 120, 1 / 60, 1 / 40][i++ % 4]!); more = item!.paint(g); t += g; } return more;
+  } };
 }
 const signing = (sha = SHA): Told => ({ sha, signatures: "passkey,pq", state: "signing", asked: OTHER_SHA });
 
 describe("the drawing on the page", () => {
-  it.each([60, 120, 240])("tells its moment by elapsed time, not by frames (%i a second)", (hz) => {
+  it.each([60, 120, 240, "mixed"] as const)("tells its moment by elapsed time, not by frames (%s a second)", (hz) => {
     const s = stage({}); expect(s.item.up()).toBe(true); s.run(.5, hz); let said = 0; s.says.word = () => { said++; }; s.says.told!(signing()); expect(s.says.due).toBe(false);
-    s.run(4.8, hz); expect(said).toBe(0); s.run(.2, hz); expect(said).toBe(1); s.says.told!({ ...signing(), state: "signed" }); expect(s.says.due).toBe(true); s.run(1, hz); expect(said).toBe(1); expect(s.run(1 / hz, hz)).toBe(false); // written: no frame more
+    s.run(4.8, hz); expect(said).toBe(0); s.run(.2, hz); expect(said).toBe(1); s.says.told!({ ...signing(), state: "signed" }); expect(s.says.due).toBe(true); s.run(1, hz); expect(said).toBe(1); expect(s.run(1 / 60, hz)).toBe(false); // written: no frame more
     s.says.told!({ ...signing(), state: "refused" }); expect(s.says.due).toBe(false); s.run(1.2, hz); expect(said).toBe(1); s.run(.2, hz); expect(said).toBe(2);
   });
   it("signed says nothing new while the pen writes, and a page that opens on a signed payment has no pen to wait for", () => {

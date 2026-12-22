@@ -14,11 +14,11 @@ const gaps = (kind: "120" | "60" | "mixed", ms: number): number[] => { const g: 
 const KINDS = ["120", "60", "mixed"] as const;
 const cut = (re: RegExp) => { const m = re.exec(MOTION_JS); if (!m) throw new Error(`not in the script: ${re}`); return m[0]; };
 type Vec = number[];
-const S = new Function(`${cut(/const clamp = [^\n]*/)}\n${cut(/const follow = [^\n]*/)}\n${cut(/const near1 = [^\n]*/)}\n${cut(/const player = [\s\S]*?\n {2}\};/)}\nreturn { follow, near1, over1, player };`.replace(/^/, "const TAU = Math.PI * 2;\n"))() as {
+const S = new Function(`${cut(/const clamp = [^\n]*/)}\n${cut(/const follow = [^\n]*/)}\n${cut(/const near1 = [^\n]*/)}\nreturn { follow, near1, over1 };`.replace(/^/, "const TAU = Math.PI * 2;\n"))() as {
   follow(v: Vec, x: number, y: number, dt: number): boolean; near1(v: number, to: number, k: number, dt: number): number; over1(v: number, to: number, k: number, dt: number): number;
-  player(now: Record<string, number>): { play(steps: object[]): void; run(dt: number): void };
 };
 
+// The first screen keeps its own clock: test/plate.test.ts ("tells its moment by elapsed time").
 describe("the same place after the same time", () => {
   it("what follows the pointer", () => {
     const at = (kind: (typeof KINDS)[number]) => { const v: Vec = [0, 0]; for (const g of gaps(kind, 100)) S.follow(v, 1, -.5, g / 1000); return v; }, [a, b, c] = KINDS.map(at);
@@ -32,10 +32,6 @@ describe("the same place after the same time", () => {
   it("a speed that rises and falls, and the way it covers", () => {
     const at = (kind: (typeof KINDS)[number]) => { let pace = 0, way = 0; for (const g of gaps(kind, 900)) { way += S.over1(pace, 1, 2.4, g / 1000); pace = S.near1(pace, 1, 2.4, g / 1000); } return [pace, way]; }, [a, b, c] = KINDS.map(at);
     for (const v of [b!, c!]) { expect(v[0]).toBeCloseTo(a![0]!, 9); expect(v[1]).toBeCloseTo(a![1]!, 9); }
-  });
-  it("a run of steps, over the end of each step", () => {
-    const at = (kind: (typeof KINDS)[number]) => { const now = { a: 0, b: 0 }, p = S.player(now); p.play([{ to: { a: 1 }, ms: 205, ease: (v: number) => v }, { to: { a: 3 }, ms: 111, ease: (v: number) => v }, { to: { b: 5 }, ms: 1000, ease: (v: number) => v }]); for (const g of gaps(kind, 700)) p.run(g / 1000); return now; };
-    for (const kind of KINDS) { const n = at(kind); expect(n.a).toBe(3); expect(n.b).toBeCloseTo(5 * (700 - 316) / 1000, 6); }
   });
   it("the globe: the same country is named at the same moment", async () => {
     const at = async (kind: (typeof KINDS)[number], ms: number) => { const s = stage(); await s.show(true); await s.run(40, F60); await s.show(false); await s.run(1); await s.show(true); await s.run(1, 0); for (const g of gaps(kind, ms)) await s.run(1, g); return s.seen(); };

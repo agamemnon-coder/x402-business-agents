@@ -34,6 +34,7 @@ describe("the site's header, byte for byte as before", () => {
     // of any of them renews the fixture with its reason here; the reasons of November and December are in git.
     // 22 Dec 2026, the rail scenes: the stylesheet and the page anew, the accent and the focus ring alone: green in place of the old blue.
     // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign; the footer of /business is the site's one footer, and the testnet note has its rule. Later that day the page again: the link preview's alt text says the new headline.
+    // 22 Dec 2026, in the evening: the stylesheet and the page anew: one set of easings and lengths for all movement, and only transforms move.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
   });
 });

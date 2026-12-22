@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:69ec2fd4-6b49-5a02-8b5f-0f7589c3c84b",
+  "serialNumber": "urn:uuid:71cb7aa4-ddd0-5386-8c8f-c133ff9f6bcb",
   "version": 1,
   "metadata": {
     "component": {
@@ -532,6 +532,9 @@
           },
           {
             "location": "src/redesign/agentSkills.ts"
+          },
+          {
+            "location": "src/redesign/attackWords.ts"
           },
           {
             "location": "src/redesign/business.ts"
