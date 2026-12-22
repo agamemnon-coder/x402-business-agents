@@ -223,14 +223,17 @@ as well pays it twice. Since 22 December 2026 it is **held for a person, never r
   debit", "if you pay by direct debit") does not hold.
 - **Where it holds** ([`debitHold.ts`](../../src/policy/debitHold.ts)): the Checker's finding `direct_debit`, asked again
   when the bill is filed for payment, when code would approve it within a limit, when the CFO approves, and at the
-  execution guard. A payment from a bank file or another path with the same supplier and invoice number is refused there
-  too. A notice that comes in a later mail with the same PDF holds a bill that was ready, or already signed; after the
+  execution guard. It holds the bill, not one copy of it: a payment from a bank file, or of another invoice with the same
+  supplier and number, is refused there too, also when the copy that says it is blocked as a duplicate or was marked
+  "Do not pay this". That mark takes no passkey, so it never frees a payment; a corrected bill under the same number
+  waits for the release as well. A notice that comes in a later mail with the same PDF holds a bill that was ready, or already signed; after the
   payment went out it is recorded (`ap.direct_debit_after_payment`) and nothing else changes.
 - **What the text can do.** Only make the check stricter. A fraudster who writes "will be collected" gets a bill held.
 - **The way through.** A person releases it with a note, as for other words on a bill (`releaseFlaggedWords`); an agent
   cannot. In Purser Cloud it is an owner's, with their passkey, on the invoice's page
   ([fraud-defense.md](fraud-defense.md#8-the-two-ways-out-of-a-hold)). After that the CFO signs, also within a limit. A
-  signature from before the release is closed first, the first of two as well. A release covers the notices that came
+  signature from before the release is closed first, the first of two as well, on every payment of that bill. Where another
+  copy says it, the page of the bill to pay names that copy and links to it, and the release is made there. A release covers the notices that came
   before it: each mail or e-invoice that says so is an audit row (`ap.direct_debit_notice`), and one that comes later
   holds the bill again. The same mail read again is not a new notice.
 
@@ -238,8 +241,10 @@ as well pays it twice. Since 22 December 2026 it is **held for a person, never r
 and it is a direct debit bill; none held wrongly ([`direct-debit.test.ts`](../../test/direct-debit.test.ts)). Those sets
 hold few phone, energy and insurance bills, so a real inbox may differ.
 
-**Not covered.** A mail without the bill attached is not matched to a bill. From an Outlook mailbox only the first 255
-characters of a message are read. A CII e-invoice is not filed as a bill itself, and a PDF with the
+**Not covered.** A mail without the bill attached is not matched to a bill. From an Outlook mailbox the whole
+message is read; when Microsoft does not give it, its first 255 characters are. A bill that was
+filed for payment before 22 December 2026 is not read again for the words on its own page: its approver reads it. A
+notice that comes later by mail holds it, as any other. A CII e-invoice is not filed as a bill itself, and a PDF with the
 e-invoice inside it (ZUGFeRD, Factur-X) is refused by the malware scan as a PDF with an embedded file: neither is paid.
 Refusals first: [`direct-debit-hold.test.ts`](../../test/direct-debit-hold.test.ts).
 

@@ -57,8 +57,10 @@ to type.
 - **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
   print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
   came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the
-  supplier's own, also when the genuine bill prints it. For a **new** supplier, whose own number is often on its first
-  bill, a printed number counts only when the record says where else it was found.
+  supplier's own, also when the genuine bill prints it. A supplier's own number is often on its bill, so a printed number
+  can still count when the record says where else it was found: for a **new** supplier, also one put on file as a contact
+  before the account was asked for (the page then shows, when the call is made, that it is on the bill); for a supplier
+  **already on file**, only through the next rule.
 - **A supplier with no number on file is held, with a way on** (22 December 2026). The page says how to find one: an old
   contract, an earlier paid invoice, the company register, or a website whose address the person types in; never this
   invoice or its e-mail. A signed-in owner puts that number on file with where it was found (`addFoundPhone`), which
@@ -67,9 +69,12 @@ to type.
   call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
   refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
   itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
-  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. Audited
-  (`callback.restarted`) and told to every owner. An owner alone can do this, so a firm of one person can pay a new
-  supplier.
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. For a supplier
+  already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
+  recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
+  (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
+  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so it can still pay a new
+  or a changed supplier.
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
   `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
   `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's
@@ -546,7 +551,10 @@ the confirmation and again when it is used; the page works the hash out from the
 **A bill the supplier collects itself** (`POST /v1/engine/invoices/{id}/release-debit`, `release_debit`, the engine's
 `releaseDebit`): not paying it is the way out. An owner may still say, with a reason, that the company pays it itself:
 their passkey over the company, the invoice, the reason and the latest notice shown. It ends that hold only, also on an
-invoice that waits for its signature; a signature from before is closed and asked again. Another mail that says the
+invoice that waits for its signature; a signature from before is closed and asked again. Where the words stand on another
+copy of the bill (blocked as a duplicate, or marked "Do not pay this"), the release is made on that copy, which stays as
+it is; nothing pays the bill before that, and the clerk's "Do not pay this" on the copy, which takes no passkey, ends no
+hold. Another mail that says the
 supplier collects makes an open confirmation void and holds a released bill again. Never by a key or an agent, nor while
 payments are stopped; audited (`ap.words_released`) and every owner is told. How such a bill is recognised:
 [payment-controls.md](payment-controls.md#a-bill-the-supplier-collects-itself).
