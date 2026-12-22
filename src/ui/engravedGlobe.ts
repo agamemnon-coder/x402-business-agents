@@ -10,6 +10,7 @@
  */
 import { payoutCountries, type PayoutCountry } from "../payouts/routes.js";
 import { versioned } from "./assetVersions.js";
+import { FRAME_JUDGE_JS } from "./frameJudge.js";
 
 /** Where each country's point stands (longitude, latitude: a large city or the capital) and its English name. */
 const AT: Readonly<Record<string, readonly [name: string, lon: number, lat: number]>> = {
@@ -42,6 +43,9 @@ export function globePlaces(rules: PayoutCountry[] = payoutCountries()): GlobePl
 }
 /** The order the light visits: the far corners first, so it crosses the whole picture. */
 export const GLOBE_TOUR = ["US", "ES", "CN", "SE", "TR", "IS", "CY", "GB", "PT", "FI", "IT", "DE"] as const;
+
+/** Seconds for each country: the globe turns, the line is drawn, a seal opens. */
+const GLOBE_STEP = 3.4;
 
 export const LAND_FILE = "globe-land.txt", GLOBE_STILLS = { light: "globe-light.webp", dark: "globe-dark.webp" } as const;
 
@@ -81,6 +85,7 @@ const DATA = () => { const p = globePlaces(); return { P: p.map((x) => [x.name, 
 
 export const globeJs = (): string => String.raw`const PurserGlobe = (() => {
 const D = ${JSON.stringify(DATA())};
+${FRAME_JUDGE_JS}
 const draw=(cv,over,P,TOUR,LAND_RLE)=>{
  const gl=cv.getContext('webgl2',{antialias:true,premultipliedAlpha:true,failIfMajorPerformanceCaveat:false});if(!gl)return null;
  const x=over.getContext('2d'),RAD=Math.PI/180,unit=(lo,la)=>[Math.cos(la*RAD)*Math.sin(lo*RAD),Math.sin(la*RAD),Math.cos(la*RAD)*Math.cos(lo*RAD)];
@@ -132,7 +137,7 @@ const draw=(cv,over,P,TOUR,LAND_RLE)=>{
  const SEG=96,rib=new Float32Array((SEG+1)*4);for(let i=0;i<=SEG;i++)rib.set([i/SEG,-1,i/SEG,1],i*4);const rb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,rb);gl.bufferData(gl.ARRAY_BUFFER,rib,gl.STATIC_DRAW);
  const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),pts=P.map(p=>unit(p[1],p[2]));
  const tour=TOUR;
- const STEP=3.4,ease=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
+ const STEP=${GLOBE_STEP},ease=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
  function frame(t,{dark=false,cx=.5,cy=.5,r=.42,dpr=Math.min(3,devicePixelRatio||1),still=false}={}){
   const w=cv.clientWidth,h=cv.clientHeight,k=Math.min(dpr,4096/Math.max(w,h));for(const e of[cv,over])if(e.width!=Math.round(w*k)||e.height!=Math.round(h*k)){e.width=Math.round(w*k);e.height=Math.round(h*k)}
   const R=Math.min(w,h)*r*k,X=w*cx*k,Y=h*(1-cy)*k,ink=(dark?['#3fd0bf','#7d95ff','#b184ff','#ff6fb0']:['#007f78','#1f3fd6','#7429cf','#cc1f73']).flatMap(hex);
@@ -164,8 +169,8 @@ if (!pic || typeof IntersectionObserver !== "function") return null;
 const small = matchMedia("(max-width: 900px)"), night = matchMedia("(prefers-color-scheme: dark)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
 const saver = !!(navigator.connection && navigator.connection.saveData);
-let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, gone = false, id = 0, t = 0, last = 0, shown = -1, slow = 0, img = null, ext = null, look = 0;
-let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1);
+let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, gone = false, id = 0, t = 0, last = 0, shown = -1, img = null, ext = null, look = 0;
+let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1); const judge = frameJudge(ratio), STEP = ${GLOBE_STEP};
 const place = () => (small.matches ? { cx: .5, cy: .5, r: .46 } : { cx: .69, cy: .5, r: .45 });
 const quiet = () => calm.matches || saver || weak;
 /** What stands in the section: the still picture with nothing to pause and no country named, or the drawing. Never a canvas that lost its memory: a browser shows that as a white field. */
@@ -177,10 +182,10 @@ const halt = () => { cancelAnimationFrame(id); id = 0; };
 const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; now.classList.add("g-on"); } };
 const step = (at) => {
   id = 0; if (!frame || paused || held || !seen || document.hidden) return;
-  const ms = last ? at - last : 16; last = at; t += Math.min(ms, 250) / 1000; paint(false);
-  // Frames that keep taking over 20 ms: fewer pixels, not a slower page.
-  // Still far too slow at the fewest (no graphics card at all): one still frame, as for less motion.
-  slow = ms > 20 ? slow + Math.min(4, ms / 20) : Math.max(0, slow - 1); if (slow > 14) { slow = 0; if (ratio > 1) ratio = Math.max(1, ratio * .75); else if (ms > 150) { weak = true; go(); return; } }
+  const ms = last ? at - last : 16, was = Math.floor(t / STEP); t += Math.min(ms, 250) / 1000;
+  // Another sharpness only between two countries, never while it turns. Too slow for either: one still frame, as for less motion.
+  if (judge.ratio() !== ratio) { if (Math.floor(t / STEP) !== was) ratio = judge.ratio(); } else if (last && judge.see(ms) === "stop") { weak = true; go(); return; }
+  last = at; paint(false);
   id = requestAnimationFrame(step);
 };
 const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };

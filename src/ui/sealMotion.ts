@@ -13,6 +13,7 @@
  */
 import { createHash } from "node:crypto";
 import { versioned } from "./assetVersions.js";
+import { FRAME_JUDGE_JS } from "./frameJudge.js";
 
 export const MOTION_FILE = "purser-motion.js";
 
@@ -118,6 +119,7 @@ export const SEAL_WAVE_GLSL = SEAL_VS.slice(SEAL_VS.indexOf("/*wave*/") + 8, SEA
 export const MOTION_JS = String.raw`"use strict";
 const PurserMotion = (() => {
   const TAU = Math.PI * 2, SHADERS = ${JSON.stringify({ seal: [SEAL_VS, SEAL_FS], note: [NOTE_VS, NOTE_FS] })};
+  ${FRAME_JUDGE_JS}
   const clamp = (v) => Math.max(0, Math.min(1, v)), io = (v) => (v < .5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2), out = (v) => 1 - (1 - v) ** 3;
   const spring = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 - Math.exp(-7 * v) * Math.cos(16 * v)), same = (v) => v;
   const flat = (list) => list.flatMap((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
@@ -130,11 +132,12 @@ const PurserMotion = (() => {
     order.forEach(([, k, i], n) => rows.set([...put(H[k]), ...put(X[k]), i / H[k].lines * TAU, H[k].ink === "a" ? 0 : 1, Math.floor(n / EACH) / (N / EACH - 1), n / (N - 1)], n * 20));
     return { rows, count: N };
   };
-  const program = (gl, [vs, fs]) => {
+  const program = (gl, [vs, fs], wait) => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("motion: " + gl.getProgramInfoLog(p));
-    const at = {}; return { p, u: (n) => (n in at ? at[n] : (at[n] = gl.getUniformLocation(p, n))) };
+    gl.linkProgram(p); const check = () => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("motion: " + gl.getProgramInfoLog(p)); return true; }; if (!wait) check();
+    // wait: the graphics card's driver may take its time; ask ready() again rather than hold the page up for it.
+    const side = wait && gl.getExtension("KHR_parallel_shader_compile"), at = {}; return { p, ready: () => (!side || gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR) ? check() : false), u: (n) => (n in at ? at[n] : (at[n] = gl.getUniformLocation(p, n))) };
   };
   /** Only where a graphics card draws it: in software every frame would hold the page up, and the flat drawing is as good. */
   const context = (cv, depth) => cv.getContext("webgl2", { antialias: true, premultipliedAlpha: true, depth, alpha: true, failIfMajorPerformanceCaveat: true });
@@ -185,7 +188,7 @@ const PurserMotion = (() => {
 
   // ---- Who may draw: at most two, the nearest; and nobody where the visitor or the machine would rather not ----
 
-  let ratio = 1, weak = false, printing = false, slow = 0, awful = 0; const items = new Set(), MOST = 2;
+  let ratio = 1, judge = null, weak = false, printing = false; const items = new Set(), MOST = 2;
   const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: true, addEventListener() {} };
   const quiet = () => weak || calm.matches || !!(navigator.connection && navigator.connection.saveData);
   const pointer = { x: 0, y: 0 };
@@ -212,11 +215,9 @@ const PurserMotion = (() => {
     let id = 0, last = 0;
     const tick = (at) => {
       id = 0; if (!it.alive || !it.seen || document.hidden || printing) return;
-      const ms = last ? at - last : 16; last = at;
-      // Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawing.
-      awful = ms > 240 ? awful + 1 : 0; if (awful > 3) { weak = true; endAll(); return; }
-      slow = ms > 34 ? slow + Math.min(3, ms / 34) : Math.max(0, slow - 1);
-      if (slow > 12) { slow = 0; if (ratio > 1) ratio = Math.max(1, ratio * .75); else if (ms > 110) { weak = true; endAll(); return; } }
+      const ms = last ? at - last : 16;
+      // Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawings.
+      if (last) { if (judge.see(ms) === "stop") { weak = true; endAll(); return; } ratio = judge.ratio(); } last = at;
       if (it.paint(Math.min(ms, 100) / 1000)) id = requestAnimationFrame(tick); else last = 0;
     };
     return { go: () => { if (!id && it.alive && it.seen && !document.hidden && !printing) { last = 0; id = requestAnimationFrame(tick); } } };
@@ -332,8 +333,8 @@ const PurserMotion = (() => {
   const guests = [], join = (g) => { guests.push(g); };
   const start = () => {
     if (typeof IntersectionObserver !== "function" || quiet()) return;
-    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), seal = by("d-seal"), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1);
-    const h = seal && hero(seal), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, context, program, drop, guard, follow, pointer, ratio: () => ratio })).filter(Boolean);
+    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), seal = by("d-seal"), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio);
+    const h = seal && hero(seal), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, pointer, ratio: () => ratio })).filter(Boolean);
     if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (h) entry(pic, h.state); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
     addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (h) h.loop.go(); if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
     document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { for (const it of items) it.loop.go(); });

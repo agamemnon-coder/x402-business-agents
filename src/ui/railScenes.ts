@@ -151,8 +151,10 @@ export const RAILS_JS = String.raw`"use strict";
 
   // ---- What is printed on a face: a plate for the lines (red the engraving, green the fingerprint, blue the stamp), and the words ----
 
-  const face = (w, h, px, draw) => {
-    const mk = () => { const c = document.createElement("canvas"); c.width = Math.round(w * px); c.height = Math.round(h * px); const g = c.getContext("2d"); g.scale(px, px); return [c, g]; }, [lines, l] = mk(), [words, t] = mk();
+  /** Kept as a recipe and printed later, one a frame, as fine as it is shown (px dots to a unit, never more than it needs). */
+  const face = (w, h, px, draw) => ({ w, h, px, draw });
+  const plate = ({ w, h, px: most, draw }, px) => {
+    px = Math.min(px, most); const mk = () => { const c = document.createElement("canvas"); c.width = Math.round(w * px); c.height = Math.round(h * px); const g = c.getContext("2d"); g.scale(px, px); return [c, g]; }, [lines, l] = mk(), [words, t] = mk();
     l.fillStyle = "#000"; l.fillRect(0, 0, w, h); l.globalCompositeOperation = "lighter"; l.lineCap = "round"; draw(l, t); return { lines, words };
   };
   // Canvas type is set in whole pixels: the letters are drawn at a hundred times their size on a ground a hundred times smaller.
@@ -236,11 +238,21 @@ export const RAILS_JS = String.raw`"use strict";
   // ---- One drawing for all of them, copied to a flat canvas in each scene's box ----
 
   const main = (kit) => {
-    const all = [...document.querySelectorAll(".rs[data-rail]")].map((el) => ({ el, F: JSON.parse(el.dataset.facts), t: 0, share: 0, seen: false })); if (!all.length) return;
-    const it = { el: (all.length > 1 && all[0].el.closest("section")) || all[0].el, rank: 4 }, eye = [0, 0]; let gl = null, cv = null, prog = null, ground = null, theme = null, ready = false;
+    const all = [...document.querySelectorAll(".rs[data-rail]")].map((el) => ({ el, F: JSON.parse(el.dataset.facts), t: 0, share: 0, seen: false, near: false })); if (!all.length) return;
+    const it = { el: (all.length > 1 && all[0].el.closest("section")) || all[0].el, rank: 4 }, eye = [0, 0]; let gl = null, cv = null, prog = null, ground = null, blank = null, theme = null, ready = false;
     const texture = (c) => { const t = gl.createTexture(), fine = gl.getExtension("EXT_texture_filter_anisotropic"); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
-    const print = (art) => [texture(art.lines), texture(art.words)];
-    const build = () => { theme = isDark(); const P = theme ? DARK : LIGHT, blank = print(face(1, 1, 2, () => {})); for (const s of all) { if (s.set) for (const o of s.set.items) if (o.art) o.tex.forEach((x) => gl.deleteTexture(x)); s.P = P; s.set = SCENES[s.F.k](gl, s.F, P); for (const o of s.set.items) { o.tex = o.art ? print(o.art) : blank; o.art = !!o.art; } } };
+    const print = (art, px) => { const p = plate(art, px); return [texture(p.lines), texture(p.words)]; };
+    const forget = (s) => { if (s.set) for (const o of s.set.items) if (o.tex && o.tex !== blank) o.tex.forEach((x) => gl.deleteTexture(x)); s.set = null; };
+    /** The other colours: the still picture in them stands there until the scene is printed again. */
+    const recolour = () => { theme = isDark(); for (const s of all) { forget(s); s.el.classList.remove("rs-on"); s.drawn = false; } };
+    /** One piece of work for one frame, and only for a scene that is near: its objects, or one printed face. True while there is more. */
+    const prepare = () => {
+      const s = all.find((x) => (x.seen || x.near) && !(x.set && x.set.whole)); if (!s) return false;
+      if (!s.set) { s.P = theme ? DARK : LIGHT; s.set = SCENES[s.F.k](gl, s.F, s.P); s.set.whole = false; return true; }
+      const o = s.set.items.find((x) => !x.tex), px = s.el.clientWidth * kit.ratio() / s.set.need[0] * 1.3; if (o) o.tex = o.art ? print(o.art, px) : blank; s.set.whole = s.set.items.every((x) => x.tex); return true;
+    };
+    /** Before the section is on screen there are no frames to work in: the same pieces, between other work. */
+    const ahead = () => { if (ready && !it.seen && prepare()) setTimeout(ahead, 40); };
     const paint = (s, tilt) => {
       const w = s.el.clientWidth, h = s.el.clientHeight, k = kit.ratio(), W = Math.round(w * k), H = Math.round(h * k), S = s.set, u = prog.u; if (!w) return;
       if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); } gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); S.at(s.t);
@@ -260,22 +272,25 @@ export const RAILS_JS = String.raw`"use strict";
       s.g.drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H); s.el.classList.add("rs-on"); s.drawn = true;
     };
     it.up = () => {
-      cv = document.createElement("canvas"); cv.width = cv.height = 2; gl = kit.context(cv, true); if (!gl) return false; prog = kit.program(gl, [VS, FS]); kit.guard(it, cv); ground = slab(gl, 8, 8, .002, .1, .0005); const mine = gl;
-      const fonts = document.fonts && document.fonts.load ? Promise.all(["560", "640", "740"].map((x) => document.fonts.load(x + " 20px " + FONT))).catch(() => {}) : Promise.resolve(); fonts.then(() => { if (gl !== mine) return; build(); ready = true; it.loop.go(); }); return true;
+      cv = document.createElement("canvas"); cv.width = cv.height = 2; gl = kit.context(cv, true); if (!gl) return false; prog = kit.program(gl, [VS, FS], true); kit.guard(it, cv); ground = slab(gl, 8, 8, .002, .1, .0005); blank = print(face(1, 1, 2, () => {}), 2); theme = isDark(); const mine = gl;
+      const fonts = document.fonts && document.fonts.load ? Promise.all(["560", "640", "740"].map((x) => document.fonts.load(x + " 20px " + FONT))).catch(() => {}) : Promise.resolve(); 
+      const on = () => { if (gl !== mine) return; let done; try { done = prog.ready(); } catch { kit.end(it); return; } if (!done) { setTimeout(on, 60); return; } ready = true; it.loop.go(); ahead(); }; fonts.then(on); return true;
     };
     // The last picture stays in each scene's own canvas; the drawing's memory goes back.
-    it.down = () => { if (cv) kit.drop(cv, gl); for (const s of all) s.set = null; cv = gl = prog = ground = null; ready = false; };
+    it.down = () => { if (cv) kit.drop(cv, gl); for (const s of all) s.set = null; cv = gl = prog = ground = blank = null; ready = false; };
     // Cut short: the still picture is the scene. One that has played keeps its last frame.
     it.flat = () => { for (const s of all) if (s.again) s.again.hidden = true; for (const s of all) if (!s.done) { s.el.classList.remove("rs-on"); s.drawn = false; } };
     it.paint = (dt) => {
-      if (!ready) return false; if (theme !== isDark()) build(); const swing = kit.follow(eye, kit.pointer.x, kit.pointer.y, dt); let more = false;
+      if (!ready) return false; if (theme !== isDark()) recolour(); let more = prepare(); const swing = kit.follow(eye, kit.pointer.x, kit.pointer.y, dt);
       for (const s of all) {
-        if (!s.seen && s.drawn) continue; const end = s.set.end; if (s.t > 0 || s.share >= .55) s.t = Math.min(end, s.t + dt);
+        if (!s.set || !s.set.whole || (!s.seen && s.drawn)) continue; const end = s.set.end; if (s.t > 0 || s.share >= .55) s.t = Math.min(end, s.t + dt);
         if (s.t >= end) { s.done = true; if (s.again) s.again.hidden = false; } else if (s.t > 0) more = true; paint(s, eye);
       }
       return more || swing;
     };
     for (const s of all) new IntersectionObserver((l) => { const e = l[l.length - 1]; s.seen = e.isIntersecting; s.share = e.intersectionRatio; if (it.loop) it.loop.go(); }, { threshold: [0, .3, .55, .8] }).observe(s.el);
+    // Its objects are made a screen before it comes, a little in each frame, so that nothing jerks while the page scrolls.
+    for (const s of all) new IntersectionObserver((l) => { s.near = l[l.length - 1].isIntersecting; if (it.loop) { it.loop.go(); ahead(); } }, { rootMargin: "700px" }).observe(s.el);
     const again = () => { for (const s of all) s.drawn = false; it.loop.go(); }; new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); night.addEventListener("change", again);
     for (const s of all) { s.again = s.el.parentElement.querySelector(".rs-again"); if (s.again) s.again.addEventListener("click", () => { s.t = .001; s.done = false; it.loop.go(); }); }
     kit.add(it); return () => it.loop.go();
