@@ -520,7 +520,8 @@ describe("after the review: stops, failures and the runner's own work", () => {
     expect(creates.length).toBeLessThanOrEqual(1);
     expect(w.awx.transfers).toEqual([]);
     const props = w.db.prepare("SELECT status FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment') ORDER BY created_at, proposal_id").all() as { status: string }[];
-    expect(props.map((p) => p.status)).toEqual(["FAILED", "PENDING_APPROVAL"]);
+    // The failed one is closed when its invoice is given back (22 Dec, finding 18): its signature runs nothing any more.
+    expect(props.map((p) => p.status)).toEqual(["NEEDS_REAPPROVAL", "PENDING_APPROVAL"]);
     expect(apInvoices(w.db)[0]!.status).toBe("waiting_cfo");
     // A second drain changes nothing: it waits for the CFO.
     expect((await drain(w.db, w.deps)).moved).toBe(0);
