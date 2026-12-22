@@ -909,14 +909,25 @@ function spendBars(D){
 // --- The engine (test money, on its stand-in bank) -----------------------------------------------------------------
 // Only a page whose config says engine true asks /v1/engine: a cloud with no engine answers 404 there, so its page never
 // asks and looks as it always did. The answer is kept for the signed-in session; engineStale() has it asked again.
-const ENG={token:null,p:null};
+// No answer (the network, a 5xx) is not "no engine": it is never kept, ENG.down says it, and ENG.last holds the last answer
+// of this session, so the stop button and its banner stay where they were (stopKnown).
+const ENG={token:null,p:null,down:false,last:null,t:0,n:0};
 function engineStatus(){
   // The demo company has no engine (its guests only read): it is never asked, so no 404 lands in the browser's console.
-  if(!CFG.engine||!S||S.guest)return Promise.resolve(null);
-  if(ENG.token!==S.token){ENG.token=S.token;ENG.p=null}
-  if(!ENG.p)ENG.p=api('/v1/engine').catch((e)=>{if(e instanceof Expired)throw e;return null});
+  // What it knew of the company signed in before goes with it: no banner of that company's stop over the demo.
+  if(!CFG.engine||!S||S.guest){Object.assign(ENG,{token:null,p:null,down:false,last:null,n:0});return Promise.resolve(null)}
+  if(ENG.token!==S.token)Object.assign(ENG,{token:S.token,p:null,down:false,last:null,n:0});
+  if(!ENG.p){const token=S.token,mine=()=>ENG.token===token;
+    const p=ENG.p=api('/v1/engine',{bg:ENG.n>0}).then((st)=>{if(mine()){ENG.down=false;ENG.last=st}return st},(e)=>{if(e instanceof Expired)throw e;
+      if(mine()){ENG.down=!(e&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429);if(ENG.down){if(ENG.p===p)ENG.p=null}else ENG.last=null}return null})}
   return ENG.p}
 const engineStale=()=>{ENG.p=null};
+/** What the page knows of the emergency stop: this answer, or the last one of this session while the engine does not answer. */
+const stopKnown=(st)=>st||(ENG.down?ENG.last:null);
+/** Asks the engine for the frame of the page (its chip, the stop button, the banner); without an answer it asks again by
+ *  itself, after 5 seconds, then 10, up to a minute (in the background: that does not keep the session open). */
+function engineLook(){clearTimeout(ENG.t);engineStatus().then((st)=>{if(!S)return;stopBar(st);
+  if(ENG.down){ENG.t=setTimeout(engineLook,Math.min(60000,5000*2**ENG.n));ENG.n++}else{ENG.n=0;engineChip(!!st)}},()=>{})}
 // The company switcher's workspace line says the engine is there (test money), and in its title what that means.
 // The footer's one line: the engine's own when it runs (it pays, on a stand-in bank), else the demo company's (jury review,
 // 13 Nov), else the console's.
@@ -1762,12 +1773,23 @@ function securityKeyCard(){const [add,keyMsg]=securityKeyButton();return setting
 // passkey. The CFO's signed stop (the policy setting "freeze", POST /v1/engine/emergency-stop) shows here too, and is
 // lifted here the same way once no person's stop stands.
 const stopOn=(e)=>!!(e&&((e.emergency_stop&&e.emergency_stop.on)||e.person_stop));
-async function stopCard(said){
-  const eng=await engineStatus();const st=eng&&eng.emergency_stop;if(!st)return null;
+/** The card while the engine does not answer: it says so, never "running" or "stopped", with a button that asks again.
+ *  said: what was signed just now and ran; then the card says that, and that the state now is not read yet. */
+function stopLost(said){const card=el('div','card panel set-card estop');card.id='estop';card.lost=true;
+  const again=btn(sw('stop_again'),'primary');again.id='estop-again';
+  again.onclick=async()=>{again.disabled=true;engineStale();const next=await stopSoon(said);stopBar(ENG.last);
+    if(next){card.replaceWith(next);const f=next.querySelector('button');if(f)f.focus()}else{const d=card.closest('dialog');if(d)d.close();else card.remove()}};
+  const say=el('span','',said?said+' '+sw('stop_unread'):sw('stop_lost'));say.setAttribute('role','status');card.append(settingsRow(t('cs.stop.h'),say,again));return card}
+/** The card, or after 8 seconds without an answer the one that says so: nobody waits for a browser to give up. */
+function stopSoon(said){let open=true;
+  return Promise.race([stopCard().then((c)=>{open=false;return c&&c.lost?stopLost(said):c},(e)=>{open=false;if(e instanceof Expired)throw e;return stopLost(said)}),
+    new Promise((r)=>setTimeout(()=>{if(open){ENG.down=true;r(stopLost(said))}},8000))])}
+async function stopCard(){
+  const eng=await engineStatus();if(!eng&&ENG.down)return stopLost();const st=eng&&eng.emergency_stop;if(!st)return null;
   const m=await me();const ps=eng.person_stop||null,on=stopOn(eng);
   const sess=m.kind==='session',signs=sess&&m.scopes.includes('approve'),stops=signs||(sess&&m.role==='owner');
   const card=el('div','card panel set-card estop');card.id='estop';
-  const msg=el('div','');msg.setAttribute('role','status');if(said)msg.append(note(t(said),'ok'));
+  const msg=el('div','');msg.setAttribute('role','status');
   const state=el('span','pill '+(on?'bad':'ok'),t(on?'cs.stop.is_on':'cs.stop.is_off'));
   const when=ps?(ps.by?t('cs.stop.by',{name:ps.by,when:stamp(ps.at)}):t('cs.stop.since',{when:stamp(ps.at)})):on&&st.since?t('cs.stop.since',{when:stamp(st.since)}):'';
   const count=(k,n)=>n?el('p','sub',t('cs.stop.'+k+(n===1?'_1':'_n'),{n})):null;
@@ -1783,13 +1805,22 @@ async function stopCard(said){
   const flip=(c)=>{confirmBox.hidden=!c;ask.hidden=c;if(c)yes.focus()};
   ask.onclick=()=>{msg.replaceChildren();flip(true)};no.onclick=()=>flip(false);
   yes.onclick=async()=>{yes.disabled=no.disabled=true;
-    try{
+    try{let a=null,why='';
       if(on){const p=(await engineCall(ps?'/v1/engine/payment-stop':'/v1/engine/emergency-stop',{method:'POST',body:{on:false}})).proposal;
         const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,eng.my_passkey),userVerification:'required',timeout:120000,extensions:pqExt()}});
-        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
-        if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}}
-      else await engineCall('/v1/engine/payment-stop',{method:'POST',body:{on:true}});
-      engineStale();const now=await engineStatus();stopBar(now);const next=await stopCard(stopOn(now)?(on?null:'cs.stop.done_on'):'cs.stop.done_off');if(next)card.replaceWith(next)}
+        const body=await approvalBody(c,p);
+        // No answer (the network, a 5xx) is not a no: the signature may have arrived, so the engine's own state decides below.
+        try{a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body})}catch(e){if(e instanceof Expired||(e.status>=400&&e.status<500))throw e;why=e.message}
+        if(a&&a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
+        if(a&&a.settled&&a.settled.error)why=a.settled.error}
+      else{try{a=await engineCall('/v1/engine/payment-stop',{method:'POST',body:{on:true}})}catch(e){if(e instanceof Expired||(e.status>=400&&e.status<500))throw e;why=e.message}}
+      // Done only when the engine reads so; without its answer, only when it said it also ran (then that is the last known state).
+      engineStale();const words=t(on?'cs.stop.done_off':'cs.stop.done_on');let next=await stopSoon();
+      const done=ENG.down?!!(a&&!why&&(on?a.settled:true)):!!ENG.last&&stopOn(ENG.last)!==on;
+      if(done&&ENG.down)ENG.last=on?{...eng,person_stop:null,emergency_stop:{on:false}}:{...eng,person_stop:{by:null,at:new Date().toISOString(),sent:0,files:0}};
+      stopBar(ENG.last);if(!next)return;
+      if(done&&next.lost)next=stopLost(words);else if(done)next.append(note(words,'ok'));else if(why&&(a||!next.lost))next.append(note(why,'bad'));
+      card.replaceWith(next)}
     catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{yes.disabled=no.disabled=false}};
   card.replaceChildren(row([state,ask]),...facts,confirmBox,msg);
   return card}
@@ -1805,7 +1836,7 @@ function freezeShow(f){FRZ=f;clearTimeout(frzTimer);const b=$('#frzbar');if(b){b
 function frozenNow(){if(!FRZ)freezeShow({since:null});frzAt=0;freezeAsk()}
 async function freezeAsk(now){if(!S){frzAt=0;freezeShow(null);return}if(!now&&Date.now()-frzAt<60000)return;frzAt=Date.now();try{freezeShow((await api('/v1/me',{bg:true})).frozen||null)}catch(e){if(FRZ)freezeShow(FRZ)}}
 // The banner on every page while either stop is on (GET /v1/engine's person_stop and emergency_stop), with the way to the card.
-function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&stopOn(st));stopSync(S?st:null)}
+function stopBar(st0){const st=stopKnown(st0),b=$('#stopbar');if(b)b.hidden=!(S&&stopOn(st));stopSync(st)}
 // The pilot sandbox's page (./sandboxRoutes.ts): scenario packs, an invoice typed in (test IBANs only) or one's own PDF,
 // all into the same inbox, the month's count, and the reset (an owner, with the passkey). A sandbox company only.
 async function sandboxView(){
@@ -2130,7 +2161,7 @@ async function settingsView(q){
   const you=youCard(m),access=accessCard(m),fb=feedbackCard(m),danger=dangerCard(m);
   if(you&&langMe)you.append(langMe,langMeMsg);
   const ownBank=await ownAccountCard(m);
-  const estop=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  const estop=await stopSoon();
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
   const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).
@@ -2505,7 +2536,7 @@ async function route(){
   workStop();
   // The emergency stop's banner is asked afresh on every page: another person's Face ID may have pulled it meanwhile.
   if(S&&ME&&!frzAt){frzAt=Date.now();freezeShow(ME.frozen||null)}else freezeAsk().catch(()=>{});
-  if(CFG.engine){engineChip(true);if(S){engineStale();engineStatus().then((st)=>{engineChip(!!st);stopBar(st)},()=>{})}else stopBar(null)}
+  if(CFG.engine){engineChip(true);if(S){engineStale();engineLook()}else{clearTimeout(ENG.t);stopBar(null)}}
   const open={'/sign-in':signInView,'/start':startView,'/platform':platformView};
   try{
     if(path==='/enrol')return enrolView(q);

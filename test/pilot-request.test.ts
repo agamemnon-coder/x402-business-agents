@@ -175,6 +175,29 @@ describe("the Worker's pilot desk", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM pilot_idem").get()).toEqual({ n: 0 });
   });
 
+  // Review of 22 Dec 2026, finding 24: after a sign-in the form sends itself with the name and the e-mail alone. Sent
+  // again with an invoice, a number or a comment, that was answered "already received" and dropped.
+  it("keeps a second request that has more in it: the invoice, the number and the comment are stored and the owner is told", async () => {
+    const told = channel();
+    const { d, db } = world({ notify: told.notify });
+    const first = await post(d, { ...GOOD, idempotency_key: "first_form_key_00001" });
+    expect(first.status).toBe(201);
+    const pdf = (words: string) => ({ name: "march.pdf", data: Buffer.from(`%PDF-1.7\n${words}\n%%EOF`).toString("base64") });
+    const more = { ...GOOD, phone: "+31 20 555 0100", residence: "Utrecht", comments: "Please look at this one.", invoice: pdf("one") };
+    const second = await post(d, { ...more, idempotency_key: "second_form_key_0002" });
+    expect(second.status).toBe(201);
+    const ref = ((await second.json()) as { reference: string }).reference;
+    expect(ref).not.toBe(((await first.json()) as { reference: string }).reference);
+    expect(db.prepare("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?").get(ref)).toEqual({ phone: more.phone, residence: more.residence, comments: more.comments });
+    expect(db.prepare("SELECT name FROM pilot_files WHERE ref = ?").get(ref)).toEqual({ name: "march.pdf" });
+    expect(told.sent).toHaveLength(2);
+    // The very same again, under any key, is still one request; a file changed inside, or one field more, is not.
+    expect((await post(d, { ...more, idempotency_key: "third_form_key_00003" })).status).toBe(200);
+    expect(rows(db)).toHaveLength(2);
+    expect((await post(d, { ...more, invoice: pdf("two"), idempotency_key: "second_form_key_0002" })).status).toBe(201);
+    expect(told.sent).toHaveLength(3);
+  });
+
   it("limits each network address in the window, a refused attempt included, and each e-mail address a day", async () => {
     const { d, db, later } = world();
     const ip = "203.0.113.50";

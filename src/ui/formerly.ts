@@ -3,6 +3,8 @@
 // so a juror who knows the kit as Metal connects the two. Done once here, on the page as served, rather than in each
 // page's copy: the first mention moves whenever a page changes. Run records keep the name they were written with.
 
+import { asciiLower } from "../lib/htmlMarkdown.js";
+
 /**
  * A label written into a run record before the rename ("Metal earnings booked at Airwallex", "settled by Metal's
  * facilitator"), shown under the new name (partner scan, 14 Nov). Display only: the record keeps its words, and the
@@ -85,7 +87,7 @@ function firstAlta(html: string, open: number, close: number): string {
     stack.push({ tag, cls: m[2] ?? "" });
     if (/^(script|style|svg|textarea)$/.test(tag)) {
       // Jump past the element's body: its text is not markup.
-      const end = html.toLowerCase().indexOf(`</${tag}`, re.lastIndex);
+      const end = asciiLower(html).indexOf(`</${tag}`, re.lastIndex);
       if (end > 0) re.lastIndex = end;
     }
   }

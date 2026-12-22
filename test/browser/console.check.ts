@@ -609,10 +609,24 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
 async function engineStop(E: EnginePass) {
   const p = E.page;
   const stopOn = async () => !!(await apiAs(E, "/v1/engine")).person_stop;
+  // The engine does not answer (review of 22 Dec 2026, finding 8): the stop button stays and says so; once it answers, the
+  // same button brings the real card. A fresh load, so the page has nothing in memory.
+  const engine = `${E.origin}/v1/engine`, errorsBefore = E.errors.length;
+  await p.route(engine, (r) => r.abort());
   await p.goto(`${E.origin}/#/invoices`);
+  await p.reload();
   await p.waitForSelector("#stopbtn:not([hidden])", { timeout: 20_000 });
   await p.click("#stopbtn");
-  await p.waitForSelector("#stopdlg #estop-ask");
+  await p.waitForSelector("#stopdlg #estop-again", { timeout: 20_000 });
+  ok(/did not answer/.test((await p.textContent("#stopdlg")) ?? "") && await p.isHidden("#stopbar"), "stop all payments: without an answer the button stays, and it says so, neither running nor stopped");
+  await engineShot(E, "03-emergency-stop-no-answer", 390, "light");
+  await p.unroute(engine);
+  // The browser's own line for each aborted request is what this step asked for, not an error of the page.
+  E.errors.splice(errorsBefore, E.errors.length, ...E.errors.slice(errorsBefore).filter((e) => !/ERR_FAILED/.test(e)));
+  await p.click("#stopdlg #estop-again");
+  await p.waitForSelector("#stopdlg #estop-ask", { timeout: 20_000 });
+  ok(/Payments are running/.test((await p.textContent("#stopdlg")) ?? ""), "stop all payments: once the engine answers, Try again brings the real card");
+  // The dialog that is open now closes when the page changes.
   await p.evaluate(() => { location.hash = "#/overview"; });
   await p.waitForSelector("#stopdlg", { state: "detached", timeout: 5_000 });
   ok(!(await stopOn()), "stop all payments: the dialog closes when the page changes, and nothing has stopped");
@@ -652,6 +666,26 @@ async function engineStop(E: EnginePass) {
   await p.waitForSelector("#stopbar", { state: "hidden", timeout: 20_000 });
   await p.unroute("**/v1/engine/proposals/*/approve");
   ok(!(await stopOn()), "stop all payments: started again with the passkey, the banner gone");
+  // Stopped once more, to see the next step without an answer.
+  await p.waitForFunction(() => /Stop all payments/.test(document.querySelector("#estop-ask")?.textContent ?? ""));
+  await p.click("#estop-ask");
+  await p.click("#estop-yes");
+  await p.waitForFunction(() => /Start payments again/.test(document.querySelector("#estop-ask")?.textContent ?? ""));
+  // The engine falls silent right after the signature: the card says what was signed, never that nothing changed.
+  const errorsNow = E.errors.length;
+  await p.route("**/v1/engine/proposals/*/approve", async (r) => { const done = await r.fetch(); await p.route(engine, (x) => x.abort()); await r.fulfill({ response: done }); });
+  await p.click("#estop-ask");
+  await p.click("#estop-yes");
+  await p.waitForSelector("#estop #estop-again", { timeout: 20_000 });
+  const dark = (await p.textContent("#estop")) ?? "";
+  ok(/Payments run again/.test(dark) && !/nothing was changed/i.test(dark) && await p.isHidden("#stopbar"), `stop all payments: started again, then no answer: the card says they run again and that the state now is not read (${dark.slice(0, 200)})`);
+  await engineShot(E, "03-emergency-stop-signed-no-answer", 390, "light");
+  await p.unroute("**/v1/engine/proposals/*/approve");
+  await p.unroute(engine);
+  E.errors.splice(errorsNow, E.errors.length, ...E.errors.slice(errorsNow).filter((e) => !/ERR_FAILED/.test(e)));
+  await p.click("#estop #estop-again");
+  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
+  ok(/Payments are running/.test((await p.textContent("#estop")) ?? ""), "stop all payments: once the engine answers, the real card is back, running");
 }
 
 /**

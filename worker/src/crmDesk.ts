@@ -29,7 +29,7 @@ import { newId, Refused, type GrowthDesk, type Sent } from "./growthDesk.js";
 import type { PilotRow } from "./pilotDesk.js";
 import { sealedFileHead, SealRefused, sha256Hex, type PilotSealer, type SealPlace } from "./pilotSeal.js";
 import type { SupportDesk } from "./supportDesk.js";
-import { countUnder, openRow, resealRows, sealRow, type SealedTable } from "./sealedRows.js";
+import { countUnder, countUnderMissing, openRow, resealRows, sealRow, type SealedTable } from "./sealedRows.js";
 
 const MAX_BODY = 30_000, MAX_FILE_BODY = 2_100_000, AUDIT_DAYS = 365;
 
@@ -633,4 +633,8 @@ export class CrmDesk {
     });
   }
   countUnderPrevious(previous: string): number { return countUnder(this.sql, SEALED, previous) + this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM crm_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous))[0]!.n; }
+  /** How many rows and files neither key opens (./sealedRows.ts countUnderMissing). */
+  countUnderMissing(ids: { current: string | null; previous: string | null }): number {
+    return countUnderMissing(this.sql, SEALED, ids) + this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM crm_files WHERE hex(substr(data, 1, 4)) = ? AND hex(substr(data, 1, 8)) NOT IN (?, ?)", sealedFileHead(""), sealedFileHead(ids.current ?? ""), sealedFileHead(ids.previous ?? ""))[0]!.n;
+  }
 }

@@ -43,11 +43,15 @@ export const storedUnsealed = (v: string | null | undefined): string | null =>
 
 /** How many bytes of SHA-256("purser/pilot-seal/kid" || key) name a key in a sealed value. */
 const KEY_ID_BYTES = 4;
+/** How many characters of a sealed text name its key: the mark, the key id in hex and a colon. */
+export const SEALED_TEXT_HEAD = SEALED_TEXT_PREFIX.length + KEY_ID_BYTES * 2 + 1;
 
 /** Where a value lives: its table, column and the row's reference (a pilot request's, or a Growth desk row's id); a file adds its SHA-256. */
 export interface SealPlace { table: "pilot_files" | "pilot_extra" | "pilot_who" | "crm_companies" | "crm_people" | "crm_events" | "crm_files" | "company_ideas" | "growth_leads" | "growth_drafts" | "growth_sent" | "growth_blocked"; column: string; ref: string; sha256?: string }
 
 export class SealRefused extends Error {}
+/** Sealed under a key this Worker does not have now: nothing was changed, and it opens again once that key is set back. */
+export class SealKeyMissing extends SealRefused {}
 
 const enc = new TextEncoder();
 /** A copy on its own ArrayBuffer, as WebCrypto's types ask. */
@@ -135,7 +139,7 @@ export class PilotSealer {
     const id = hex(body.subarray(0, KEY_ID_BYTES));
     const keys = await this.loadKeys();
     const k = [keys.current, keys.previous].find((x) => x?.id === id);
-    if (!k) throw new SealRefused(`the ${p.table}.${p.column} of ${p.ref} was sealed with a key this Worker does not have (PILOT_SEAL_KEY or PILOT_SEAL_KEY_PREVIOUS)`);
+    if (!k) throw new SealKeyMissing(`the ${p.table}.${p.column} of ${p.ref} was sealed with a key this Worker does not have (PILOT_SEAL_KEY or PILOT_SEAL_KEY_PREVIOUS)`);
     try {
       return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: own(body.subarray(KEY_ID_BYTES, KEY_ID_BYTES + 12)), additionalData: aad(p) }, await this.rowKey(k, p), own(body.subarray(KEY_ID_BYTES + 12))));
     } catch {

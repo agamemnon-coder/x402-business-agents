@@ -8,8 +8,10 @@ import { pdfOf } from "../src/e2e/documents.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { identityHash, openPilotTicket, PILOT_TICKET_TTL_MS, sealPilotTicket } from "../src/business/pilotTicket.js";
 import { sweepTry } from "../cloud/src/try/sweep.js";
-import { deletePilotFive, KEPT_WORDS, openShareToken, PILOT_FIVE_STARTS, sharedReport, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
+import { deletePilotFive, KEPT_WORDS, openShareToken, PILOT_FIVE_STARTS, reportOf, sharedReport, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
+import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
+import { COPY, nothingToSign, oneCentResult, payResult } from "../cloud/src/try/pilotFivePage.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PrfAuthenticator } from "./support/prfAuthenticator.js";
 import { handle as pqWorker, type PqResponse } from "../src/passkey/pqWorker.js";
@@ -147,9 +149,33 @@ describe("sign-in to a sandbox company", () => {
     let last = 0;
     for (let i = 0; i <= PILOT_FIVE_STARTS.per_address_hour; i++) last = (await start({ ticket: await ticket(`net${i}@example.com`), company: "Net Co", limit_cents: 50_000 }, at)).status;
     expect(last).toBe(429);
+    // A person: each new trial counts, made and deleted again.
     let person = 0;
-    for (let i = 0; i <= PILOT_FIVE_STARTS.per_person_day; i++) person = (await start({ ticket: await ticket("busy@example.com"), company: "Busy Co", limit_cents: 50_000, resume: true })).status;
+    for (let i = 0; i <= PILOT_FIVE_STARTS.per_person_day; i++) {
+      const r = await start({ ticket: await ticket("busy@example.com"), company: "Busy Co", limit_cents: 50_000 });
+      person = r.status;
+      if (person === 201) expect((await c.req("POST", "/v1/pilot/delete", { key: r.json.session as string, body: { confirm: "delete" } })).status).toBe(200);
+    }
     expect(person).toBe(429);
+  });
+
+  // Review of 22 Dec 2026, finding 25: the page asks for a start, is told a trial runs, and then continues it. Both
+  // counted as starts, so a person who signed in three times on one day was locked out of a trial still running.
+  it("never locks a person out of the trial that runs: signing in again asks and continues, and neither is a start", async () => {
+    const at = "203.0.113.210";
+    const A = await start({ ticket: await ticket("returns@example.com"), company: "Returns Co", limit_cents: 50_000 }, at);
+    for (let i = 0; i < 2 * PILOT_FIVE_STARTS.per_person_day + PILOT_FIVE_STARTS.per_address_hour; i++) {
+      const t = await ticket("returns@example.com");
+      expect((await start({ ticket: t, company: "Returns Co", limit_cents: 50_000 }, at)).json.code, String(i)).toBe("pilot_exists");
+      expect((await start({ ticket: t, company: "Returns Co", limit_cents: 50_000, resume: true }, at)).json, String(i)).toMatchObject({ tenant: A.json.tenant, resumed: true });
+    }
+    // Continuing has a limit of its own, and so has asking, from one network.
+    const day = Math.floor(c.clock.now.getTime() / 86_400_000) * 86_400, idh = await identityHash(TICKET_KEY, "google", "returns@example.com");
+    await c.env.sql.run("UPDATE rate_hits SET count = ? WHERE bucket = ? AND window_start = ?", [PILOT_FIVE_STARTS.resumes_person_day, `pilot5-resume:${idh}`, day]);
+    expect((await start({ ticket: await ticket("returns@example.com"), company: "x", limit_cents: 50_000, resume: true })).status).toBe(429);
+    let last = 0;
+    for (let i = 0; i <= PILOT_FIVE_STARTS.asks_address_hour; i++) last = (await start({ ticket: "not.a-ticket", company: "X Co", limit_cents: 50_000 }, "203.0.113.211")).status;
+    expect(last).toBe(429);
   });
 
   it("is refused while the switch is off, and with no ticket key on the deployment", async () => {
@@ -367,6 +393,149 @@ describe("sign one with a passkey that has no PRF: Face ID alone, labelled; the 
   });
 });
 
+// Review of 22 Dec 2026, findings 1, 5 and 6: the page asks for the copy again after a reload or a second press, and
+// says what the engine answered, never what usually happens.
+describe("a test copy asked for again: after a reload, a second press, or too late", () => {
+  const phone = new FakeAuthenticator();
+  let A: Started;
+  let original: string;
+  type Copy = { id: string; status: string; proposal: { id: string; status: string; terms_sha256: string; challenge: string; signed_note?: unknown } | null };
+  const copy = async (invoice = original) => (await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: invoice } })).json as unknown as { again: boolean; standin: Copy };
+  const propose = (id: string) => c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: A.session });
+  const sign = (challenge: string) => phone.sign({ challenge, origin: ORIGIN, rpId: RP, counter: 0 });
+
+  beforeAll(async () => {
+    A = await trial("again@example.com", 50_000);
+    original = ((await upload(A.session, invoiceText({ no: "AG-2026-1", iban: NOT_TEST, total: "2904.00" }))).json.invoice as { id: string }).id;
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+    expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+  });
+
+  it("brings back the payment that waits, to be signed: proposing it a second time is refused", async () => {
+    const first = await copy();
+    const p = (await propose(first.standin.id)).json.proposal as NonNullable<Copy["proposal"]>;
+    expect((await propose(first.standin.id)).status).toBe(409);
+    const again = await copy();
+    expect(again).toMatchObject({ again: true, standin: { id: first.standin.id, status: "waiting_cfo", proposal: { id: p.id, status: "PENDING_APPROVAL", terms_sha256: p.terms_sha256, challenge: p.challenge } } });
+    expect((await state(A.session)).standins[0]).toMatchObject({ status: "waiting_cfo", approved: false, approved_by: null, alone: false, paid: null });
+  });
+
+  it("past its time, the same copy can be filed and signed again; signed and then too late pays nothing", async () => {
+    // The engine reads the machine's clock, not the test cloud's: its terms live about a quarter of an hour.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 30 * 60_000 });
+    try {
+      const old = (await state(A.session)).standins[0]!.proposal_id;
+      const late = await copy();
+      expect(late).toMatchObject({ again: true, standin: { status: "ready" } });
+      expect((await propose(late.standin.id)).status).toBe(200);
+      const next = (await copy()).standin.proposal!;
+      expect(next).toMatchObject({ status: "PENDING_APPROVAL" });
+      expect(next.id).not.toBe(old);
+      const approve = await c.req("POST", `/v1/engine/proposals/${next.id}/approve`, { key: A.session, body: { terms_sha256: next.terms_sha256, credential: sign(next.challenge) } });
+      expect(approve.json.status).toBe("approved");
+      const terms = (await c.req("GET", `/v1/engine/proposals/${next.id}/terms`, { key: A.session })).json.terms;
+      vi.setSystemTime(Date.now() + 30 * 60_000);
+      // The one-cent call of the page comes first: past their time too, so nothing was paid and nothing got through.
+      const cent = await c.req("POST", `/v1/engine/proposals/${next.id}/pay`, { key: A.session, body: { terms: { ...(terms as Record<string, unknown>), amount: "2904.01" }, credential: sign(next.challenge) } });
+      expect(cent.json).toMatchObject({ outcome: "expired", transfers_after: 0, layers: { signature: { verified: false }, executor: { accepted: false } } });
+      expect(oneCentResult(cent.status, cent.json.outcome as string)).toBe("late");
+      expect((await c.req("POST", `/v1/engine/proposals/${next.id}/pay`, { key: A.session, body: { terms, credential: sign(next.challenge) } })).json).toMatchObject({ outcome: "expired", transfers_after: 0 });
+      expect((await copy()).standin).toMatchObject({ status: "ready" });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("makes no copy of an invoice from the test supplier itself: it would be held as a possible double payment", async () => {
+    const own = ((await upload(A.session, invoiceText({ no: "BTX-2026-41", iban: ON_FILE, total: "230.00" }))).json.invoice as { id: string }).id;
+    const r = await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: own } });
+    expect([r.status, r.json.code]).toEqual([409, "standin_same_supplier"]);
+    expect((await state(A.session)).standins).toHaveLength(1);
+  });
+
+  it("signed, then the page was reloaded before it was paid: one more Face ID over the same terms pays it, once", async () => {
+    const B = await trial("reloaded@example.com", 50_000);
+    A = B;
+    original = ((await upload(B.session, invoiceText({ no: "AG-2026-2", iban: NOT_TEST, total: "1904.00" }))).json.invoice as { id: string }).id;
+    const other = new FakeAuthenticator();
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: B.session });
+    expect((await c.req("POST", "/v1/engine/passkey/finish", { key: B.session, body: { code: st.json.code, credential: other.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+    const p = (await propose((await copy()).standin.id)).json.proposal as NonNullable<Copy["proposal"]>;
+    const once = other.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
+    expect((await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: B.session, body: { terms_sha256: p.terms_sha256, credential: once } })).status).toBe(200);
+    // The reload: the signature is gone from the page. The copy says who signed, and that nothing is paid.
+    const again = await copy();
+    expect(again.standin.proposal).toMatchObject({ status: "APPROVED", signed_note: expect.anything() });
+    expect((await state(B.session)).standins[0]).toMatchObject({ approved: true, approved_by: "you", alone: false, paid: null });
+    const terms = (await c.req("GET", `/v1/engine/proposals/${p.id}/terms`, { key: B.session })).json.terms as Record<string, unknown>;
+    const fresh = other.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 2 });
+    const pay = (t: Record<string, unknown>, credential: unknown) => c.req("POST", `/v1/engine/proposals/${p.id}/pay`, { key: B.session, body: { terms: t, credential } });
+    // Another person's passkey over the same terms pays nothing, nor does a cent more under the right one.
+    expect((await pay(terms, sign(p.challenge))).json).toMatchObject({ outcome: "refused", transfers_after: 0 });
+    expect((await pay({ ...terms, amount: "1904.01" }, fresh)).json).toMatchObject({ outcome: "refused", transfers_after: 0 });
+    expect((await pay(terms, fresh)).json).toMatchObject({ outcome: "paid", transfers_after: 1 });
+    expect((await pay(terms, fresh)).json).toMatchObject({ outcome: "paid_once", transfers_after: 1 });
+  });
+
+  it("a copy an agent approved within the limit never stands in for the one the visitor signed", async () => {
+    const st = await state(A.session);
+    const signed = st.standins[0]!;
+    expect(signed).toMatchObject({ approved_by: "you", total: "1904.00" });
+    const byLimit = { ...signed, id: "AP-9999", total: "210.00", approved_by: "limit" as const, alone: true, one_cent: null, paid: null };
+    expect(reportOf({ ...st, standins: [byLimit] }, c.clock.now).signed).toBeNull();
+    expect(reportOf({ ...st, standins: [byLimit, signed] }, c.clock.now).signed).toMatchObject({ total: "1904.00", paid_sandbox: true, one_cent_refused: true });
+  });
+
+  it("a copy under the limit still waits for the visitor: its own note is a sentence the checks do not know", async () => {
+    A = await trial("small-copy@example.com", 50_000);
+    const small = ((await upload(A.session, invoiceText({ no: "AG-2026-3", iban: NOT_TEST, total: "210.00" }))).json.invoice as { id: string }).id;
+    const s = (await copy(small)).standin;
+    const asked = await propose(s.id);
+    expect(asked.json).toMatchObject({ alone_declined: { by: "code" }, proposal: { status: "PENDING_APPROVAL" } });
+    expect(asked.json.alone).toBeUndefined();
+    expect((await state(A.session)).standins[0]).toMatchObject({ approved: false, approved_by: null, alone: false, paid: null });
+  });
+});
+
+describe("what step 4 says", () => {
+  it("offers nothing to sign only in the words that are true of every invoice dropped", () => {
+    expect(nothingToSign(["would_pay", "would_pay"])).toBe("noneAbove");
+    expect(nothingToSign(["held"])).toBe("allHeld");
+    expect(nothingToSign(["would_pay", "held"])).toBe("noneToSign");
+    expect(nothingToSign(["held", "needs_you"])).toBeNull();
+    expect(nothingToSign(["signed", "would_pay"])).toBeNull();
+    expect(nothingToSign([])).toBeNull();
+    // A held invoice is never told it would be paid.
+    for (const k of ["allHeld", "noneToSign"] as const) expect(COPY[k]).not.toMatch(/Everything you dropped is under your limit/);
+  });
+
+  it("says paid only for paid, refused only for refused, and that it does not know when no answer came", () => {
+    expect(payResult(200, "paid", false)).toBe("paid");
+    expect(payResult(200, "paid_once", true)).toBe("paid_once");
+    for (const o of ["refused", "expired", "not_signed", undefined]) expect(payResult(200, o, false), String(o)).toBe("not_paid");
+    // No answer, or an error page: paid only when the trial's own record then says so.
+    for (const status of [0, 500, 502]) {
+      expect(payResult(status, undefined, false)).toBe("unknown");
+      expect(payResult(status, undefined, true)).toBe("paid");
+    }
+    // A refusal by a route (an answer, in words) is not a payment.
+    expect(payResult(409, undefined, false)).toBe("not_paid");
+  });
+
+  it("a payment that failed is not paid only when the bank holds nothing open for it", () => {
+    for (const t of [null, "FAILED", "CANCELLED"]) expect(payResult(200, "failed", false, { transfer_status: t }), String(t)).toBe("not_paid");
+    for (const t of ["SUBMITTING", "PROCESSING", "SENT"]) expect(payResult(200, "failed", false, { transfer_status: t }), t).toBe("unknown");
+    expect(payResult(200, "failed", false, null)).toBe("unknown");
+    expect(payResult(200, "failed", true, { transfer_status: "SUBMITTING" })).toBe("paid");
+  });
+
+  it("the one-cent test: refused, too late, really not refused, or not known", () => {
+    expect(oneCentResult(200, "refused")).toBe("refused");
+    expect(oneCentResult(200, "expired")).toBe("late");
+    for (const o of ["paid", "paid_once", "failed"]) expect(oneCentResult(200, o), o).toBe("not_refused");
+    // No approval to test against, no answer, an error page, or a route that said no: the test was not done.
+    for (const [status, o] of [[200, "not_signed"], [200, undefined], [0, undefined], [500, undefined], [502, "refused"], [409, undefined], [429, undefined]] as const) expect(oneCentResult(status, o), `${status} ${o}`).toBe("unknown");
+  });
+});
+
 describe("the shared report", () => {
   let A: Started;
   let path: string;
@@ -444,6 +613,9 @@ describe("the shared report", () => {
 describe("delete my trial", () => {
   it("erases the company now: its engine, rows, documents, report link and sessions", async () => {
     const A = await trial("gone@example.com", 50_000);
+    // As a deployment has it once a real company was connected: the daily spend caps' own table.
+    await c.env.sql.run(SPEND_TABLE);
+    await c.env.sql.run("INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('test-key', ?, '2026-11-20', 'transfer', 'EUR', 100, '2026-11-20T10:00:00.000Z')", [A.tenant]);
     const up = await upload(A.session, invoiceText({ no: "DEL-2026-1", iban: NOT_TEST, total: "640.00" }));
     await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: (up.json.invoice as { id: string }).id } });
     const share = (await c.req("POST", "/v1/pilot/share", { key: A.session })).json.path as string;
@@ -456,6 +628,14 @@ describe("delete my trial", () => {
     expect(await c.env.sql.first("SELECT name FROM tenants WHERE id = ?", [A.tenant])).toEqual({ name: "[swept]" });
     expect((await c.fetch(`${ORIGIN}${share}`)).status).toBe(404);
     expect((await c.req("POST", "/v1/try/session", { body: { tenant_id: A.tenant, visitor_token: A.visitor_token }, headers: { "cf-connecting-ip": nextIp() } })).status).toBe(410);
+    // Finding 48 of 22 Dec 2026: no table at all still names the trial, but the ones listed here, each for its reason.
+    const LEFT: Record<string, string> = { try_companies: "the id and its times: a swept trial's old link answers 'deleted'", tenants: "the same, its name taken out" };
+    const tables = (await c.env.sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")).map((t) => t.name);
+    const named: string[] = [];
+    for (const t of tables) for (const { name: col } of (await c.env.sql.all<{ name: string }>(`SELECT name FROM pragma_table_info('${t}')`))) {
+      if ((await c.env.sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM "${t}" WHERE "${col}" = ?`, [A.tenant]))!.n) named.push(t);
+    }
+    expect([...new Set(named)].filter((t) => !(t in LEFT))).toEqual([]);
     // And the person may start again.
     expect((await start({ ticket: await ticket("gone@example.com"), company: "Back Again", limit_cents: 50_000 })).status).toBe(201);
   });

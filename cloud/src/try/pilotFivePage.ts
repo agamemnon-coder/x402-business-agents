@@ -71,13 +71,31 @@ export const COPY = {
   pick: "Make a test copy",
   heldNoCopy: "Held invoices aren't signed: a person looks at them first.",
   noneAbove: "Everything you dropped is under your limit, so Purser would pay it alone. Drop one above your limit to sign it.",
+  allHeld: "Purser holds everything you dropped for a person first, so there's nothing to sign yet. Drop one that isn't held to sign it.",
+  noneToSign: "Nothing here needs your signature: Purser would pay what's under your limit alone, and what's held waits for a person first. Drop one above your limit to sign it.",
   setUp: "Set up Face ID",
   sign: "Sign with Face ID",
   signing: "Waiting for your Face ID",
   signedLine: "You signed exactly these terms.",
   signLineNow: "You sign exactly these terms.",
+  // The copy asked for again after a reload: signed, not paid. The page no longer holds that signature, so it asks once more.
+  signedBefore: "You signed these terms. Nothing is paid yet.",
+  signedBeforeLine: "The page was closed before the payment. One more Face ID over the same terms pays them, once.",
+  finish: "Finish with Face ID",
   cheat: "Now someone changes one cent",
   refused: "Refused. Nothing was paid.",
+  notRefused: "The change wasn't refused as expected.",
+  oneUnknown: "Purser couldn't confirm the one-cent test.",
+  paid: "Paid in sandbox",
+  paidOnce: "Already paid. Not paid again.",
+  paidOnceLine: "These exact terms were paid once on the simulated bank, and are never paid twice.",
+  notPaid: "Not paid",
+  payUnknown: "Purser can't say yet if it was paid.",
+  payUnknownLine: "Reload this page: it shows what the simulated bank recorded. It's never paid twice.",
+  aloneOpen: "Approved within your limit. Not paid yet.",
+  aloneOpenLine: "The simulated bank didn't finish this payment. It needs no Face ID from you.",
+  late: "These terms are past their time, so nothing was paid. Make the test copy again to sign it.",
+  copyStands: "This test copy can't be signed now.",
   paidLine: "Then your exact terms were paid on the simulated bank: test money.",
   signHow: "Your Face ID signs a fingerprint of exactly these terms. Where your device allows it, a post-quantum key (ML-DSA-87) signs the same fingerprint in the same tap.",
   pqMade: "Your passkey and a post-quantum key are set up on this device. Both sign every approval.",
@@ -105,6 +123,42 @@ export const COPY = {
   // On the note, in place of "check it with its proof file": the trial gives no proof file (22 Dec 2026).
   noteCheck: "Its full fingerprint is in the words under this note.",
 } as const;
+
+/**
+ * What the page says when there is nothing to sign (a key of COPY), or null when there is something to sign or signed.
+ * Plain script inside: the page embeds these three functions' own source (as ./amount.ts AMOUNT_JS).
+ */
+export function nothingToSign(verdicts: string[]): "noneAbove" | "allHeld" | "noneToSign" | null {
+  if (!verdicts.length || verdicts.includes("needs_you") || verdicts.includes("signed") || verdicts.includes("paid_sandbox")) return null;
+  if (!verdicts.includes("held")) return "noneAbove";
+  return verdicts.includes("would_pay") ? "noneToSign" : "allHeld";
+}
+/**
+ * What the pay route's answer means: its status, its outcome, and whether the trial's own record says the copy is paid.
+ * No answer (0) or an error page (5xx) is "unknown", never "not paid" and never "paid", unless that record says paid.
+ * A failed payment is "not paid" only when the bank holds nothing open for it (settled.transfer_status, null: never sent).
+ */
+export function payResult(status: number, outcome: string | undefined, recordedPaid: boolean, settled?: { transfer_status?: string | null } | null): "paid" | "paid_once" | "not_paid" | "unknown" {
+  if (status === 200 && outcome === "paid") return "paid";
+  if (status === 200 && outcome === "paid_once") return "paid_once";
+  if (recordedPaid) return "paid";
+  if (status === 200 && outcome === "failed") {
+    const t = settled ? settled.transfer_status : undefined;
+    return t === null || t === "FAILED" || t === "CANCELLED" ? "not_paid" : "unknown";
+  }
+  return status === 0 || status >= 500 ? "unknown" : "not_paid";
+}
+/**
+ * What the pay route's answer to the one-cent change means. "late": the terms ran out first, so the change was refused and
+ * the signed terms are not paid either. "not_refused" only for an answer that let it through; anything else is "unknown".
+ */
+export function oneCentResult(status: number, outcome: string | undefined): "refused" | "late" | "not_refused" | "unknown" {
+  if (status !== 200) return "unknown";
+  if (outcome === "refused") return "refused";
+  if (outcome === "expired") return "late";
+  return outcome === "paid" || outcome === "paid_once" || outcome === "failed" ? "not_refused" : "unknown";
+}
+const STEP_JS = `const nothingToSign=${nothingToSign.toString()};const payResult=${payResult.toString()};const oneCentResult=${oneCentResult.toString()};`;
 
 export const PILOT_CSS = `${siteFontFace("/")}
 ${SITE_TOKENS}
@@ -173,6 +227,7 @@ const I_NODES = {
 /** The page's script: the five steps, drawn from the routes' answers. Every answer's text goes in as text, never markup. */
 const SCRIPT = String.raw`
 __SIGN__
+__STEP__
 const C=__COPY__,CFG=__CFG__,I=__ICONS__,NL=CFG.nl;
 // The page's own short words and the server's sentences in the reader's language (./pilotFiveNl.ts): what is not there
 // stays as it came. {n} is filled in after.
@@ -353,31 +408,53 @@ function step3(){
 function step4(){
   const st=state;main.append(head(C.signHead,C.signLine));
   if(!st||!st.invoices.length){main.append(note(X('Drop an invoice first.')));return}
-  const done=st.standins.find((s)=>s.paid||s.alone);
-  const box=el('div','');
+  const done=st.standins.find((s)=>s.paid)||st.standins.find((s)=>s.status==='paid');
+  // A copy that waits, or that was signed and not paid yet (the page was reloaded in between): shown again, to go on with.
+  const open=st.standins.filter((s)=>s.status==='waiting_cfo').pop();
+  const doneBox=el('div',''),box=el('div','');
   const pickList=el('div','card');
   for(const i of st.invoices){
     if(i.verdict==='held'){pickList.append(invoiceRow(i,X(i.why)+'. '+X(i.next||'')));continue}
     const r=invoiceRow(i,X(i.why));if(i.verdict==='needs_you'||i.verdict==='would_pay')r.append(btn('',C.pick,()=>copy(i)));pickList.append(r)}
-  if(!st.invoices.some((i)=>i.verdict==='needs_you'))main.append(note(C.noneAbove));
-  main.append(pickList,box);
-  if(done){const orig=st.invoices.find((i)=>i.id===done.original_id);showDone(done,orig)}
-  async function copy(i){
-    if(busy)return;busy=true;box.replaceChildren(note(X('Making the test copy…')));
-    const r=await api('POST','/v1/pilot/standin',{invoice_id:i.id});busy=false;
-    if(r.status!==200){box.replaceChildren(note(words(r.json,'The test copy couldn\'t be made.'),true));return}
-    const s=r.json.standin;
-    const row=el('div','row',[el('div','',[el('b','',X('Test copy of {n}',{n:i.vendor||i.label})),el('span','m s',X('To {n} (test supplier)',{n:s.vendor})+(s.account_ending?', '+X('account ending {n}',{n:s.account_ending}):'')+(r.json.due_date_moved?X(', due date moved into the sandbox\'s 60 days'):''))]),el('span','amt',money(s.currency,s.total))]);
-    const card=el('div','card',row);box.replaceChildren(el('div','lab',[el('span','',X('Your test copy'))]),card);
-    const p=await api('POST','/v1/engine/invoices/'+encodeURIComponent(s.id)+'/pay');
-    if(p.status!==200){card.append(el('div','x w1',[el('div','',[el('b','',X('Not proposed')),el('div','m s',words(p.json,''))])]));return}
-    if(p.json.alone){card.append(el('div','x',[el('div','',[el('b','',X('Paid by the agent')),el('div','m s',C.aloneLine)])]));return finish()}
+  const none=nothingToSign(st.invoices.map((i)=>i.verdict));if(none)main.append(note(C[none]));
+  main.append(pickList,doneBox,box);
+  if(done)showDone(done);
+  if(open){const orig=st.invoices.find((i)=>i.id===open.original_id);if(orig)copy(orig,true)}
+  function said(card,b,line,warn){card.append(el('div','x'+(warn?' w1':''),[el('div','',[el('b','',b),el('div','m s',line)])]));tell(b+' '+line)}
+  async function refresh(){const now=await api('GET','/v1/pilot/state');if(now.status===200)state=now.json;return now.status===200}
+  // The copy of an invoice, made once and shown as it stands: to sign, to finish, or done. shown: on opening the step, so
+  // nothing is filed then.
+  async function copy(i,shown){
+    if(busy)return;busy=true;box.replaceChildren(note(X(shown?'Reading your test copy…':'Making the test copy…')));
+    try{
+      const r=await api('POST','/v1/pilot/standin',{invoice_id:i.id});
+      if(r.status!==200){box.replaceChildren(note(words(r.json,'The test copy couldn\'t be made.'),true));return}
+      const s=r.json.standin;let prop=s.proposal;
+      if(shown&&s.status!=='waiting_cfo'){box.replaceChildren();return}
+      if(s.status==='paid'){box.replaceChildren();await refresh();const d=state.standins.find((z)=>z.id===s.id);if(d)showDone(d);return}
+      const row=el('div','row',[el('div','',[el('b','',X('Test copy of {n}',{n:i.vendor||i.label})),el('span','m s',X('To {n} (test supplier)',{n:s.vendor})+(s.account_ending?', '+X('account ending {n}',{n:s.account_ending}):'')+(r.json.due_date_moved?X(', due date moved into the sandbox\'s 60 days'):''))]),el('span','amt',money(s.currency,s.total))]);
+      const card=el('div','card',row);box.replaceChildren(el('div','lab',[el('span','',X('Your test copy'))]),card);
+      if(s.status==='ready'){
+        const p=await api('POST','/v1/engine/invoices/'+encodeURIComponent(s.id)+'/pay');
+        if(p.status!==200){said(card,X('Not proposed'),words(p.json,''),true);return}
+        if(p.json.alone){const paid=p.json.settled&&p.json.settled.invoice_status==='paid';said(card,paid?X('Paid by the agent'):C.aloneOpen,paid?C.aloneLine:C.aloneOpenLine,!paid);await refresh();if(paid)finish();return}
+        prop=p.json.proposal}
+      else if(prop&&prop.status==='APPROVED'&&!prop.signed_note){said(card,C.aloneOpen,C.aloneOpenLine,true);return}
+      if(!prop||(prop.status!=='PENDING_APPROVAL'&&prop.status!=='APPROVED')){said(card,C.copyStands,X(s.status_words||''),true);return}
+      await signBox(i,s,prop,card,prop.status==='APPROVED');
+    }finally{busy=false}
+  }
+  // One payment to sign (before: false) or, signed before a reload, to finish (before: true). Every line below comes from
+  // the engine's answer to that very call.
+  async function signBox(i,s,prop,card,before){
     // The amount and the payee as the engine reads them in the terms that are signed, never the copy's own row above; without both, no button.
-    const prop=p.json.proposal,unseen=noSign(prop),fs=factsIn(prop).facts||[];
+    const unseen=noSign(prop),fs=factsIn(prop).facts||[];
     if(unseen){card.append(el('div','x w1',el('div','m s',unseen)));return}
+    const at='/v1/engine/proposals/'+encodeURIComponent(prop.id);
     const eng=await api('GET','/v1/engine');let pk=eng.status===200&&eng.json.passkey?eng.json.passkey.credential_id:null;
-    const x=el('div','x',[el('div','',[el('b','',C.signLineNow),el('div','m s',X('{n} to {m}. ',{n:fs[0][1],m:fs[1][1]})+C.signHow)])]);
-    const act=btn('p',pk?C.sign:C.setUp,null,'face');x.append(act);const kind=el('div','');card.append(x,kind);
+    const x=el('div','x',[el('div','',[el('b','',before?C.signedBefore:C.signLineNow),el('div','m s',(before?C.signedBeforeLine+' ':'')+X('{n} to {m}. ',{n:fs[0][1],m:fs[1][1]})+(before?'':C.signHow))])]);
+    const signWord=before?C.finish:C.sign;
+    const act=btn('p',pk?signWord:C.setUp,null,'face');x.append(act);const kind=el('div','');card.append(x,kind);
     act.addEventListener('click',async()=>{
       if(busy)return;busy=true;act.disabled=true;
       try{
@@ -392,40 +469,49 @@ function step4(){
           const k=await pqAfterCreate(pk,made);
           const hyb=k.kind==='hybrid';kind.className='x'+(hyb?'':' w1');
           kind.replaceChildren(el('div','',[el('b','',X(hyb?'Your passkey and a post-quantum key':'Your passkey alone')),el('div','m s',hyb?C.pqMade:C.pqNone)]));
-          act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell(k.kind==='hybrid'?C.pqMade:C.pqNone);return}
+          act.replaceChildren(icon('face'),signWord);busy=false;act.disabled=false;tell(k.kind==='hybrid'?C.pqMade:C.pqNone);return}
         tell(C.signing);
         // One Face ID: the passkey signs the unchanged challenge and, where it holds one, unlocks the post-quantum key,
         // which signs the same challenge (approvalBody, ./pqHybridUi.ts).
         const c=await pqCeremony(pk,prop.challenge);
         const body=await approvalBody(c,prop);const cred=body.credential,pq=body.pq;
-        const a=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/approve',body);
-        if(a.status!==200||a.json.status!=='approved')throw new Error(words(a.json,'The signature was refused.'));
+        if(!before){const a=await api('POST',at+'/approve',body);
+          // No answer, or a refusal: signed only when the trial's record says the visitor signed these very terms.
+          if(a.status!==200||a.json.status!=='approved'){const z=await refresh()&&state.standins.find((y)=>y.proposal_id===prop.id);if(!z||z.approved_by!=='you')throw new Error(a.json.status==='too_late'?C.late:words(a.json,'The signature was refused.'))}
+          before=true}
+        const t=await api('GET',at+'/terms');
+        if(t.status!==200||!t.json.terms)throw new Error(words(t.json,C.payUnknown));
         kind.remove();
         const fp=el('details','fp',[el('summary','',X('Details')),el('div','',X('Fingerprint of the exact terms: ')+prop.terms_sha256)]);
-        const said=el('b','',C.signedLine);
-        x.replaceChildren(sealSlot(prop.terms_sha256,'signed','passkey'),el('div','',[said,fp]),el('span','st',[icon('ok'),X('Signed')]));
-        const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/terms');
+        const line=el('b','',C.signedLine);
+        x.replaceChildren(sealSlot(prop.terms_sha256,'signed','passkey'),el('div','',[line,fp]),el('span','st',[icon('ok'),X('Signed')]));
         const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
         changed.amount=Number(changed.amount).toFixed(2);
-        const one=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
-        const refused=one.status===200&&one.json.outcome==='refused';
-        card.append(el('div','x'+(refused?' w1':''),[refused&&one.json.sent_sha256?sealSlot(prop.terms_sha256,'refused','passkey',one.json.sent_sha256):null,el('div','',[el('b','',refused?C.refused:X('Not refused: ')+(one.json.outcome||one.status)),el('div','m s',X('You signed {n}. Someone asked for {m}.',{n:money(signed.currency,signed.amount),m:money(changed.currency,changed.amount)}))]),el('span','st w1',[icon('hold'),X('Refused')])]));
-        const paid=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
-        card.append(el('div','x',[el('div','',[el('b','',paid.json.outcome==='paid'?X('Paid in sandbox'):X('Not paid: ')+words(paid.json,paid.json.outcome||'')),el('div','m s',C.paidLine)])]));
-        // Which signatures the engine recorded for this payment: the seals' rings, the words and the note follow it.
-        const now=await api('GET','/v1/pilot/state');if(now.status===200)state=now.json;
-        const sg=state&&state.standins.find((z)=>z.id===s.id);const sigs=sigsOf(sg);
-        said.textContent=sigs==='passkey,pq'?C.signedBoth:C.signedPasskey;
+        const one=await api('POST',at+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
+        const cent=oneCentResult(one.status,one.json.outcome),refused=cent==='refused';
+        // Past their time (signed, then left open for a quarter of an hour): nothing was paid, and the copy is made again.
+        if(cent==='late'){said(card,C.notPaid,C.late,true);card.lastChild.append(btn('',C.pick,()=>copy(i)));try{PurserSeal.slots(card)}catch(e){}return}
+        const oneWord=refused?C.refused:cent==='unknown'?C.oneUnknown:C.notRefused;
+        card.append(el('div','x w1',[refused&&one.json.sent_sha256?sealSlot(prop.terms_sha256,'refused','passkey',one.json.sent_sha256):null,el('div','',[el('b','',oneWord),el('div','m s',X('You signed {n}. Someone asked for {m}.',{n:money(signed.currency,signed.amount),m:money(changed.currency,changed.amount)}))]),refused?el('span','st w1',[icon('hold'),X('Refused')]):null]));
+        const paid=await api('POST',at+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
+        // The trial's own record of this payment: what it says is paid, and which signatures it carried.
+        const read=await refresh();const sg=state&&state.standins.find((z)=>z.id===s.id);
+        const res=payResult(paid.status,paid.json.outcome,read&&!!sg&&sg.status==='paid',paid.json.settled);
+        const why=paid.json.layers&&paid.json.layers.signature&&paid.json.layers.signature.verified===false?X(paid.json.layers.signature.reason):paid.json.outcome==='expired'?C.late:words(paid.json,'The simulated bank recorded no payment for these terms.');
+        const payWord=res==='paid'?C.paid:res==='paid_once'?C.paidOnce:res==='unknown'?C.payUnknown:C.notPaid;
+        card.append(el('div','x'+(res==='paid'||res==='paid_once'?'':' w1'),[el('div','',[el('b','',payWord),el('div','m s',res==='paid'?C.paidLine:res==='paid_once'?C.paidOnceLine:res==='unknown'?C.payUnknownLine:why)])]));
+        const sigs=sigsOf(sg);
+        if(sg&&sg.signatures)line.textContent=sigs==='passkey,pq'?C.signedBoth:C.signedPasskey;
         for(const d of card.querySelectorAll('[data-purser-seal]'))d.dataset.signatures=sigs;
         try{PurserSeal.slots(card)}catch(e){}
-        if(paid.json.outcome==='paid')box.append(el('div','lab',[el('span','',X('Your payment note: a test copy of {n}\'s invoice',{n:i.vendor||i.label}))]),noteCard({sha:prop.terms_sha256,amount:signed.amount,currency:signed.currency,payee:X('{n} (test supplier)',{n:s.vendor}),invoice:s.invoice_no,account:s.account_ending,sigs,at:sg&&sg.paid?sg.paid.at:new Date().toISOString()}));
-        tell(C.refused);finish();
-      }catch(e){act.disabled=false;tell(X(e&&e.message?e.message:'Face ID didn\'t finish.'));box.append(note(X(e&&e.name==='NotAllowedError'?'The passkey window was closed. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.'),true))}
+        if(res==='paid')box.append(el('div','lab',[el('span','',X('Your payment note: a test copy of {n}\'s invoice',{n:i.vendor||i.label}))]),noteCard({sha:prop.terms_sha256,amount:signed.amount,currency:signed.currency,payee:X('{n} (test supplier)',{n:s.vendor}),invoice:s.invoice_no,account:s.account_ending,sigs,at:sg&&sg.paid?sg.paid.at:new Date().toISOString()}));
+        tell(oneWord+' '+(res==='paid'?C.paidLine:payWord));finish();
+      }catch(e){act.disabled=false;if(before)act.replaceChildren(icon('face'),C.finish);tell(X(e&&e.message?e.message:'Face ID didn\'t finish.'));box.append(note(X(e&&e.name==='NotAllowedError'?'The passkey window was closed. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.'),true))}
       finally{busy=false}
     });
   }
-  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','',X('Your test copy'))]),el('div','card',[el('div','row',[el('div','',[el('b','',X('Test copy of {n}',{n:orig?orig.vendor||orig.label:X('your invoice')})),el('span','m s',s.alone?C.aloneLine:X(s.signatures==='passkey_and_pq'?'Signed with your passkey and a post-quantum key. ':s.signatures==='passkey'?'Signed with your passkey alone. ':'')+(s.one_cent&&s.one_cent.outcome==='refused'?X('The one-cent change was refused. '):'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),X(s.alone?'Paid alone':'Signed')])])]));finish()}
-  function finish(){if(!main.querySelector('#toReport'))main.append(el('div','acts',[Object.assign(btn('p big',C.toReport,()=>go(4)),{id:'toReport'})]))}
+  function showDone(s){const orig=st.invoices.find((i)=>i.id===s.original_id);doneBox.replaceChildren(el('div','lab',[el('span','',X('Your test copy'))]),el('div','card',[el('div','row',[el('div','',[el('b','',X('Test copy of {n}',{n:orig?orig.vendor||orig.label:X('your invoice')})),el('span','m s',s.alone?C.aloneLine:X(s.signatures==='passkey_and_pq'?'Signed with your passkey and a post-quantum key. ':s.signatures==='passkey'?'Signed with your passkey alone. ':'')+(s.one_cent&&s.one_cent.outcome==='refused'?X('The one-cent change was refused. '):'')+C.paidLine)]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),X(s.alone?'Paid alone':'Signed')])])]));finish()}
+  function finish(){if(view===3&&!main.querySelector('#toReport'))main.append(el('div','acts',[Object.assign(btn('p big',C.toReport,()=>go(4)),{id:'toReport'})]))}
 }
 
 // 5. Report.
@@ -454,7 +540,7 @@ function step5(){
 (async()=>{
   try{const r=await fetch('/api/pilot-signin',{credentials:'same-origin'});const j=r.ok?await r.json():null;providers=j&&Array.isArray(j.providers)?j.providers.filter((p)=>CFG.labels[p]):[];
     if(j&&j.profile&&typeof j.profile.pilot_ticket==='string'){P={ticket:j.profile.pilot_ticket,provider:j.profile.provider,email:j.profile.email,name:j.profile.name,terms:j.profile.terms||null};write(PKEY,P)}}catch(e){providers=[]}
-  if(S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200){state=r.json;return go(state.standins.some((s)=>s.paid||s.alone)?4:state.invoices.length?2:2)}gone()}
+  if(S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200){state=r.json;return go(state.standins.some((s)=>s.status==='paid')?4:state.standins.some((s)=>s.status==='waiting_cfo')?3:2)}gone()}
   go(P&&P.ticket?1:0);
 })();
 `;
@@ -476,7 +562,7 @@ export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"):
   const pqWords = nl ? Object.fromEntries(Object.entries(PQ_WORDS).map(([k, v]) => [k, nlText(v)])) : PQ_WORDS;
   const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
-  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
+  const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__STEP__", () => STEP_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(copy.lede)}"><meta name="robots" content="noindex">

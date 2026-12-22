@@ -343,7 +343,7 @@ export const PILOT_JS = `(function () {
         // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
         if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
         if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed({ s: x.s }); return; }
-        // 200: the Worker's first answer to this same request again (its key or the same two fields); 201: stored now.
+        // 200: the Worker's first answer to this same request again (its key, or everything the person sent); 201: stored now.
         var again2 = x.s === 200;
         busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(again2 ? ${JSON.stringify(PILOT_ALREADY)} : x.b.message, "ok");
         emit("pilot:state", { state: again2 ? "already" : "sent", reference: x.b.reference });

@@ -13,7 +13,7 @@ import { ICON_LINKS } from "../brand.js";
 import { SITE_ORIGIN } from "../siteHeader.js";
 import { SITE_HEADER_CSS, TRY_HEADER_LINKS } from "../siteHeader.js";
 import { ATTACH_MAX_BYTES, ATTACH_TYPES } from "./attach.js";
-import { ASK_COPY, QUESTION_MAX } from "./core.js";
+import { ASK_COPY, LINK_HOSTS, linkAllowed, QUESTION_MAX } from "./core.js";
 import { BRAND_LOGOS } from "../brandLogos.gen.js";
 import { AIRWALLEX_LOGO_SRC } from "../../../src/ui/builtOn.js";
 import { ASK_CONTEXT_KINDS, ASK_NAV, CONTEXT_ID, OPEN_APPROVAL, OPEN_APPROVAL_LABEL, approvalHash, contextJs, contextLabel, parseContext, ownQuestions, quickActions, type AskContext } from "./context.js";
@@ -339,7 +339,8 @@ let pending = null;
 // To the question box. In a company's sandbox a page may take the focus only once it has it (the console gives it on opening).
 const toQ = () => { if (self.origin !== 'null' || document.hasFocus()) q.focus({ preventScroll: true }); };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const okHost = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && CFG.hosts.some((h) => (x.host + x.pathname).startsWith(h)); } catch (e) { return false; } };
+__LINKS__
+const okHost = (u) => linkAllowed(u, CFG.hosts);
 function save() { if (own()) return; try { sessionStorage.setItem(KEY, JSON.stringify(history.slice(-12))); } catch (e) {} }
 const own = () => CFG.embed && !!CTX && !CTX.demo;
 function setLive(live) { if (own()) { statusDot.className = 'dot'; statusText.textContent = C.ownStatus; return; } statusDot.className = 'dot' + (live ? '' : ' docs'); statusText.textContent = live ? C.statusLive : C.statusDocs; const d = $('cxd'); if (d) d.className = 'd ' + (live ? 'on' : 'off'); }
@@ -422,6 +423,8 @@ const NAV = new RegExp(CFG.nav);
 let APPROVE = false;
 function cloudHash(u) { try { const x = new URL(u.replace(/[.,;:]+$/, '')); const own = x.origin === location.origin || CFG.hosts.some((h) => h.startsWith('purser-try') && x.host === h.split('/')[0]); return own && NAV.test(x.hash) ? x.hash : null; } catch (e) { return null; } }
 function link(box, u) {
+  // The full stop that ends the sentence is not the link's.
+  u = u.replace(/[.,;:!?]+$/, '');
   const hash = cloudHash(u);
   if (hash) {
     const a = el('a', 'alink'); a.href = '/' + hash; a.append(ico('face'), (APPROVE ? C.approveIn : C.openIn) + ' →');
@@ -432,7 +435,7 @@ function link(box, u) {
   let x = null; try { x = new URL(u); } catch (e) {}
   if (x && okHost(u)) {
     const gh = /^\/agamemnon-coder\/x402-business-agents\/(?:blob|tree)\/[^/]+\/(.+)$/.exec(x.pathname);
-    const name = gh ? gh[1] + ' (GitHub)' : x.host === 'youtu.be' ? 'the film' : x.host.startsWith('kit11') ? 'Purser site' + (x.pathname.length > 1 ? ': ' + x.pathname.slice(1) : '') : C.openIn;
+    const name = gh ? gh[1] + ' (GitHub)' : x.host === 'youtu.be' ? 'the film' : x.host.startsWith('kit11') || x.host === 'purseragent.com' ? 'Purser site' + (x.pathname.length > 1 ? ': ' + x.pathname.slice(1) : '') : C.openIn;
     const a = el('a', null, name); a.href = u; a.target = '_blank'; a.rel = 'noopener'; box.append(a); return false;
   }
   box.append(el('span', 'uhost', x ? x.host : u.replace(/^https?:\/\//, '').split('/')[0])); return false;
@@ -907,7 +910,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   const live = o.live ?? false;
   const ctx = o.context ?? null;
   const app = !o.embed;
-  const script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: ["purseragent.com/", "github.com/agamemnon-coder/x402-business-agents", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "youtu.be/"] }));
+  const script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__LINKS__", () => `const linkAllowed = ${linkAllowed.toString()};`).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: LINK_HOSTS }));
   // The status: "Claude connected · live" only when Claude answers here now; else docs-only mode, said as plainly.
   const bar = `<header class="bar">${app ? `<button class="ib menu-b" id="menu-b" type="button" aria-label="${esc(C.menu)}" aria-controls="side" aria-expanded="false">${icon("menu")}</button>` : ""}<span class="logo" aria-hidden="true">${icon("feather", 18)}</span><div class="grow"><h1>${esc(C.title)}</h1><p class="status"><span class="dot${live ? "" : " docs"}" id="sdot" aria-hidden="true"></span><span id="stext">${esc(live ? C.statusLive : C.statusDocs)}</span></p></div>`
     + `<button class="ib" id="tterm" type="button" aria-pressed="false" aria-controls="term" aria-label="${esc(C.termLabel)}" title="${esc(C.term)}">${icon("term", 18)}</button>`

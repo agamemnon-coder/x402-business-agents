@@ -21,6 +21,11 @@ describe("formerlyMetal", () => {
     expect(formerlyMetal(out)).toBe(out);
     expect(formerlyMetal("<main><p>No partner here.</p></main>")).toBe("<main><p>No partner here.</p></main>");
   });
+
+  it("finds a script's end where it is, also after letters whose small form is longer", () => {
+    // Review of 22 Dec 2026, finding 44, next door: "İ" is one character, its small letter two.
+    expect(formerlyMetal(`<main><p>${"İ".repeat(20)}</p><script>x()</script><p>Alta</p><p>Alta</p></main>`)).toBe(`<main><p>${"İ".repeat(20)}</p><script>x()</script><p>Alta (formerly Metal)</p><p>Alta</p></main>`);
+  });
 });
 
 describe("the site after the rename", () => {

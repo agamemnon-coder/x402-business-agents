@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
 import { PILOT_INVOICE_PATH, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH } from "../src/business/pilotRequest.js";
-import { INVOICE_REFUSED, PilotDesk, SEAL_BATCH, UNREADABLE } from "../worker/src/pilotDesk.js";
+import { INVOICE_KEY_MISSING, INVOICE_REFUSED, PilotDesk, SEAL_BATCH, UNREADABLE, UNREADABLE_KEY } from "../worker/src/pilotDesk.js";
 import { PilotSealer, SEALED_FILE_MAGIC, SEALED_TEXT_PREFIX, SealRefused, fileKeyId, textKeyId } from "../worker/src/pilotSeal.js";
 
 const BASE = "https://kit11.example.workers.dev";
@@ -166,6 +166,39 @@ describe("rotating PILOT_SEAL_KEY loses nothing", () => {
     expect(await setup({ sealKey: SEAL2 }, db).d.sealPending()).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
     expect(fileOf(db, ref).equals(before)).toBe(true);
     expect(await download(setup({ sealKey: SEAL2, previous: SEAL }, db).d, ref)).toEqual({ status: 200, bytes: pdf() });
+  });
+});
+
+// Review of 22 Dec 2026, finding 45: values under a key that is not set were in no count, and their download said the
+// file had been changed.
+describe("values sealed under a key that is not set any more", () => {
+  it("are counted, said to the owner, and named for what they are; they open again once that key is set back", async () => {
+    const db = new Database(":memory:");
+    const ref = await stored(setup({ sealKey: SEAL }, db).d);
+    // PILOT_SEAL_KEY replaced, its previous one not set.
+    const { d } = setup({ sealKey: SEAL2 }, db);
+    const r = await read(d);
+    expect(r.sealing).toEqual({ on: true, problem: null, unsealed: { files: 0, fields: 0, who: 0 }, under_previous_key: null, previous_key: null, under_missing_key: { files: 1, fields: 3, who: 1 } });
+    expect(r.channel_problems).toEqual([expect.stringMatching(/^5 stored values need an earlier PILOT_SEAL_KEY: set that key as PILOT_SEAL_KEY_PREVIOUS/)]);
+    expect([r.requests[0]!.phone, r.requests[0]!.comments]).toEqual([UNREADABLE_KEY, UNREADABLE_KEY]);
+    const res = await owner(d, `${PILOT_INVOICE_PATH}?ref=${ref}`);
+    expect([res.status, await res.json()]).toEqual([500, { error: INVOICE_KEY_MISSING, code: "key_missing" }]);
+    // Under the key again: no count, no line, the file as it was sent.
+    const back = await read(setup({ sealKey: SEAL2, previous: SEAL }, db).d);
+    expect(back.sealing).not.toHaveProperty("under_missing_key");
+    expect(back.channel_problems).toEqual([]);
+    // No key at all: the same, for what was sealed before.
+    expect((await read(setup({}, db).d)).sealing).toMatchObject({ on: false, under_missing_key: { files: 1, fields: 3, who: 1 } });
+  });
+
+  it("a second rotation before the sweep is done: the oldest key's values stay in a count, so the zeros never lie", async () => {
+    const db = new Database(":memory:");
+    await stored(setup({ sealKey: SEAL }, db).d);
+    const b = setup({ sealKey: SEAL2, previous: SEAL }, db);
+    await stored(b.d);
+    const c = setup({ sealKey: `${SEAL2}-third`, previous: SEAL2 }, db);
+    await c.d.sealPending();
+    expect((await read(c.d)).sealing).toMatchObject({ under_previous_key: { files: 0, fields: 0, who: 0 }, under_missing_key: { files: 1, fields: 3, who: 1 } });
   });
 });
 

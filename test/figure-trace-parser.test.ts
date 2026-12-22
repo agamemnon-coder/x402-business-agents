@@ -15,6 +15,10 @@ describe("the figure trace's HTML reader", () => {
     expect(textNodes("<p>b</p><script>never closed 6").map((n) => n.text)).toEqual(["b"]);
   });
 
+  it("finds a script's end where it is, also after letters whose small form is longer", () => {
+    expect(textNodes(`<p>${"İ".repeat(12)}</p><script>x</script><p>four 4</p>`).map((n) => n.text)).toEqual(["İ".repeat(12), "four 4"]);
+  });
+
   it("reads quoted, unquoted, unterminated and bare attributes, and decodes entities", () => {
     const [n] = textNodes(`<div id=main-1 data-rec='docs/a.json' hidden title="a &amp; b &#65;&nbsp;&quot;&#39;&lt;&gt;"><span class="x">7</span></div>`);
     expect(n!.stack.map((e) => e.tag)).toEqual(["div", "span"]);

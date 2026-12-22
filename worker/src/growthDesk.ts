@@ -46,7 +46,7 @@ import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
 import type { PilotSealer, SealPlace } from "./pilotSeal.js";
-import { countUnder, openRow, resealRows, sealRow, type SealedTable } from "./sealedRows.js";
+import { countUnder, countUnderMissing, openRow, resealRows, sealRow, type SealedTable } from "./sealedRows.js";
 
 /** The most the desk's agents may spend in a UTC day, in US dollars, and what one call keeps aside before it is made. */
 export const GROWTH_DAILY_USD = 0.5;
@@ -184,6 +184,9 @@ export class GrowthDesk {
   }
   /** How many rows only the previous key opens (./pilotDesk.ts sealStatus): above 0, that key must stay. */
   countUnderPrevious(previous: string): number { return countUnder(this.sql, SEALED, previous); }
+
+  /** How many rows neither key opens: sealed under one this Worker no longer has. */
+  countUnderMissing(ids: { current: string | null; previous: string | null }): number { return countUnderMissing(this.sql, SEALED, ids); }
 
   /** Deletes what is past its time, and anything left of a lead that is gone. */
   prune(): void {

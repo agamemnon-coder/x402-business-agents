@@ -119,15 +119,17 @@ Each key's crypto-period is in the inventory below. Rotating:
   `crm_files`; `worker/src/crmDesk.ts`). The keyed fingerprints an address and a search word are found by are made from it
   too, and are made again after a rotation. The key is never derived from `RELAY_TOKEN`, so rotating
   the relay token touches no pilot data. Never only replace it, or what it sealed is refused (`pilot_seal_refused`;
-  the invoice download answers 500 `integrity`, a field reads "unreadable"), though nothing is overwritten and it opens
-  again once the old key is set back. To rotate: make a new key (`openssl rand -base64 32`); `wrangler secret put
+  the invoice download answers 500 `key_missing`, a field reads "unreadable: sealed with an earlier PILOT_SEAL_KEY"),
+  though nothing is overwritten and it opens again once the old key is set back. /inbox then says how many stored values
+  need an earlier key (`sealing.under_missing_key`: neither the key nor the previous one opens them; there only above 0).
+  A value that was changed answers 500 `integrity` instead. To rotate: make a new key (`openssl rand -base64 32`); `wrangler secret put
   PILOT_SEAL_KEY_PREVIOUS` with the old value and `wrangler secret put PILOT_SEAL_KEY` with the new one; the hourly job
   re-seals ten files, ten field rows, ten requests and ten rows of each Growth and company table a run under the new key, each opened again and
   compared before the old value is replaced (`pilot_seal_sweep_failed` names a row it left, by reference and column;
   `growth_seal_sweep_failed` and `crm_seal_sweep_failed` by its table only); the desk gives one answer,
   on Today under *How this desk is set up* and as `sealing.previous_key` of `GET /api/pilot-requests`: "Not yet: N rows still
   need it", or "The old key may go" once every count in `sealing.under_previous_key` is 0: `files`, `fields`, `who`, `growth`
-  and `records`. Only then `wrangler secret delete PILOT_SEAL_KEY_PREVIOUS`, and keep the old value offline for 30 days more:
+  and `records`, and there is no `under_missing_key`. Only then `wrangler secret delete PILOT_SEAL_KEY_PREVIOUS`, and keep the old value offline for 30 days more:
   Cloudflare can restore the store to a moment in the past 30 days, and a copy from before the rotation opens only with it. Deleted earlier, a do-not-contact
   line that no longer opens stops the Growth desk from writing to anyone, until the old key is set back. Tested with
   made-up keys (`test/pilot-seal.test.ts`, `test/growth-desk.test.ts`, `test/company-crm.test.ts`).
