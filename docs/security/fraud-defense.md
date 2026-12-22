@@ -401,9 +401,12 @@ uses the same provider when `payee.vop` is on. Live answers through the gateway 
 
 **On /try** (fifth review item 4): a visitor's Reject of an invoice that another supplier's invoice names answers 409
 `{ code: "passkey_needed", challenge }` with plain words ("Another invoice has the same number and total. Rejecting …
-lets … be paid, so confirm with your passkey (Face ID)"); the page signs that challenge with the demo company's own
-passkey and sends `{ credential }` to the same route ([tryPage.ts](../../cloud/src/tryPage.ts)); used once, for that
-invoice only, and bound to the invoices it sets free (refused when that list changed since) (`rejectHold`,
+lets … be paid, so confirm with your passkey (Face ID)"). The page shows those words first, then a second button,
+"Confirm with Face ID", which opens the prompt on its own tap (Safari wants a fresh tap) and sends the demo company's
+passkey signature over that challenge as `{ credential }` to the same route; a company with no passkey yet is offered
+"Create a passkey for this demo" first, on its own tap, never asked for one that does not exist
+([tryPage.ts](../../cloud/src/tryPage.ts), [try-clone-reject.check.ts](../../test/browser/try-clone-reject.check.ts)).
+Used once, for that invoice only, and bound to the invoices it sets free (refused when that list changed since) (`rejectHold`,
 [try-clone-reject.test.ts](../../test/try-clone-reject.test.ts)). No terminal code is ever asked of a visitor.
 
 **Tests, refusals first** ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts)): held with the other
