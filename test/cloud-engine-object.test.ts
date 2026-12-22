@@ -18,12 +18,13 @@ import { d1Sql } from "../cloud/src/store.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
     openHost: async (_ctx: unknown, _env: unknown, tenantId: string) => {
       if (host.failNextOpen) { host.failNextOpen = false; throw new Error("the engine did not start"); }
+      await host.openGate;
       host.opened.push(tenantId);
       return { api: {
         status: async () => ({ mode: "test_money", for: tenantId }),
@@ -239,6 +240,34 @@ describe("a company's engine object", () => {
     expect(db.prepare("SELECT key FROM do_state WHERE key = 'window:P-0004'").all()).toEqual([{ key: "window:P-0004" }]);
     await o.alarm();
     expect(host.retried).toEqual(["P-0002", "P-0004"]);
+  });
+});
+
+describe("a closed company's alarm opens its engine to look up what was sent", () => {
+  it("that open counts as running: a wipe that arrives meanwhile waits for it", async () => {
+    const { storage: s } = storage();
+    Object.assign(s, { setAlarm: async () => undefined, deleteAlarm: async () => undefined });
+    const cloud = new Database(":memory:");
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
+    const DB = d1(cloud);
+    expect((await (await object(s, { DB })).call(A, "status", [])).ok).toBe(true);
+    cloud.prepare("UPDATE tenants SET closed_at = '2026-12-22T00:00:00Z' WHERE id = ?").run(A);
+    // A new object (the engine not loaded): its alarm opens the engine, and that open is slow.
+    const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
+    let release = () => {};
+    host.openGate = new Promise<void>((r) => { release = r; });
+    try {
+      const alarm = o.alarm();
+      await new Promise((r) => setTimeout(r, 10));
+      const wiping = o.call(A, "wipe", []);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(s.wiped, "the wipe waits for the open").toBe(0);
+      release();
+      expect(await wiping).toEqual({ ok: true, value: undefined });
+      await alarm;
+      expect(s.wiped).toBe(1);
+    } finally { release(); host.openGate = null; }
   });
 });
 
