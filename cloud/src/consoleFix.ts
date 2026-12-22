@@ -98,7 +98,7 @@ function fixCard(i,mine,o){
   const lost=async()=>{try{await keep(fxw('lost'),'warn')}catch(e){if(e instanceof Expired)throw e;FX_SAID=null;say(fxw('lost_unread'),'warn')}};
   function shut(focus){
     if(o.quiet){box.className='fix fix-quiet';const q=el('button','fx-q',fxw('quiet'));q.type='button';q.onclick=()=>form();body.replaceChildren(q);if(focus)q.focus();return}
-    const open=btn(fxw(x.unread?'open_unread':'open'),x.unread?'primary':'','pencil');open.onclick=()=>form();
+    const open=btn(fxw(x.unread?'open_unread':'open'),x.unread?'primary':'');open.onclick=()=>form();
     const again=x.again?btn(fxw('again'),'','refresh-cw'):null;
     if(again)again.onclick=async()=>{open.disabled=again.disabled=true;say(fxw('reading'));
       try{const r=await api('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/read-again',{method:'POST',body:{}});
