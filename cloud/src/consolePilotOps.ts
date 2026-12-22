@@ -16,9 +16,8 @@ export const OPS_WORDS = {
     reason: "Why (needed when a limit goes up)", lim_note: "Test money only. Every owner is told. The reason goes in the company's log and in Purser's, so name no person in it.", save: "Save the limits",
     e_whole: "{field}: a whole number, 1 or more.", e_same: "Nothing changed: these are the limits now.", e_reason: "Say why in a few words: a limit goes up.", saved: "Saved. The owners have been told.",
     again_h: "This payment did not leave", again_b: "The CFO signed it, and nothing was sent to the bank. Trying again pays exactly the signed terms, once, and every check runs again.", again_why: "Why it stopped: {why}", again: "Try again", again_who: "An owner can try it again.",
-    again_ok: "It ran again. The page now shows where it stands.",
     dead_h: "This payment cannot go as it was signed", dead_b: "Nothing was paid. Cancel it, then pay the invoice again: that needs a new signature.",
-    exp_h: "The time to pay this has passed", exp_b: "Nothing was paid. Pay the invoice again: that needs a new signature.",
+    exp_h: "The time to pay this has passed", exp_b: "Nothing was paid. The invoice can be paid again, with a new signature.", exp_go: "Make the invoice payable again",
     unk_h: "We do not know yet whether this was paid", unk_b: "The bank gave no answer. Do not pay it another way. Purser looks at the bank again and books exactly this payment if it is there. Nothing is sent again from here.",
     unk_person: "What the bank shows does not match what was signed, so a person has to look. Contact Purser before anything is paid.",
   },
@@ -32,9 +31,8 @@ export const OPS_WORDS = {
     reason: "Waarom (nodig als een limiet omhoog gaat)", lim_note: "Alleen testgeld. Elke eigenaar krijgt bericht. De reden komt in het logboek van het bedrijf en in dat van Purser, dus noem er geen persoon in.", save: "Bewaar de limieten",
     e_whole: "{field}: een heel getal, 1 of meer.", e_same: "Er is niets veranderd: dit zijn de limieten nu.", e_reason: "Zeg in een paar woorden waarom: er gaat een limiet omhoog.", saved: "Bewaard. De eigenaren hebben bericht gekregen.",
     again_h: "Deze betaling is niet vertrokken", again_b: "De CFO heeft getekend, en er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is getekend, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
-    again_ok: "De betaling heeft opnieuw gedraaid. De pagina laat nu zien hoe het ervoor staat.",
     dead_h: "Deze betaling kan niet zoals ze is getekend", dead_b: "Er is niets betaald. Annuleer haar en betaal de factuur opnieuw: daar is een nieuwe handtekening voor nodig.",
-    exp_h: "De tijd om dit te betalen is voorbij", exp_b: "Er is niets betaald. Betaal de factuur opnieuw: daar is een nieuwe handtekening voor nodig.",
+    exp_h: "De tijd om dit te betalen is voorbij", exp_b: "Er is niets betaald. De factuur kan opnieuw betaald worden, met een nieuwe handtekening.", exp_go: "Maak de factuur weer betaalbaar",
     unk_h: "We weten nog niet of dit betaald is", unk_b: "De bank gaf geen antwoord. Betaal het niet op een andere manier. Purser kijkt opnieuw bij de bank en boekt precies deze betaling als ze daar staat. Vanaf hier wordt niets opnieuw gestuurd.",
     unk_person: "Wat de bank toont klopt niet met wat is getekend, dus een mens moet kijken. Neem contact op met Purser voordat er iets wordt betaald.",
   },
@@ -79,6 +77,27 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
     const d=el('details','op-lim',[el('summary','',[el('b','',opw('lim_h')),' ',line]),grid,el('p','fine',opw('lim_note')),el('div','op-acts',[save]),out]);d.id='op-limits-'+c.slug;kids.push(d)}
   if(!kids.length)return null;
   const td=el('td','op-cell',kids);td.colSpan=5;return el('tr','op-row',[td])}
+/** What to say, and what to offer, for a signed payment that did not go through (ProposalView.again, src/engine/host.ts): [heading, words, why, action]. Pure. */
+const opsAgain=(a,write)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null;
+  if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),why,tone:'warn',go:write?'retry':null,who:write?null:opw('again_who')};
+  if(s==='dead')return {h:opw('dead_h'),b:opw('dead_b'),why,tone:'bad',go:null,who:null};
+  if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),why:null,tone:'warn',go:write?'free':null,who:null};
+  if(s==='unknown'||s==='mismatch')return {h:opw('unk_h'),b:opw(s==='unknown'?'unk_b':'unk_person'),why:null,tone:s==='unknown'?'warn':'bad',go:null,who:null};
+  return null};
+/** The block on the payment's page. look(proposal) draws it, or hides it. o.write: may try again (admin); o.fresh(): the page read again. */
+function payAgain(o){const box=el('section','card panel op-again');box.id='pay-again';box.hidden=true;
+  const look=(p)=>{const v=opsAgain(p&&p.again,o.write);box.hidden=!v;if(!v){box.replaceChildren();return}
+    const said=el('div','op-out');said.setAttribute('role','status');let b=null;
+    if(v.go){b=btn(opw(v.go==='retry'?'again':'exp_go'),'primary');b.id='pay-again-go';
+      b.onclick=async()=>{b.disabled=true;said.replaceChildren();try{
+        if(v.go==='free'){await engineCall('/v1/engine/sync',{method:'POST'});await o.fresh();return}
+        // never_left: the server refuses it when the bank may have the payment after all, whatever this page still shows.
+        const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/retry',{method:'POST',body:{never_left:true}}),err=r.settled&&r.settled.error;
+        if(!err){await o.fresh();return}
+        const q=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal;look(q);if(!box.hidden)box.append(note(err,'bad'));else await o.fresh()}
+        catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}}}
+    box.replaceChildren(...[el('h2','',v.h),el('p',v.tone==='bad'?'op-bad':'',v.b),v.why?el('p','fine',v.why):null,v.who?el('p','fine',v.who):null,b?el('div','op-acts',[b]):null,said].filter(Boolean))};
+  box.look=look;return box}
 `;
 
 export const OPS_CSS = `

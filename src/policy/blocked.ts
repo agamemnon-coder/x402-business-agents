@@ -46,6 +46,13 @@ export function blockedCheck(reason: string): string {
 const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]);
 
 /**
+ * Refusals that running the same signed terms again cannot get past: the terms, the signature or the payee are not what
+ * they were, the invoice was paid, or the locked quote is over. The way on is to cancel it and pay the invoice again,
+ * with a new signature (the payment's page says so, and offers no second try).
+ */
+export const CANNOT_RUN_AS_SIGNED = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "payee_changed", "payee_no_match", "already_paid", "quote"]);
+
+/**
  * Records that the executor refused `proposalId` before it began, while it is APPROVED (not a failed run's retry, not a
  * restart's resume). Committed on its own, so it survives the error the caller throws. A refusal for the same reason
  * as the last one recorded is not written again. Never throws: recording must not hide the refusal itself. `check`: the

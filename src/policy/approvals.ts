@@ -826,7 +826,7 @@ function secureTimeExempt(db: DB, p: ProposalRow): boolean {
   return a?.method === "passkey";
 }
 
-function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
+export function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
   let inTerms: unknown;
   try { inTerms = (JSON.parse(p.terms_json) as { expires_at?: unknown }).expires_at; } catch { return p.expires_at; }
   return typeof inTerms === "string" && Date.parse(inTerms) < Date.parse(p.expires_at) ? inTerms : p.expires_at;

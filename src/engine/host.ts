@@ -62,8 +62,10 @@ import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityC
 import type { MoneySli } from "../ops/moneySli.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
-import { isBlocked } from "../policy/blocked.js";
+import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
+import { adoptionRefused } from "../payouts/adoptable.js";
+import { secureTimes } from "../time/secureClock.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
@@ -93,7 +95,7 @@ import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
-import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../policy/approvals.js";
+import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
 import type { PasskeyProof } from "../guard/undo.js";
@@ -291,7 +293,23 @@ export interface ProposalView {
    * always, and holds a loosening one to its active require_step_up.
    */
   loosens?: boolean;
+  /**
+   * A signed payment that did not go through, and what a person can do about it (22 Dec 2026, the payment's page):
+   *   not_started  signed, and its run never began (the bank could not be read, say): nothing left; try again
+   *   stopped      a check refused it before it began (`why`): nothing left; try again once the cause is gone
+   *   dead         a check refused it that these signed terms can never pass (`why`): cancel it, sign a new one
+   *   expired      its time to pay passed: nothing left; a new signature
+   *   unknown      the bank's answer never came: it may have been paid, so it is looked up, never sent again from the page
+   *   mismatch     the bank holds a payout under its request id that is not exactly these terms: a person decides
+   * Absent for every other payment (paid, waiting, in its window, held for its confirmation, a line of a batch).
+   */
+  again?: PaymentAgain;
 }
+
+export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch"; why?: string }
+
+/** The kinds that pay: only these are tried again. */
+const PAYS = new Set(["invoice_payment", "supplier_payment", "payment_batch"]);
 
 /**
  * One check's finding, in the engine's words, with the evidence that triggered it (14 Nov, owner: /try shows why, big
@@ -974,7 +992,30 @@ export class EngineHost {
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
-      ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
+      ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
+  }
+
+  /** Where a signed payment that did not go through stands (ProposalView.again), read only. */
+  private againOf(proposalId: string): PaymentAgain | null {
+    const { db } = this.deps, now = this.now();
+    const p = db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string };
+    if (!PAYS.has(p.kind)) return null;
+    if (p.status === "FAILED" || p.status === "EXPIRED") {
+      const rid = payoutUnderWay(db, proposalId);
+      const row = rid ? db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(rid) as { status: string; transfer_id: string | null } : null;
+      return row?.status === "SUBMITTING" && row.transfer_id === null ? { state: adoptionRefused(db, rid!) ? "mismatch" : "unknown" } : null;
+    }
+    if (p.status !== "APPROVED" || this.heldForPay(proposalId) || signedBatchOf(db, proposalId)) return null;
+    if (this.pastItsTime(proposalId, now)) return { state: "expired" };
+    const blocked = blockedApprovals(db, now).find((b) => b.proposal_id === proposalId);
+    if (blocked) return { state: CANNOT_RUN_AS_SIGNED.has(blocked.check) ? "dead" : "stopped", why: blocked.reason };
+    return this.resumeHold(proposalId, now) === null ? { state: "not_started" } : null;
+  }
+
+  /** Whether the time inside the signed terms (or the proposal's own, when earlier) is over, as the execution guard reads it. */
+  private pastItsTime(proposalId: string, now: Date): boolean {
+    const p = this.deps.db.prepare("SELECT terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string; expires_at: string };
+    return Date.parse(signedExpiry(p)) <= secureTimes(this.deps.db, now).expiry.getTime();
   }
 
   /**
@@ -1865,11 +1906,27 @@ export class EngineHost {
    * never a supplier payment that is FAILED or EXECUTING (10 Dec, review of X-PLAN-062: its open payout is the hourly
    * reconciliation's and a person's, src/payouts/reconcileOpen.ts). Anything else (paid, never approved, refused, not
    * there) answers nothing_to_retry and nothing runs. Then, as after an approval, it is followed, booked, archived and fed.
+   * 22 Dec 2026: also an APPROVED payment whose run never began at all (the bank could not be read, so not even a refusal
+   * was recorded): exactly what a restart's resume runs by itself (resumeHold null), so it no longer waits for a restart.
+   * Never one whose time passed, nor a FAILED one that sent nothing and whose invoice is free again: a new signature.
+   * `neverLeft` (the payment's page asks so): refused while a payout of it may be at the bank. Without it, a FAILED
+   * invoice payment is looked up under its own request id first, and sent on that id only when the bank has none.
    */
-  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }> {
+  retry(proposalId: string, o: { neverLeft?: boolean } = {}): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }> {
     return this.act(async () => {
       const p = this.deps.db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string } | undefined;
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
+      const open = PAYS.has(p.kind) ? payoutUnderWay(this.deps.db, proposalId) : null;
+      if (o.neverLeft && open && p.status !== "EXECUTED") return { status: "nothing_to_retry", message: `${proposalId} is ${p.status} and its payout may be at the bank: it is looked up there, and only exactly that payout is booked; nothing was sent`, settled: null };
+      const over = p.status === "APPROVED" && PAYS.has(p.kind) && this.pastItsTime(proposalId, this.now());
+      if (over || (p.status === "EXPIRED" && PAYS.has(p.kind) && !open)) {
+        // Marked expired and its invoice set free now (settle), so the next step is there: a new proposal to sign.
+        if (over) await this.settle(null);
+        return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: it needs a new signature (pay the invoice again); nothing was paid`, settled: null };
+      }
+      if (p.status === "FAILED" && p.kind === "invoice_payment" && !open && !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE proposal_id = ?").get(proposalId)) {
+        return { status: "nothing_to_retry", message: `${proposalId} failed before anything was sent, and its invoice is free again: pay the invoice again, with a new signature; nothing was paid`, settled: null };
+      }
       // Open item A: a windowed approval whose confirmation was never recorded (the engine died in between) is held here
       // too, as the resume holds it, so a retry after a restart never pays what no one was told was signed. The hold
       // below then refuses it until a person releases it.
@@ -1886,6 +1943,7 @@ export class EngineHost {
       if (hold) return { status: "nothing_to_retry", message: hold.state === "held" ? `${proposalId} is held: the confirmation of what was signed reached no alert target (${hold.reason ?? "not delivered"}), so it is not paid when its window ends; the CFO cancels it, or releases it signed in to Purser Cloud; nothing was paid` : `${proposalId} is held until the confirmation of what was signed is known to have reached an alert target; nothing was paid`, settled: null };
       // 10 Dec (review of X-PLAN-062): an APPROVED one that is a line of a signed batch, or held for its Pay step, is never
       // run alone here, as a restart's resume never begins it (resumeHold): the batch runs its lines, the one pay route its own.
+      const notBegun = p.status === "APPROVED" && PAYS.has(p.kind) && this.resumeHold(proposalId, this.now()) === null;
       if (p.status === "APPROVED" && (blocked || due)) {
         const batch = signedBatchOf(this.deps.db, proposalId);
         if (batch) return { status: "nothing_to_retry", message: `${proposalId} is a line of batch ${batch}: it runs with its batch; nothing was paid`, settled: null };
@@ -1898,8 +1956,8 @@ export class EngineHost {
       // adopt it, but whether to send anything on it again is the hourly reconciliation's and a person's
       // (src/payouts/reconcileOpen.ts), never this route's.
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
-      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun;
-      if ((p.status !== "FAILED" && !blocked && !due) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
+      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun || notBegun;
+      if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
       return { status: "retried", message: `${proposalId} was run again: ${now}`, settled };

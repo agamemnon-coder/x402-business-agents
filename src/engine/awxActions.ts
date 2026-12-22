@@ -207,9 +207,9 @@ export function airwallexActions(d: ActDeps) {
       return rail.within(execBank(proposalId), fn);
     },
 
-    async retry(proposalId: string) {
+    async retry(proposalId: string, o: { neverLeft?: boolean } = {}) {
       const bank = execBank(proposalId);
-      const { out, failure } = await at(bank, () => host.retry(proposalId));
+      const { out, failure } = await at(bank, () => host.retry(proposalId, o));
       after(proposalId, bank, out, failure);
       return out;
     },

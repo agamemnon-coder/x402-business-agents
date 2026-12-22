@@ -35,3 +35,25 @@ describe("the words", () => {
     expect(load(true).opw("save")).toBe(OPS_WORDS.nl.save);
   });
 });
+
+describe("Try again on the payment's page", () => {
+  const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL: false }) as { opsAgain(a: object | undefined, write: boolean): { h: string; b: string; why: string | null; go: string | null; who: string | null } | null };
+  it("is offered only while nothing of the payment can have left, and only to who may ask", () => {
+    for (const state of ["not_started", "stopped"]) {
+      expect(opsAgain({ state }, true)!.go, state).toBe("retry");
+      expect(opsAgain({ state }, false), state).toMatchObject({ go: null, who: OPS_WORDS.en.again_who });
+    }
+    for (const state of ["unknown", "mismatch", "dead"]) expect(opsAgain({ state }, true)!.go, state).toBeNull();
+    expect(opsAgain({ state: "expired" }, true)!.go).toBe("free");
+    for (const a of [undefined, {}, { state: "something new" }]) expect(opsAgain(a, true)).toBeNull();
+  });
+  it("shows the engine's reason, and says of an unknown answer that nothing is sent again", () => {
+    expect(opsAgain({ state: "stopped", why: "the emergency stop is on" }, true)!.why).toBe("Why it stopped: the emergency stop is on");
+    expect(opsAgain({ state: "unknown" }, true)!.b).toMatch(/Do not pay it another way.*Nothing is sent again/);
+  });
+  it("the page asks the engine's own route, with never_left, and no other way to pay is in the module", () => {
+    expect([...OPS_JS.matchAll(/engineCall\('([^']+)'/g)].map((m) => m[1])).toEqual(["/v1/engine/sync", "/v1/engine/proposals/", "/v1/engine/proposals/"]);
+    expect(OPS_JS).toMatch(/\+'\/retry',\{method:'POST',body:\{never_left:true\}\}/);
+    expect(OPS_JS).not.toMatch(/\/pay'|\/approve'|\/release'/);
+  });
+});
