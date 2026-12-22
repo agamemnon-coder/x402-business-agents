@@ -196,8 +196,12 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // plan's own figures; a plan that converts another currency is the CFO's to sign, never the agent's alone.
   if (cashHoldsFiled(db, proposalId, inv, now)) return { by: "cash", why: "code's cash check holds it: paying it alone would take a balance below its floor, or it needs a conversion" };
   const why = `within the ${top} the CFO lets the agent pay alone: ${payer ? "the Checker agent decided pay and the Payer agent proposed it, and code's checks agree" : "code's checks found nothing that stops it"}`;
-  // The invoice's issue date goes with it from the inbox's own reading, for a task mandate that covers one month.
-  const ok = approveWithinLimit(db, { proposalId, limit, rule: why, agent: "payer", invoice: { issueDate: inv.issue_date }, ...(taskToken !== undefined ? { taskToken } : {}) }, now);
+  // For a task mandate that covers one month (22 Dec 2026, money-path review): the date is the one Purser's own parser
+  // read in the document, never the model's, which only goes beside it; both must fall in the month. The parser's is kept
+  // apart from the invoice's row (src/ap/store.ts takes it out), so it is asked for here; NULL (an older row) is not
+  // known, and neither is a scan's: what the parser read there is the model's own transcription.
+  const own = (db.prepare("SELECT own_issue_date AS d FROM ap_invoices i WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ap_scan_readings s WHERE s.invoice_id = i.id)").get(inv.id) as { d: string | null } | undefined)?.d ?? null;
+  const ok = approveWithinLimit(db, { proposalId, limit, rule: why, agent: "payer", invoice: { issueDate: own, alsoRead: [inv.issue_date, inv.reading.issue_date] }, ...(taskToken !== undefined ? { taskToken } : {}) }, now);
   if (ok.ok) return { limit: top, by: payer ? "agents" : "code", why };
   // A task mandate, a task token or the anomaly hold (src/policy/approvals.ts): said as such, so the page names the rule.
   return ok.code ? { by: ok.code, why: ok.reason } : { by: "limit", why: `code's last check of the filed terms against the ${top} limit did not pass: ${ok.reason}` };

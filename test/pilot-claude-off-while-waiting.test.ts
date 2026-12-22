@@ -95,6 +95,17 @@ describe("Read without AI, chosen while the action waits for its turn", () => {
     expect(await w.marks()).toEqual(task.startsWith("engine.upload") ? [{ reader: "parser", reason: COMPANY_OFF }] : []);
   });
 
+  // Fails when `stop` alone is taken out of cloud/src/pilotReads.ts: the turn never comes, so the question asked when it is
+  // granted is never reached; only the one asked before every try ends the wait.
+  it.each([`engine.upload:${DOC}`, "engine.propose:AP-0001"])("%s: chosen while every turn stays taken, the wait ends at the next try and says why", async (task) => {
+    const w = await world();
+    await w.hold();
+    w.hooks.onSleep = async () => { if (w.calls.waits === 1) await w.off(); };
+    expect(await w.access.reserve({ task })).toEqual({ ok: false, reason: "company_off" });
+    expect(w.calls.waits).toBe(1);
+    if (task.startsWith("engine.upload")) expect(await w.marks()).toEqual([{ reader: "parser", reason: COMPANY_OFF }]);
+  });
+
   it("a claimed read is given back when the reservation throws: the same document is a new read again", async () => {
     let down = true;
     const w = await world({ switches: async () => { if (down) throw new Error("D1 is down"); return ONE; } });

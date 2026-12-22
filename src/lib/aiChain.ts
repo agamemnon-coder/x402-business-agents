@@ -124,7 +124,18 @@ export function resetAiBreakers(): void { breakers.clear(); }
 
 // ── The chain ──
 
+/** Asked before a call leaves: a reason keeps it here (the company turned Claude off), null lets it go. One that throws counts as a reason. */
+export type AiStop = () => Promise<string | null>;
+/** A call's own `stop`, for a chain many companies share (Ask Purser, the negotiation). */
+export type AiInit = RequestInit & { stop?: AiStop };
+
 export interface AiFetchOptions {
+  /**
+   * 22 Dec 2026 (money-path review): asked before every request that leaves here: the first try, each try after a wait,
+   * the next hop, and a request that is no Messages call. Every Claude call of a company's engine passes this fetch, so
+   * a choice made in the middle of an action stops the next one, whoever asks it (the reader, the agents, a note).
+   */
+  stop?: AiStop;
   /** The fetch under the chain (tests inject one; no network in tests). */
   fetcher?: typeof fetch;
   log?: AiLog;
@@ -173,6 +184,15 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
   const unsure = opts.unsure ?? "stop";
   const bedrock = bedrockConfig(env, log);
 
+  /** Whether this call may leave now: the client's `stop` and the call's own; one that cannot be asked keeps it here. */
+  const stopped = async (init: RequestInit | undefined): Promise<boolean> => {
+    for (const stop of [opts.stop, (init as AiInit | undefined)?.stop]) {
+      if (!stop) continue;
+      try { if (await stop()) return true; } catch { return true; }
+    }
+    return false;
+  };
+
   /** One attempt, under the caller's signal and the hop's own timeout. */
   const attempt = async (url: string, init: RequestInit): Promise<{ res: Response } | { err: unknown; timedOut: boolean }> => {
     const outer = init.signal ?? null;
@@ -192,8 +212,13 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
   };
 
   /** A hop's tries: retried on 429/5xx/529 with full jitter; a timeout or broken connection per `unsure`. */
-  const runHop = async (hop: AiHop, url: string, init: RequestInit): Promise<Outcome> => {
+  const runHop = async (hop: AiHop, url: string, init: RequestInit, asked: RequestInit = init): Promise<Outcome> => {
     for (let n = 0; ; n++) {
+      if (opts.stop || (asked as AiInit).stop) {
+        if (await stopped(asked)) return { kind: "answer", res: stoppedResponse() };
+        // The caller gave up while its choice was asked: nothing leaves.
+        if (init.signal?.aborted) return { kind: "throw", err: init.signal.reason ?? new Error("aborted") };
+      }
       const a = await attempt(url, init);
       if ("err" in a) {
         // The caller's own signal: its decision, never a fall-through.
@@ -239,7 +264,7 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
 
   return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = urlOf(input);
-    if (!isMessages(url, init) || !init) return base(input, init);
+    if (!isMessages(url, init) || !init) return (await stopped(init)) ? stoppedResponse() : base(input, init);
     const hops: AiHop[] = bedrock ? ["anthropic", "bedrock"] : ["anthropic"];
     const whys: string[] = [];
     for (const [i, hop] of hops.entries()) {
@@ -255,7 +280,7 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
       else {
         const r = bedrockRequest(bedrock!, init);
         if ("why" in r) out = { kind: "fail", why: r.why };
-        else { viaBedrock = r; out = await runHop(hop, r.url, r.init); }
+        else { viaBedrock = r; out = await runHop(hop, r.url, r.init, init); }
       }
       if (out.kind === "throw") throw out.err;
       if (out.kind === "answer") {
@@ -277,6 +302,13 @@ export function aiFetch(env: AiChainEnv | undefined, opts: AiFetchOptions = {}):
 export function unavailableResponse(): Response {
   return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "AI unavailable: every configured hop failed" } }), {
     status: 503, headers: { "content-type": "application/json", [UNAVAILABLE_HEADER]: "unavailable", "x-should-retry": "false" },
+  });
+}
+
+/** The chain's own answer when `stop` said no: nothing left. A 403 nobody retries, read by aiStopped(); never "unavailable". */
+function stoppedResponse(): Response {
+  return new Response(JSON.stringify({ type: "error", error: { type: "permission_error", message: "company_off: the company reads without AI, so nothing was sent" } }), {
+    status: 403, headers: { "content-type": "application/json", [UNAVAILABLE_HEADER]: "stopped", "x-should-retry": "false" },
   });
 }
 
@@ -321,6 +353,15 @@ export function sseOf(msg: z.infer<typeof BedrockAnswer> & { model: string }): s
   return out;
 }
 
+/** What the chain itself said about a failed call, in its header, or null when the answer is not the chain's. */
+function chainHeader(err: { headers?: unknown }): string | null {
+  const h = err.headers as { get?: (k: string) => string | null } | Record<string, string> | undefined;
+  return (h && typeof (h as { get?: unknown }).get === "function" ? (h as { get(k: string): string | null }).get(UNAVAILABLE_HEADER) : (h as Record<string, string> | undefined)?.[UNAVAILABLE_HEADER]) ?? null;
+}
+
+/** Whether a call was kept here by `stop` (the company turned Claude off): nothing was sent, so nothing was billed. */
+export const aiStopped = (err: unknown): boolean => !!err && typeof err === "object" && chainHeader(err) === "stopped";
+
 /**
  * Whether a failed call means "AI unavailable" (down, slow, rate-limited, overloaded, or the chain exhausted), as
  * opposed to an answer that was refused or did not fit (which are answers, and handled as such). Reads a status, a
@@ -330,9 +371,7 @@ export function aiUnavailable(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const e = err as { status?: unknown; name?: unknown; headers?: unknown; unavailable?: unknown };
   if (e.unavailable === true) return true;
-  const h = e.headers as { get?: (k: string) => string | null } | Record<string, string> | undefined;
-  const header = h && typeof (h as { get?: unknown }).get === "function" ? (h as { get(k: string): string | null }).get(UNAVAILABLE_HEADER) : (h as Record<string, string> | undefined)?.[UNAVAILABLE_HEADER];
-  if (header === "unavailable") return true;
+  if (chainHeader(e) === "unavailable") return true;
   if (typeof e.status === "number" && RETRYABLE.has(e.status)) return true;
   const name = typeof e.name === "string" ? e.name : "";
   return ["APIConnectionError", "APIConnectionTimeoutError", "AbortError", "TimeoutError", "InternalServerError", "RateLimitError"].includes(name);

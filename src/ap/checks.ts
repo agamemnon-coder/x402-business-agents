@@ -80,13 +80,14 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   // Each negotiation's agreed invoice and the bill as issued it replaces (src/engine/host.ts recordNegotiated).
   const negotiated = new Map((db.prepare("SELECT subject, json_extract(payload_json, '$.original_invoice_no') AS original FROM audit_log WHERE event = 'ap.negotiated' ORDER BY seq").all() as { subject: string; original: unknown }[])
     .filter((x) => typeof x.original === "string" && x.original).map((x) => [x.subject, x.original as string]));
-  const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, read_by, received_at, status, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
-    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; read_by: string; received_at: string; status: ApStatus; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
+  const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, read_by, received_at, status, doc_kind, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
+    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; read_by: string; received_at: string; status: ApStatus; doc_kind: string; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
       id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
       // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
       // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
       ownIssueDate: x.own_issue_date ?? (x.read_by.startsWith("claude") ? null : x.issue_date),
+      ...(x.doc_kind === "credit_note" ? { creditNote: true as const } : {}),
       accountKey: accountOfReading(JSON.parse(x.reading_json) as ApReading),
       // The months it printed that it bills for (src/ap/period.ts), kept when it came in; null for invoices from before.
       period: x.period ? (JSON.parse(x.period) as string[]) : null,
@@ -130,7 +131,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     // Already paid or on its way through the payment ledger, under the supplier's number for it (src/ap/ledgerKey.ts).
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
-    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ?").all(ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
+    // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
+    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
     expected: expectedFor(db, r, text, ctx.selfId ?? null),
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).

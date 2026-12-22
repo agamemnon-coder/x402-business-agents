@@ -7446,7 +7446,7 @@ paths:
       operationId: clearInvoiceHold
       tags:
         - Engine (payments)
-      summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path (kept per pair and in the audit log), then checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 409 with the engine's reason for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected)."
+      summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path: { twins } names the invoices the page showed beside it (each finding's twin_of), one clearing answers for all of them, kept per pair and in the audit log, and a pair not named stays held; then it is checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 400 without { twins }; 409 with the engine's reason when it does not wait on one of them, or for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected)."
       parameters:
         - name: id
           in: path

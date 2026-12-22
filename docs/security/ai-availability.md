@@ -63,11 +63,21 @@ Payer still decide on it. The review note on Pay in the demo is code's, for spee
 "At once" counts the actions of every company together. When every turn is taken, an action a person waits on waits up
 to 4 seconds for its turn (`BUSY_WAIT`, `cloud/src/engine/claudeAccess.ts`) before code takes over; no cap was raised. A
 company that chooses to read without AI while its action waits, or as its turn comes, is not read by the model: the choice
-is asked again at every try and once more when the turn is granted.
+is asked again at every try and once more when the turn is granted. The same choice made in the middle of an action
+stops the next call: it is asked before every request that leaves (`stop` in `src/lib/aiChain.ts`, the one fetch every
+Claude call of a company's engine passes), so the second reading, each turn of the Checker, the Coder and the Payer, the
+review note and a retry after its wait are not sent, and code goes on. A call already under way when the choice is made
+was sent. The negotiation and Ask Purser over a company's own books ask the same way. A choice that cannot be read counts
+as off. Nothing of a call that was not sent is counted as spent.
 
-**Dates.** The duplicate windows are measured from the model's issue date and from the parser's own; where only
-one of them read a date, from the day the invoice came in too. A date that is no calendar date fails the reading's check, and an invoice whose
-date nobody can read is outside no window. So a wrong date from a model can hold more, never less.
+**Dates.** The duplicate windows are measured from the model's issue date and from the parser's own; where the parser
+read one and the model none, from the day the invoice came in too. A date that is no calendar date fails the reading's
+check, and an invoice on which the parser read no date is outside no window, whatever date the model gave. So a wrong
+date from a model can hold more, never less. (An invoice a model read before 22 December 2026, whose parser's date was
+not kept, is measured from the model's date and the day it came in.) A date the supplier prints wrong is taken as
+printed: a copy dated far enough back is outside the window. A task mandate for one month's invoices needs the parser's
+own date in that month, and the model's too where it gave one; without the parser's, and for a scan, whose text is the
+model's own transcription, the CFO signs.
 
 ## Bounded, and fail closed
 

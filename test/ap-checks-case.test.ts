@@ -124,7 +124,7 @@ describe("the case the checks run on, built from the ledger", () => {
     await add(bergtex("BTX-2026-17"));
     const twin = await add(bergtex("BTX-2026-18"));
     expect(twin.findings.map((f) => f.code)).toEqual(["possible_duplicate"]);
-    await clearPossibleDuplicate(db, deps, "AP-0002", { by: "Max", note: "monthly order for November", actor: "human" });
+    await clearPossibleDuplicate(db, deps, "AP-0002", { by: "Max", note: "monthly order for November", actor: "human", twins: ["AP-0001"] });
     const c = invoiceCase(db, twin.reading, bergtex("BTX-2026-18"), { ...ctx, selfId: "AP-0002" });
     expect(c.clearedTwins).toEqual(["AP-0001"]);
     expect(codeFindings(c)).toEqual([]);

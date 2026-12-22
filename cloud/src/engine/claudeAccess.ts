@@ -8,7 +8,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ClaudeReader, MODELS } from "../../../src/claude/reader.js";
 import { budgetedClient, tryClaudeClient, type ClaudeAccess } from "../../../src/engine/budget.js";
 import type { Sql } from "../store.js";
-import type { AiChainEnv } from "../../../src/lib/aiChain.js";
+import type { AiChainEnv, AiStop } from "../../../src/lib/aiChain.js";
 import { d1Spend } from "./spend.js";
 
 /** The most an answer may hold for a visitor's company (the agents' turns get 2,000: AGENT_MAX_TOKENS, task A6). */
@@ -64,6 +64,12 @@ export function claudeAccess(o: {
   scopes?: (sql: Sql, tenantId: string) => Promise<{ pool: string; address: string | null }>;
   /** The Anthropic client from the key (the visitor's client; tests hand in one on a stand-in fetch). */
   client?: (key: string) => Anthropic;
+  /**
+   * 22 Dec 2026: the company's own choice, asked by the default client before every single call of an action (the reader,
+   * the second reading, each turn of the agents, a retry after its wait; src/lib/aiChain.ts AiStop), not only when the
+   * action is reserved: a reason, and the call is not sent.
+   */
+  stop?: AiStop;
   /** Where the default client calls Claude: Anthropic's API (unset), or the owner's AI Gateway (src/lib/anthropicBase.ts). */
   baseUrl?: string;
   /** The fallback chain's settings for the default client (src/lib/aiChain.ts): retries, breakers, Bedrock when configured. */
@@ -74,7 +80,7 @@ export function claudeAccess(o: {
   sleep?: (ms: number) => Promise<void>;
 }): ClaudeAccess | undefined {
   if (o.engineClaude !== "on") return undefined;
-  const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain)))(o.key) : null;
+  const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain, o.stop)))(o.key) : null;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const spend = async () => d1Spend(o.sql, await (o.switches ?? noSwitches)(o.sql), { tenantId: o.tenantId, ...(await (o.scopes ?? smokePool)(o.sql, o.tenantId)) });
   return {

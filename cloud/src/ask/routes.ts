@@ -33,6 +33,8 @@ import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./a
 import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type AskProvenance } from "./audit.js";
 import { sha256Hex } from "../crypto.js";
 import { on } from "../try/switches.js";
+import { companyClaudeOff } from "../pilotReads.js";
+import type { AiStop } from "../../../src/lib/aiChain.js";
 import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, promptMessages, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, type OffReason, type Turn } from "./core.js";
@@ -110,6 +112,8 @@ interface LiveOpts {
   system: string; tools: readonly ToolDef[];
   /** P09-025: whether the caller is still signed in, asked before every round after the first; false ends the stream. */
   stillSignedIn?: () => Promise<boolean>;
+  /** 22 Dec 2026: the company's own "read without AI", asked before every request (./model.ts); on, the answer ends here. */
+  stop?: AiStop;
   /** The model and prompt the answer runs on, carried on its done event (X-PLAN-115). */
   provenance: AskProvenance;
   /** Called after each tool call (a signed-in company's audit row, ./audit.ts); a throw ends the answer as failed. */
@@ -148,9 +152,11 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     try {
       for (let round = 1; round <= rounds; round++) {
         if (round > 1 && o.stillSignedIn && !(await o.stillSignedIn().catch(() => false))) { sessionEnded = true; break; }
+        // Turned off between two rounds: what the tools read of the books is not sent on.
+        if (o.stop && (await o.stop())) throw Object.assign(new Error("company_off"), { micros: 0 });
         const last = round === rounds || calls >= TOOLS_PER_QUESTION;
         if (spent + roundWorstMicros(promptTokens()) > reservation.micros) { outOfBudget = true; break; }
-        const stream = model({ system: o.system, messages, maxTokens: ASK_MAX_TOKENS, tools: o.tools, toolChoice: last ? "none" : "auto" });
+        const stream = model({ system: o.system, messages, maxTokens: ASK_MAX_TOKENS, tools: o.tools, toolChoice: last ? "none" : "auto", ...(o.stop ? { stop: o.stop } : {}) });
         const before = said;
         let err: unknown = null;
         try {
@@ -344,6 +350,9 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       await askTally(sql, "asked", c.now);
       // The kill switches: the company's own (its owner's), then the platform's; neither on, nothing runs.
       if (!(await askCompanyLive(sql, tenantId))) return kit.json(503, { error: ASK_COPY.companyOff, code: "ask_off", by: "company", message: ASK_COPY.companyOff });
+      // The company turned Claude off (../pilotReads.ts): no invoice text of it goes out, and its books are invoices.
+      const noAi = async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null);
+      if (await noAi()) return kit.json(503, { error: ASK_COPY.companyNoAi, code: "ask_off", by: "company", message: ASK_COPY.companyNoAi });
       const s = await askSwitches(sql);
       const model = c.env.askModel;
       if (!model || !on(s, "claude") || !on(s, "ask")) return kit.json(503, { error: OFF_WORDS.switch_off, code: "ask_off", by: "platform", message: OFF_WORDS.switch_off });
@@ -386,7 +395,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       // lastUser "": the figures an answer may quote are the question's and the reads', never a past turn's (which the
       // browser sends and could carry another company's figures or a full account number).
       return streamed(c, liveAnswer({ c, model, chunks, history, question: screen.question, lastUser: "", context: null, fileOk: null, fileTokens: 0, reservation: got.reservation, toolCtx,
-        system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance,
+        system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance, stop: noAi,
         stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),
         onDone: (mode, steps, answerSha256, fallbackModel) => auditAskAnswer(who, { mode, tools: steps, provenance: fallbackModel ? { ...provenance, model: fallbackModel } : provenance, ...(answerSha256 ? { answerSha256 } : {}) }) }), true);

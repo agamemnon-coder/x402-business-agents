@@ -195,7 +195,11 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
             try { await got.reservation.settle(actual); } finally {
               // No call made (the same file again, nothing to read): not a read. Otherwise counted, with how long it took.
               if (actual > 0) await sql.run("UPDATE claude_reads SET ms = ? WHERE tenant_id = ? AND doc = ? AND reader = 'claude'", [Math.max(0, now().getTime() - started), tenantId, doc]);
-              else await giveBack(sql, tenantId, doc);
+              else {
+                await giveBack(sql, tenantId, doc);
+                // Turned off before the first call left (22 Dec 2026): marked as any invoice the company had read without AI.
+                if (await companyClaudeOff(sql, tenantId)) await markParser(sql, tenantId, doc, now(), COMPANY_OFF, practice);
+              }
             }
           },
         },

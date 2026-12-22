@@ -616,8 +616,12 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
  * audit log, then the invoice is checked again; every other check still applies. Only a person ("human") may do this,
  * and never for a match on the invoice number itself (a lookalike or re-punctuated number stays with the person who
  * rejects or pays it by hand). Throws before anything changes.
+ *
+ * `twins` (22 Dec 2026): the earlier (or later) invoices the person was shown beside this one. One clearing answers for
+ * all of them, each pair recorded; a pair this invoice waits on that was not shown is not cleared and holds it still,
+ * and a shown one it does not wait on refuses the whole clearing: what was on the screen is no longer what stands.
  */
-export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
+export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; twins: readonly string[] }): Promise<ApInvoiceRow> {
   if (by.actor !== "human") throw new Error("only a person can say an invoice is not a duplicate; an agent cannot");
   const who = by.by.trim();
   const note = by.note.trim();
@@ -630,7 +634,11 @@ export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "si
   if (possible.length === 0) throw new Error(`${id} is not waiting as a possible duplicate`);
   if (possible.some((x) => !x.twin_of)) throw new Error(`${id} matches an earlier invoice by its number, written differently: a number match is never cleared this way; a person rejects it or pays it by hand`);
   const now = (deps.now ?? (() => new Date()))();
-  const twins = possible.map((x) => x.twin_of!);
+  const stand = [...new Set(possible.map((x) => x.twin_of!))];
+  const twins = [...new Set(by.twins)];
+  if (!twins.length) throw new Error(`say which invoices ${id} was compared with: it waits on ${stand.join(", ")}`);
+  const unknown = twins.filter((x) => !stand.includes(x));
+  if (unknown.length) throw new Error(`${id} does not wait on ${unknown.map((x) => x.slice(0, 40)).join(", ")}: it waits on ${stand.join(", ")}; look at it again`);
   db.transaction(() => {
     for (const twin of twins) {
       db.prepare("INSERT OR IGNORE INTO ap_duplicate_clearances (invoice_id, twin_id, cleared_by, note, cleared_at) VALUES (?, ?, ?, ?, ?)").run(id, twin, who, note, now.toISOString());

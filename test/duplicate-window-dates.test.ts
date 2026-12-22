@@ -89,6 +89,17 @@ describe("a wrong date from the model never lets a same-total copy through", () 
     }
   });
 
+  it("where the parser read no date, a date the model gives opens no way out: any day still counts, on either side", async () => {
+    for (const [a, b, wrong] of [[EN, undated(COPY), "BTX-2026-94"], [undated(EN), COPY, "BTX-2026-21"]] as const) {
+      const e = engine({ [wrong]: "2026-06-01" });
+      await e.host.seed();
+      const first = await e.upload(a);
+      e.db.prepare("UPDATE ap_invoices SET received_at = '2026-01-05T09:00:00.000Z' WHERE id = ?").run(first.id);
+      const copy = await e.upload(b);
+      expect(twins(e.db, copy.id)).toEqual([first.id]);
+    }
+  });
+
   it("where only the model read a date, the day it came in counts too", async () => {
     const e = engine({ "BTX-2026-21": "2026-03-02", "BTX-2026-94": "2031-03-02" });
     await e.host.seed();

@@ -9,7 +9,7 @@
 import { untagged } from "../lib/untagged.js";
 import { ensurePqTls } from "../lib/pqTls.js";
 import { anthropicBaseUrl } from "../lib/anthropicBase.js";
-import { aiFetch, aiUnavailable } from "../lib/aiChain.js";
+import { aiFetch, aiStopped, aiUnavailable } from "../lib/aiChain.js";
 import Anthropic, { type Middleware } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
@@ -175,6 +175,15 @@ export class ClaudeReader {
     return `model refused before the call: ${reason}`;
   }
 
+  /**
+   * The company turned Claude off while the action ran (src/lib/aiChain.ts `stop`): nothing was sent, so nothing is spent
+   * and nothing is held for "the AI did not answer". Code reads on, as for a company that was off from the start.
+   */
+  private stopped(a: { task: string; actor: Actor }, model: string): string {
+    audit(this.db, a.actor, "claude.capped", a.task, { reason: "company_off", model });
+    return "company_off: the company reads without AI, so nothing was sent";
+  }
+
   get live(): boolean {
     return this.client !== null;
   }
@@ -246,6 +255,7 @@ export class ClaudeReader {
       });
       return { value: fits.data as z.infer<S>, source: "claude", model: res.model };
     } catch (err) {
+      if (aiStopped(err)) return useFallback(this.stopped(a, model));
       // Sent and failed: it may have been billed, so the action counts its worst case.
       this.opts.budget?.spend(go.worst);
       const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
@@ -320,6 +330,7 @@ export class ClaudeReader {
       });
       return { value: fits.data as z.infer<S>, source: "claude", model: res.model };
     } catch (err) {
+      if (aiStopped(err)) return useFallback(this.stopped(a, model));
       // Sent and failed: it may have been billed, so the action counts its worst case.
       this.opts.budget?.spend(go.worst);
       const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
