@@ -219,6 +219,19 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     }
   });
 
+  it("C. Claude's own tools say it too: a payment that came back is not paid, and what is decided waits for no Face ID", async () => {
+    const { READ_TOOLS } = await import("../cloud/src/claude/mcp.js"), { TenantDb } = await import("../cloud/src/tenant.js"), { pendingApprovals } = await import("../cloud/src/claude/insight.js");
+    const db = new TenantDb(c.env.sql, A.id), tool = READ_TOOLS.find((x) => x.name === "get_invoice")!;
+    const text = async () => JSON.stringify(await tool.run({ db, company: "A", origin: "https://x.example" } as never, { id: aId }));
+    await state({ status: "ready", paid_at: "2026-12-01T10:00:00.000Z" });
+    expect(await text()).toMatch(/An earlier payment of [^.]+ came back, so it is not paid/); expect(await text()).not.toMatch(/, paid \d/);
+    await state({ status: "paid", paid_at: "2026-12-01T10:00:00.000Z" });
+    expect(await text()).toMatch(/, paid /); expect(await text()).not.toMatch(/came back/);
+    const waiting = async () => ((await pendingApprovals(db, "https://x.example")) as { invoices: { id: string }[] }).invoices.map((i) => i.id);
+    await state({ status: "waiting_cfo" }); expect(await waiting()).toContain(aId);
+    await state({ status: "waiting_cfo", event: "proposal.approved" }); expect(await waiting()).not.toContain(aId);
+  });
+
   it("an invoice that is signed never waits for a signature, and is paid only when the bank paid it", async () => {
     for (const [event, payout, en, nl] of [
       ["proposal.approved", undefined, /signed.*on its way/i, /getekend.*onderweg/i],

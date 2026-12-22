@@ -5,6 +5,7 @@
 
 import { agentName } from "../../../src/config/brand.js";
 import { agentOf, feedLine, openingCash } from "../dashboard.js";
+import { paymentStands } from "../portalHome.js";
 import { report } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 
@@ -80,13 +81,15 @@ const ENDS = new Set(["proposal.approved", "proposal.rejected", "proposal.expire
 /** What waits for the CFO now: invoices filed for the CFO's Face ID, and other proposals with no decision yet. Read only. */
 export async function pendingApprovals(db: TenantDb, origin: string): Promise<Json> {
   const inv = await db.select<{ id: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; body_json: string }>("invoices", { status: "waiting_cfo" }, { order: ["due_date"] });
+  // One somebody decided on (../portalHome.ts) waits for no Face ID: signed, paid by Purser alone, held or not certain.
+  const stands = await paymentStands(db, inv), asks = inv.filter((i) => !stands.has(i.id));
   const audit = await auditRows(db);
   const ended = new Set(audit.filter((r) => ENDS.has(r.event) && r.subject).map((r) => r.subject!));
   const invoiceProposals = new Set(inv.map((i) => (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id).filter((x): x is string => !!x));
   const open = audit.filter((r) => r.event === "proposal.created" && r.subject && !ended.has(r.subject) && !invoiceProposals.has(r.subject));
   const approveIn = (what: "invoices" | "overview") => `${origin}/#/${what}`;
   return {
-    invoices: inv.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, currency: i.currency, total: i.total, due_date: i.due_date, proposal_id: (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id ?? null, approve_in: approveIn("invoices") })),
+    invoices: asks.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, currency: i.currency, total: i.total, due_date: i.due_date, proposal_id: (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id ?? null, approve_in: approveIn("invoices") })),
     proposals: open.map((r) => { const p = payload(r); return { id: r.subject!, kind: String(p.kind ?? "proposal"), filed_at: r.ts, filed_by: feedLine({ ...r, event: "proposal.created" })?.who ?? r.actor, terms_sha256: typeof p.terms_sha256 === "string" ? p.terms_sha256 : null, approve_in: approveIn("overview") }; }),
     how_to_approve: "Only the CFO approves, in Purser Cloud, by signing the exact terms with Face ID (a passkey). No AI client, token or API call can approve.",
   };

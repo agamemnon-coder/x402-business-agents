@@ -255,7 +255,7 @@ export const READ_TOOLS: Tool[] = [
       const lines = [
         `${inv.vendor} · invoice ${inv.invoice_no}${inv.issue_date ? ` of ${dayWords(inv.issue_date)}` : ""} · due ${dayWords(inv.due_date)}.`,
         `Total ${eur(inv.total, inv.currency)}${inv.tax ? ` (net ${eur(inv.subtotal ?? "0", inv.currency)}, VAT ${eur(inv.tax, inv.currency)})` : ""}${inv.gl_account ? ` · booked to ${inv.gl_account}` : ""}.`,
-        `Status: ${inv.status_words ?? inv.status}${inv.paid_at ? `, paid ${dayWords(inv.paid_at)}` : ""}${inv.proposal_id ? ` · proposal ${inv.proposal_id}` : ""}.`,
+        `Status: ${inv.status_words ?? inv.status}${!inv.paid_at ? "" : inv.status === "paid" ? `, paid ${dayWords(inv.paid_at)}` : `. An earlier payment of ${dayWords(inv.paid_at)} came back, so it is not paid`}${inv.proposal_id ? ` · proposal ${inv.proposal_id}` : ""}.`,
         inv.findings?.length ? `Checks found: ${inv.findings.map((f) => f.message).join("; ")}` : "Checks: nothing found.",
       ];
       return answer(`${inv.id}: ${inv.vendor}, ${eur(inv.total, inv.currency)}, ${inv.status_words ?? inv.status}.`, { invoice: inv as unknown as Json }, lines, [RES.invoice(inv.id, `${inv.vendor} ${inv.invoice_no}`)]);
