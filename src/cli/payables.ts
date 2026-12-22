@@ -16,6 +16,9 @@
 //                                       an invoice held for words the screen flagged (an instruction to its reader,
 //                                       pressure): after reading them, a person releases it to the CFO's Face ID (never
 //                                       paid alone); asks you to type its total back; recorded in the audit log
+// npm run payables -- release-debit <id> --by <name> --note "<why the company pays it itself>"
+//                                       a bill its supplier says it collects itself: do not pay it, unless the supplier
+//                                       stopped the collection; shows its words and asks you to type its total back
 // npm run payables -- reject <id> --by <name> --reason "<why>"
 //                                       a person rejects an invoice; when that ends a hold on another supplier's invoice
 //                                       (a possible copy of this one), asks you to type its total back, in this terminal
@@ -39,10 +42,11 @@ import { PDF_MAX_MS, PURSER_OS_MARKER, usePdfReader } from "../ap/pdfText.js";
 import { DISPVM_READ_MS, purserOsPdfReader } from "../ap/pdfTextPurserOs.js";
 import { processPdfReader } from "../ap/pdfTextProcess.js";
 import { apJournal, invoicesCsv, journalCsv, payablesSink } from "../ap/books.js";
-import { clearPossibleDuplicate, ingestDocument, recheck, releaseCloneMatch, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, debitAsked, ingestDocument, recheck, releaseCloneMatch, releaseDirectDebit, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { insights } from "../ap/insights.js";
 import { namingInvoices, payApInvoice, rejectApInvoice, syncPayments } from "../ap/pay.js";
 import { holdsNaming } from "../policy/cloneHold.js";
+import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
 import { checkThenProposePayeeAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
@@ -167,6 +171,15 @@ async function main(): Promise<void> {
     for (const f of i.findings.filter((x) => x.code === "instructions_in_document" || x.code === "pressure_language")) console.log(`${i.id}: ${f.detail}`);
     await typedBack(`Type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to confirm you read the flagged words and the CFO may sign it: `, i.total);
     const next = await releaseFlaggedWords(db, deps, i.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human" });
+    console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
+  } else if (cmd === "release-debit") {
+    const i = apInvoice(db, args[1] ?? "");
+    if (!i) throw new Error(`no payables invoice ${args[1]}`);
+    const asked = debitAsked(db, i);
+    if (!asked) throw new Error(`${i.id} is not held for a collection by its supplier`);
+    console.log(`${DIRECT_DEBIT_SAYS}\n${i.id}: ${asked.says}`);
+    await typedBack(`Only if the supplier stopped that collection: type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to say the company pays it itself: `, i.total);
+    const next = await releaseDirectDebit(db, deps, i.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human", notice: Number(asked.notice.slice(2)) });
     console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
   } else if (cmd === "reject") {
     const i = apInvoice(db, args[1] ?? "");

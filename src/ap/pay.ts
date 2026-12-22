@@ -12,8 +12,10 @@ import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { BillsRail } from "../airwallex/bills.js";
 import { proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
 import type { DB } from "../db/open.js";
-import { afterCloneRejected, recheck, type InboxDeps } from "./inbox.js";
+import { afterCloneRejected, recheck, type InboxDeps, withDebit } from "./inbox.js";
 import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
+import { collectsOf, debitHeld, debitRelease } from "../policy/debitHold.js";
+import { debitDetail, DIRECT_DEBIT, directDebitClaim } from "../policy/directDebit.js";
 import { accrualEntries, accrualPushed, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
@@ -36,7 +38,7 @@ import type { Asker } from "./read.js";
 import { writeReviewNote } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
-import { scanTotalLine, scanView } from "./detail.js";
+import { scanTotalLine, scanTranscription, scanView } from "./detail.js";
 import { comparedWithCorrected, correctionOf, correctionView } from "./correct.js";
 import { asHeld } from "./holdClearance.js";
 import { CHECKER_HOLD } from "../lib/holdClear.js";
@@ -45,7 +47,6 @@ import { commitmentsCents, inFlightCents, payoutBeneficiary, proposeSupplierPaym
 import type { PlanGate, PlannedPayment } from "../payouts/planGate.js";
 import { readOnlyLedger, quoteFreeRail } from "../payouts/probe.js";
 import { unmatchedLines } from "../payouts/unmatchedLines.js";
-import { readTranscription } from "../db/ledgerSeal.js";
 import { planFromOwnBank, type OwnBankOutcome } from "../payouts/ownBank.js";
 import { MAX_REFERENCE, payableCurrency, referenceProblem } from "../payouts/routes.js";
 
@@ -128,14 +129,25 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
   const text = (await documentText(readDoc(db, doc.path), db)).text;
+  // A scan has only its transcription; one that is kept encrypted and does not open throws here, and nothing is filed.
+  const printed = text || (scanTranscription(db, id) ?? "");
+  // 22 Dec 2026: the document is read once more for the words that say the supplier collects it itself, so a bill checked
+  // before that rule existed, or one whose mail said so since, goes to a person here instead of being paid twice.
+  if (!debitRelease(db, id)) {
+    const words = directDebitClaim(printed);
+    const says = collectsOf(db, inv.doc_sha256) ?? (words ? { from: "bill" as const, says: words } : null);
+    if (says) {
+      const detail = debitDetail(says);
+      setStatus(db, id, "needs_review", "system", { findings: [...inv.findings.filter((f) => f.code !== DIRECT_DEBIT), { code: DIRECT_DEBIT, level: "review", detail: `${detail}; a person reads it before anything is paid` }], reason: "the supplier collects it itself" }, now);
+      throw new Error(`${id}: ${detail}`);
+    }
+  }
   const r = inv.reading;
   const invoiceNo = ledgerInvoiceNo(r.invoice_no, r.vendor);
   const due = r.due_date || now.toISOString().slice(0, 10);
   // 22 Dec 2026 (second money-path review): a reference a model read goes to the bank only when a line of the document
   // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
   // One a person typed goes as they typed it.
-  // Kept encrypted, the transcription is opened first; one that does not open files nothing (src/db/ledgerSeal.ts).
-  const printed = text || readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { doc_sha256: string; transcription: string | null } | undefined) || "";
   const fixed = correctionOf(db, id);
   const reference = r.reference && (!inv.read_by.startsWith("claude") || fixed?.typedReference || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
@@ -196,7 +208,7 @@ export interface PaidAlone { limit: string; by: "agents" | "code"; why: string }
  * agent, the Payer agent, the cash check, or code's last check of the filed terms; `why` in words. Written to the audit
  * log as ap.alone_declined and returned with the proposal, so the page and a recorded walk can say it.
  */
-export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions" | "guard"; why: string }
+export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions" | "guard"; why: string }
 export const ALONE_DECLINED = "ap.alone_declined";
 
 /**
@@ -465,6 +477,9 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
         // wait for its PDF has a finding to be kept on (./notRead.ts keepCheckAgain), so it is never held for good.
         const mine = apInvoice(db, inv.id)?.findings ?? inv.findings;
         const matches = holds.filter((h) => !mine.some((f) => f.other_supplier && f.of === h.other_invoice_id)).map((h) => apInvoice(db, h.other_invoice_id)).filter((x): x is ApInvoiceRow => !!x);
+        // The same for a bill its supplier collects itself, where the notice came after it was filed (src/policy/debitHold.ts):
+        // it goes back with that as its finding, so a person reads why and can release it.
+        if (!held && debitHeld(db, inv.id)) return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: withDebit(db, { ...inv, findings: mine }), reason: `${pid} ${was.toLowerCase()}; the supplier collects it itself, so a person decides` }, now);
         return held
           ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...mine, ...matches.map((x) => cloneFinding({ id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no }, inv))], reason: `${pid} ${was.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
           : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${pid} ${was.toLowerCase()}; it can be filed again` }, now);

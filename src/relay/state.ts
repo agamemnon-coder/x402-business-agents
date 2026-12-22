@@ -18,6 +18,7 @@ import { spcTermsOf, type SpcTerms } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
+import { directDebitWarnings } from "../policy/debitHold.js";
 
 export interface RelayProposal {
   proposal_id: string;
@@ -167,7 +168,9 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
   const proposals: RelayProposal[] = rows.filter((p) => Date.parse(p.expires_at) > now.getTime()).map((p) => {
     const warnings = [...plantedIn(p),
     // Round 7: an invoice this pays held as a possible copy of another supplier's (src/policy/cloneHold.ts).
-    ...cloneHoldWarnings(db, p.proposal_id)];
+    ...cloneHoldWarnings(db, p.proposal_id),
+    // A bill its supplier collects itself (src/policy/debitHold.ts).
+    ...directDebitWarnings(db, p.proposal_id)];
     let canonical = p.terms_json;
     let group = p.proposal_id;
     let advice: RelayProposal["agent_advice"];

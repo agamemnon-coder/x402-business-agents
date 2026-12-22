@@ -9,6 +9,7 @@ import { canonicalTerms, termsHash, TERMS_SCHEMA, TERMS_SCHEMA_V2, type Terms } 
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { payeeCheckRefusal } from "../src/policy/payeeCheck.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { PAYEE_CHECK_AGE_KEY, payeeCheckAgeLoosens } from "../src/policy/payeeCheckRule.js";
 import { loosens } from "../src/policy/loosens.js";
 import { verifyReceipt } from "../src/try/receipt.js";
@@ -59,7 +60,7 @@ describe("terms v2: payee_check is part of what is signed", () => {
 
 describe("execution refuses a no_match and a stale check (before any outside call and in the guard)", () => {
   it("runs a match and a close_match checked within the policy's age", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     for (const [id, r] of [["P-0001", "match"], ["P-0002", "close_match"]] as const) {
       approved(db, v2(id, check(r)));
       expect(() => hashFirst(db, id, NOW)).not.toThrow();
@@ -68,7 +69,7 @@ describe("execution refuses a no_match and a stale check (before any outside cal
   });
 
   it("refuses a no_match: the signed answer says the name is not the account's", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, v2("P-0001", check("no_match")));
     expect(thrown(() => hashFirst(db, "P-0001", NOW))).toMatch(/payee check: the payee's bank answered no_match/);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, NOW))).toMatch(/no_match/);
@@ -76,7 +77,7 @@ describe("execution refuses a no_match and a stale check (before any outside cal
   });
 
   it("refuses a check older than the policy allows (24 hours by default; the CFO's setting when set)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     approved(db, v2("P-0001", check("match", "2026-12-01T09:59:00Z")));
     expect(thrown(() => hashFirst(db, "P-0001", NOW))).toMatch(/older than the 24 hours the policy allows/);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, NOW))).toMatch(/older than the 24 hours/);

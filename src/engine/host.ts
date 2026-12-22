@@ -27,10 +27,12 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, holdClearRefusal, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { correctionOf, correctionState, correctionView, type CorrectFirst } from "../ap/correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
+import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
+import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -125,9 +127,9 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
-import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
+import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
@@ -317,6 +319,8 @@ export interface ProposalView {
   practice_now?: true;
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
   copy_held?: true;
+  /** An invoice it pays is collected by its supplier itself (src/policy/debitHold.ts): nobody can sign it until a person releases it (approve refuses, 409). */
+  supplier_collects?: true;
   /**
    * Secure Payment Confirmation (src/passkey/spc.ts), while it waits: what the browser's own dialog must show for these
    * terms (payee, total, instrument with our icon), from the signed terms, and `required` when the company refuses a plain
@@ -443,6 +447,13 @@ export interface InvoiceView {
    * instead (next). Every held invoice can be "not paid" (doNotPay). An act is checked again when it is made.
    */
   hold?: HoldAsked & { refusal: string | null };
+  /**
+   * 22 Dec 2026: the supplier says it collects this bill itself, and no person released that: its words, and the latest
+   * notice (a release is of exactly that one). Also on an invoice that waits for its signature, where the mail came later.
+   * `of`: the notice stands on that other copy of the same bill (blocked as a duplicate, or marked as not to be paid); an
+   * owner releases it there, and nothing pays this one before that.
+   */
+  debit_hold?: { notice: string; says: string; of?: string };
   /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
   practice_copy?: { of: string } | { id: string };
   /**
@@ -477,7 +488,7 @@ const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "bloc
 function checksPassed(inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> {
   const codes = new Set(inv.findings.map((f) => f.code));
   const out: NonNullable<InvoiceView["checks_passed"]> = [];
-  if (inv.vendor && inv.invoice_no && !["duplicate", "possible_duplicate", "rejected_before", "negotiated_before"].some((c) => codes.has(c))) out.push("not_paid_before");
+  if (inv.vendor && inv.invoice_no && !["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "direct_debit"].some((c) => codes.has(c))) out.push("not_paid_before");
   if (inv.vendor && payableAccount(inv.reading) !== null && !codes.has("possible_fraud") && !codes.has("new_supplier")) out.push("bank_on_file", "known_supplier");
   return out;
 }
@@ -1022,7 +1033,8 @@ export class EngineHost {
   }
 
   invoices(): InvoiceView[] {
-    return apInvoices(this.deps.db).map((i) => this.view(i));
+    const held = heldBills(this.deps.db);
+    return apInvoices(this.deps.db).map((i) => this.view(i, held));
   }
 
   invoice(id: string): InvoiceView | null {
@@ -1049,7 +1061,15 @@ export class EngineHost {
     return `Superseded by the negotiated terms (${p.by ?? "?"}, ${p.invoice_no ?? "?"})`;
   }
 
-  private view(inv: ApInvoiceRow): InvoiceView {
+  /** The supplier's notice that holds this bill: its own, or the one on another copy of it (`held`: the held bills, where they were read for a whole list). */
+  private debitOf(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView["debit_hold"] | null {
+    const db = this.deps.db, own = debitAsked(db, inv);
+    if (own || inv.status === "paid" || inv.status === "rejected" || !nothingSent(db, inv)) return own;
+    const other = heldThrough(inv, held ?? heldBills(db));
+    return other ? { notice: `N-${latestNotice(db, other.id)}`, says: `${DIRECT_DEBIT_SAYS} Invoice ${other.id} says so`, of: other.id } : null;
+  }
+
+  private view(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView {
     const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
@@ -1062,6 +1082,7 @@ export class EngineHost {
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
+      ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
@@ -1266,14 +1287,16 @@ export class EngineHost {
     const bill = billId ? apInvoice(this.deps.db, billId) : null, lines = bill ? this.strayLines(bill) : [];
     // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
+    // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
+    const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenPayee(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && practiceNowIfSigned(this.deps.db, p.proposal_id, this.now()) ? { practice_now: true as const } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
@@ -1290,7 +1313,7 @@ export class EngineHost {
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
       const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
-      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...found] };
+      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...found] };
     }) };
   }
 
@@ -1619,8 +1642,25 @@ export class EngineHost {
       const { db } = this.deps;
       try {
         const c = addSupplierContact(db, { vendor: a.vendor, kind: a.kind, value: a.value, source: a.source, sourceRef: a.source_ref ?? null }, "human", this.now(), a.by);
-        return { ok: true as const, contact: { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status } };
+        return { ok: true as const, contact: contactView(c) };
       } catch (e) { return { ok: false as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** A phone number a signed-in person found themselves for an account whose supplier has none from before the change (addFoundPhone). */
+  callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const row = accountById(db, a.account);
+      if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
+      try {
+        const change = changeOfAccount(db, row);
+        const c = addFoundPhone(db, change, { value: a.value, where: a.where, ...(a.printed ? { printed: true } : {}) }, "human", this.now(), a.by);
+        return { ok: true as const, contact: contactView(c, change, db), unreachable: [...unreachableFor(db, row.vendor, row.account_sha256)].sort() };
+      } catch (e) {
+        if (e instanceof PrintedOnBill) return { ok: false as const, code: e.code, reason: e.message, printed_on: e.printed_on };
+        return { ok: false as const, code: "conflict" as const, reason: callbackWords(e) };
+      }
     });
   }
 
@@ -1641,9 +1681,9 @@ export class EngineHost {
       const row = accountById(db, a.account);
       if (!row) return { ok: false as const, code: "not_found" as const, reason: "no new or changed account with this id" };
       ensureCallbackTables(db);
-      // One open task per account; and none while a CONFIRMED one still stands. One that no longer verifies (its key
+      // One open call per account (a question by e-mail stands in no call's way: only a call confirms); and none while a CONFIRMED one still stands. One that no longer verifies (its key
       // revoked, its person erased) does not: the account needs a new call-back, so one may be opened.
-      const open = db.prepare("SELECT task_id FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status = 'OPEN' ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string } | undefined;
+      const open = db.prepare("SELECT task_id FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? AND status = 'OPEN' AND contact_id NOT IN (SELECT contact_id FROM supplier_contacts WHERE kind = 'email') ORDER BY opened_at LIMIT 1").get(row.vendor, row.account_sha256) as { task_id: string } | undefined;
       if (open) return { ok: false as const, code: "conflict" as const, reason: `${open.task_id} is already open for this account` };
       const confirmed = standingConfirmation(db, row.vendor, row.account_sha256);
       if ("task" in confirmed) return { ok: false as const, code: "conflict" as const, reason: `${confirmed.task.task_id} is already confirmed for this account` };
@@ -1668,7 +1708,10 @@ export class EngineHost {
       const now = this.now();
       const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
       if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call-back is recorded with your own passkey" };
-      const s = statementToSign(db, a.task_id, a.outcome as CallbackOutcome, now);
+      let s: ReturnType<typeof statementToSign>;
+      const finder = a.outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? finderRefusal(db, callbackTask(db, a.task_id), allow[0]!, now.toISOString()) : null;
+      if (finder) return { ok: false as const, code: "refused" as const, reason: finder };
+      try { s = statementToSign(db, a.task_id, a.outcome as CallbackOutcome, now); } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
       return { ok: true as const, task, outcome: a.outcome, recorded_at: s.statement.recorded_at!, statement: s.statement, outcome_sha256: s.outcome_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
     });
   }
@@ -2273,7 +2316,7 @@ export class EngineHost {
    * executor or of what follows comes back in settled.error; the approval stays. `person`: the signed-in person, by the
    * cloud's id for them; the key must be theirs.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -2285,6 +2328,9 @@ export class EngineHost {
       // so no signature is taken or stored either, whichever page asks. An owner decides on the two invoices first.
       const copy = cloneHoldRefusal(db, a.proposal_id);
       if (copy) return { status: "refused", code: "copy_held", settled: null, message: `${cloneHoldWarnings(db, a.proposal_id)[0] ?? `${copy}.`} Nothing was signed: an owner first rejects the copy, or releases both.` };
+      // A bill its supplier collects itself: the guard would refuse the payment (src/policy/debitHold.ts), so no signature either.
+      const collected = directDebitRefusal(db, a.proposal_id);
+      if (collected) return { status: "refused", code: "supplier_collects", settled: null, message: `${collected}. Nothing was signed.` };
       // A key in its cooling-off (added by replacement, endorsement or co-signature, or after a recovery) approves
       // nothing yet. Only a signature that verifies is written to the audit log: anyone may send a key's id.
       const keyId = credentialIdOf(a.credential);
@@ -3045,6 +3091,28 @@ export class EngineHost {
       try {
         const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearReasons(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
         return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * A bill its supplier says it collects is paid by the company after all (22 Dec 2026; src/ap/inbox.ts
+   * releaseDirectDebit). Same route rules as rejectInvoice: a signed-in owner, their passkey over this one release's
+   * bound, one-time confirmation. It ends that hold for the notices up to `notice`; every other reason still holds the
+   * invoice, a signature given before is asked again, and nothing is approved or paid here. Never while payments are stopped.
+   */
+  releaseDebit(a: { person: string; invoice_id: string; note: string; notice: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, stopped = haltWords(db, this.now());
+      if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person releases a bill its supplier collects" };
+      if (stopped) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${stopped}` };
+      const notice = /^N-(\d{1,12})$/.exec(a.notice)?.[1];
+      if (!notice) return { ok: false as const, code: "refused" as const, reason: "say which notice was shown, N-…" };
+      try {
+        const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader) => releaseDirectDebit(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
+        // A payment closed because it was signed before, of this copy of the bill or of another: its invoice can be filed again at once.
+        await this.settle(null);
+        return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
   }

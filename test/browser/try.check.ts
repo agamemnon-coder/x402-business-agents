@@ -26,6 +26,7 @@ import { TEST_CLOUD_DEFAULTS } from "../support/cloud.js";
 import type { LiveFxSource } from "../../cloud/src/engine/liveFx.js";
 import { recordedQuote } from "../../src/try/examples.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { CLOUD_URL, DID } from "../../cloud/src/try/books.js";
 import { SyncBatch } from "../../cloud/src/sync.js";
 import { FINISH_LINKS, VERIFY_YOURSELF } from "../../cloud/src/tryCopy.js";
@@ -98,6 +99,8 @@ interface Visitor { id: string; session: string }
 async function company(slug: string): Promise<Visitor> {
   const made = await cloud("POST", "/v1/admin/tenants", ADMIN, { slug, name: `${slug} test company`, owner: { display_name: "Owner" } });
   const id = (made.json.tenant as { id: string }).id, starter = made.json.api_key as string, owner = (made.json.owner as { id: string }).id;
+  // Its signed agreement is on record, so its own invoices may come in (docs/pilot/agreement-gate.md).
+  await recordTestAgreement(env.sql, id, new Date());
   const pk = softPasskey();
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const e = await cloud("POST", `/v1/users/${owner}/enrolment`, starter);

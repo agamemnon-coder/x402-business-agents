@@ -36,6 +36,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence.revealed": "What an agent was asked behind a payment was revealed",
   "invoice.not_paid": "Someone said an invoice is not paid",
   "invoice.hold_cleared": "An owner checked a held invoice and carried on",
+  "invoice.debit_released": "An owner lets a bill be paid that its supplier says it collects",
   "own_account.set": "The company's own bank account for bank files was set",
   "supplier_contact.added": "A contact was added to a supplier's master data",
   "supplier_contact.erased": "A supplier's contact person was erased",

@@ -1440,11 +1440,12 @@ function payCard(o){
     // Whatever a signer should know first stands above the button: what Purser warns about, a key that still cools off, the
     // terms and the fold with the rest of them. What only explains is in one fold after it (./consoleSignCard.ts).
     // Held as a possible copy (./consoleHolds.ts): the engine takes no signature on it (409 copy_held), so nobody is asked.
-    const held=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held));if(held)b.disabled=true;
+    // The same for a bill its supplier collects itself (409 supplier_collects).
+    const twin=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held)),held=twin||!!p.supplier_collects;if(held)b.disabled=true;
     // This person signed already and a second one signs next (four eyes): nothing more to press here.
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
     const needs=el('div','');
-    draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
+    draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
       el('div','acts',[b]),said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)])}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
@@ -1610,7 +1611,7 @@ async function archiveView(){
 const CB_WORK=['ap','approve','admin'];
 const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
-const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]):null;
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){
   title(t('cs.cb.title'));
   if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
@@ -1622,18 +1623,36 @@ async function callbacksView(_q,flash){
   const fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad')};
   // Waiting: the accounts a change made with no call-back open or confirmed; the contact a call-back would use.
   const waiting=el('section','card panel',[el('h2','',t('cs.cb.waiting_h'))]);
+  // No number from before the change: an owner puts one on file that they found themselves, with where. The engine
+  // asks again about one the bill or its mail prints, and refuses the bill or a mail as the place.
+  const owner=scopes.includes('admin')&&m.kind==='session';
+  const found=(w)=>{if(!owner)return el('p','sub',t('cs.cb.find_owner'));
+    const value=el('input','field');value.type='tel';value.maxLength=40;value.autocomplete='off';const where=el('input','field');where.maxLength=120;where.autocomplete='off';
+    const put=btn(t('cs.cb.found_add'),'primary','check');const ask=el('div','');ask.setAttribute('role','status');ask.setAttribute('aria-live','polite');
+    const send=async(printed)=>{put.disabled=true;ask.replaceChildren();
+      try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:Object.assign({value:value.value.trim(),where:where.value.trim()},printed?{printed:true}:{})});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
+      catch(e){put.disabled=false;
+        // A number that the supplier's own bill prints: said first, and taken only when the owner says it again.
+        if(e&&e.code==='printed_on_bill'){const yes=btn(t('cs.cb.found_elsewhere'),'','check');yes.onclick=()=>send(true);ask.replaceChildren(note(t('cs.cb.printed_ask',{id:(e.body&&e.body.printed_on)||''}),'warn'),el('div','row2',[yes]));return}
+        fail(e)}};
+    put.onclick=()=>send(false);
+    return el('div','',[el('div','form2',[fld(t('cs.cb.found_value'),value),fld(t('cs.cb.found_where'),where)]),el('div','row2',[put]),ask])};
+  // The numbers a call could not reach: each may be tried again, by name.
+  const again=(w)=>(w.unreachable||[]).map((c)=>{const b=btn(t('cs.cb.again'),'','arrow-right');b.onclick=async()=>{b.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id,contact_id:c.contact_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){b.disabled=false;fail(e)}};
+    return el('div','',[el('p','',[t('cs.cb.not_reached')+' ',cbTel(c)]),el('div','row2',[b])])});
   if(!q.waiting.length)waiting.append(el('p','sub',t('cs.cb.waiting_none')));
   for(const w of q.waiting){
     const start=btn(t('cs.cb.start'),'primary','arrow-right');start.disabled=!w.contact;
     start.onclick=async()=>{start.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){start.disabled=false;fail(e)}};
     waiting.append(el('div','cbrow',[el('h3','',w.vendor),dl([[t('cs.cb.account'),w.account,'mono'],[t('cs.cb.change'),(w.reason==='new_payee'?t('cs.cb.reason_new_payee'):t('cs.cb.reason_account_change'))+' · '+w.change_ref],[t('cs.cb.requested'),cbWhen(w.requested_at)]]),
-      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.contact?cbContact(w.contact):note(w.no_contact,'warn'),el('div','row2',[start])]))}
+      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.by_email?note(t('cs.cb.by_email'),'warn'):null,
+      el('p','',[el('b','',t('cs.cb.call_them'))]),...(w.contact?[cbContact(w.contact),el('div','row2',[start])]:w.denied?[]:[note(t(w.unreachable&&w.unreachable.length?'cs.cb.find_other':'cs.cb.find'),'warn'),...again(w),found(w)])]))}
   // Open: the call to make, then the outcome, recorded with Face ID over the statement the engine hands out.
   const tasks=el('section','card panel',[el('h2','',t('cs.cb.tasks_h'))]);
   if(!q.tasks.length)tasks.append(el('p','sub',t('cs.cb.tasks_none')));
   for(const k of q.tasks){
     const fs=el('fieldset','cbout',[el('legend','',t('cs.cb.outcome'))]);const name='cb-'+k.task_id;
-    for(const code of q.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
+    for(const code of k.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
     const rec=btn(t('cs.cb.record'),'primary','scan-face');
     rec.onclick=async()=>{const pick=fs.querySelector('input:checked');if(!pick){fs.querySelector('input').focus();return}
       rec.disabled=true;
@@ -1642,14 +1661,14 @@ async function callbacksView(_q,flash){
         const r=await engineCall('/v1/engine/callbacks/'+encodeURIComponent(k.task_id)+'/outcome',{method:'POST',body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}});
         engineStale();return callbacksView(null,[r.lifted?t('cs.cb.lifted'):t('cs.cb.recorded',{outcome:tk('cs.cb.o.'+st.outcome,st.outcome)}),r.lifted?'ok':'info'])}
       catch(e){rec.disabled=false;fail(e)}};
-    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),cbContact(k.contact),fs,el('div','row2',[rec])]))}
+    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),k.contact&&k.contact.kind==='email'?note(t('cs.cb.email_only'),'warn'):null,cbContact(k.contact),fs,el('div','row2',[rec])]))}
   // Recorded: the latest outcomes, who and when.
   const done=q.done.length?el('section','card panel',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
   // The master data: what is on file, and (an owner) a contact added from the company's own records.
-  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede'))]);
+  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede')),el('p','sub',t('cs.cb.need_phone'))]);
   if(!q.contacts.length)contacts.append(el('p','sub',t('cs.cb.contacts_none')));
   else contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
-  if(scopes.includes('admin')&&m.kind==='session'){
+  if(owner){
     const vendor=el('input','field');vendor.maxLength=200;vendor.autocomplete='off';
     const kind=el('select','field');for(const [v,k] of [['phone','cs.cb.kind_phone'],['email','cs.cb.kind_email']]){const o=el('option','',t(k));o.value=v;kind.append(o)}
     const value=el('input','field');value.maxLength=200;value.autocomplete='off';

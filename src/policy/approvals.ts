@@ -50,6 +50,7 @@ import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
 import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
+import { directDebitRefusal, everCollected } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -386,6 +387,11 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // Round 7: an invoice held as a possible clone of another supplier's is never approved by code (src/policy/cloneHold.ts).
     const clone = cloneHoldRefusal(db, p.proposal_id);
     if (clone) return no(`${p.proposal_id}: ${clone}`, "clone");
+    // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
+    const debit = directDebitRefusal(db, p.proposal_id);
+    if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
+    // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
+    if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
@@ -517,7 +523,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "sanctions" | "guard" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions" | "guard" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -793,7 +799,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (vop) throw new Error(`${proposalId}: ${vop}`);
         // Round 7 (second review B3): an invoice this pays that another supplier's invoice copies (the same number and
         // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts); nor is one that was
-        // rejected or given back since it was signed (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
+        // rejected or given back since it was signed, or that its supplier collects itself (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
         // the bank is let through to look up and adopt only, as for sanctions above: the executors ask the same again
         // right before every create and send nothing. A batch has no such ask of its own here, so it stays refused.
         const held = invoiceRefusal(db, proposalId);

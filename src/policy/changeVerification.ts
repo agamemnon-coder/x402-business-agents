@@ -1,7 +1,7 @@
 // The person's verification of a bank-detail change or a new supplier, hardened (round 7, docs/security/fraud-defense.md,
 // "7. The verification step and a supplier's denial"). Step 2 of a payee change (src/policy/payeeChange.ts
 // recordVerification) and of a new supplier (src/ap/vendors.ts recordPayeeAddVerification) is a person's sentence: who
-// they called, on which number from the company's own records. Two things it did not catch:
+// they called, on which number from the company's own records. What it did not catch:
 //
 //   - the number in the sentence is the one the fraudulent invoice printed "for questions about our new bank details":
 //     the person called the fraudster, who confirmed. A phone number or address written in the sentence that appears in
@@ -13,56 +13,17 @@
 //     DENIED_BY_SUPPLIER or DETAILS_DIFFER for the new account): the payments to it were held, the change itself was not.
 //     Such a denial now refuses the change at its proposal and at its execution, whatever payee.callback_verify says.
 //
-// Both only refuse; neither verifies anything, and the CFO's passkey over the change's terms is still what applies it.
+//   - (22 Dec 2026) the sentence says the supplier confirmed it by e-mail. Whoever took over the mailbox did.
+//
+// Each only refuses; none verifies anything, and the CFO's passkey over the change's terms is still what applies it.
 // The sentence is data from a person, parsed here as text, never an instruction.
 
 import type { DB } from "../db/open.js";
-import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
-import { normaliseContact, recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
+import { recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
+import { addressesIn, documentDigits, withoutAddresses, withoutIbans } from "./printedContacts.js";
 
-/**
- * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
- * many characters in groups of any single spacing, passing the mod-97 check (src/lib/iban.ts). Nothing else is taken:
- * not the words or the phone number after an IBAN, not letters that only look like a country code ("Ph49 30 …"), so a
- * number written next to an account is still read as a number.
- */
-export function withoutIbans(text: string): string {
-  const out = [...text];
-  const start = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}/g;
-  for (let m = start.exec(text); m; m = start.exec(text)) {
-    const len = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
-    if (!len) continue;
-    let i = m.index;
-    let got = "";
-    while (i < text.length && got.length < len) {
-      const ch = text[i]!;
-      if (/[A-Za-z0-9]/.test(ch)) { got += ch; i++; continue; }
-      // One space between groups, and only between two characters of the account.
-      if (ch === " " && got.length > 0 && /[A-Za-z0-9]/.test(text[i + 1] ?? "")) { i++; continue; }
-      break;
-    }
-    if (got.length !== len || !ibanValid(got)) continue;
-    for (let k = m.index; k < i; k++) out[k] = " ";
-    start.lastIndex = i;
-  }
-  return out.join("");
-}
-const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
 /** The shortest digit window compared: 8 digits, the shortest phone number with its area code that this check reads. */
 export const PHONE_WINDOW = 8;
-
-/**
- * The digits of a document, every other character dropped (NFKC first, so full-width digits are digits; real IBANs out):
- * whatever separator the document prints (a dash of any kind, a bar, a line break) joins nothing and hides nothing.
- */
-export function documentDigits(text: string): string {
-  return withoutIbans(text.normalize("NFKC")).replace(/\D/g, "");
-}
-
-/** The addresses a sentence names, in lower case. */
-export function addressesIn(text: string): string[] {
-  return (text.normalize("NFKC").match(EMAIL) ?? []).map((m) => normaliseContact("email", m));
-}
 
 /**
  * The digit runs of a sentence: everything between two words. Any character that is not a letter or a digit (a space, a
@@ -130,8 +91,26 @@ function ownIdentifiers(db: DB, source: string): { digits: string; written: stri
   return out;
 }
 
+/** A sentence that names a written message, and words for a call or a meeting (accents off, lower case; EN, NL, DE, FR). */
+const WRITTEN = /\b(?:e-?mail\w*|mail(?:s|ed|ing|tje|box|bericht)?|gee?-?maild|gemaild|gemailt|angemailt|courriels?|mel|whats-?app\w*|sms|chat|chatted|texted|wrote|written|schriftlich|schriftelijk|geschrieben|ecrit)\b|@/;
+const SPOKEN = String.raw`(?:call|called|calls|calling|call-?back|phone|phoned|telephone\w*|rang|ring|rung|spoke|spoken|talked|in person|visit|visited|met|gebeld|opgebeld|teruggebeld|bel|bellen|belde|belden|telefoon\w*|telefonisch\w*|gesproken|sprak|bezocht|langsgegaan|persoonlijk|angerufen|zuruckgerufen|anruf\w*|telefon\w*|gesprochen|besucht|personlich|appele\w*|appel|rappele\w*|parle|rencontre\w*|sur place)`;
+const CALLED = new RegExp(String.raw`\b${SPOKEN}\b`);
+const NOT_CALLED = new RegExp(String.raw`\b(?:not|never|didn't|did not|without|couldn't|niet|nooit|zonder|nicht|nie|ohne|pas|sans|jamais)\s+(?:\w+\s+){0,2}${SPOKEN}\b`);
+
+const A_NUMBER = /\b(?:(?:tele)?phone\s*(?:number|nr|no\b)s?|telefoon-?\s?(?:nummer|nr)s?|telefon-?\s?(?:nummer|nr)n?|(?:numero|n)\s+(?:de\s+)?(?:telephone|tel)|call-?back number)/g;
+
+/**
+ * Whether a person's sentence rests on a written message alone (22 Dec 2026). Whoever has the supplier's mailbox answers
+ * its mail, so a reply is no confirmation; a sentence that also names a call or a meeting stands.
+ */
+function byMailOnly(how: string): boolean {
+  // "The phone number in it matches" says which number, not that anyone called.
+  const s = how.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(A_NUMBER, " number ");
+  return WRITTEN.test(s) && (!CALLED.test(s) || NOT_CALLED.test(s));
+}
+
 /** The change a verification is for: the document it came with, whose supplier, and when it was requested. */
-export interface VerifiedChange { source: string | null; vendor: string; requestedAt: string }
+export interface VerifiedChange { source: string | null; vendor: string; requestedAt: string; /** The digits the bills with this account print (./printedContacts.ts), for a supplier already on file. */ printed?: string }
 
 /**
  * The supplier's contacts that the master data held before the change was requested and that the change did not bring
@@ -143,9 +122,16 @@ function knownBefore(db: DB, change: VerifiedChange): ContactRow[] {
   return rows.filter((c) => Date.parse(c.added_at) < Date.parse(change.requestedAt) && !(change.source && c.source_ref && c.source_ref.trim().toLowerCase() === change.source.trim().toLowerCase()));
 }
 
+/** Why a person's sentence cannot stand as the verification of a change, or null: it names a contact of the document the change came with, or rests on a written message alone. */
+export function verificationRefusal(db: DB, how: string, change: VerifiedChange): string | null {
+  return copiedFrom(db, how, change) ?? (byMailOnly(how) ? BY_MAIL : null);
+}
+
+const BY_MAIL = "an e-mail does not confirm a bank account: call the supplier on a phone number you had before the change, then record that. An e-mail can come from the fraudster";
+
 /**
- * Why a person's sentence cannot stand as the verification of a change, or null: a number or address it names appears
- * in the document the change came with, and is not one of the supplier's contacts from before the change.
+ * The number or address a person's sentence took from the document the change came with, as a refusal, or null: it
+ * appears there, and is not one of the supplier's contacts from before the change.
  *
  * Read on the whole sentence and the whole document, NFKC, real IBANs out of both. The document is read as its digits
  * alone, so no separator it prints hides a number. The sentence is cut into runs at its words only: any other character
@@ -155,10 +141,10 @@ function knownBefore(db: DB, change: VerifiedChange): ContactRow[] {
  * number, VAT number or account number, written after its label or as the document writes it, is passed over too.
  * The refusal names the number by its last four digits only.
  */
-export function verificationRefusal(db: DB, how: string, change: VerifiedChange): string | null {
+function copiedFrom(db: DB, how: string, change: VerifiedChange): string | null {
   if (!change.source) return null;
   const arrivedText = textOfSource(db, change.source).normalize("NFKC");
-  if (!arrivedText.trim()) return null;
+  if (!arrivedText.trim() && !change.printed) return null;
   const known = knownBefore(db, change);
   const say = (shown: string) => `${shown} in your verification appears in the document the change came with (${change.source}): a number or address from the same invoice or email may be the fraudster's. Call the supplier on a contact from your own records (a contract, the onboarding call), then record that`;
   const sentence = how.normalize("NFKC");
@@ -166,10 +152,10 @@ export function verificationRefusal(db: DB, how: string, change: VerifiedChange)
   for (const a of addressesIn(sentence)) {
     if (lower.includes(a) && !known.some((k) => k.kind === "email" && k.value_norm === a)) return say("the address");
   }
-  const doc = documentDigits(arrivedText);
+  const doc = `${documentDigits(arrivedText)} ${change.printed ?? ""}`;
   const knownDigits = known.filter((k) => k.kind === "phone" && k.value_norm.length >= PHONE_WINDOW).map((k) => k.value_norm);
   const ids = ownIdentifiers(db, change.source);
-  const plain = sentence.replace(EMAIL, " ").normalize("NFKC");
+  const plain = withoutAddresses(sentence).normalize("NFKC");
   const flat = withoutIbans(plain).replace(/[^0-9A-Za-z]/g, "").toUpperCase();
   for (const run of sentenceRuns(withoutIbans(plain))) {
     const groups = groupsOf(run.text);

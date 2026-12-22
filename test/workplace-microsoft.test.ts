@@ -57,7 +57,7 @@ describe("Outlook mail folder (Mail.Read)", () => {
     const list = api.calls[0]!;
     expect(list.url.pathname).toBe(`/v1.0/me/mailFolders/${encodeURIComponent(FOLDER)}/messages`);
     expect(list.url.searchParams.get("$filter")).toBe("hasAttachments eq true and receivedDateTime ge 2026-11-01T00:00:00.000Z");
-    expect(list.url.searchParams.get("$select")).toBe("id,subject,from,receivedDateTime,internetMessageId,hasAttachments");
+    expect(list.url.searchParams.get("$select")).toBe("id,subject,from,receivedDateTime,internetMessageId,hasAttachments,bodyPreview");
     expect(list.headers.authorization).toBe("Bearer eyJ0eXAiOi.test.graph-token");
     expect(api.to("GET", /\/attachments$/)[0]!.url.searchParams.get("$select")).toBe("id,name,contentType,size,isInline");
     expect(api.to("GET", /\/\$value$/).map((c) => c.url.pathname)).toEqual([`/v1.0/me/messages/${encodeURIComponent(MSG)}/attachments/${encodeURIComponent("AAMkAtt1=")}/$value`]);
@@ -74,6 +74,17 @@ describe("Outlook mail folder (Mail.Read)", () => {
     const api = outlook(await pdfOf(EN), { nextLink: "https://evil.example/v1.0/me/mailFolders/x/messages?$skip=10" });
     await expect(pollOutlookFolder({ token, folderId: "inbox", maxMessages: 50, fetch: api.fetch })).rejects.toThrow(/another address; it is not followed/);
     expect(api.calls.every((c) => c.url.origin === "https://graph.microsoft.com")).toBe(true);
+  });
+
+  it("reads all a message says, not its first lines: a direct debit told far down holds the bill (the review of 22 Dec, small 2)", async () => {
+    const api = outlook(await pdfOf(EN)), long = `Dear customer,\n\n${"Thank you for your trust in us this year. ".repeat(20)}\n\nThis invoice will be collected from your bank account by direct debit on 16 November.`;
+    api.on("GET", /\/v1\.0\/me\/messages\/([^/]+)$/, () => ({ json: { id: MSG, body: { contentType: "text", content: long } } }));
+    const polled = await pollOutlookFolder({ token, folderId: FOLDER, fetch: api.fetch });
+    const asked = api.to("GET", /\/me\/messages\/[^/]+$/);
+    expect(asked).toHaveLength(1);
+    expect([asked[0]!.url.searchParams.get("$select"), asked[0]!.headers.prefer]).toEqual(["body", 'outlook.body-content-type="text"']);
+    const [filed] = await deliverToInbox(db, deps, polled.files);
+    expect(filed).toMatchObject({ outcome: "filed", result: { invoice: { status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "direct_debit" })]) as unknown } } });
   });
 
   it("refuses a folder id that is not a Graph id", async () => {

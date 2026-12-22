@@ -40,6 +40,10 @@ import { hubGateRefusal } from "../hub/gate.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { invoiceRefusal } from "../policy/letGo.js";
+import { coolingRefusal } from "../policy/payeeCooling.js";
+import { secureTimes } from "../time/secureClock.js";
+import { callbackRefusal } from "../policy/callbackVerify.js";
+import { vopRefusal } from "../policy/vop.js";
 import { exclusive } from "../policy/payoutLock.js";
 import { originJson, withOrigin } from "../provenance/origin.js";
 import { floorReasonNow, holdReason as invoiceHold, payeeReason, REFUSED_AT_CREATE } from "./invoicePayment.js";
@@ -80,6 +84,12 @@ function failedSince(db: DB, row: Row): string | null {
  * Why the execution guard would not let this payment run now, or null: the same checks hashFirst and beginExecution
  * (src/policy/hashFirst.ts, src/policy/approvals.ts) make before any money moves, for a replacement too.
  */
+/** Why the payee's account takes no new money now, or null: the same three the execution guard asks (src/policy/approvals.ts). */
+function payeeRefusal(db: DB, t: Terms, now: Date): string | null {
+  const terms = t as unknown as Record<string, unknown>;
+  return coolingRefusal(db, terms, secureTimes(db, now).waiting) ?? callbackRefusal(db, terms) ?? vopRefusal(db, terms);
+}
+
 function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: Date): string | null {
   const tampered = auditChainRefusal(db);
   if (tampered) return tampered;
@@ -94,6 +104,10 @@ function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: 
   const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256, created_by, status FROM proposals WHERE proposal_id = ?").get(proposalId) as Parameters<typeof hubGateRefusal>[1];
   const hub = hubGateRefusal(db, p, now);
   if (hub) return hub;
+  // 22 Dec: what the guard asks about the payee's account, asked again: a supplier's denial, a call-back that is missing
+  // or was an e-mail, the bank's no match and the cooling-off may all have come since the first send.
+  const payee = payeeRefusal(db, t, now);
+  if (payee) return payee;
   try {
     checkPayingAccount(db, t, rail as { payingAccount?: string | null }, now);
     refuseIfInAwxBatch(db, proposalId);
@@ -219,7 +233,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.
   // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, and the guard's
   // hold or freeze set since (the balance reads above take time), right before the send.
-  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? holdNow();
+  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? payeeRefusal(db, t, now()) ?? holdNow();
   if (heldAtCreate) {
     db.transaction(() => {
       db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5787d4e8-571a-5b63-aaab-26187a25d952",
+  "serialNumber": "urn:uuid:347b18ee-58f4-5395-a2b6-06b11a7dada1",
   "version": 1,
   "metadata": {
     "component": {
@@ -481,6 +481,9 @@
           },
           {
             "location": "src/policy/callbackVerify.ts"
+          },
+          {
+            "location": "src/policy/debitHold.ts"
           },
           {
             "location": "src/policy/payeeCooling.ts"

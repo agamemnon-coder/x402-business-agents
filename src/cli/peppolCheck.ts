@@ -2,6 +2,7 @@
 // (src/ap/peppol.ts) and prints, for each, its kind, the fields Purser takes, the business rules it breaks and what
 // would hold it for a person. Offline; files nothing. Exit code 1 when any file is refused or breaks a rule.
 import { readFileSync } from "node:fs";
+import { debitDetail, DIRECT_DEBIT } from "../policy/directDebit.js";
 import { PeppolRefused, receivePeppol } from "../ap/peppol.js";
 
 const files = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -17,7 +18,8 @@ for (const f of files) {
     for (const v of r.violations) console.log(`  rule ${v.rule}: ${v.message}`);
     for (const h of r.findings.filter((y) => y.code !== "peppol_rule")) console.log(`  holds: ${h.code}: ${h.detail}`);
     if (!r.violations.length) console.log("  every rule checked here holds");
-    if (r.findings.length) process.exitCode = 1;
+    if (r.collects) console.log(`  holds: ${DIRECT_DEBIT}: ${debitDetail({ from: "einvoice", says: r.collects })}`);
+    if (r.findings.length || r.collects) process.exitCode = 1;
   } catch (e) {
     console.log(`${f}: refused: ${(e as Error).message}`);
     process.exitCode = 1;

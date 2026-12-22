@@ -17,7 +17,7 @@ quota once it bites, and the Feedback box.
 | 4 | Owner signs in, enrols a passkey; the PQ leg bound | Company owner | Key log shows both |
 | 5 | Second approver and CFO invited, each with their own passkey | Owner | Roles in Settings |
 | 6 | Policy set: limits, four eyes above EUR 10,000, call-back on | CFO | Signed policy in the audit log |
-| 7 | Supplier contacts added (owner, passkey) | Owner | Contacts listed under Call-backs |
+| 7 | A phone number added for each supplier (owner, passkey) | Owner | Contacts listed under Call-backs |
 | 8 | First invoices: a scenario pack or own PDFs | AP clerk | Invoices in the inbox |
 | 9 | First approval and payment on the sandbox | CFO | Payment PAID, proof bundle downloaded |
 | 10 | 30-minute walkthrough: approve, cancel window, emergency stop, call-back | Purser | The company did each once |

@@ -609,7 +609,9 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(step.run).toContain('go install "github.com/oasdiff/oasdiff@v${OASDIFF_VERSION}"');
     expect(step.run).toContain('"$RUNNER_TEMP/oasdiff/oasdiff" --version | grep -qF "${OASDIFF_VERSION}"');
     expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
-    expect(step.run).toContain('openapi/purser.yaml --fail-on ERR');
+    expect(step.run).toContain('openapi/purser.yaml --err-ignore openapi/accepted-breaking.txt --fail-on ERR');
+    // What it passes over: only a check made stricter, one line each. A longer list is a new major version.
+    expect(read("openapi/accepted-breaking.txt").split("\n").filter((l) => /in API/.test(l))).toEqual([expect.stringContaining("POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed")]);
     expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');
   });
 

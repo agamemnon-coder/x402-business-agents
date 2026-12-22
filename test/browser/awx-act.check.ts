@@ -18,6 +18,7 @@ import { recordSession } from "../../cloud/src/sessions.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { SAMPLES } from "../../cloud/src/engine/samples.gen.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { FakePayeeNames } from "../../src/airwallex/payeeName.js";
 import type { Rails3 } from "../../src/airwallex/routedRail.js";
 import { FakeAirwallex } from "../../src/redteam/airwallex.js";
@@ -70,6 +71,8 @@ ok(made.status === 201, "a test company");
 // The admin's switch on and small caps (500.00 a company, 2,000.00 in all, a day).
 for (const [k, v] of <[string, string][]>[["awx_act", "on"], ["awx_act_company_cents_day", "50000"], ["awx_act_global_cents_day", "200000"]]) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '')", [k, v]);
 const tenant = (made.json.tenant as { id: string } | undefined)?.id ?? (await sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = 'northwind'"))!.id;
+// Its signed agreement is on record, so its own invoices may come in (docs/pilot/agreement-gate.md).
+await recordTestAgreement(sql, tenant, new Date());
 const owner = (await sql.first<{ id: string; session_gen: number }>("SELECT id, session_gen FROM users WHERE tenant_id = ? AND role = 'owner'", [tenant]))!;
 await call("POST", "/v1/company", made.json.api_key as string, { language: "en" });
 // A session as a passkey sign-in lists it (cloud/src/sessions.ts): since 21 Dec a company's session without its row is refused.

@@ -11,7 +11,7 @@
   ".github/workflows/badges.yml": "1bbb7bd1b5b05e972775252c6646e30748964dce974fa6f624ba320dd6c5ddd4",
   ".github/workflows/binary-artifacts.yml": "bdaf51b820ed10b8f8e152b9d43cdf4a6da15b578ebea573a2930a2ee342ab1b",
   ".github/workflows/change-ticket.yml": "3e3c2a73d72980d0648a60cb22dfd42d4a64a594700924dd486a8492868f6637",
-  ".github/workflows/ci.yml": "c2d6ec15c78275d834612981c5ceebd5da113c1e0e23a8c39b337ab0b24cc538",
+  ".github/workflows/ci.yml": "576f3d03a90dadfc672fe07f00e051eb46ad2ad578f6d4dcac188a32c0285895",
   ".github/workflows/claude-security-audit.yml": "44ffbbac0ab1e01b4fb9597a8042cc86e9013bde3ce506ee5ee1d454620d7a93",
   ".github/workflows/claude-security-review.yml": "dd110b2eb1d03968431d9c575da4ed153ed192ccb316f3d6056ed0a0745548fe",
   ".github/workflows/claude.yml": "d1449d47328cee715df7bd061fefe1bbb367706a694be4fe3b9dd98b20accd29",

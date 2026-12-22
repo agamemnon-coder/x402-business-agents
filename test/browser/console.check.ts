@@ -19,6 +19,7 @@ import type { BrowserContext, CDPSession, Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { batchesFor, pushToCloud } from "../../src/cloudsync/client.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest } from "../../src/crypto/pqChannelAuth.js";
 import { payApInvoice } from "../../src/ap/pay.js";
@@ -95,6 +96,8 @@ const signedSync = async (method: string, path: string, key: string, body: strin
   return { status: r.status, json: await r.json() as Record<string, unknown> };
 };
 const made = await call("POST", "/v1/admin/tenants", ADMIN, { slug: "northwind", name: "Northwind Outdoor (test company)", owner: { display_name: "The CFO" } });
+// Its signed agreement is on record, so its own invoices may come in (docs/pilot/agreement-gate.md).
+await recordTestAgreement(env.sql, (made.json.tenant as { id: string }).id, new Date());
 const starter = made.json.api_key as string;
 // The console is English unless a person chose Dutch (12 Nov); the company is set to English all the same, and the
 // check turns Dutch near the end through the person's own language, as a person would.
@@ -500,6 +503,7 @@ async function enginePass() {
   const serverE = await serve(envE, port);
   const callE = caller(origin);
   const madeE = await callE("POST", "/v1/admin/tenants", ADMIN, { slug: "harbour", name: "Harbour Tools (test company)", owner: { display_name: "The CFO" } });
+  await recordTestAgreement(envE.sql, (madeE.json.tenant as { id: string }).id, new Date());
   ok(madeE.status === 201 && (await callE("POST", "/v1/company", madeE.json.api_key as string, { language: "en" })).status === 200, "engine pass: a company of its own on a cloud that runs an engine, in English");
   const { ctx: ctxE, page: p, errors: errs, cdp: cdpE, internal: internalE } = await passkeyContext();
   await firstRun(p, origin, "harbour", madeE.json.api_key as string);

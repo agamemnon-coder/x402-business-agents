@@ -18,7 +18,8 @@ sandbox, no real money moves.
    Claude reads up to 100 of your invoices ([sandbox.md](sandbox.md#the-pilot-programme-100-invoices-over-30-days)).
 3. **Agents propose:** Purser's agents read each invoice and propose a payment, or hold it with the reason.
 4. **You approve:** above your limit, the CFO signs the exact terms with a passkey. One cent changed after that is
-   refused. A new or changed supplier account waits for a call-back (Call-backs page).
+   refused. A new or changed supplier account waits until you called the supplier on a phone number
+   you already had (Call-backs page); an e-mail does not count. A bill your supplier collects itself is held: do not pay it.
 5. **Paid on the sandbox:** a cancel window first; then the payment, with a proof bundle you can verify yourself.
 6. **If anything looks wrong:** press **Stop all payments**. An owner, or whoever may sign, stops everything at once;
    starting again takes Face ID. Then tell us.

@@ -6,7 +6,7 @@
 
 **Three controls at the execution guard, each against an attack that a valid passkey signature does not stop: a clock set back, a page that showed other terms, and a fraudster's new bank account.**
 
-[Secure time](#1-secure-time-roughtime) · [Second channel](#2-a-second-channel-for-large-payments) · [Payee cooling-off](#3-new-payee-cooling-off) · [Where the time is measured](#where-the-time-is-measured) · [Policy keys](#policy-keys) · [Residual risks](#residual-risks)
+[Secure time](#1-secure-time-roughtime) · [Second channel](#2-a-second-channel-for-large-payments) · [Payee cooling-off](#3-new-payee-cooling-off) · [Where the time is measured](#where-the-time-is-measured) · [A bill the supplier collects](#a-bill-the-supplier-collects-itself) · [Policy keys](#policy-keys) · [Residual risks](#residual-risks)
 
 </div>
 
@@ -210,6 +210,43 @@ Tests: [`payout-corridor.test.ts`](../../test/payout-corridor.test.ts) (the rule
 [`payouts-plan-refusals.test.ts`](../../test/payouts-plan-refusals.test.ts) (the plan),
 [`supplier-payment-holds.test.ts`](../../test/supplier-payment-holds.test.ts) and
 [`euroBill.test.ts`](../../test/euroBill.test.ts) (the execution, with nothing sent to Airwallex).
+
+## A bill the supplier collects itself
+
+Phone, energy, lease and insurance bills are often taken from the company's account by direct debit. Paying such a bill
+as well pays it twice. Since 22 December 2026 it is **held for a person, never rejected and never paid**, with the words
+"Your supplier collects this itself. Do not pay it." No policy key switches this off.
+
+- **What is read** ([`directDebit.ts`](../../src/policy/directDebit.ts)): the bill's page, a scan's transcription and the
+  mail it came with, in English, Dutch, German and French; and the payment means code of an e-invoice (UBL or
+  CII), read itself or beside the PDF in the same mail: 49 or 59. A line that only offers it ("you can also pay by direct
+  debit", "if you pay by direct debit") does not hold.
+- **Where it holds** ([`debitHold.ts`](../../src/policy/debitHold.ts)): the Checker's finding `direct_debit`, asked again
+  when the bill is filed for payment, when code would approve it within a limit, when the CFO approves, and at the
+  execution guard. It holds the bill, not one copy of it: a payment from a bank file, or of another invoice with the same
+  supplier and number, is refused there too, also when the copy that says it is blocked as a duplicate or was marked
+  "Do not pay this". That mark takes no passkey, so it never frees a payment; a corrected bill under the same number
+  waits for the release as well. A notice that comes in a later mail with the same PDF holds a bill that was ready, or already signed; after the
+  payment went out it is recorded (`ap.direct_debit_after_payment`) and nothing else changes.
+- **What the text can do.** Only make the check stricter. A fraudster who writes "will be collected" gets a bill held.
+- **The way through.** A person releases it with a note, as for other words on a bill (`releaseFlaggedWords`); an agent
+  cannot. In Purser Cloud it is an owner's, with their passkey, on the invoice's page
+  ([fraud-defense.md](fraud-defense.md#8-the-two-ways-out-of-a-hold)). After that the CFO signs, also within a limit. A
+  signature from before the release is closed first, the first of two as well, on every payment of that bill. Where another
+  copy says it, the page of the bill to pay names that copy and links to it, and the release is made there. A release covers the notices that came
+  before it: each mail or e-invoice that says so is an audit row (`ap.direct_debit_notice`), and one that comes later
+  holds the bill again. The same mail read again is not a new notice.
+
+**False holds, measured** over the 2,133 invoice and mail texts committed in this repository's test sets: 1 text held,
+and it is a direct debit bill; none held wrongly ([`direct-debit.test.ts`](../../test/direct-debit.test.ts)). Those sets
+hold few phone, energy and insurance bills, so a real inbox may differ.
+
+**Not covered.** A mail without the bill attached is not matched to a bill. From an Outlook mailbox the whole
+message is read; when Microsoft does not give it, its first 255 characters are. A bill that was
+filed for payment before 22 December 2026 is not read again for the words on its own page: its approver reads it. A
+notice that comes later by mail holds it, as any other. A CII e-invoice is not filed as a bill itself, and a PDF with the
+e-invoice inside it (ZUGFeRD, Factur-X) is refused by the malware scan as a PDF with an embedded file: neither is paid.
+Refusals first: [`direct-debit-hold.test.ts`](../../test/direct-debit-hold.test.ts).
 
 ## Policy keys
 

@@ -15,6 +15,9 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { REPLACE_WITHIN_DAYS, replaceFailedPayout } from "../src/executors/replaceFailed.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { CALLBACK_KEY } from "../src/policy/callbackVerify.js";
+import { ensureVopTables } from "../src/policy/vop.js";
+import { startCooling } from "../src/policy/payeeCooling.js";
 import { setSetting } from "../src/world/settings.js";
 
 async function world(now = new Date()) {
@@ -80,6 +83,29 @@ describe("a replacement payout runs the execution guard (runner finding 5)", () 
     const out = await replaceFailedPayout(w.db, w.awx, null, a, () => days(w.now, 1));
     expect(out).toMatchObject({ outcome: "stopped", code: "guard" });
     expect(w.awx.transfers).toHaveLength(1);
+  });
+
+  it("the payee's account is asked about again: no confirmed call-back, or the bank's no match since the first send", async () => {
+    for (const [why, set] of [
+      [/call-back/i, (w: Awaited<ReturnType<typeof world>>) => {
+        setSetting(w.db, "human", CALLBACK_KEY, "on");
+        const b = w.db.prepare("SELECT beneficiary_id, name, iban_sha256, iban_last4 FROM beneficiaries").all() as { beneficiary_id: string; name: string; iban_sha256: string; iban_last4: string }[];
+        for (const x of b) startCooling(w.db, { vendor: x.name, beneficiaryId: x.beneficiary_id, accountSha256: x.iban_sha256, accountLast4: x.iban_last4, reason: "account_change", sourceProposalId: "P-9999" }, w.now);
+      }],
+      [/match/i, (w: Awaited<ReturnType<typeof world>>) => {
+        setSetting(w.db, "human", "payee.vop", "on");
+        ensureVopTables(w.db);
+        w.db.prepare(`INSERT INTO vop_checks (check_id, vendor, account_sha256, account_last4, result, provider, provider_ref, checked_by, checked_at)
+          SELECT 'V-' || rowid, name, iban_sha256, iban_last4, 'no_match', 'test-bank', 'r-1', 'system', ? FROM beneficiaries`).run(w.now.toISOString());
+      }],
+    ] as const) {
+      const w = await world(), a = await w.failed("BTX-RPL-9");
+      set(w);
+      const out = await replaceFailedPayout(w.db, w.awx, null, a, () => days(w.now, 1));
+      expect(out).toMatchObject({ outcome: "stopped", code: "guard" });
+      expect(out.outcome === "stopped" ? out.reason : "").toMatch(why);
+      expect(w.awx.transfers).toHaveLength(1);
+    }
   });
 
   it(`only within ${7} days of the failure: later, a person decides`, async () => {

@@ -28,7 +28,7 @@ import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { CorrectionSchema } from "../../../src/lib/correctionFields.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import type { GateProposal } from "../guard.js";
-import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
+import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
@@ -181,6 +181,7 @@ const ContactAdd = z.object({
   source: z.enum(CALLBACK_CONTACT_SOURCES), source_ref: z.string().trim().max(120).optional(),
 }).strict();
 const CallbackOpen = z.object({ account: z.string().regex(/^C-\d{4,9}$/, "the account's id in the queue, C-…"), contact_id: z.string().regex(/^K-\d{4,9}$/).optional() }).strict();
+const CallbackPhone = z.object({ value: z.string().trim().min(6).max(40), where: z.string().trim().min(3).max(120), printed: z.literal(true).optional() }).strict();
 const CallbackOutcomeBody = z.object({
   outcome: z.enum(CALLBACK_OUTCOME_CODES),
   recorded_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, "the recorded_at of the statement signed"),
@@ -196,6 +197,8 @@ const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300), .
 class HoldRefused extends Error { constructor(readonly status: 404 | 409, readonly code: string, reason: string) { super(reason); } }
 const DoNotPay = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
 const HoldCleared = z.object({ note: z.string().trim().min(10).max(300), ...HoldProof }).strict();
+/** The latest notice that says the supplier collects, as the page showed it (src/engine/host.ts InvoiceView.debit_hold). */
+const DebitRelease = z.object({ other: z.string().regex(/^N-\d{1,12}$/, "the notice shown, N-…"), note: z.string().trim().min(10).max(300), ...HoldProof }).strict();
 const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500), ...HoldProof }).strict();
 const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldProof }).strict();
 
@@ -216,9 +219,9 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
-  "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
+  "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
   "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing,
-  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
+  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -423,6 +426,18 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     if (st.emergency_stop?.on || st.person_stop || st.alarm_pause) throw new HoldRefused(409, "stopped", "payments are stopped, so no hold ends now: start payments again first");
     return h;
   };
+  /** What an owner is asked before a bill its supplier collects is paid after all, as the engine holds it now. */
+  const debitNow = async (e: EngineApi, id: string, shown: string): Promise<{ notice: string; says: string }> => {
+    const inv = await e.invoice(id);
+    if (!inv) throw new HoldRefused(404, "no_invoice", "no invoice");
+    const d = inv.debit_hold;
+    if (d?.of) throw new HoldRefused(409, "not_held", `the supplier's words stand on ${d.of}, another copy of this bill: an owner releases it there`);
+    if (!d) throw new HoldRefused(409, "not_held", `${id} is ${inv.status.replace(/_/g, " ")} and not held for a collection by its supplier`);
+    if (d.notice !== shown) throw new HoldRefused(409, "changed", `another mail says the supplier collects ${id} since you were asked: look at it again`);
+    const st = await e.status();
+    if (st.emergency_stop?.on || st.person_stop || st.alarm_pause) throw new HoldRefused(409, "stopped", "payments are stopped, so no hold ends now: start payments again first");
+    return d;
+  };
   const refusedHold = (e: unknown): Response => { if (e instanceof HoldRefused) return json(e.status, { error: e.message, code: e.code }); throw e; };
   /** The caller's own company's engine, or 404 when this cloud has none. */
   /** The guard's answer as a response, or null to go on. */
@@ -554,7 +569,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     // payee.callback_verify on (a real company's default), every payment to such an account is refused by the execution
     // guard until a person recorded a CONFIRMED call-back with their passkey. These routes are the company's own
     // engine's (the caller's tenant, never one from the request); the engine's library decides every check.
-    { method: "POST", path: "/v1/engine/supplier-contacts", summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/supplier-contacts", summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries, and only a phone number confirms: an e-mail address may bring a no. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address).", need: "admin", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner adds a supplier contact, from the company's own records; a key, an agent or a model cannot");
       if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to add a supplier contact");
@@ -570,7 +585,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     // their passkey over that one action's bound, one-time confirmation (../holdActions.ts; no five-minute step-up),
     // never a key, an agent or a model; the caller's own company's engine; refused while the platform freeze stands (the
     // router). Every owner is told.
-    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line or carries on with a held invoice (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check or clear_hold), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line, carries on with a held invoice or lets a bill be paid that its supplier collects (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check, clear_hold or release_debit), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice; clear_check: what the bank said, paid or not_paid; release_debit: the notice shown, N-…), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: each statement line it is about: key, flag, amount, currency, on; what is signed is the answer and every key), reasons and content_sha256 (clear_hold: what holds the invoice, and the hash of the invoice as it is) }; 409 with the reason when the act would be refused (an account of your own that is no test account, a hold nobody can wave through), before any passkey is asked. The challenge is valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "confirms an action that ends a hold");
       if (!c.env.sql) return err(404, "this cloud cannot issue a passkey confirmation");
       const b = await kit.body(c, HoldChallengeBody, 2_000);
@@ -578,6 +593,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // list the page sends. They are answered, so the page can say which.
       if (b.action === "reject" && b.other !== undefined) return err(400, "a rejection takes no other invoice: the invoices it sets free are bound to it");
       if (b.action === "release_copy" && b.other === undefined) return err(400, "a release names the other invoice");
+      if (b.action === "release_debit" && b.other === undefined) return err(400, "say in other which notice was shown, N-…");
       if ((b.action === "own_account" || b.action === "clear_hold") && b.other !== undefined) return err(400, "this confirmation names nothing else");
       const answer = b.action === "clear_check" ? BANK_ANSWERS.find((x) => x === b.other) : undefined;
       if (b.action === "clear_check" && !answer) return err(400, "say in other what the bank said: paid or not_paid");
@@ -593,8 +609,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // The reasons a person carries on over are the ones the engine holds now, with the invoice as it is now.
       let hold: NonNullable<InvoiceView["hold"]> | null = null;
       if (b.action === "clear_hold") try { hold = await heldNow(c, e, b.target); } catch (x) { return refusedHold(x); }
+      if (b.action === "release_debit") try { await debitNow(e, b.target, b.other!); } catch (x) { return refusedHold(x); }
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
-      const says = frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!)
+      const says = frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!) : b.action === "release_debit" ? releaseDebitWords(b.target)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
         : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
         : hold ? clearHoldWords(b.target, hold.reasons.length)
@@ -633,6 +650,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         const out = await e.clearInvoiceHold({ person, invoice_id: id, note: b.note, hold_sha256: h.hold_sha256 });
         if (!out.ok) return json(409, { error: out.reason, code: out.code });
         await kit.tellOwners?.(c, "invoice.hold_cleared", { person, invoice: out.invoice.id });
+        return json(200, { invoice: out.invoice });
+      } catch (x) { return refusedHold(x); }
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/release-debit", summary: "Pay a bill yourself that its supplier says it collects by direct debit (a signed-in owner, with their passkey over this one release: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action release_debit; never a key, an agent or a model): { other (the notice shown, debit_hold.notice of the invoice, N-…), note (why, 10 to 300 characters) }. For an invoice held for that, for one that waits for its signature when the mail came later, and for a copy that is blocked or marked as not to be paid while its notice holds another payment of the bill (debit_hold.of on that other invoice names the copy). It ends that hold and no other: every signature given before for the bill is asked again, and the payment is signed as always, never paid alone. A mail that says it again after this holds it again. Answers 200 { invoice }; every owner is told. 409 with a code: not_held, changed (another notice came), stopped (payments are stopped), refused.", need: "admin", run: on(async (c, e) => {
+      const person = holdOwner(c, "releases a bill its supplier collects"), id = c.params[0]!;
+      if (!(await e.invoice(id))) return err(404, "no invoice");
+      const b = await kit.body(c, DebitRelease, 16_000);
+      try {
+        await debitNow(e, id, b.other);
+        await proveHoldAction(c, person, { action: "release_debit", target: id, other: b.other, text: b.note }, b);
+        const out = await e.releaseDebit({ person, invoice_id: id, note: b.note, notice: b.other });
+        if (!out.ok) return json(409, { error: out.reason, code: out.code });
+        await kit.tellOwners?.(c, "invoice.debit_released", { person, invoice: out.invoice.id });
         return json(200, { invoice: out.invoice });
       } catch (x) { return refusedHold(x); }
     }) },
@@ -675,17 +705,29 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "supplier_contact.erased", { person: who.user, contacts: out.erased.join(" ") });
       return json(200, { erased: out.erased, found_in: out.found_in, found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays });
     }) },
-    { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no call open or confirmed: the phone number to call, or how a person finds one; by_email when an e-mail confirmed it before, which no longer counts), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
       return json(200, await e.callbacks());
     }) },
-    { method: "POST", path: "/v1/engine/callbacks/open", summary: "Open a call-back task for a new or changed account (a signed-in owner, CFO or AP clerk; never a key): { account (its id in waiting, C-…), contact_id? }. Its contact is one from the master data as it stood before the change, the one named or the oldest that qualifies; a contact added after the change, taken from the change's own document or printed in it is refused with the reason. Answers 201 { task }; it changes nothing else. 404 for an unknown account; 409 with the reason when no task is opened.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/callbacks/open", summary: "Open a call-back task for a new or changed account (a signed-in owner, CFO or AP clerk; never a key): { account (its id in waiting, C-…), contact_id? }. Its contact is one from the master data as it stood before the change, the one named, else the oldest phone number that qualifies; a contact added after the change, taken from the change's own document or printed in it or in its mail is refused with the reason. Answers 201 { task }; it changes nothing else. 404 for an unknown account; 409 with the reason when no task is opened.", need: "read", run: on(async (c, e) => {
       const user = callbackPerson(c, true);
       const b = await kit.body(c, CallbackOpen, 1_000);
       const out = await e.callbackOpen({ by: user, account: b.account, ...(b.contact_id ? { contact_id: b.contact_id } : {}) });
       return out.ok ? json(201, { task: out.task }) : err(out.code === "not_found" ? 404 : 409, out.reason);
     }) },
-    { method: "GET", path: "/v1/engine/callbacks/{id}/statement", summary: "The statement to sign for one open task's outcome, now (a signed-in owner, CFO or AP clerk; never a key): ?outcome= one of the fixed codes. Answers { task, outcome, recorded_at, statement (canonical: the task, the supplier, the account's SHA-256, the contact's SHA-256, the code, the time), outcome_sha256, challenge (base64url SHA-256(\"purser/callback/v1\" || outcome_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 when the person holds no approval key past its cooling-off; 404 for no task; 409 when it is closed.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/callbacks/accounts/{id}/phone", summary: "Put a phone number on file that a person found themselves, for a new or changed account whose supplier has none from before the change, or whose number a signed call for this account could not reach (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { value (the number), where (where it was found: an old contract, an earlier paid invoice, the company register; never this invoice or an e-mail), printed? (true: see below) }. The account's check starts again from there, so the call may be made on this number; it confirms nothing by itself. Of several numbers found, the last one is called; one a signed call could not reach is passed over. Answers 201 { contact (printed_on: the bill that prints the number too) }; every owner is told, with that bill and the numbers that could not be reached. 404 for an unknown account; 409 with the reason when a number from before the change is there to call, when the place named is the invoice or an e-mail, or when the supplier denied the account. A supplier's own number often stands on its bill too: then 409 with code printed_on_bill and printed_on, and it is taken only when the owner sends it again with printed: true, saying that they found it somewhere else. For a supplier already on file the yes is then recorded by someone else than this owner, where the company has someone else with an approval passkey (contact.other_person).", need: "admin", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner puts a number they found on file; a key, an agent or a model cannot");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to add a supplier contact");
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+      const b = await kit.body(c, CallbackPhone, 2_000);
+      const out = await e.callbackPhoneFound({ by: who.user, account: c.params[0]!, value: b.value, where: b.where, ...(b.printed ? { printed: true } : {}) });
+      if (!out.ok && out.code === "printed_on_bill") return json(409, { error: out.reason, code: out.code, printed_on: out.printed_on });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
+      await kit.tellOwners?.(c, "supplier_contact.added", { person: who.user, vendor: out.contact.vendor.slice(0, 120), kind: out.contact.kind, source: "found by a person after the change", contact: out.contact.contact_id, ...(out.contact.printed_on ? { printed_on: out.contact.printed_on } : {}), ...(out.unreachable.length ? { not_reached: out.unreachable.join(" ").slice(0, 120) } : {}) });
+      return json(201, { contact: out.contact });
+    }) },
+    { method: "GET", path: "/v1/engine/callbacks/{id}/statement", summary: "The statement to sign for one open task's outcome, now (a signed-in owner, CFO or AP clerk; never a key): ?outcome= one of the fixed codes (for an e-mail address any but CONFIRMED_ON_KNOWN_CONTACT: only a phone call confirms, 403). Answers { task, outcome, recorded_at, statement (canonical: the task, the supplier, the account's SHA-256, the contact's SHA-256, the code, the time), outcome_sha256, challenge (base64url SHA-256(\"purser/callback/v1\" || outcome_sha256)), rp_id, allow (the person's own approval keys) }; good for 15 minutes. 403 when the person holds no approval key past its cooling-off; 404 for no task; 409 when it is closed.", need: "read", run: on(async (c, e) => {
       const user = callbackPerson(c, true);
       const id = c.params[0]!;
       if (!CALLBACK_TASK_ID.test(id)) return err(404, "no call-back task with this id");
@@ -695,7 +737,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "conflict" ? 409 : 403, out.reason);
       return json(200, { task: out.task, outcome: out.outcome, recorded_at: out.recorded_at, statement: out.statement, outcome_sha256: out.outcome_sha256, challenge: out.challenge, rp_id: out.rp_id, allow: out.allow });
     }) },
-    { method: "POST", path: "/v1/engine/callbacks/{id}/outcome", summary: "Record a call-back's outcome with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. The engine verifies the assertion over the statement it recomputes, with a key of this person past its cooling-off, never twice. Answers { task, lifted, approves: false }: CONFIRMED_ON_KNOWN_CONTACT lets the account's payments run under every other rule (lifted); NO_ANSWER leaves the task open; any other code closes it, and a denial holds the account whatever the policy says. Every owner is told. 403 refused with the reason; 404 for no task; 409 when it is closed.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/callbacks/{id}/outcome", summary: "Record a call-back's outcome with the person's own approval passkey (a signed-in owner, CFO or AP clerk with their passkey; never a key, an agent or a model): { outcome (a fixed code, no free text), recorded_at (the statement's), credential (the passkey's assertion over the statement's challenge) }. The engine verifies the assertion over the statement it recomputes, with a key of this person past its cooling-off, never twice. Answers { task, lifted, approves: false }: CONFIRMED_ON_KNOWN_CONTACT, on a phone number only, lets the account's payments run under every other rule (lifted); NO_ANSWER leaves the task open; any other code closes it, and a denial holds the account whatever the policy says. Every owner is told. 403 refused with the reason; 404 for no task; 409 when it is closed.", need: "read", run: on(async (c, e) => {
       const user = callbackPerson(c, true);
       const id = c.params[0]!;
       if (!CALLBACK_TASK_ID.test(id)) return err(404, "no call-back task with this id");
@@ -1023,8 +1065,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       }
       // Somebody else's key in this person's session: a 403, so it is in the security log.
       if (out.code === "not_your_key") return json(403, { error: out.message, code: "not_your_key", status: "refused", message: out.message });
-      // Held as a possible copy of another supplier's invoice: a conflict to settle first, not a refused signature.
-      if (out.code === "copy_held") return json(409, { error: out.message, code: "copy_held", status: "refused", message: out.message });
+      // Held as a possible copy of another supplier's invoice, or a bill its supplier collects itself: a conflict to settle first, not a refused signature.
+      if (out.code === "copy_held" || out.code === "supplier_collects") return json(409, { error: out.message, code: out.code, status: "refused", message: out.message });
       if (kit.approved && c.caller!.tenantId.startsWith("t_try_")) await kit.approved(c, out).catch(() => undefined);
       // 30 Nov (layer 4): the confirmation of what was signed goes to the company's alert targets, not in the answer only.
       // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).

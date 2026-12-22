@@ -51,5 +51,6 @@ changing policy, people or keys asks for your passkey again however recently you
 **For approvers (5-minute training)**
 1. Read the amount, payee and IBAN on the approval screen, not in an e-mail.
 2. The screen shows exactly the terms you sign; if anything differs from the invoice, reject.
-3. A new or changed supplier account waits for a call-back on a number you already had.
+3. A new or changed supplier account waits until someone called the supplier on a phone number you already had. An
+   e-mail does not count: it can come from the fraudster.
 4. If something feels wrong: **Stop all payments**, then tell the owner. It works at once; starting again takes your passkey.

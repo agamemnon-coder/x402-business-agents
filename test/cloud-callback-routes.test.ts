@@ -21,6 +21,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { addSupplierContact, openCallbackTask } from "../src/policy/callbackVerify.js";
+import { notePrinted } from "../src/policy/printedContacts.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { listedSession, addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -196,6 +197,8 @@ describe("the routes' fixed lists are the library's", () => {
     expect([...CALLBACK_CONTACT_SOURCES]).toEqual([...CONTACT_SOURCES]);
     expect([...CALLBACK_OUTCOME_CODES]).toEqual([...CALLBACK_OUTCOMES]);
     expect(ASSERTION_ROUTES.has("POST /v1/engine/supplier-contacts") && SESSION_ONLY_ROUTES.has("POST /v1/engine/supplier-contacts")).toBe(true);
+    const found = "POST /v1/engine/callbacks/accounts/{id}/phone";
+    expect(ASSERTION_ROUTES.has(found) && SESSION_ONLY_ROUTES.has(found)).toBe(true);
   });
 });
 
@@ -527,6 +530,73 @@ describe("retry of a supplier payment never sends twice, and never runs what is 
   });
 });
 
+// 22 Dec 2026: a supplier with no phone number from before the change is held until an owner puts one they found on file.
+describe("a phone number a person found themselves, for a supplier with none from before the change", () => {
+  const body = { value: "+31 20 555 0133", where: "the company register" };
+  const found = async (session: string, account: string, b: Record<string, unknown> = body, step = true) =>
+    c.req("POST", `/v1/engine/callbacks/accounts/${account}/phone`, { key: session, ...(step ? { headers: await stepUpHeaders(c, session, A.ownerPasskey) } : {}), body: b });
+
+  it("is refused for a key, a clerk, an owner without a fresh passkey, another company, and beside a known number; then it is the one to call", async () => {
+    const kade = (await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")!;
+    expect(kade).toMatchObject({ contact: null, no_contact: expect.stringMatching(/never from this invoice or its e-mail/) as unknown });
+    expect((await found(A.key, kade.account_id, body, false)).status).toBe(403);
+    expect((await found(clerk.session, kade.account_id, body, false)).status).toBe(403);
+    expect((await found(s1, kade.account_id, body, false)).json.code).toBe("step_up_required");
+    expect((await c.req("POST", `/v1/engine/callbacks/accounts/${kade.account_id}/phone`, { key: B.session, headers: await stepUpHeaders(c, B.session, B.ownerPasskey), body })).status).toBe(404);
+    expect((await found(s1, kade.account_id, { value: body.value })).status).toBe(400);
+    const duinzand = ledgers.get(A.id)!.prepare("SELECT cooling_id FROM payee_cooling WHERE vendor = 'Duinzand Handel B.V.'").get() as { cooling_id: string };
+    const known = await found(s1, duinzand.cooling_id);
+    expect([known.status, known.json.error]).toEqual([409, expect.stringMatching(/from before the change: call that one$/)]);
+    // The bill, or its mail, is never the place; and a number the bill prints too is taken only when the owner says so again.
+    expect((await found(s1, kade.account_id, { ...body, where: "the invoice" })).json.error).toMatch(/may be the fraudster's/);
+    const bill = ledgers.get(A.id)!.prepare("SELECT id, doc_sha256 FROM ap_invoices WHERE vendor = 'Kade Koffie B.V.' ORDER BY id LIMIT 1").get() as { id: string; doc_sha256: string };
+    notePrinted(ledgers.get(A.id)!, bill.doc_sha256, ["Call us: +31 20 555 0134"]);
+    const theirs = { ...body, value: "+31 20 555 0134" };
+    expect(await found(s1, kade.account_id, theirs)).toMatchObject({ status: 409, json: { code: "printed_on_bill", printed_on: bill.id } });
+    expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: null });
+    expect(await found(s1, kade.account_id, { ...theirs, printed: true })).toMatchObject({ status: 201, json: { contact: { printed_on: bill.id } } });
+    expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: { value: theirs.value, printed_on: bill.id } });
+    // Another one found later is the one to call.
+    const ok = await found(s1, kade.account_id);
+    expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+    expect((await queue()).waiting.find((w) => w.vendor === "Kade Koffie B.V.")).toMatchObject({ contact: { value: body.value }, no_contact: null });
+    await confirmCallback("Kade Koffie B.V.");
+  });
+
+  it("a changed supplier whose own number is on the new bill too: asked twice, told to every owner, and confirmed by someone else than who put it there", async () => {
+    await later(1);
+    const db = ledgers.get(A.id)!, VENDOR = "Wissel Groep B.V.", IBAN = "NL20 INGB 0001 2345 67";
+    const up = await c.req("POST", "/v1/engine/documents", { key: s1, body: { filename: "w.pdf", base64: Buffer.from(await pdfOf(`${invoice(VENDOR, "WG-0099", IBAN, "INGBNL2A")}\nOur bank account changed. Call +31 20 555 0144.`)).toString("base64") } });
+    const bill = (up.json.invoice as { id: string }).id;
+    db.prepare("INSERT INTO payee_cooling (cooling_id, vendor, beneficiary_id, account_sha256, account_last4, reason, source_proposal_id, started_at, hours, small_eur, micro_required, micro_status) VALUES ('C-0900', ?, 'ben_wissel', ?, '4567', 'account_change', 'P-0900', ?, 0, '0.00', 0, 'NONE')").run(VENDOR, ibanSha(IBAN), new Date(c.clock.now.getTime() + 1).toISOString());
+    await later(1);
+    const theirs = { value: "+31 20 555 0144", where: "an earlier paid invoice" };
+    expect(await found(s1, "C-0900", theirs)).toMatchObject({ status: 409, json: { code: "printed_on_bill", printed_on: bill } });
+    expect(await found(s1, "C-0900", { ...theirs, printed: true })).toMatchObject({ status: 201, json: { contact: { printed_on: bill, other_person: true } } });
+    await later(1);
+    const open = await c.req("POST", "/v1/engine/callbacks/open", { key: s1, body: { account: "C-0900" } });
+    expect(open.json.task, JSON.stringify(open.json)).toMatchObject({ contact: { value: theirs.value, printed_on: bill, other_person: true } });
+    const id = (open.json.task as { task_id: string }).task_id;
+    const own = await statement(s1, id, "CONFIRMED_ON_KNOWN_CONTACT");
+    expect([own.status, own.json.error]).toEqual([403, expect.stringMatching(/someone else/)]);
+    const st = await statement(s2, id, "CONFIRMED_ON_KNOWN_CONTACT");
+    const mine = await record(s1, id, { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: st.json.recorded_at, credential: sign(phone, st.json.challenge as string) });
+    expect([mine.status, mine.json.error]).toEqual([403, expect.stringMatching(/someone else/)]);
+    expect((await record(s2, id, { outcome: "CONFIRMED_ON_KNOWN_CONTACT", recorded_at: st.json.recorded_at, credential: sign(olgaKey, st.json.challenge as string) })).json).toMatchObject({ lifted: true });
+  });
+
+  it("an e-mail address gets no statement for a yes", async () => {
+    await later(1);
+    const r = await c.req("POST", "/v1/engine/supplier-contacts", { key: s1, headers: await stepUpHeaders(c, s1, A.ownerPasskey), body: { vendor: "Mail Alleen B.V.", kind: "email", value: "post@mailalleen.example", source: "contract" } });
+    const k = (r.json.contact as { contact_id: string }).contact_id;
+    const kade = ledgers.get(A.id)!.prepare("SELECT * FROM payee_cooling WHERE vendor = 'Kade Koffie B.V.'").get() as { account_sha256: string };
+    ledgers.get(A.id)!.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES ('CB-0900', 'Mail Alleen B.V.', ?, '4321', 'N-0900', ?, ?, 'human', ?, 'OPEN')").run(kade.account_sha256, c.clock.now.toISOString(), k, c.clock.now.toISOString());
+    const yes = await statement(s2, "CB-0900", "CONFIRMED_ON_KNOWN_CONTACT");
+    expect([yes.status, yes.json.error]).toEqual([403, expect.stringMatching(/phone number/)]);
+    expect((await statement(s2, "CB-0900", "DENIED_BY_SUPPLIER")).status).toBe(200);
+  });
+});
+
 // Review of 5a5ae14d (item 5): a CONFIRMED call-back whose key was revoked since (its person erased) no longer stands; the
 // account is listed as waiting again and a new task can be opened, rather than stuck behind a confirmation that is void.
 describe("a confirmation that no longer verifies does not keep the account from a new call-back", () => {
@@ -561,7 +631,7 @@ describe("the console's Call-backs page (cloud/src/console.ts callbacksView)", (
     expect(view).toContain("navigator.credentials.get({publicKey:{challenge:fromB64u(st.challenge),rpId:CFG.rpId,allowCredentials:(st.allow||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required'");
     expect(view).toContain("body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}");
     // The outcomes are radio buttons of the fixed codes the engine lists; no text box goes with an outcome.
-    expect(view).toContain("for(const code of q.outcomes)");
+    expect(view).toContain("for(const code of k.outcomes)");
     expect(view).not.toMatch(/textarea|innerHTML/);
     // The contact to call is written as text (and a tel: link of its digits only).
     expect(html).toContain("a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'')");

@@ -25,7 +25,8 @@ not `v` followed by `package.json`'s version, or when `server.json` says another
 
 Two checks hold the published interfaces to that rule (30 November 2026). CI's `static` job compares
 `openapi/purser.yaml` with the latest release tag's copy using `oasdiff breaking` (oasdiff 1.41.0, pinned by version
-and SHA-256): a breaking change fails it unless `package.json`'s major version is past the tag's. And
+and SHA-256): a breaking change fails it unless `package.json`'s major version is past the tag's, or it is a line of
+[`openapi/accepted-breaking.txt`](../openapi/accepted-breaking.txt): a payment check made stricter, with its reason. And
 `test/mcp-tools-snapshot.test.ts` holds every MCP tool's input and output schema to `fixtures/mcp-tools/schemas.json`
 within a major version: any change to them, a tool added or removed included, fails until the major version moves;
 only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run test/mcp-tools-snapshot.test.ts`).

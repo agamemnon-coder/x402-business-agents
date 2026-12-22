@@ -7,6 +7,7 @@
 //   - a changed account, or a change of bank or a doubtful bank code for a supplier not on file: the call-back (docs/security/fraud-defense.md);
 //   - another supplier's invoice with the same number and total: both are compared, and an owner rejects one or releases both;
 //   - an earlier invoice with the same number, written differently: never cleared (src/ap/inbox.ts clearPossibleDuplicate);
+//   - a bill the supplier collects itself: an owner releases that one thing with their passkey (release_debit), or it is not paid;
 //   - what the checks block, and what cannot be paid as it is (no account, no total, a credit note, a reminder).
 // A sanctions hit, a stale list, a cap and stopped payments are no findings: the payment's own gates refuse those after a
 // clearance as before it.
@@ -15,7 +16,7 @@
 export interface HeldFinding { code: string; level: string; detail: string; twin_of?: string; of?: string; other_supplier?: true; cleared?: string }
 /** One reason as it is shown and signed: the code, the engine's own words, and the other invoice it names. */
 export interface HoldReason { code: string; detail: string; of: string | null }
-export type HoldNext = "callback" | "compare" | "supplier" | "reject";
+export type HoldNext = "callback" | "compare" | "supplier" | "debit" | "reject";
 export interface HoldWays {
   /** What holds it, in the checks' order. Empty for an invoice that only waits for its supplier, or is not held. */
   reasons: HoldReason[];
@@ -53,6 +54,8 @@ export const reasonOf = (f: HeldFinding): HoldReason => ({ code: f.code, detail:
 function otherWay(f: HeldFinding, all: readonly HeldFinding[]): HoldNext | null {
   if (f.code === "bank_details_changed" || f.code === "possible_fraud") return "callback";
   if (f.other_supplier) return "compare";
+  // Its own release, of exactly the notices shown (src/ap/inbox.ts releaseDirectDebit): never one tick among other reasons.
+  if (f.code === "direct_debit" && f.level === "review") return "debit";
   if (f.level !== "review" || !CLEARABLE_HOLDS.has(f.code)) return "reject";
   // The same number written differently: a person rejects it, or pays it by hand.
   if (f.code === "possible_duplicate" && !f.twin_of) return "reject";
@@ -64,8 +67,8 @@ function otherWay(f: HeldFinding, all: readonly HeldFinding[]): HoldNext | null 
 export function holdWays(findings: readonly HeldFinding[]): HoldWays {
   const stops = findings.filter(stopsPayment);
   const ways = stops.map((f) => ({ f, next: otherWay(f, findings) })).filter((x) => x.next !== null);
-  // The gravest first: a call-back before a comparison before a plain "no".
-  const first = (["callback", "compare", "reject"] as const).map((n) => ways.find((x) => x.next === n)).find(Boolean);
+  // The gravest first: a call-back before a comparison before a plain "no"; a release of a collected bill last of all.
+  const first = (["callback", "compare", "reject", "debit"] as const).map((n) => ways.find((x) => x.next === n)).find(Boolean);
   const waits = findings.find((f) => f.level === "wait");
   return {
     reasons: stops.map(reasonOf), clear: stops.length > 0 && !first,

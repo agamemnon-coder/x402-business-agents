@@ -15,7 +15,7 @@ The call-back is **on by default for a real company** and off for the public dem
 
 | Control | Policy key (default) | Where it acts | Code | Tests |
 |---|---|---|---|---|
-| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 9; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 19 |
+| 1. Call-back by phone on a known number | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [printedContacts.ts](../../src/policy/printedContacts.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-phone-only.test.ts](../../test/callback-phone-only.test.ts), 15; [callback-default.test.ts](../../test/callback-default.test.ts), 9; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 21 |
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
@@ -49,6 +49,32 @@ to type.
   refused, with the reason recorded, when it was added at or after the request, when its source names the document the
   change came with, or when its number or address appears in that document's text as Purser holds it (the invoice's
   reading and findings, its extraction).
+- **Only a phone call confirms** (22 December 2026). Whoever took over a supplier's mailbox answers its mail, so an
+  e-mail address may bring a "no" or no answer, never `CONFIRMED_ON_KNOWN_CONTACT`: no statement is handed out for it, it
+  is refused and audited when recorded, and refused again at the execution guard just before the payment. A "yes" by
+  e-mail that a company's record holds from before this rule therefore no longer counts for a payment that is not out
+  yet; the page says so and asks for a call. A phone number is chosen before an e-mail address.
+- **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
+  print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
+  came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the
+  supplier's own, also when the genuine bill prints it. A supplier's own number is often on its bill, so a printed number
+  can still count when the record says where else it was found: for a **new** supplier, also one put on file as a contact
+  before the account was asked for (the page then shows, when the call is made, that it is on the bill); for a supplier
+  **already on file**, only through the next rule.
+- **A supplier with no number on file is held, with a way on** (22 December 2026). The page says how to find one: an old
+  contract, an earlier paid invoice, the company register, or a website whose address the person types in; never this
+  invoice or its e-mail. A signed-in owner puts that number on file with where it was found (`addFoundPhone`), which
+  confirms nothing: it is then the one contact from after the request that the call may be made on; the latest one found
+  counts, so a wrong number is put right. Refused while a number from before the change is there to call, unless a signed
+  call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
+  refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
+  itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. For a supplier
+  already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
+  recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
+  (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
+  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so it can still pay a new
+  or a changed supplier.
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
   `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
   `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's
@@ -94,6 +120,8 @@ tenant-scoped (the caller's own company's engine; no route takes a company from 
 - `GET /v1/engine/callbacks`: the accounts waiting for a call-back (with the contact a task would use, or why none
   qualifies), the open tasks with the contact to call and the account's masked IBAN, the latest recorded; a signed-in
   owner, CFO or AP clerk only, never a viewer or a key.
+- `POST /v1/engine/callbacks/accounts/{id}/phone`: a phone number an owner found themselves, for a supplier with none from
+  before the change that can be reached (`addFoundPhone`), with a fresh passkey assertion, in the same two lists.
 - `POST /v1/engine/callbacks/open`: a task on a contact from before the change (`openCallbackTask`).
 - `GET /v1/engine/callbacks/{id}/statement?outcome=`: the statement to sign and its challenge,
   SHA-256("purser/callback/v1" || outcome_sha256), with the person's own approval keys.
@@ -479,6 +507,9 @@ Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerificatio
   is still read. The supplier's own number (B5): one in
   `supplier_contacts` from before the change was requested and not taken from this document stands even when the
   genuine invoice prints it; it hides no other number beside it. The call-back already refused such a contact; the free-text step did not.
+- **A sentence that rests on an e-mail** (22 December 2026). One that names a mail, a message or an address and no call
+  or meeting ("they confirmed by e-mail"), in English, Dutch, German or French, is refused: call them. For a supplier
+  already on file, the number named is also looked for in what the bill's page and its mail print.
 - **A supplier's denial stops the change itself.** A call-back recorded `DENIED_BY_SUPPLIER` or `DETAILS_DIFFER` for
   the new account (`openCallbackTask` on `changeOfPayeeChange` works before the change is applied) refuses the
   change's proposal, and its execution when recorded after the CFO signed it: nothing is added at Airwallex and the old
@@ -534,6 +565,7 @@ the confirmation and again when it is used; the page works the hash out from the
   - another supplier's invoice with the same number and total: section 6;
   - an earlier invoice with the same number, written differently (the rule of `clearPossibleDuplicate`), a duplicate, or
     a document that cannot be paid as it is: only "Do not pay this";
+  - a bill the supplier says it collects by direct debit (`debit`): the release below;
   - an amount over the company's cap for one payment (`over_cap`), or anything while payments are stopped (`stopped`);
   - an invoice whose payment went out before.
 - What a person corrected or typed (`corrected`, [correct.ts](../../src/ap/correct.ts)) can be cleared like this. The page
@@ -558,17 +590,30 @@ the confirmation and again when it is used; the page works the hash out from the
 - A sandbox company's invoice with a real bank account stays blocked whatever is cleared. Until 22 December a second check
   of such an invoice dropped that block; it is now carried over every check.
 
-Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts) and
-[clear-corrected.test.ts](../../test/clear-corrected.test.ts), the refusals first.
+**A bill the supplier collects itself** (`POST /v1/engine/invoices/{id}/release-debit`, `release_debit`, the engine's
+`releaseDebit`): not paying it is the way out. An owner may still say, with a reason, that the company pays it itself:
+their passkey over the company, the invoice, the reason and the latest notice shown. It ends that hold only, also on an
+invoice that waits for its signature; a signature from before is closed and asked again. Where the words stand on another
+copy of the bill (blocked as a duplicate, or marked "Do not pay this"), the release is made on that copy, which stays as
+it is; nothing pays the bill before that, and the clerk's "Do not pay this" on the copy, which takes no passkey, ends no
+hold. Another mail that says the
+supplier collects makes an open confirmation void and holds a released bill again. Never by a key or an agent, nor while
+payments are stopped; audited (`ap.words_released`) and every owner is told. How such a bill is recognised:
+[payment-controls.md](payment-controls.md#a-bill-the-supplier-collects-itself).
+
+Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts),
+[clear-corrected.test.ts](../../test/clear-corrected.test.ts) and
+[cloud-debit-release.test.ts](../../test/cloud-debit-release.test.ts), the refusals first.
 
 ## What is not done
 
 - **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a
   live answer, and not yet in Purser Cloud's engine (its payouts do not read `payee.vop`). Supplier payments to a
   payout beneficiary outside the `beneficiaries` table are not asked (they hold, as before, with VoP on).
-- **The verification sentence is matched against the text Purser keeps**: a PDF's own text is not stored with the
-  invoice, so a number printed only in the PDF and in none of its reading, findings or scan transcription is not seen
-  by section 7 (nor by the call-back's contact check).
+- **For a new supplier, the verification sentence is matched against the reading only**: a number printed on its first
+  bill and in none of its reading, findings or scan transcription is not seen by section 7. The call-back's contact check
+  does see it, and asks where else it was found. A document filed before 22 December 2026 has no printed numbers kept.
+- **Where a number was found is a person's word.** Purser records it and shows it; it does not look it up.
 - **A confirmed call-back is not yet required at the payee change's proposal**: a denial now stops the change (section
   7), and the free-text step refuses the document's own contacts, but with no call-back recorded the change can still
   be proposed; the payments to the account stay held until one is confirmed. The runner has no screen for the

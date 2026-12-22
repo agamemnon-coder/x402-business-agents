@@ -17,7 +17,7 @@
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { batchLinesOf } from "./batchLines.js";
+import { paidInvoices } from "./paidInvoices.js";
 
 export const CLONE_HOLD_TABLES = `
 CREATE TABLE IF NOT EXISTS ap_clone_holds (
@@ -99,16 +99,6 @@ export function releaseCloneHolds(db: DB, a: { invoiceId: string; otherInvoiceId
   return rows;
 }
 
-/** The terms of a proposal and of each line of a batch, as stored. */
-function termsOf(db: DB, proposalId: string): Record<string, unknown>[] {
-  const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string } | undefined;
-  if (!p) return [];
-  let t: Record<string, unknown>;
-  try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return []; }
-  const lines = Array.isArray(t.lines) ? (t.lines as { terms?: Record<string, unknown> }[]).map((l) => l.terms ?? {}) : [];
-  return [t, ...lines];
-}
-
 /**
  * The held invoices a proposal pays: linked to it (its own invoice, or each line's of a batch), or named in its signed
  * terms by the invoice's number and supplier (third review F6: a bank file payment is filed from the ledger and never
@@ -117,17 +107,8 @@ function termsOf(db: DB, proposalId: string): Record<string, unknown>[] {
 function heldInvoicesOf(db: DB, proposalId: string): CloneHold[] {
   const holds = db.prepare("SELECT h.hold_id, h.invoice_id, h.other_invoice_id, h.proposal_id, h.created_at, a.invoice_no, a.vendor, a.proposal_id AS linked FROM ap_clone_holds h LEFT JOIN ap_invoices a ON a.id = h.invoice_id WHERE h.released_at IS NULL ORDER BY h.created_at, h.hold_id").all() as (CloneHold & { invoice_no: string | null; vendor: string | null; linked: string | null })[];
   if (!holds.length) return [];
-  let lines: string[];
-  try { lines = batchLinesOf(db, proposalId).map((l) => l.proposal_id); } catch { lines = []; }
-  const ids = new Set([proposalId, ...lines]);
-  const named = [...ids].flatMap((id) => termsOf(db, id));
-  const same = (a: unknown, b: string | null) => typeof a === "string" && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-  return holds.filter((h) => (h.linked !== null && ids.has(h.linked)) || (h.proposal_id !== null && ids.has(h.proposal_id))
-    || named.some((t) => {
-      const vendor = t.vendor ?? (t.creditor as { name?: unknown } | undefined)?.name ?? t.beneficiary_name;
-      const no = typeof t.invoice_no === "string" ? t.invoice_no : "";
-      return same(vendor, h.vendor) && !!h.invoice_no && (same(no, h.invoice_no) || same(no, `${h.invoice_no.trim()} · ${(h.vendor ?? "").trim()}`));
-    }));
+  const paid = paidInvoices(db, proposalId);
+  return holds.filter((h) => (h.linked !== null && paid.ids.has(h.linked)) || (h.proposal_id !== null && paid.ids.has(h.proposal_id)) || paid.names(h.invoice_no, h.vendor));
 }
 
 /** Why this proposal may not run (or be approved by code) while an invoice it pays is held as a possible clone, or null. */

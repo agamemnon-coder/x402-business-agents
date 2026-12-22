@@ -118,12 +118,16 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/rejection",
       // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
       "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
+      // 22 Dec 2026: a bill its supplier collects, released by an owner (test/cloud-debit-release.test.ts tries another company too).
+      "POST /v1/engine/invoices/{id}/release-debit",
       "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
       // 22 Dec 2026 (governance): a supplier's contact person, by its id in the caller's own engine (another company's
       // K-… is not in it: test/governance-contact-person.test.ts).
       "GET /v1/engine/supplier-contacts/{id}/export", "POST /v1/engine/supplier-contacts/{id}/erase",
       // 10 Dec (X-PLAN-062): a call-back task's statement and outcome; the task is the caller's own engine's (another
       // company's CB-… id answers 404: test/cloud-callback-routes.test.ts).
+      // 22 Dec: a phone number an owner found; the account is looked up in the caller's own engine (test/cloud-callback-routes.test.ts).
+      "POST /v1/engine/callbacks/accounts/{id}/phone",
       "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
@@ -153,7 +157,9 @@ describe("two companies", () => {
       const recovery = r.path.startsWith("/v1/engine/passkey/pq/recovery/");
       // 12 Dec: a lost laptop's re-enrolment (P07-020) takes a fresh passkey assertion too.
       const reenrol = r.path.startsWith("/v1/engine/notary/devices/reenrolments/");
-      const id = r.path.includes("/keys/") ? bIds.key : r.path.includes("/users/") ? bIds.user : r.path.includes("/mail/") ? bIds.mail
+      // 22 Dec: a phone number an owner found for an account of a call-back takes one as well.
+      const phone = r.path === "/v1/engine/callbacks/accounts/{id}/phone";
+      const id = phone ? "C-0001" : r.path.includes("/keys/") ? bIds.key : r.path.includes("/users/") ? bIds.user : r.path.includes("/mail/") ? bIds.mail
         : r.path.startsWith("/v1/engine/proposals/") ? bIds.proposal : r.path.startsWith("/v1/engine/payees/") ? bIds.payee : recovery ? "R-00000000000000b0" : reenrol ? "NR-00000000000000b0" : engine ? bIds.engineInvoice : bIds.invoice;
       const path = r.path.replace(/\{\w+\}/, id!);
       const res = await c.req(r.method, path, { key: A.key, ...(r.method === "POST" ? { body: r.path.endsWith("/done") ? { status: "done" } : {} } : {}) });
@@ -183,8 +189,8 @@ describe("two companies", () => {
       // Putting right what was misread takes the field a person typed (22 Dec 2026): a body that fits, so the lookup itself refuses.
       // Reading it again takes an empty body.
       const correction = r.path === "/v1/engine/invoices/{id}/correction", again = r.path === "/v1/engine/invoices/{id}/read-again";
-      const up = recovery || reenrol || contactErase || release ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
-      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : again ? {} : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
+      const up = recovery || reenrol || contactErase || release || phone ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
+      const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : correction ? { invoice_no: "ANOTHER-1" } : again ? {} : phone ? { value: "+31 20 555 0133", where: "the company register" } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.
       if (reenrol) expect([404, 409], `${r.method} ${path} with A's session: ${JSON.stringify(signedIn.json)}`).toContain(signedIn.status);

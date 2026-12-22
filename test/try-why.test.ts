@@ -11,6 +11,7 @@ import { TWIN_DAYS, UNUSUAL_FACTOR } from "../src/ap/checkerCore.js";
 import { CHECKER_HOLD, CHECKER_REJECT } from "../src/ap/checkerAgent.js";
 import { PAY_LATER } from "../src/ap/payerAgent.js";
 import { AI_HOLD_CODE } from "../src/ap/read.js";
+import { DIRECT_DEBIT } from "../src/policy/directDebit.js";
 import { SAMPLE_SOURCES } from "../src/engine/tryWorld.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -30,7 +31,8 @@ describe("one place maps every finding code to plain words", () => {
   const codes = new Set([...sources.matchAll(/code: "([a-z_]+)"/g)].map((m) => m[1]!));
   codes.delete("unknown_vendor"); // never a finding: new_supplier says it
   // 21 Dec 2026: an invoice held because Claude gave no usable reading (src/ap/read.ts aiHoldFinding, by constant).
-  for (const c of [CHECKER_HOLD, CHECKER_REJECT, PAY_LATER, ...Object.values(AI_HOLD_CODE)]) codes.add(c);
+  // 22 Dec 2026: a bill the supplier collects itself, by constant too.
+  for (const c of [DIRECT_DEBIT, CHECKER_HOLD, CHECKER_REJECT, PAY_LATER, ...Object.values(AI_HOLD_CODE)]) codes.add(c);
 
   it("has words for each code the engine returns, and no others", () => {
     expect([...codes].sort()).toEqual(Object.keys(WHY.codes).filter((k) => codes.has(k) || k === "possible_fraud").sort());

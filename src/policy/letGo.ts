@@ -7,6 +7,7 @@
 
 import type { DB } from "../db/open.js";
 import { CLONE_HELD, cloneHoldRefusal } from "./cloneHold.js";
+import { directDebitRefusal } from "./debitHold.js";
 
 /** The audit row of a failed payment let through to look up and adopt only, though its invoice is held or let go. */
 export const CLONE_LOOKUP_ONLY = "clone.lookup_only";
@@ -30,6 +31,9 @@ function invoicesOf(db: DB, proposalId: string): { id: string; status: string; p
 export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?: boolean } = {}): string | null {
   const clone = cloneHoldRefusal(db, proposalId);
   if (clone) return clone;
+  // A bill the supplier collects itself is paid nothing until a person releases exactly that (./debitHold.ts), whatever filed it.
+  const debit = directDebitRefusal(db, proposalId);
+  if (debit) return debit;
   if (!has(db, "ap_invoices")) return null;
   // Fail closed: invoices that are there but cannot be read refuse, as an unreadable hold does.
   try {

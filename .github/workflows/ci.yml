@@ -98,7 +98,8 @@ jobs:
       - run: npx tsx scripts/audit-check.ts
       # The published API (openapi/purser.yaml) against the latest release tag's (30 November): oasdiff's breaking-change
       # check fails on any error-level change (a path, a parameter, a response field removed or narrowed) unless
-      # package.json's major version is past the tag's, when the changes are listed and allowed. oasdiff is the official
+      # package.json's major version is past the tag's, when the changes are listed and allowed, or it is one of the few
+      # lines of openapi/accepted-breaking.txt (a payment check made stricter, each with its reason). oasdiff is the official
       # release, pinned by version and by the SHA-256 in that release's checksums.txt. The MCP tools' schemas are held
       # the same way by test/mcp-tools-snapshot.test.ts.
       - name: API compatibility (oasdiff breaking, against the latest release tag)
@@ -128,7 +129,7 @@ jobs:
           if [ "$now" -gt "$was" ]; then
             "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml --fail-on ERR | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml --err-ignore openapi/accepted-breaking.txt --fail-on ERR | tee -a "$GITHUB_STEP_SUMMARY"
           fi
   # The vitest suite (including the adversarial suite in test/adversarial.test.ts) in four shards, side by side; each
   # writes a blob report that the test job merges. With coverage on every run (pull requests too since 2 December: about

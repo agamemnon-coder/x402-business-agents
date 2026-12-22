@@ -63,6 +63,14 @@ export function clearHoldWords(id: string, reasons: number): HoldWords {
   };
 }
 
+/** Paying a bill yourself that its supplier says it collects (22 Dec 2026). */
+export function releaseDebitWords(id: string): HoldWords {
+  return {
+    en: `The supplier of ${id} says it takes this money from your account itself. You record that you pay it yourself after all. If the supplier also collects it, it is paid twice. A signature from before this is asked again, and the payment still needs its own signature. Confirm with your passkey (Face ID).`,
+    nl: `De leverancier van ${id} zegt dat hij dit bedrag zelf van je rekening afschrijft. Je legt vast dat je het toch zelf betaalt. Schrijft de leverancier het ook af, dan is het dubbel betaald. Een handtekening van hiervoor wordt opnieuw gevraagd, en de betaling vraagt nog haar eigen handtekening. Bevestig met je passkey (Face ID).`,
+  };
+}
+
 /** Asking the payee's bank about one account again. `name`: the payee on file, or null when this company has none by that id. */
 export function askBankWords(name: string | null, last4: string): HoldWords {
   return {

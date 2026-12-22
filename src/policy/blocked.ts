@@ -36,6 +36,7 @@ export function blockedCheck(reason: string): string {
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/held as a possible invoice clone/, "clone_hold"],
+    [/Your supplier collects this itself/, "direct_debit"],
     // A payment that was made, and one that is under way (its payout row SUBMITTING or SENT, or its file made): two words
     // for a person, "paid before" and "not over yet".
     [/already paid|already is paid|already has a payout \(PAID\)/, "already_paid"],

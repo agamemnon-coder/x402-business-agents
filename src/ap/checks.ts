@@ -17,6 +17,7 @@ import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { floorCents, fundingCurrency } from "../payouts/plan.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
+import { collectsOf, debitRelease } from "../policy/debitHold.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
@@ -135,9 +136,10 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const blocked = blockedPayees(db);
   const floors = [...new Set([fundingCurrency(db), r.currency].filter(payableCurrency))];
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
+  const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256,
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
       // A corrected one counts from its correction, not from its first arrival.
       ...(ctx.arrivesNow && self ? { firstReceivedAt: mine?.identityAt ?? self.received_at } : {}), ...(ctx.copyOf?.length ? { copyOf: ctx.copyOf } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
@@ -164,6 +166,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).
     released: ctx.selfId ? releasedWords(db, ctx.selfId) : null,
+    releasedDebit: ctx.selfId ? debitRelease(db, ctx.selfId) : null,
     // The CFO's past decisions on this supplier and amount band, for the Checker agent (code's checks never read them).
     ...((): { precedents?: Precedent[] } => { const p = invoicePrecedents(db, ctx.selfId ?? null, r, ctx.now.toISOString()); return p.length ? { precedents: p } : {}; })(),
   };
@@ -177,9 +180,9 @@ const numberCopies = (findings: readonly Finding[]): string[] =>
 export const sameSupplierCopies = (findings: readonly Finding[]): string[] =>
   [...new Set(findings.filter((f) => f.of && !f.other_supplier && ["duplicate", "possible_duplicate", "rejected_before"].includes(f.code)).map((f) => f.of!))];
 
-/** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. */
+/** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. One that names only the supplier's collection says nothing of other words (debitRelease reads that one). */
 export function releasedWords(db: DB, id: string): { by: string; note: string; at: string; bic?: string } | null {
-  const rows = (db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' ORDER BY seq DESC").all(id) as { ts: string; payload_json: string }[])
+  const rows = (db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' AND NOT (json_array_length(payload_json, '$.findings') = 1 AND json_extract(payload_json, '$.findings[0]') = 'direct_debit') ORDER BY seq DESC").all(id) as { ts: string; payload_json: string }[])
     .map((x) => ({ at: x.ts, ...(JSON.parse(x.payload_json) as { by?: unknown; note?: unknown; bic?: unknown }) }));
   const p = rows[0], bic = rows.find((x) => typeof x.bic === "string")?.bic as string | undefined;
   return p && typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: p.at, ...(bic ? { bic } : {}) } : null;
