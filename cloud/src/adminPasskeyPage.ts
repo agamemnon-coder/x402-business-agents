@@ -14,7 +14,7 @@ export const adminPasskeyCsp = (n: string) =>
   `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`;
 
 // 11 Dec 2026 (the owner: "a tighter screen; there seems to be no security on it"; then: "all security is Purser Security": its mark on top): the site's navy, one card, and what
-// guards the step said on it: the key is never kept, the passkey never leaves the device, every admin action asks it.
+// guards the step said on it: the key is never kept, Purser never gets the passkey's private key, every admin action asks it.
 const CSS = `:root{color-scheme:dark}*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;color:#edf3ff;background:radial-gradient(60% 50% at 80% 0%,rgba(63, 208, 191,.12),transparent 70%),#020814;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:460px;padding:28px 24px;border-radius:20px;background:linear-gradient(180deg,rgba(19, 37, 54,.92),rgba(5,13,30,.92));border:1px solid rgba(63, 208, 191,.18);box-shadow:0 30px 70px -30px rgba(0,0,0,.9)}
@@ -64,7 +64,7 @@ export function adminPasskeyPage(n: string, cfg: { rpId: string }): string {
 <div class="brand">${securityMarkSvg("dark", 52).trim()}<span><b>Purser</b><em>SECURITY</em></span></div>
 <h1>Register your admin passkey</h1>
 <p class="muted">Once per admin, on the device you will approve platform actions with.</p>
-<ul><li><i></i>Your admin key is used for two calls to this site and is never kept.</li><li><i></i>The passkey is made on this device and never leaves it; Face ID unlocks it.</li><li><i></i>From then on every platform action asks this passkey.</li></ul>
+<ul><li><i></i>Your admin key is used for two calls to this site and is never kept.</li><li><i></i>Purser never gets the passkey's private key; Face ID unlocks it.</li><li><i></i>From then on every platform action asks this passkey.</li></ul>
 <label for="key">Admin key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="pak_…">
 <button id="go" type="button">Register with Face ID</button>
 <p id="out" role="status" aria-live="polite"></p>

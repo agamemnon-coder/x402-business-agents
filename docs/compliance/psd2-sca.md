@@ -41,7 +41,7 @@
 
 | Element | In Purser | Where |
 |---|---|---|
-| **Possession** | A passkey: a private key created on the CFO's phone in an enrolment the runner opened, confirmed by its fingerprint on the runner; only the public key leaves the phone | [src/passkey/ledger.ts](../../src/passkey/ledger.ts), PC-25 |
+| **Possession** | A passkey: a private key created on the CFO's phone in an enrolment the runner opened, confirmed by its fingerprint on the runner; Purser gets the public key only | [src/passkey/ledger.ts](../../src/passkey/ledger.ts), PC-25 |
 | **Inherence** | Face ID unlocks the passkey for each signature: the page asks for user verification and the runner refuses a signature without it (`requireUserVerification: true`) | [src/passkey/webauthn.ts](../../src/passkey/webauthn.ts), [src/approve/client.ts](../../src/approve/client.ts) |
 | **Knowledge** (fallback) | If the phone falls back from Face ID, its passcode unlocks the passkey: still a second element, of another category | the phone's platform |
 
@@ -88,7 +88,9 @@ A rejection signs a different hash derived from the terms hash, so no rejection 
 
 - **Creation and association** (Arts. 23, 24): a passkey counts only after an enrolment window the runner opened and its
   fingerprint confirmed on the runner (`passkey.enrolled`, PC-25).
-- **Confidentiality** (Art. 22): the private key never leaves the phone; the ledger stores public keys only.
+- **Confidentiality** (Art. 22): Purser never gets the private key; the ledger stores public keys only. A synced passkey is copied to the person's other
+  devices by Apple, Google or their password manager
+  ([eidas-qes.md](../legal/eidas-qes.md)).
 - **Revocation** (Art. 27): a replaced passkey is revoked (`passkey.revoked`) and signs nothing after.
 
 ## What is open

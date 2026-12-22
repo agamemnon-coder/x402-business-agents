@@ -37,7 +37,7 @@ stateDiagram-v2
 - **Key owner: the maintainer** (the repository's owner, `.github/CODEOWNERS`). Makes, sets, rotates and deletes every Worker secret and every key of the runner. No agent ever sets, reads back or rotates a secret (`docs/security/owner-actions.md`).
 - **Platform admins**: each holds their own named, scoped admin key (`ADMIN_KEYS`), at most 90 days long, and is its only holder (`docs/runbook.md`, Platform admin keys).
 - **A company's owners**: hold their company's API keys and connector tokens, which they make and revoke in Purser Cloud (Settings, API keys). Purser stores only a key's SHA-256.
-- **Each person**: their passkey's private key, which never leaves their device; Purser holds the public key only.
+- **Each person**: their passkey's private key, which Purser never gets; Purser holds the public key only.
 - **Share custodians** (since 4 December): each holds one share of a split root key, and none holds two ([Splitting the root keys](#splitting-the-root-keys)); 2 of 3 by default: the CFO, a second director, an offline safe.
 
 ## Generation
