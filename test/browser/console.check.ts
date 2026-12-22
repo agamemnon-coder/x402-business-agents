@@ -1084,8 +1084,10 @@ async function guestPass() {
     ok(/#\/overview$/.test(p.url()), `${tag}: a guest lands on the Overview`);
     // A deep link still opens where it points.
     await p.goto(`${ORIGIN}/#/invoices?f=waiting_cfo`);
-    await p.waitForSelector("main >> text=Waits for Face ID", { timeout: 20_000 });
-    ok(/#\/invoices\?f=waiting_cfo$/.test(p.url()), `${tag}: a deep link (#/invoices?f=waiting_cfo) still opens the invoices that wait for Face ID`);
+    // On a phone the filters are folded behind one button, which says how many are on.
+    const filters = p.locator(await p.evaluate(() => innerWidth <= 760) ? "main .il-more" : "main .chip[aria-pressed=true]");
+    await filters.waitFor({ timeout: 20_000 });
+    ok(/#\/invoices\?f=waiting_cfo$/.test(p.url()) && /Waits for Face ID|\b1\b/.test((await filters.textContent()) ?? ""), `${tag}: a deep link (#/invoices?f=waiting_cfo) still opens the invoices that wait for Face ID`);
     await p.goto(`${ORIGIN}/#/overview`);
     await p.waitForSelector(".td-h", { timeout: 20_000 });
     // Review, 13 Nov: no empty band below the first screen. Without any scroll (a page read whole, or a full-page

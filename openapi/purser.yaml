@@ -2696,7 +2696,7 @@ paths:
       operationId: getMe
       tags:
         - Access
-      summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not."
+      summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why."
       security:
         - bearer:
             - read
@@ -5654,7 +5654,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, and its payment proposal if one was filed; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }."
       security:
         - bearer:
             - read

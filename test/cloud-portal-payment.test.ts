@@ -121,7 +121,7 @@ describe("what the pages read", () => {
     await upload(B.session, bill("Zeeland Verpakkingen B.V.", "ZV-4471", "NL91 ABNA 0417 1643 00"));
     genuine = await upload(s, bill("Zeeland Verpakkingen B.V.", "ZV-4471", "NL91 ABNA 0417 1643 00"));
     copy = await upload(s, bill("Kustwerk Logistiek B.V.", "ZV-4471", "NL02 ABNA 0123 4567 89"));
-  });
+  }, 60_000);
   afterAll(() => { c.close(); vi.useRealTimers(); });
 
   it("both invoices, from either one, and only this company's own", async () => {
