@@ -6,7 +6,7 @@
  *
  * It decides nothing. It draws the states src/ui/seal.ts hands it (PurserSeal.at(el).live), from that module's own
  * families, inks and plates: there is no second formula for the hash here (test/motion-seal.test.ts). Where it cannot
- * run (no WebGL2, a lost context, a slow machine, reduced motion, data saver, print) the flat drawing is back.
+ * run (no WebGL2, a lost context, a slow machine, reduced motion, data saver) the flat drawing is back, and on paper it stands in.
  *
  * What it costs: at most two drawings are alive at once, each made when its section comes near and dropped for a nearer
  * one; frames stop off screen, in a hidden tab and when nothing changes.
@@ -185,7 +185,7 @@ const PurserMotion = (() => {
 
   // ---- Who may draw: at most two, the nearest; and nobody where the visitor or the machine would rather not ----
 
-  let ratio = 1, weak = false, slow = 0, awful = 0; const items = new Set(), MOST = 2;
+  let ratio = 1, weak = false, printing = false, slow = 0, awful = 0; const items = new Set(), MOST = 2;
   const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: true, addEventListener() {} };
   const quiet = () => weak || calm.matches || !!(navigator.connection && navigator.connection.saveData);
   const pointer = { x: 0, y: 0 };
@@ -204,14 +204,14 @@ const PurserMotion = (() => {
       if (up) { it.alive = true; it.loop.go(); } else if (up === false) end(it); else later = setTimeout(settle, 150);
     }
   };
-  /** This drawing cannot go on: the flat one is back, for good. */
-  const end = (it) => { items.delete(it); if (it.alive) { it.alive = false; it.down(); } it.flat(); };
+  /** This drawing cannot go on, or is done: the flat one is back, for good, and its place is free for another. */
+  const end = (it) => { items.delete(it); if (it.alive) { it.alive = false; it.down(); } it.flat(); if (!later) later = setTimeout(settle, 150); };
   const endAll = () => { for (const it of [...items]) end(it); };
   /** Frames only while paint says there is more to come, the element is on screen and the tab is open. */
   const loop = (it) => {
     let id = 0, last = 0;
     const tick = (at) => {
-      id = 0; if (!it.alive || !it.seen || document.hidden) return;
+      id = 0; if (!it.alive || !it.seen || document.hidden || printing) return;
       const ms = last ? at - last : 16; last = at;
       // Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawing.
       awful = ms > 240 ? awful + 1 : 0; if (awful > 3) { weak = true; endAll(); return; }
@@ -219,7 +219,7 @@ const PurserMotion = (() => {
       if (slow > 12) { slow = 0; if (ratio > 1) ratio = Math.max(1, ratio * .75); else if (ms > 110) { weak = true; endAll(); return; } }
       if (it.paint(Math.min(ms, 100) / 1000)) id = requestAnimationFrame(tick); else last = 0;
     };
-    return { go: () => { if (!id && it.alive && it.seen && !document.hidden) { last = 0; id = requestAnimationFrame(tick); } } };
+    return { go: () => { if (!id && it.alive && it.seen && !document.hidden && !printing) { last = 0; id = requestAnimationFrame(tick); } } };
   };
   const add = (it) => {
     it.near = it.seen = it.alive = false; it.loop = loop(it); items.add(it);
@@ -277,6 +277,7 @@ const PurserMotion = (() => {
       P.run(dt); const swing = follow(eye, pointer.x * .15, -pointer.y * .15, dt), tilt = [eye[0], eye[1]];
       S.draw({ x: w / 2, y: h / 2, R, ...P.now, tilt, shift: (eye[0] - eye[1] * .5) * 1.4 - .4 / TAU, width: R > 300 ? .9 : .8 }); print(w, h, R, tilt); return swing || P.busy();
     };
+    it.print = (on) => { cv.hidden = words.hidden = on; PurserSeal.at(el).live(on ? null : told); };
     it.state = () => o; return add(it);
   };
 
@@ -303,6 +304,7 @@ const PurserMotion = (() => {
       N.draw({ x: room + w / 2, y: tall + h / 2 - 8 * lift, width: W, time, roll: r, amp: lift, shift: time * .03, turn: [(-.05 * Math.cos(time * .9) + eye[1] * .10) * lift * 2 * small, (.09 * Math.sin(time * .8) + eye[0] * .16) * lift * 2 * small, .012 * Math.sin(time * .7) * lift * 2] });
       shade.style.transform = "scaleX(" + Math.min(1, r * 1.02).toFixed(3) + ")"; shade.style.opacity = r.toFixed(3); return !held && (roll < 1 ? (it.share || 0) >= .35 : true);
     };
+    it.print = (on) => { cv.hidden = shade.hidden = on; el.classList.toggle("p-live", !on); PurserSeal.at(el).live(on ? null : told); };
     it.nudge = () => { stir = 1; }; stop.addEventListener("click", () => { paused = !paused; stop.textContent = paused ? stop.dataset.play : stop.dataset.pause; it.loop.go(); }); return add(it);
   };
 
@@ -316,6 +318,8 @@ const PurserMotion = (() => {
       guard(it, cv); S.terms(o.sha, null, o.state === "waiting" ? "ab" : PurserSeal.kit.noteFamilies({ signatures: o.signatures })); PurserGlobe.hold(true); el.classList.add("g-wait"); return true;
     };
     it.down = () => { if (cv) drop(cv, S && S.gl); cv = S = null; }; it.flat = done;
+    // It plays once; a page that is printed meanwhile gets the globe.
+    it.print = (on) => { if (on) end(it); };
     it.paint = (dt) => {
       const w = el.clientWidth, h = el.clientHeight, p = PurserGlobe.place(), G = Math.min(w, h) * p.r; if (t > 0 || (it.share || 0) >= .35) t += dt; if (t >= last) { end(it); return false; }
       const seg = (a, b) => clamp((t - a) / (b - a)), ball = io(seg(.5, 3)); if (t > 2.7) done();
@@ -330,10 +334,13 @@ const PurserMotion = (() => {
     if (typeof IntersectionObserver !== "function" || quiet()) return;
     const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), seal = by("d-seal"), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1);
     const h = seal && hero(seal), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, context, program, drop, guard, follow, pointer, ratio: () => ratio })).filter(Boolean);
-    if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (h) entry(pic, h.state); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => {}, paint: () => false }); }
+    if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (h) entry(pic, h.state); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
     addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (h) h.loop.go(); if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
     document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { for (const it of items) it.loop.go(); });
-    calm.addEventListener("change", () => { if (quiet()) endAll(); }); addEventListener("beforeprint", endAll);
+    calm.addEventListener("change", () => { if (quiet()) endAll(); });
+    // On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were.
+    const paperwork = (on) => { printing = on; for (const it of [...items]) if (it.alive) { if (it.print) it.print(on); if (!on) it.loop.go(); } };
+    addEventListener("beforeprint", () => paperwork(true)); addEventListener("afterprint", () => paperwork(false));
   };
   if (typeof document === "object") { const go = () => (typeof requestIdleCallback === "function" ? requestIdleCallback(start, { timeout: 1500 }) : setTimeout(start, 200)); if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true }); }
   return { rowsOf, join };

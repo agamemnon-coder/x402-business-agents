@@ -11,7 +11,7 @@ export const ASSET_VERSIONS = {
   "globe-land.txt": "290165f41167",
   "globe-light.webp": "0b455dba65c4",
   "globe-dark.webp": "90451b5a5262",
-  "purser-motion.js": "08e083823f2f",
+  "purser-motion.js": "22b743ac3152",
   "purser-rails.js": "1b089e6bd8e2",
   "rail-airwallex-light.webp": "a30dcde68394",
   "rail-airwallex-dark.webp": "26e70e9f0528",

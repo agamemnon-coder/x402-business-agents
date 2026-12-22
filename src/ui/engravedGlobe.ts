@@ -48,7 +48,6 @@ export const LAND_FILE = "globe-land.txt", GLOBE_STILLS = { light: "globe-light.
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const GLOBE_COPY = { lead: "Purser knows how each one gets paid. So far with test money only.", pause: "Pause", play: "Play", all: "All the countries" } as const;
 
-/** The section. The changing name is for the eye; the whole list stands below it as text. */
 /** The list under the globe: each way of paying once, with the countries it reaches. */
 function byRail(places: GlobePlace[]): string {
   const by = new Map<string, string[]>();
@@ -56,10 +55,11 @@ function byRail(places: GlobePlace[]): string {
   return `<dl>${[...by].sort((a, b) => b[1].length - a[1].length).map(([how, names]) => `<dt>${esc(how)}</dt><dd>${names.map(esc).join(", ")}</dd>`).join("")}</dl>`;
 }
 
+/** The section. The changing name is for the eye: it stands only while its line is drawn, so it starts empty. The whole list stands below it as text. */
 export function globeHtml(places: GlobePlace[] = globePlaces()): string {
-  const n = places.length, first = places.find((p) => p.code === GLOBE_TOUR[0])!;
+  const n = places.length;
   return `<section class="globe" id="countries" aria-labelledby="h-globe" data-rec="src/payouts/routes.ts"><div class="g-pic" id="g-pic"><canvas id="g-gl" aria-hidden="true"></canvas><canvas id="g-ov" role="img" aria-label="A globe with a line from Amsterdam to each of the ${n} countries Purser has payment rules for"></canvas></div>
-<div class="wrap g-wrap"><div class="g-t"><h2 id="h-globe">${n} countries. <br>One pen.</h2><p class="lead">${esc(GLOBE_COPY.lead)}</p><p class="g-now" id="g-now" aria-hidden="true"><b>${esc(first.name)}</b><span>${esc(first.how)}</span></p><button type="button" class="g-stop" id="g-stop" hidden>${esc(GLOBE_COPY.pause)}</button>
+<div class="wrap g-wrap"><div class="g-t"><h2 id="h-globe">${n} countries. <br>One pen.</h2><p class="lead">${esc(GLOBE_COPY.lead)}</p><p class="g-now" id="g-now" aria-hidden="true" hidden><b></b><span></span></p><button type="button" class="g-stop" id="g-stop" hidden>${esc(GLOBE_COPY.pause)}</button>
 <details class="g-all"><summary>${esc(GLOBE_COPY.all)}</summary>${byRail(places)}</details></div></div></section>`;
 }
 
@@ -68,7 +68,7 @@ export const GLOBE_CSS = `
 .g-pic { position: absolute; inset: 0; overflow: hidden; } .g-pic canvas, .g-pic img { position: absolute; inset: 0; width: 100%; height: 100%; } .g-pic img { object-fit: cover; object-position: 60% 50%; } #g-gl, #g-ov { pointer-events: none; }
 .g-wrap { position: relative; min-height: min(100vh, 900px); display: flex; align-items: center; pointer-events: none; } .g-t { width: 440px; padding: 90px 0; } .g-t > * { pointer-events: auto; }
 .home .g-t .lead { font-size: 20px; max-width: 21em; }
-.g-now { width: 340px; max-width: 100%; margin: 44px 0 0; padding-top: 20px; border-top: 2px solid var(--text); } .g-now b { display: block; font-size: 24px; letter-spacing: -.02em; line-height: 1.3; font-weight: 680 !important; } .g-now span { color: var(--muted); }
+.g-now { width: 340px; max-width: 100%; margin: 44px 0 0; padding-top: 20px; border-top: 2px solid var(--text); } .g-now b { display: block; min-height: 1.3em; font-size: 24px; letter-spacing: -.02em; line-height: 1.3; font-weight: 680 !important; } .g-now span { display: block; min-height: 1.5em; line-height: 1.5; color: var(--muted); } .g-now[hidden] { display: none; } .g-now:not(.g-on) { visibility: hidden; }
 .g-stop, .g-all summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin-right: 24px; border: 0; background: none; color: var(--text); font: 560 16px/1.4 var(--font); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; list-style: none; } .g-stop[hidden] { display: none; }
 .g-stop { margin-top: 10px; } .g-all { margin-top: 0; } .g-all summary::-webkit-details-marker { display: none; }
 .g-all dl { margin: 8px 0 0; padding: 18px 20px 6px; font-size: 16px; line-height: 1.5; color: var(--muted); background: var(--bg); border-radius: 12px; }
@@ -155,7 +155,8 @@ const draw=(cv,over,P,TOUR,LAND_RLE)=>{
   if(now>0){const[a,b,z]=S(pts[now]);if(z>.03){// the payment lands: a small seal opens round the place
    if(land>0){const q=1-(1-Math.min(1,land*1.5))**3,out=land>.8?1-(land-.8)/.2:1;x.save();x.translate(a,b);x.globalAlpha=q*out*.9;x.beginPath();x.arc(0,0,46*u*q,0,7);x.fillStyle=dark?'#07121d':'#fbfdfd';x.fill();x.globalAlpha=q*out;const g=x.createConicGradient(t,0,0);(dark?['#3fd0bf','#7d95ff','#b184ff','#ff6fb0','#3fd0bf']:['#007f78','#1f3fd6','#7429cf','#cc1f73','#007f78']).forEach((c,i)=>g.addColorStop(i/4,c));x.strokeStyle=g;x.lineWidth=1.15*u;const RR=46*u*q;for(let j=0;j<7;j++){x.beginPath();for(let s=0;s<=160;s++){const an=s/160*Math.PI*2,rr=RR*(.70+.26*Math.sin(8*an+j/7*Math.PI*2)*Math.cos(j/7*Math.PI+an));s?x.lineTo(rr*Math.cos(an),rr*Math.sin(an)):x.moveTo(rr,0)}x.stroke()}x.restore()}}}
   P.forEach((p,i)=>{const[a,b,z]=S(pts[i]);if(z<.03)return;x.globalAlpha=Math.min(1,z*6);const big=i==0||i==now&&land>0;x.beginPath();x.arc(a,b,(big?5:2.5)*u,0,7);x.fillStyle=pInk;x.fill();x.lineWidth=(big?2.4:1.3)*u;x.strokeStyle=pBg;x.stroke()});x.globalAlpha=1;
-  return now
+  // The country whose line is being drawn; none before the pen has set off.
+ return go>.04?now:-1
  }
  return frame};
 const by = (id) => document.getElementById(id), pic = by("g-pic"), cv = by("g-gl"), over = by("g-ov"), now = by("g-now"), stop = by("g-stop");
@@ -163,13 +164,17 @@ if (!pic || typeof IntersectionObserver !== "function") return null;
 const small = matchMedia("(max-width: 900px)"), night = matchMedia("(prefers-color-scheme: dark)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
 const saver = !!(navigator.connection && navigator.connection.saveData);
-let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, id = 0, t = 0, last = 0, shown = -1, slow = 0, img = null;
+let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, gone = false, id = 0, t = 0, last = 0, shown = -1, slow = 0, img = null, ext = null, look = 0;
 let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1);
 const place = () => (small.matches ? { cx: .5, cy: .5, r: .46 } : { cx: .69, cy: .5, r: .45 });
 const quiet = () => calm.matches || saver || weak;
-/** The picture, where nothing can draw it: no WebGL2, or the drawing's memory was taken away. */
-const picture = () => { if (!img) { img = document.createElement("img"); img.alt = ""; img.width = 1600; img.height = 1000; pic.append(img); } img.src = D.still[dark() ? "dark" : "light"]; cv.hidden = true; over.style.opacity = "0"; stop.hidden = true; now.hidden = true; };
-const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; } };
+/** What stands in the section: the still picture with nothing to pause and no country named, or the drawing. Never a canvas that lost its memory: a browser shows that as a white field. */
+const picture = () => { if (!img) { img = document.createElement("img"); img.alt = over.getAttribute("aria-label"); img.width = 1600; img.height = 1000; pic.append(img); } img.src = D.still[dark() ? "dark" : "light"]; cv.hidden = over.hidden = stop.hidden = now.hidden = true; };
+const drawing = () => { if (img) img.remove(); img = null; cv.hidden = over.hidden = false; };
+/** On screen and still nothing that draws: the picture. Asked for again whenever the drawing may have gone. */
+const check = () => { clearTimeout(look); look = setTimeout(() => { if (seen && !frame && !asking && !img) picture(); }, 300); };
+const halt = () => { cancelAnimationFrame(id); id = 0; };
+const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; now.classList.add("g-on"); } };
 const step = (at) => {
   id = 0; if (!frame || paused || held || !seen || document.hidden) return;
   const ms = last ? at - last : 16; last = at; t += Math.min(ms, 250) / 1000; paint(false);
@@ -178,21 +183,28 @@ const step = (at) => {
   slow = ms > 20 ? slow + Math.min(4, ms / 20) : Math.max(0, slow - 1); if (slow > 14) { slow = 0; if (ratio > 1) ratio = Math.max(1, ratio * .75); else if (ms > 150) { weak = true; go(); return; } }
   id = requestAnimationFrame(step);
 };
-const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { cancelAnimationFrame(id); id = 0; paint(true); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };
+const go = () => { if (!frame) return; stop.hidden = now.hidden = quiet(); if (quiet()) { halt(); paint(true); return; } if (!id) { last = 0; id = requestAnimationFrame(step); } };
 const begin = async () => {
-  if (frame || asking || dead) return; asking = true;
-  try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
-  asking = false; if (frame) go(); else { dead = true; picture(); }
+  if (frame || asking || dead || resting) return; asking = true;
+  try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } if (!dead && !resting) frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
+  asking = false; if (frame) { drawing(); go(); } else if (!resting) { dead = true; picture(); } else check();
 };
-cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; cancelAnimationFrame(id); id = 0; if (!resting) picture(); });
-cv.addEventListener("webglcontextrestored", () => { if (img) { img.remove(); img = null; } cv.hidden = false; over.style.opacity = ""; dead = resting = false; begin(); });
+cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; halt(); if (resting) check(); else picture(); });
+cv.addEventListener("webglcontextrestored", () => { if (gone) return; dead = resting = false; begin(); });
 new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) begin(); }, { rootMargin: "500px" }).observe(pic);
-new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; if (seen) go(); }).observe(pic);
+new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; if (seen) { go(); check(); } }).observe(pic);
 document.addEventListener("visibilitychange", go); calm.addEventListener("change", go);
 const again = () => { if (img) picture(); else if (frame && !id) paint(quiet()); };
 night.addEventListener("change", again); addEventListener("resize", again); new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+// On paper: the frame it stands on, drawn in the same moment the page is taken.
+addEventListener("beforeprint", () => { if (frame) paint(quiet()); });
 stop.addEventListener("click", () => { paused = !paused; stop.textContent = paused ? D.play : D.pause; if (!paused) go(); });
-/** For src/ui/sealMotion.ts: hold it while the seal unwinds into it, and give its memory back while others need it more. */
-let ext = null;
-return { place, failed: () => dead || quiet(), hold: (on) => { held = on; if (!on) go(); }, rest: () => { const g = frame && cv.getContext("webgl2"); ext = g && g.getExtension("WEBGL_lose_context"); if (ext) { resting = true; ext.loseContext(); } }, wake: () => { if (ext) ext.restoreContext(); ext = null; } };
+now.hidden = quiet();
+/** Gives the drawing's memory back. Its canvas goes out of sight first. */
+const free = () => { halt(); const g = frame && cv.getContext("webgl2"); frame = null; cv.hidden = over.hidden = true; ext = g && g.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); };
+/** For src/ui/sealMotion.ts: hold it while the seal unwinds into it; rest while others need the memory more, and wake; flat: the picture, for good. */
+return { place, failed: () => dead || quiet(), hold: (on) => { held = on; if (!on) go(); },
+  rest: () => { if (dead || resting) return; resting = true; free(); check(); },
+  wake: () => { if (gone || !resting) return; if (ext) { ext.restoreContext(); ext = null; check(); } else { resting = false; begin(); } },
+  flat: () => { gone = dead = true; held = false; free(); ext = null; pic.classList.remove("g-wait"); picture(); } };
 })();`;
