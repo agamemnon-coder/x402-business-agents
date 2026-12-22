@@ -28,7 +28,7 @@ export const SITE_TOKENS = String.raw`:root {
   --surface:#ffffff; --sunken:#e2eaec; --border:#c5d1d6; --faint:#46596a; --glass:var(--card); --glass-line:var(--line);
   --teal:#007f78; --cyan:#0e8fb3; --cobalt:#1f3fd6; --violet:#7429cf; --rose:#cc1f73; --bad:#c42f08; --bad-2:#e8590c; --bad-3:#b0184a;
   --night:#0a1826; --end:#0b1c2c; --on-night:#ffffff; --night-soft:#a9bccb;
-  --accent:var(--teal); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
+  --accent:var(--ok); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
   --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:#00706a; --ok-soft:var(--raise); --bad-soft:var(--raise);
   --metal:var(--text); --metal-soft:var(--raise); --awx:var(--text); --awx-soft:var(--raise); --claude:var(--text); --claude-soft:var(--raise);
   --a-sourcing:var(--raise); --a-support:var(--raise); --a-treasury:var(--raise);
@@ -83,7 +83,7 @@ h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.02em; }
 
 /** The last word on every public page: the type, the focus ring, the figures. */
 export const SITE_LAST_CSS = String.raw`
-:where(.card,.pc,details.fold,a,button,input,textarea,select,summary):focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+:where(.card,.pc,details.fold,a,button,input,textarea,select,summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 :root :is(h1, h2, .h-hero, .h-sec) { font-weight: 720 !important; font-stretch: 112%; letter-spacing: -.045em; }
 :root :is(h3, h4) { font-weight: 700 !important; }
 :root :is(b, strong, th, summary, .btn) { font-weight: 640 !important; }

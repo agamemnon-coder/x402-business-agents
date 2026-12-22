@@ -106,7 +106,7 @@ export const HOME_COPY = {
     { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
   ], more: "What is kept, where, and for how long" },
   attacks: { lead: "Fake invoices, a swapped bank account, a stolen phone, a changed amount. We attack Purser ourselves and publish every try.", by: "in our own tests. No outside firm has tested Purser yet.", stopped: "Stopped.", list: "The seals, one for each attack" },
-  built: { head: "Built on names you know.", lead: "Everything here runs in a sandbox or on a test network." },
+  built: { head: "Built on names you know." },
   // 21 Dec (the owner): the company's legal form and number stand on /privacy only; no name takes their place here.
   who: { head: "A person answers.", person: "Ask us", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
 } as const;
@@ -142,8 +142,8 @@ export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
 <div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="1" aria-valuetext="${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}"></canvas><p id="h-att-name" aria-hidden="true">${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}</p></div></div>
 <details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li>${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
 }
-export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}. ${esc(HOME_COPY.built.lead)}</p>
-<ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span><strong>${esc(x.what)}</strong> ${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
+export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}.</p>
+<ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span>${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
 
 export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
@@ -205,7 +205,7 @@ const RAIL_ROWS_CSS = `
 .rail { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 64px; }
 .rail a { display: block; padding: 0 0 28px; text-decoration: none; color: inherit; }
 .rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
-.rail a > span { display: block; max-width: 29em; margin-top: 10px; color: var(--muted); font-size: 18px; line-height: 1.45; } .rail strong { color: var(--text); display: block; } .rail em { display: block; font-style: normal; font-weight: 640; margin-top: 10px; }
+.rail a > span { display: block; max-width: 29em; margin-top: 10px; color: var(--muted); font-size: 18px; line-height: 1.45; } .rail em { display: block; font-style: normal; font-weight: 640; margin-top: 10px; }
 .rail .plain { grid-column: 1 / -1; border-top: 2px solid var(--text); } .rail .plain a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 64px; align-items: baseline; padding: 30px 0 0; }
 @media (max-width: 820px) { .rail { grid-template-columns: minmax(0, 1fr); margin-top: 20px; gap: 18px; } .rail b { font-size: 30px; } .rail .plain a { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; } }
 `;

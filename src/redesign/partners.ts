@@ -19,7 +19,7 @@ import { CALM_CSS, runsTimelineHtml } from "./partnerKit.js";
 import { AWX_KIT_CSS, payoutPathHtml } from "./awxKit.js";
 import { altaFacts, altaFactsHtml, altaTilesHtml, ALTA_FACTS_CSS, ALTA_FACTS_ID, ALTA_TILES_CSS, NO_ENDORSEMENT_ALTA } from "./altaFacts.js";
 import { ALTA_SCENE_CSS, altaArchHtml, altaScene, altaSceneHtml } from "./altaScene.js";
-import { ALTA_FIRST, quotedNote } from "../ui/formerly.js";
+import { quotedNote } from "../ui/formerly.js";
 import { WATCH_IN_MENU } from "../config/film.js";
 import { existsSync, readFileSync } from "node:fs";
 import { AIRI_CREDENTIAL, SANDBOX_SETTLED, VISA_CLAIM, VISA_ICC_LINE, VISA_TAP_STATUS } from "../config/brand.js";
@@ -192,7 +192,7 @@ export function metalPage(run: AgentRun = agentRun(), tokenize: TokenizeRun | nu
     + (strip ? `<details class="fold" id="alta-live"><summary>${esc("Live on Alta: six tiles from the evidence wall")}</summary>${strip}</details>` : "")
     + `<details class="fold" id="alta-onchain"><summary>${esc("Separate runs on Alta, each with its record")}</summary>${faceIdOnChainSection()}${tokenize ? `\n  ${tokenizeRunBlock(tokenize)}` : ""}</details>`;
   const body = metalBody(run.record, { logo: LOGO.metal, logoNote: NO_ENDORSEMENT_ALTA, intro: altaTilesHtml(facts), label: run.label, folds, proofHash: "metal",
-    scene, lead: `Each agent's limit is a mandate on ${ALTA_FIRST}. Over the cap, the chain refuses the payment.`, arch: altaArchHtml(), more });
+    scene, lead: `Each agent's limit is a mandate on Alta. Over the cap, the chain refuses the payment.`, arch: altaArchHtml(), more });
   return page({ title: "Alta", description: "How Purser uses Alta: each agent's limit is a mandate on chain; when a supplier raised its price over the cap, Alta refused the payment on chain.", tab: "metal", css: `${CSS}\n${EVIDENCE_WALL_CSS}\n${METAL_CSS}\n${METAL_ONCHAIN_CSS}\n${STATS_CSS}\n${ALTA_FACTS_CSS}\n${ALTA_TILES_CSS}\n${ALTA_SCENE_CSS}\n${OPENING_CSS}\n.mlead { margin: -6px 0 0; font-size: 18px; font-weight: 600; max-width: 44em; }`, body: withOpening("Alta", body), scripts: openingScripts(), source: SOURCE(run), js: METAL_INSPECT_JS + OPEN_TARGET_JS, stage: false, builtOn: builtOnHtml(run) });
 }
 

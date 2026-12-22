@@ -2,7 +2,6 @@
 // drawn from a committed record, and it drops out together with its row when the record no longer shows it. The figures
 // stand beside the scene as text; the scene itself is a picture with a name, complete without a script.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AWARDS } from "../src/redesign/awards.js";
 import { readFileSync as readFile } from "node:fs";
@@ -90,7 +89,7 @@ describe("Built on names you know", () => {
 
   it("says each figure of a scene in words beside it, for a reader who cannot see it", () => {
     const html = homePage(), part = html.slice(html.indexOf('id="built"'), html.indexOf('id="connects"'));
-    const text = part.replace(/<[^>]+>/g, " ");
+    const text = part.replace(/<div [^>]*aria-label="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " "); // the scene's own name is read out too
     const a = airwallexRail()!, m = altaRail()!, v = visaRail()!, l = t0Rail()!;
     for (const want of [`${a.currency} ${a.amount}`, m.limit, m.refused, `${v.currency} ${v.amount}`, v.last4, `${l.currency} ${l.amount}`, `${l.entries} entries`]) expect({ want, there: text.includes(want) }).toEqual({ want, there: true });
     expect(text).not.toMatch(/\bpartner/i); expect(text).toContain("sandbox");
