@@ -41,6 +41,8 @@ export interface EngineStatus {
   passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null }[];
   /** Whether an approval also needs a post-quantum key: switched on, and in force once one is bound (src/engine/host.ts). */
   require_hybrid?: { on: boolean; enforced: boolean };
+  /** The active security keys (the second key of high-risk payments) and whose each is (null: nobody on record). */
+  security_keys?: { credential_id: string; label: string; person: string | null }[];
   balances: Record<string, string>;
   chains: { audit: boolean; ledger: boolean };
   /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing of this company is paid; since when, by which proposal. */
@@ -86,9 +88,9 @@ export interface EngineApi {
    * then it cools off for `coolingOffMs` (src/engine/host.ts passkeyFinish).
    */
   passkeyFinish(a: { code: string; credential: unknown; label: string; person: string; endorsement?: unknown; cosigned?: { by: string }; cosignRefused?: string; recovered?: { by: string }; coolingOffMs?: number }): Promise<PasskeyFinished>;
-  /** A security key (the second key of high-risk payments) for the person whose passkey has this label; `rp` as for passkeyStart. */
-  securityKeyStart(a: { label: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; exclude: string[] } | { ok: false; reason: string }>;
-  securityKeyFinish(a: { label: string; credential: unknown }): Promise<{ ok: true; credential_id: string } | { ok: false; reason: string }>;
+  /** A security key (the second key of high-risk payments) for `person` (the cloud's id; label: their name, shown), who has an approval passkey; `rp` as for passkeyStart. */
+  securityKeyStart(a: { label: string; person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; exclude: string[] } | { ok: false; reason: string }>;
+  securityKeyFinish(a: { label: string; person: string; credential: unknown }): Promise<{ ok: true; credential_id: string } | { ok: false; reason: string }>;
   /**
    * The CFO's rule for high-risk payments as a policy change to approve with Face ID (its keys only). `by`: the signed-in
    * person who asks, as their passkey is labelled, signed into the terms as the proposer, who then never approves it.
@@ -102,7 +104,8 @@ export interface EngineApi {
    * 30 Nov (layer 4): a payment's answer carries `confirmation`, what was signed as the engine holds it, for the cloud to
    * send to the company's alert targets; in the CFO's cancel window it is not paid yet and `cooldown_until` says until when.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
+  /** `person`: the signed-in person, by the cloud's id; a key that is not theirs is refused (code not_your_key), and nothing is stored. */
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, grouped, as they stand. */
   securitySettings(): Promise<SecurityArea>;
   /** The company's money SLIs over a window of days (X-PLAN-103; src/ops/moneySli.ts), from its own ledger. */
@@ -149,7 +152,7 @@ export interface EngineApi {
    * A person erased by the cloud, by the id passkeyFinish was given: their passkeys are revoked and their name leaves them;
    * safe to repeat. `voided`: what they signed that had not run, sent back for a new signature (src/engine/host.ts).
    */
-  forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }>;
+  forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; security_keys?: number; voided?: string[] }>;
   /**
    * A lost-laptop report the cloud verified (../deviceLost.ts): the notary keys it names and the device itself (`lost`,
    * every report, whatever keys it names). The guard stops counting them and the device's attestation feed is refused.

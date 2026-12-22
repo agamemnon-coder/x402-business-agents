@@ -399,7 +399,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // Can approvals survive the loss of one passkey and of one person? A warning, never a block (../continuity.ts).
       const people = (await c.db!.select<{ id: string; display_name: string; role: string; erased_at: string | null }>("users", {}, { order: ["id"] })).filter((p) => !p.erased_at);
       const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false });
-      return json(200, { ...st, my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
+      return json(200, { ...st, my_passkey: mine, my_passkeys: mineAll, my_security_keys: (st.security_keys ?? []).filter((k) => k.person === c.caller!.user), continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
     { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
@@ -740,13 +740,21 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       await kit.tellOwners?.(c, "approval_key.pq_recovery_cancelled", { person: user, recovery: id });
       return json(200, out);
     }) },
-    { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off; one's own security key (the second key of high-risk payments) at any time. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
       const user = signedIn(c);
       if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop a key");
       // A fresh passkey assertion, always (a stolen session alone stops nobody's key).
       if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
       const keys = (await e.status()).passkeys ?? [];
       const key = keys.find((k) => k.credential_id === c.params[0]);
+      // One's own security key (the second key of high-risk payments), when it is lost: at any time, and only one's own.
+      const second = key ? undefined : ((await e.status()).security_keys ?? []).find((k) => k.credential_id === c.params[0] && k.person === user);
+      if (second) {
+        const out = await e.revokeKey({ credential_id: second.credential_id, by: user, mode: "own" });
+        if (!out.ok) return err(409, out.reason);
+        await kit.tellOwners?.(c, "security_key.removed", { person: user, credential: second.credential_id.slice(0, 12), label: second.label, voided: out.voided.join(" ") || null });
+        return json(200, { revoked: second.credential_id, person: user, mode: "own", kind: "security_key", voided: out.voided, recoveries_cancelled: [] });
+      }
       if (!key) return err(404, "no active approval key with this id");
       const own = key.person === user;
       if (!own) { const no = vetoRefusal(c.caller!, keys); if (no) throw new AuthError(403, no); }
@@ -779,7 +787,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/security-key/start", summary: "Start registering a security key for the signed-in person (a session only): the second key of high-risk payments (USB or NFC, such as a YubiKey), beside their approval passkey, which must exist. Answers the challenge, the user handle, the relying party and the credentials to exclude; the page asks with authenticatorAttachment cross-platform.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const name = await displayName(c, user);
-      const s = await e.securityKeyStart({ label: name, rp: { rpId: c.env.rpId, origin: c.env.origin } });
+      const s = await e.securityKeyStart({ label: name, person: user, rp: { rpId: c.env.rpId, origin: c.env.origin } });
       return s.ok ? json(200, { challenge: s.challenge, user: { id: s.user_id, name, displayName: name }, rp: { id: c.env.rpId, name: "Purser" }, exclude: s.exclude }) : err(409, s.reason);
     }) },
     { method: "POST", path: "/v1/engine/security-key/finish", summary: "Finish registering the security key (a session only): { credential } as the browser made it; a credential the browser reports as a platform authenticator (Face ID, Touch ID) is refused, and so is one already registered.", need: "approve", run: on(async (c, e) => {
@@ -791,12 +799,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
         await kit.tellOwners?.(c, "approval_key.refused", { person: user, code: off.code, reason: off.message });
         return json(off.status, { error: off.message, code: off.code });
       }
-      const out = await e.securityKeyFinish({ label: await displayName(c, user), credential: b.credential });
+      const out = await e.securityKeyFinish({ label: await displayName(c, user), person: user, credential: b.credential });
       if (out.ok) await kit.tellOwners?.(c, "security_key.added", { person: user, credential: out.credential_id.slice(0, 12) });
       return out.ok ? json(200, { credential_id: out.credential_id }) : err(409, out.reason);
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/approve", summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held.", need: "approve", run: on(async (c, e) => {
-      signedIn(c);
+    { method: "POST", path: "/v1/engine/proposals/{id}/approve", summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. The key must be the signed-in person's own: another person's, or one with nobody on record, is refused (403 not_your_key) and nothing is stored. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners. A payment of an invoice held as a possible copy of another supplier's is refused before any signature is taken: 409 copy_held.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
       const p = await e.proposal(c.params[0]!);
       if (!p) return err(404, "no proposal");
       const held = await guarded(c, "approve", p);
@@ -805,12 +813,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
       const stopBefore = p.kind === "policy_change" ? (await e.status()).emergency_stop?.on ?? null : null;
       // A visitor's test company (hands-on demo): the approval is stored and the payment held for the one pay route.
-      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(b.pq !== undefined ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
+      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, person: user, ...(b.pq !== undefined ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
       // A key in its cooling-off (review finding 2): refused with its reason, in the security log (a 403) and told to the owners.
       if (out.code === "cooling_off") {
         await kit.tellOwners?.(c, "approval.refused_cooling_off", { person: c.caller!.user, proposal: c.params[0]!, cooling_until: out.cooling_until ?? null });
         return json(403, { error: out.message, code: "cooling_off", status: "refused", message: out.message, cooling_until: out.cooling_until ?? null });
       }
+      // Somebody else's key in this person's session: a 403, so it is in the security log.
+      if (out.code === "not_your_key") return json(403, { error: out.message, code: "not_your_key", status: "refused", message: out.message });
       // Held as a possible copy of another supplier's invoice: a conflict to settle first, not a refused signature.
       if (out.code === "copy_held") return json(409, { error: out.message, code: "copy_held", status: "refused", message: out.message });
       if (kit.approved && c.caller!.tenantId.startsWith("t_try_")) await kit.approved(c, out).catch(() => undefined);

@@ -51,6 +51,10 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
     add.onclick=async()=>{add.disabled=true;say(msg,t('cs.cont.adding'));
       try{const r=await a.addKey();say(msg,r&&r.cooling_until?t('cs.cont.added_cooling',{when:f.stamp(r.cooling_until)}):t('cs.cont.added'),'ok');a.reload()}
       catch(e){fail(msg,e)}finally{add.disabled=false}};
+    // Their security keys (the second key of high-risk payments): a lost one is removed here, at once.
+    for(const k of eng.my_security_keys||[]){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
+      rm.onclick=async()=>{rm.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.removed'),'ok');a.reload()}catch(e){rm.disabled=false;fail(msg,e)}};
+      list.append(el('li','',[el('span','',k.label+' · '+t('cs.cont.second')),' ',rm]))}
     kids.push(el('h2','sub-h',t('cs.cont.mine_h')),mine.length?list:el('p','sub',t('cs.cont.none')),el('p','sub',t('cs.cont.add_lede')),el('div','row2',[add]),msg);
     // The company's "require hybrid approvals" (src/passkey/pqLegGuard.ts hybridPolicyOf): in force from its first
     // post-quantum leg and never lifted, so it is shown, not switched.

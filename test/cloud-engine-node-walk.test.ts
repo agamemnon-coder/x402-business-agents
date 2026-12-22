@@ -73,7 +73,7 @@ describe("the engine in this process", () => {
     // A relying party the cloud does not serve is not taken: the cloud's own is.
     const st = await api.passkeyStart({ rpId: "evil.example", origin: "https://evil.example" });
     expect((await api.passkeyFinish({ code: st.code, credential: phone.register({ challenge: st.challenge, origin: ORIGIN, rpId: RP }), label: "Carla", person: "u_carla" })).ok).toBe(true);
-    expect(await api.securityKeyStart({ label: "Carla", rp: { rpId: "evil.example", origin: "https://evil.example" } })).toHaveProperty("ok");
+    expect(await api.securityKeyStart({ label: "Carla", person: "u_carla", rp: { rpId: "evil.example", origin: "https://evil.example" } })).toHaveProperty("ok");
 
     const p = await api.propose(up.invoice!.id);
     if (!p.ok) throw new Error(p.reason);

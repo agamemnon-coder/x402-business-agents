@@ -45,13 +45,24 @@ describe("which keys sign, in the engine's own state", () => {
 describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
   const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${TODAY_JS};${PAYMENT_JS}`;
   type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; people?: { passkey: string | null; security_key: boolean }[] } };
-  const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords})`, { ...en }) as {
+  const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords, keyIds, signedByMe } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords,keyIds,signedByMe})`, { ...en }) as {
+    keyIds(p: object, eng: object | null): string[]; signedByMe(p: P, ids: string[]): boolean;
     sealAfter(x: object, p: P, ids: string[]): string; sealStateOf(p: P, ids: string[]): string; keyStep(p: P, ids: string[]): string; keyWords(p: P, ids: string[]): string; sendApproval(a: object): Promise<object>;
   };
   const waits: P = { status: "PENDING_APPROVAL" }, mine = ["k1", "k2"], factor = (passkey: string | null, security_key: boolean) => ({ second_key: { signed: { passkey: !!passkey, security_key }, ...(passkey || security_key ? { people: [{ passkey, security_key }] } : {}) } });
   const lost = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
   const said = async (send: () => Promise<object>, read: () => Promise<P>, p: P = waits) => sealAfter(await sendApproval({ send, read, wait: async () => undefined, quiet: () => false, checking: () => undefined }), p, mine);
   const answers = (status: string) => async () => ({ status, message: "" });
+
+  it("asks for this person's own security key only, never a colleague's, and knows who signed already", () => {
+    const p = { second_key: { security_keys: ["mine", "a colleague's"] } };
+    expect([...keyIds(p, { my_security_keys: [{ credential_id: "mine" }, { credential_id: "not one of this payment's" }] })]).toEqual(["mine"]);
+    expect([...keyIds(p, { my_security_keys: [] })]).toEqual([]);
+    expect([...keyIds(p, null)]).toEqual([]);
+    expect(signedByMe({ ...waits, cosigned_by: ["k2"] }, mine)).toBe(true);
+    expect(signedByMe({ ...waits, cosigned_by: ["a colleague's"] }, mine)).toBe(false);
+    expect(signedByMe(waits, mine)).toBe(false);
+  });
 
   it("red, 'Not signed', only for a refusal and for a signature that came too late", async () => {
     for (const s of ["refused", "too_late"]) expect(await said(answers(s), async () => waits), s).toBe("refused");

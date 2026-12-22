@@ -251,6 +251,8 @@ async function start(){
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
   else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
+  // This person signed already and a second one signs next (four eyes): nothing more to press here.
+  else if(signedByMe(p,ids)){const done=note(t('av.signed_first'),'info');done.id='av-signed';act.append(done)}
   else{
     const keyNext=keyStep(p,ids)==='mine';
     const words=keyNext?t('av.touch_key'):m.amounts.length===1&&m.amounts[0].display?t('av.approve',{amount:m.amounts[0].display}):t('av.approve_plain');
@@ -259,7 +261,8 @@ async function start(){
     const signed=Object.assign({},p,{challenge:check.challenge,terms_sha256:check.hash});
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
       try{
-        const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+        const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+        if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
         await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
         const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
         const body=await approvalBody(c,signed);
@@ -330,7 +333,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offs
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled" || k.startsWith("cs.eng.why_")));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled" || k === "cs.sec.no_key" || k.startsWith("cs.eng.why_")));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {

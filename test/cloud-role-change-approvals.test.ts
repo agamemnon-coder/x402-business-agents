@@ -215,3 +215,39 @@ describe("the company's last CFO keeps a passkey (DELETE /v1/users/{id}/passkeys
     expect(await db.count("credentials", { user_id: cfo.id })).toBe(1);
   });
 });
+
+// Review of 22 Dec 2026: the route asked whether the signed-in person may approve, and the engine whether the key is
+// one of the company's, but nobody asked whether the key is this person's.
+describe("an approval is the signed-in person's, with their own key", () => {
+  it("the owner's pre-CFO key sent in the CFO's session is refused, 403 not_your_key, and nothing is stored; the CFO's own key then pays", async () => {
+    const ownerPhone = await enrolApprovalKey({ session: A.session, passkey: A.ownerPasskey });
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO");
+    const p = await filed();
+    const borrowed = await approve(cfo.session, ownerPhone, p);
+    expect(borrowed.status, JSON.stringify(borrowed.json)).toBe(403);
+    expect(borrowed.json).toMatchObject({ code: "not_your_key", status: "refused" });
+    expect(await statusOf(p.id)).toBe("PENDING_APPROVAL");
+    const seen = (await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: A.session })).json.proposal as { cosigned_by?: string[] };
+    expect(seen.cosigned_by ?? []).toEqual([]);
+  });
+
+  it("a person removes their own lost security key; nobody else's is listed or removed", async () => {
+    const cfo = await addPerson(c, SLUG, A.session, "cfo", "Cleo CFO"), dana = await addPerson(c, SLUG, A.session, "cfo", "Dana CFO");
+    await enrolApprovalKey({ session: cfo.session, passkey: cfo.passkey });
+    const yubi = new FakeAuthenticator("cross-platform");
+    const up = async (who: typeof cfo) => stepUpHeaders(c, who.session, who.passkey);
+    const s = await c.req("POST", "/v1/engine/security-key/start", { key: cfo.session, headers: await up(cfo) });
+    expect(s.status, JSON.stringify(s.json)).toBe(200);
+    const f = await c.req("POST", "/v1/engine/security-key/finish", { key: cfo.session, headers: await up(cfo), body: { credential: yubi.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
+    expect(f.status, JSON.stringify(f.json)).toBe(200);
+    const mine = async (who: typeof cfo) => ((await c.req("GET", "/v1/engine", { key: who.session })).json.my_security_keys as { credential_id: string }[]);
+    const id = (await mine(cfo))[0]!.credential_id;
+    expect(await mine(dana)).toEqual([]);
+    const path = `/v1/engine/passkeys/${encodeURIComponent(id)}/revoke`;
+    expect((await c.req("POST", path, { key: dana.session, headers: await up(dana) })).status).toBe(404);
+    const gone = await c.req("POST", path, { key: cfo.session, headers: await up(cfo) });
+    expect(gone.json, JSON.stringify(gone.json)).toMatchObject({ revoked: id, kind: "security_key", person: cfo.id });
+    expect(await mine(cfo)).toEqual([]);
+    expect(await c.env.sql.first("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'security_key.removed'", [A.id])).not.toBeNull();
+  });
+});

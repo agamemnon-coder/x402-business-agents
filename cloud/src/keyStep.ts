@@ -10,4 +10,8 @@ function keyStep(p,ids){const on=(p&&p.second_key&&p.second_key.people||[]).filt
   return on.some((x)=>(ids||[]).includes(x.passkey))?'mine':on.length?'other':''}
 /** The engine's sentence above the button: what is left for its signer, or what the payment needs for anyone else. Pure. */
 function keyWords(p,ids){const k=p.second_key;return keyStep(p,ids)==='mine'?k.message:k.message_new||k.message}
+/** Whether this person has signed the payment already and a second person is next (four eyes). Pure. */
+function signedByMe(p,ids){return (p.cosigned_by||[]).some((id)=>(ids||[]).includes(id))}
+/** The security keys to offer for the second signature: this person's own (GET /v1/engine my_security_keys), never a colleague's. Pure. */
+function keyIds(p,eng){const own=(eng&&eng.my_security_keys||[]).map((k)=>k.credential_id);return p.second_key.security_keys.filter((id)=>own.includes(id))}
 `;
