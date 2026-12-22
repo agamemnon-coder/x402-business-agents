@@ -94,6 +94,8 @@ export interface HistoryInvoice {
   creditNote?: true;
   /** The issue date Purser's own parser read, or "" when it read none; null: a model read it and the parser's was not kept (before 22 Dec 2026); absent: issueDate is taken as it is. */
   ownIssueDate?: string | null;
+  /** Read from a scan: its text is a model's own transcription, so its date, months and lines are a model's word (ownIssueDate is ""). */
+  scan?: true;
   /** When it came in (an ISO time); what "earlier" means. */
   receivedAt: string;
   state: ApStatus;
@@ -125,6 +127,8 @@ export interface InvoiceCase {
     text: string;
     /** Set when the document had no text to read: why. Nothing else is checked then. */
     noText?: string;
+    /** The text is a model's transcription of a scan: no date, month or line in it is the parser's own reading (22 Dec 2026). */
+    scan?: true;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
@@ -338,7 +342,9 @@ function bankLinesDisagree(r: ApReading, text: string, onFile: SupplierOnFile | 
   const country = BANK_COUNTRY_LINE.exec(text)?.[1]?.toUpperCase() ?? (iban && r.bank_country ? r.bank_country.toUpperCase() : "");
   if (iban && country && country !== iban.slice(0, 2)) return `the invoice names the bank's country as ${country}, but its IBAN is an account in ${iban.slice(0, 2)}`;
   const had = onFile?.bic || onFile?.bank?.swiftCode || "";
-  if (r.bic && had && institution(r.bic) !== institution(had)) return `the invoice asks for the account on file through BIC ${r.bic.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})`;
+  // The BIC the reader gave and the one the parser finds printed (22 Dec 2026): a model that leaves another bank's BIC out hides it no more.
+  const other = had ? [r.bic, parseApFallback(text).bic].find((bic) => bic && institution(bic) !== institution(had)) : undefined;
+  if (other) return `the invoice asks for the account on file through BIC ${other.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})`;
   return null;
 }
 
@@ -470,12 +476,15 @@ function examine(c: InvoiceCase): Examined {
     const read2 = [...new Set([read, own ?? ""].filter(realDate))];
     return { read: read2, days: read2.length && own !== "" ? [...read2, ...(own === undefined || (realDate(read) && realDate(own)) ? [] : [received])].map(day).filter((d) => !Number.isNaN(d)) : null };
   };
-  const issued = datesOf(r.issue_date, parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
+  // A scan has no text of its own: the parser would read the model's transcription, and no second reading compares the
+  // date. So a scan has no date of the parser's own, on either side of a pair, and neither its months nor its lines rule
+  // a pair out (second money-path review: a copy read as February was outside the window of its December original).
+  const issued = datesOf(r.issue_date, c.invoice.scan ? "" : parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
   const theirs = (x: HistoryInvoice) => datesOf(x.issueDate, x.ownIssueDate, x.receivedAt);
   const within = (a: readonly number[] | null, b: readonly number[] | null, days: number) => !a || !b || a.some((p) => b.some((q) => Math.abs(p - q) <= days * DAY_MS));
   const delivered = deliveryDates(text);
   const mine = issued.days && [...issued.days, ...delivered.map(day).filter((d) => !Number.isNaN(d))];
-  const periods = servicePeriods(text);
+  const periods = c.invoice.scan ? [] : servicePeriods(text);
 
   // The same invoice twice: in the inbox already (another file), or already paid or on its way through the ledger. Only
   // invoices received before this one count, and not copies that were themselves refused as a copy: a resent copy never
@@ -552,7 +561,8 @@ function examine(c: InvoiceCase): Examined {
       // An invoice held for a person stays a candidate (22 Dec 2026): it may still be paid, so its copy is asked about too. A
       // credit note waiting for a person is never paid, so it is no invoice's twin.
       const candidates = known.filter((x) => x.state !== "blocked" && !(x.creditNote && x.state === "needs_review") && !cleared.has(x.id) && x.currency === r.currency && !periodsDiffer(periods, x.period));
-      const unread = (x: HistoryInvoice) => (!issued.days ? "this invoice's date cannot be read" : !theirs(x).days ? `the date of ${x.id} cannot be read` : null);
+      const unread = (x: HistoryInvoice) => (!issued.days ? (c.invoice.scan ? "this is a scan, and only a model read its date" : "this invoice's date cannot be read")
+        : !theirs(x).days ? (x.scan ? `${x.id} is a scan, and only a model read its date` : `the date of ${x.id} cannot be read`) : null);
       const when = (x: HistoryInvoice) => (unread(x) ? `(${unread(x)}, so any day counts)` : within(theirs(x).days, issued.days, win.twinDays)
         ? `within ${win.twinDays} days` : `within ${win.twinDays} days of the delivery it bills (${delivered.join(", ")})`);
       // What one that came later has become, said with it: why this one waits although it was here first.
@@ -577,7 +587,7 @@ function examine(c: InvoiceCase): Examined {
         // lines and the earlier one's are not known to differ: /try's written invoices print none.
         const lines = itemLines(text);
         const sameDay = close || !lines.length ? undefined : candidates.find((x) => MONEY.test(x.total) && (!!unread(x) || theirs(x).read.some((d) => issued.read.includes(d)))
-          && (!x.lines || sameLines(x.lines, lines))
+          && (!x.lines || c.invoice.scan || sameLines(x.lines, lines))
           && Math.abs(toCents(x.total) - asked) <= Math.min(SAME_DAY_TWIN_CENTS, Math.floor((Math.max(toCents(x.total), asked) * NEAR_TWIN_PERCENT) / 100)));
         if (close) {
           f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, ${unread(close) ? `(${unread(close)}, so any day counts)` : `within ${win.nearTwinDays} days`}${past(close)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });

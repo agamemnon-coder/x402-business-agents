@@ -344,7 +344,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
   if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
-  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
+  const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules = readFully ? ruleSignals(checkText) : { credit_note: false, reminder: false };

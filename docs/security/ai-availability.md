@@ -67,15 +67,21 @@ is asked again at every try and once more when the turn is granted. The same cho
 stops the next call: it is asked before every request that leaves (`stop` in `src/lib/aiChain.ts`, the one fetch every
 Claude call of a company's engine passes), so the second reading, each turn of the Checker, the Coder and the Payer, the
 review note and a retry after its wait are not sent, and code goes on. A call already under way when the choice is made
-was sent. The negotiation and Ask Purser over a company's own books ask the same way. A choice that cannot be read counts
+was sent. The negotiation and Ask Purser over a company's own books ask the same way, Ask Purser before its fallback model too. A choice that cannot be read counts
 as off. Nothing of a call that was not sent is counted as spent.
+
+**Other fields a model reads.** A printed BIC of another bank than the one on file blocks the invoice, also when the
+model writes the BIC on file or none. A payment reference goes to the bank only when a line of the document has it;
+otherwise the invoice number goes. An invoice that was ready before 22 December 2026 is checked once more at Pay.
 
 **Dates.** The duplicate windows are measured from the model's issue date and from the parser's own; where the parser
 read one and the model none, from the day the invoice came in too. A date that is no calendar date fails the reading's
 check, and an invoice on which the parser read no date is outside no window, whatever date the model gave. So a wrong
 date from a model can hold more, never less. (An invoice a model read before 22 December 2026, whose parser's date was
 not kept, is measured from the model's date and the day it came in.) A date the supplier prints wrong is taken as
-printed: a copy dated far enough back is outside the window. A task mandate for one month's invoices needs the parser's
+printed: a copy dated far enough back is outside the window. A scan has no text of its own, so its date, its billed
+months and its lines are a model's word: its date counts as not read (any day), whether it is the later or the earlier
+invoice of a pair, and its months rule no pair out. A task mandate for one month's invoices needs the parser's
 own date in that month, and the model's too where it gave one; without the parser's, and for a scan, whose text is the
 model's own transcription, the CFO signs.
 
