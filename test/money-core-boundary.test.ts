@@ -13,6 +13,8 @@ const ALLOWED = [
   "cloud/src/auth.ts -> worker/src/webauthn.ts",
   "cloud/src/engine/routes.ts -> worker/src/webauthn.ts",
   "cloud/src/stepUp.ts -> worker/src/webauthn.ts",
+  // 21 Dec: the owner's bound actions on a held invoice (one passkey signature per action) verify it with the same module.
+  "cloud/src/holdActions.ts -> worker/src/webauthn.ts",
   // 12 Dec: the approval-key AAGUID allowlist reads the AAGUID through the same module (attestationAaguid), so the
   // Worker loads @simplewebauthn lazily; it imported the library directly before. Same debt as the three above.
   "cloud/src/passkeyAaguid.ts -> worker/src/webauthn.ts",
