@@ -19,7 +19,7 @@
 | The owner of Purser (eenmanszaak, KvK 99470160); for R1, R2 and R5, the deploying company (the controller) adopts or replaces it | 1.1 (21 December 2026: R12 after the logs change, R16 and R18 added) | 30 November 2026 | 30 May 2027, and when an activity's purpose, data or recipients change | No |
 
 > [!IMPORTANT]
-> **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held. The
+> **A draft, not legal advice; not reviewed by an adviser.** Test money only. No customer's books are held yet. The trial keeps the invoices a visitor uploads for 7 days. The
 > activities and their interests are those of the record of processing
 > ([gdpr.md](gdpr.md#record-of-processing-activities-art-30), from
 > [`src/compliance/gdpr.ts`](../../src/compliance/gdpr.ts)); `test/compliance-gdpr.test.ts` fails when an activity on
@@ -107,8 +107,8 @@ Controller: Purser.
 |---|---|
 | **Purpose test** | Letting anyone try Purser without an account, while keeping one visitor from exhausting the demo or abusing it. A real interest in showing the product and keeping it available. |
 | **Necessity test** | A salted hash of the visitor's address for the day (not the address), a hash of the visitor's token, and feedback the visitor chooses to give (up to 200 characters). An account would ask for more; the hash is the least that ties a demo company to one visitor for a day. |
-| **Balancing test** | Visitors choose to open the demo and are told it holds made-up data. The hash cannot be turned back into the address once the day's salt is gone (a day). Feedback is optional and kept 180 days. |
-| **Outcome** | Passes. Safeguards: the day's salt, 24 hours for the demo companies, 180 days for feedback ([docs/privacy/retention.md](../privacy/retention.md)). |
+| **Balancing test** | Visitors choose to open the demo and are told its companies hold made-up data. In the trial (the pilot in 5 minutes) a visitor uploads their own invoices, which can name a supplier's people: the page says how long they are kept (7 days, or until *Delete now*) and that Claude reads them unless the visitor chose the reader without AI. An adviser has not weighed those people's side yet. The hash cannot be turned back into the address once the day's salt is gone (a day). Feedback is optional and kept 180 days. |
+| **Outcome** | Passes. Safeguards: the day's salt, 24 hours for the demo companies, 7 days for a trial, 180 days for feedback ([docs/privacy/retention.md](../privacy/retention.md)). |
 
 <a id="r14"></a>
 

@@ -19,7 +19,7 @@
 | The owner of Purser (eenmanszaak, KvK 99470160); in a deployment, the company (controller) adopts what concerns its data | 0.3 (draft; 21 December 2026: AI agents on invoices, the pilot form's sign-in, AI Gateway, logs, rights in product) | 30 November 2026; the data from the code and the measures of 5 December added the same week | Before any real company's data, and on any change of a store, a provider or a flow | No | None appointed | None |
 
 > [!IMPORTANT]
-> **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held.
+> **A draft, not legal advice; not reviewed by an adviser.** Test money only. No customer's books are held yet. The trial keeps the invoices a visitor uploads for 7 days.
 > It extends the DPIA for the agents ([gdpr.md](gdpr.md#dpia-for-the-agents-art-35)) to Purser Cloud as a whole. For a
 > company's data the company is the controller and owns its DPIA (Art. 35); Purser, as processor, gives it this
 > assessment to start from (Art. 28(3)(f), [DPA](templates/dpa.md#8-breaches-and-impact-assessments)). For its own
@@ -66,8 +66,7 @@ flowchart LR
     R["Its runner<br/>(own machine)"]
   end
   subgraph PC["Purser Cloud (Purser, processor)"]
-    D1[("D1, western Europe<br/>every company's rows,<br/>scoped by tenant_id")]
-    R2[("R2, EU jurisdiction<br/>documents, e-mails")]
+    D1[("D1, EU jurisdiction<br/>every company's rows, scoped<br/>by tenant_id; documents, e-mails")]
     DO[("Durable Objects<br/>each company's engine;<br/>EU since 30 Nov")]
   end
   S -->|"passkey sign-in<br/>and approvals"| PC
@@ -79,7 +78,7 @@ flowchart LR
 
 | Element | What |
 |---|---|
-| **Multi-tenant books** | One D1 database for every company; each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in R2 under the company's prefix |
+| **Multi-tenant books** | One D1 database for every company; each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in the same database under the company's prefix, while there is no R2 bucket ([cloud/src/blobsSql.ts](../../cloud/src/blobsSql.ts)) |
 | **Passkeys** | Sign-in and payment approvals: the public key, its counter, signatures over the SHA-256 of the exact terms, a label (often the person's name) |
 | **Alert channels** | When a payment waits: e-mail (Resend), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
 | **US transfers** | Anthropic (invoice reading, the agents, reviews, Ask Purser), Resend and Twilio (alerts): no Chapter V safeguard recorded ([transfers.md](transfers.md)) |
@@ -129,7 +128,7 @@ companies.
 | 1 | **One company sees another's data** (a query without its tenant scope) | Low | High | Cloudflare's rate limit per address before any read (since 5 Dec); Every table carries `tenant_id`; `TenantDb` scopes every read and write; offboarding and purge tests hold another company's rows and objects byte for byte | Low |
 | 2 | **An approval forged or replayed** (a person "approves" what they did not see) | Low | High | Passkey signature over the hash of the exact terms; counters; step-up for sensitive changes; no biometric leaves the device | Low |
 | 3 | **An alert reaches the wrong person or leaks a payment's details** (a mistyped number, a shared channel) | Medium | Medium | Only owners set targets, after a passkey check; targets sealed at rest and masked in the API; the message holds amount, payee and link, nothing that approves; a removed target is told | Medium |
-| 4 | **Personal data in the United States without a safeguard** (Anthropic, Resend, Twilio) | High (it happens on every use) | Medium | Minimisation before sending; Ask Purser tells the visitor; Claude is off for a company unless switched on | **High until a Chapter V mechanism is recorded** ([templates/tia.md](templates/tia.md)) |
+| 4 | **Personal data in the United States without a safeguard** (Anthropic, Resend, Twilio) | High (it happens on every use) | Medium | Minimisation before sending; Ask Purser tells the visitor; Claude reads the invoices of a pilot and the trial unless the company switches it off | **High until a Chapter V mechanism is recorded** ([templates/tia.md](templates/tia.md)) |
 | 5 | **A person's data on the public chain for good** | Low | High | The [invariant below](#the-public-chain): addresses of companies and agents only; never a name or contact | Low for addresses Purser creates; medium for a counterparty's own |
 | 6 | **Books kept longer than needed** after a company leaves | Low (since 30 Nov) | Medium | 30-day grace period, then deletion; the archive only on the company's recorded instruction | Low |
 | 7 | **The platform account is compromised** (the Cloudflare account, the admin token) | Low | High | Owner accounts on passkeys only, checked where an API allows it ([owner-accounts.md](../security/owner-accounts.md)); the security configuration's integrity manifest ([config-integrity.json](../security/config-integrity.json)); Sealed secrets need the Worker's key too; the admin token kept only as its SHA-256; owner recovery needs two platform admins; break-glass in [backup-and-restore.md](../ops/backup-and-restore.md#break-glass) | Medium: one administrator today |

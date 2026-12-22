@@ -102,8 +102,8 @@ describe("/privacy", () => {
     expect(html).not.toMatch(/B\.V\.|Chamber of Commerce registration pending|No company is registered yet/);
     expect(controllerLine({ name: "Purser B.V.", address: "Example 1, Amsterdam", kvk: "12345678" })).toBe("Purser: Purser B.V., Example 1, Amsterdam, KvK 12345678, the Netherlands (EU).");
     expect(controllerLine(null)).toContain("No company is registered yet");
-    // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser, and /privacy says so.
-    expect(text).toContain("United States: Claude on for the public demo's Ask Purser; for your company only when switched on");
+    // 22 Dec 2026: Claude reads a pilot's and the trial's invoices unless switched off (test/claims-true.test.ts).
+    expect(text).toContain("United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser");
   });
 
   // 30 Nov, review: +30 for the controller said truthfully (no company registered yet; its details once it is) and the
@@ -116,8 +116,8 @@ describe("/privacy", () => {
     expect(visibleWords(html)).toBeLessThanOrEqual(540);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
-    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps. Eleven, the same day: when we wrote to you.
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(11);
+    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps. Eleven, the same day: when we wrote to you. Twelve: the trial.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(12);
     expect(html).not.toMatch(/<details class="fold" open/);
   });
 
