@@ -91,7 +91,7 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "da09de2f1b8876bce2c92bc3ecb7fea435a41d297ba0a3478014f2383d30ccac"
+      "record_sha256": "91a1563833e01f6c25ebab104e8035595598dbf9c52743543604fe51a18f9bfe"
     },
     {
       "id": "fuzz-runs",
@@ -136,5 +136,5 @@
       "record_sha256": "1fbcd58038461d539f919af23b05bf65d440d56c85ee054e2bad79241d57a813"
     }
   ],
-  "bundle_sha256": "992cfd0ec41ed3227de9eb7e3423d858505cb78f90bc66fc9b43de04062f58d0"
+  "bundle_sha256": "133eafbc0da5b5bc7df7ed66486172c59a18d8ae8431e011cb28276abc1a49bf"
 }

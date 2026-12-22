@@ -313,8 +313,9 @@ async function invoiceView(id){
   const back=el('a','back',[ic('arrow-left'),' '+pmw('all')]);back.href='#/invoices';
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
+  // Not for a payment that is signed and did not go through (./consolePilotOps.ts): it no longer waits for a signature.
   // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
-  const steps=()=>{const b=trailBar(cur0,entries,req,engNow);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
+  const steps=()=>{const b=trailBar(cur0,entries,req,engNow);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||!!(req&&req.again)||['paid','rejected'].includes(cur0.status);return b};
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
   const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),trail=steps(),paper=invoiceDoc(i,null);
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
@@ -331,10 +332,13 @@ async function invoiceView(id){
     proof=proofCard(j);if(pay&&pay.isConnected)pay.after(proof);else stack.prepend(proof)};
   // Once a person signed it, its note goes first (cloud/src/consoleNote.ts).
   const noteAt=el('div','note-at');noteAt.hidden=true;
-  const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p)return;req=p;if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;const z=$('#pay-seal');if(z)z.remove()}};
+  const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p)return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
+  // Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
+  // While nobody knows whether it was paid, "Why it was not paid" stays away.
+  const whyEl=whyCard(i),stuck=mine&&pay?payAgain({write:who.scopes.includes('admin'),fresh:async()=>{engineStale();await route()}}):null;
   // Another supplier's invoice with the same number and total: both side by side, before the payment (./consoleHolds.ts).
   const reread=async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()};
   // What a person can do while the checks hold it (./consoleWays.ts): before everything else on the page.
@@ -352,7 +356,7 @@ async function invoiceView(id){
   // panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
   // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
   // one fold at the end.
-  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),copyCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),copyCard(mine),stuck,pay,proof,whyEl,eng?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
   view().replaceChildren(...[back,kept,top,trail,noteAt,ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));

@@ -28,10 +28,17 @@ const NOTICE_NEXT: Record<string, string> = {
 
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
+  "agent.model_changed": "An agent now runs another model",
+  "access_review.due": "The access review is due",
+  "digest.monthly": "Your monthly report",
+  "digest.mail_off": "The monthly report's e-mail was switched off",
+  "digest.mail_on": "The monthly report's e-mail was switched on",
   "evidence.revealed": "What an agent was asked behind a payment was revealed",
   "invoice.not_paid": "Someone said an invoice is not paid",
   "invoice.hold_cleared": "An owner checked a held invoice and carried on",
   "own_account.set": "The company's own bank account for bank files was set",
+  "supplier_contact.added": "A contact was added to a supplier's master data",
+  "supplier_contact.erased": "A supplier's contact person was erased",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
   "passkey.enrolled": "A passkey was added",
   "passkey.removed": "A passkey was removed",
@@ -47,6 +54,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security_key.added": "A security key was added",
   "security_settings.tightened": "A security setting was tightened",
   "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
+  "starter_link.renewed": "Purser made a new start link for your company; the older one stopped",
   "recovery.requested": "An owner recovery was requested",
   "recovery.issued": "An owner recovery key was issued",
   "recovery.completed": "An owner recovery was completed",

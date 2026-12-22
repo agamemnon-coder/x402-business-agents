@@ -57,7 +57,7 @@ export interface CompanyMode { sandbox: boolean; pilot: boolean; invoice_quota: 
 
 /** A refusal of the sandbox or the pilot, with its own status and stable code (cloud/src/app.ts answers it as { error, code }). */
 export class PilotRefused extends Error {
-  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb", message: string) { super(message); this.name = "PilotRefused"; }
+  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb" | "reason_required", message: string) { super(message); this.name = "PilotRefused"; }
 }
 
 type ModeRow = { sandbox: number; pilot: number; invoice_quota: number | null; invoice_max_cents: number | null; day_cents: number | null; month_cents: number | null; budget_cents: number | null; set_at: string; set_by: string };
@@ -80,6 +80,14 @@ export async function companyMode(sql: Sql, tenantId: string): Promise<CompanyMo
 
 export async function isSandbox(sql: Sql, tenantId: string): Promise<boolean> {
   return (await companyMode(sql, tenantId))?.sandbox ?? false;
+}
+
+/** Which limits a change would raise, by their API names (22 Dec 2026): raising one needs a reason. No quota at all is the highest. Pure. */
+export function raisedLimits(was: CompanyMode, next: Partial<PilotCaps> & { invoice_quota?: number | null }): string[] {
+  const now = was.caps ?? PILOT_DEFAULTS;
+  const up = (["invoice_max_cents", "day_cents", "month_cents", "budget_cents"] as const).filter((k) => next[k] !== undefined && next[k]! > now[k]).map((k) => k.replace("_cents", "_eur"));
+  const quota = next.invoice_quota !== undefined && (next.invoice_quota ?? Infinity) > (was.invoice_quota ?? Infinity);
+  return [...up, ...(quota ? ["invoice_quota"] : [])];
 }
 
 /**

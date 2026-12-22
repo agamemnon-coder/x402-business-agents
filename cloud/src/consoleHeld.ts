@@ -12,7 +12,7 @@ import { NO_ALERT_TARGET } from "./alerts.js";
 export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');
 // Why something signed does not go out when its waiting time (at) ends, so no page names that time then: all payments of the
 // company are stopped, Purser stopped for everybody, or its pilot is over by then. Null: it goes out at that time.
-const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
+const goesNever=(eng,at)=>!eng?null:eng.emergency_stop&&eng.emergency_stop.on||eng.person_stop||eng.alarm_pause?t('cs.eng.goes_stopped'):eng.frozen?t('cs.eng.goes_frozen'):eng.pilot_ends_at&&at&&!(Date.parse(eng.pilot_ends_at)>Date.parse(at))?t('cs.eng.goes_over'):null;`;
 
 export const HELD_JS = String.raw`
 // --- Signed, and not on its way by itself (cloud/src/consoleHeld.ts) ----------------------------------------------------
@@ -24,7 +24,7 @@ const goesNote=(eng,at,when,cls)=>{const no=goesNever(eng,at);return no?note(no,
 // When it goes out, in the words of its way: a payment from the company's own bank goes nowhere, its file is made (./consoleOwnBank.ts).
 const goesAt=(q,at,told)=>q.kind===OB_KIND?obw('waits',{when:stamp(at)}):told?t('cs.eng.waits_until',{when:stamp(at)}):t('cs.eng.goes_at',{when:stamp(at)});
 const channelLink=(cls)=>{const a=el('a',cls||'',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a};
-// o: draw(kids) into its place, said (its status line), foot() what stands below, approve and admin (what this person may do), moved() after a change.
+// o: draw(kids) into its place, said (its status line), foot() what stands below, approve and admin (what this person may do), above (the page itself says why, over this card), moved() after a change.
 function decidedParts(q,o){
   const path='/v1/engine/proposals/'+encodeURIComponent(q.id),said=o.said,facts=(fs)=>{const d=dl(fs);d.classList.add('facts');return d},fs=q.facts||[];
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
@@ -40,9 +40,13 @@ function decidedCard(q,eng,o){
   if(q.status!=='APPROVED')return false;
   if(h&&h.state!=='held'){P.draw([note(t('cs.eng.telling'),'info'),P.cancel()]);tellingAgain(q,o,1);return true}
   if(h&&o.approve){heldView(q,eng,h,o,P);return true}
-  if(!h&&q.blocked){const again=o.admin&&!q.batch&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
+  if(!h&&q.blocked){
+    // The payment's own page says why above this card, and offers the one second try there (./consolePilotOps.ts opsAgain).
+    if(o.above&&q.again){P.draw([...P.terms(),P.cancel()]);return true}
+    // Never where running the same terms again cannot help, another payment of the invoice first of all.
+    const over=opsOver(eng),again=o.admin&&!q.batch&&!over&&!OP_ANEW.concat(OP_OTHER).includes(q.blocked.check)&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
     if(again)P.act(again,async()=>{const r=await engineCall(P.path+'/retry',{method:'POST'});await decidedAfter(q,r,o)});
-    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):o.admin?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
+    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):over?el('p','fine',opw('over_b')):o.admin||OP_OTHER.includes(q.blocked.check)?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
   return false}
 function heldView(q,eng,h,o,P){
   const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{o.said.replaceChildren();

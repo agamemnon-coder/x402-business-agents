@@ -217,7 +217,7 @@ describe("D. a webhook for a payout whose answer was lost: matched on its reques
   it("racing the executor's own resume, the webhook first: the executor's look-up adopts nothing twice and finishes the payment once", async () => {
     const { c, p, ledger, requestId, tr } = await crashedAfterCreate();
     recordEvent(ledger, "evt-r2", "payout.transfer.processing", checkEvent(ledger, "payout.transfer.processing", { id: tr.id, request_id: requestId }));
-    const held = heldBank(c.bank, "findTransferByRequestId");
+    const held = heldBank(c.bank, "findTransferByRequestIdStrict");
     const resumed = resumeWith(ledger, held.rail);
     await held.reached;
     expect(await adoptRequested(ledger, c.bank)).toEqual([{ request_id: requestId, outcome: "adopted", transfer_id: tr.id }]);

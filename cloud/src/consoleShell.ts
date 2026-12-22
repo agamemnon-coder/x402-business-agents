@@ -70,7 +70,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
   ["overview", ["overview"], "house"],
   ["money", ["invoices", "transactions", "suppliers", "cash", "receivables", "books"], "receipt"],
   ["agents", ["agents", "passports", "tokenisation"], "bot"],
-  ["security", ["security", "register", "pq"], "shield-check"],
+  ["security", ["security", "register", "pq", "records"], "shield-check"],
   ["connect", ["connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"], "menu"],
 ];
 
@@ -83,7 +83,7 @@ export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoice
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "house", invoices: "receipt", transactions: "arrow-left-right", suppliers: "users", cash: "coins", receivables: "arrow-down-left", books: "book-open", agents: "bot", passports: "key-round",
-  tokenisation: "credit-card", security: "shield-check", register: "check", pq: "scan-face", connections: "plug", airwallex: "landmark", claude: "sparkles", pilot: "flag", sandbox: "flask", onboarding: "circle-check", exit: "file-text", settings: "sliders-horizontal",
+  tokenisation: "credit-card", security: "shield-check", register: "check", pq: "scan-face", connections: "plug", airwallex: "landmark", claude: "sparkles", pilot: "flag", sandbox: "flask", onboarding: "circle-check", exit: "file-text", records: "file-check", settings: "sliders-horizontal",
 };
 
 /**
@@ -95,7 +95,7 @@ export const TAB_KEYS: Readonly<Record<string, string | null>> = {
   overview: "cs.nav.overview", invoices: "nav.invoices", suppliers: "cs.nav.suppliers", receivables: "cs.nav.ar", cash: "cs.nav.cash",
   transactions: "cs.nav.payments", books: "cs.nav.ledger", agents: "cs.nav.agents", passports: "cs.nav.passports", tokenisation: "cs.nav.tokens",
   airwallex: "cs.nav.awx", claude: null, connections: "cs.nav.connections", pilot: "cs.nav.pilot", sandbox: "cs.nav.sandbox", onboarding: "cs.nav.onboarding",
-  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", settings: "cs.nav.settings",
+  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", records: "cs.nav.records", settings: "cs.nav.settings",
 };
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");

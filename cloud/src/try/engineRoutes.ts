@@ -89,7 +89,7 @@ export const TRY_ENGINE_ROUTES = ["GET /v1/engine/samples", "POST /v1/engine/sam
 
 const Pay = z.object({ terms: z.record(z.string(), z.unknown()), credential: z.record(z.string(), z.unknown()), pq: z.record(z.string(), z.unknown()).optional() }).strict();
 
-export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function tryEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit<C>, "legalHold">): EngineRoute<C>[] {
   const { json, err } = kit;
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);

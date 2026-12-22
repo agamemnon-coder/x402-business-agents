@@ -135,6 +135,8 @@ describe("paid through Airwallex, then the ledger restored", () => {
     expect(files(w)).toBe(0);
     expect(await register(w)).toEqual([]);
     expect(statusOf(w, p)).toBe("APPROVED"); // the approval stays, blocked; nothing was made
+    // And its page says another payment exists: no second try, and never "pay the invoice again" (src/policy/blocked.ts).
+    expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal).toMatchObject({ again: { state: "dead", by: "person", check: "paid_before_restore" } });
   }, 60_000);
 
   it("Airwallex silent or switched off: no plan, and no file for one already signed; a supplier it does not hold is not affected", async () => {

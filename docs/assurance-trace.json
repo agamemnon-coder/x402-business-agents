@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "28cbb371966c25e31ebd9801cd66b7975ce0d70c",
+          "last_commit": "d8833cc4104498482c7ceb346be502b1f28a6869",
           "release": null
         },
         {
@@ -275,7 +275,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "28cbb371966c25e31ebd9801cd66b7975ce0d70c",
+          "last_commit": "d8833cc4104498482c7ceb346be502b1f28a6869",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "28cbb371966c25e31ebd9801cd66b7975ce0d70c",
+          "last_commit": "d8833cc4104498482c7ceb346be502b1f28a6869",
           "release": null
         },
         {
@@ -398,7 +398,7 @@
       "files": [
         {
           "file": "src/claude/reader.ts",
-          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
+          "last_commit": "c9b9facc8da40f71bc0fa6df09aa189d27c07cb8",
           "release": null
         },
         {
@@ -484,7 +484,7 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "5a4d2683ad3ad3a39a2b91aedf897c2c99983d42",
+          "last_commit": "cfbdc31e97783571014d66eea78dd50bd2f9f7e3",
           "release": null
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "28cbb371966c25e31ebd9801cd66b7975ce0d70c",
+          "last_commit": "d8833cc4104498482c7ceb346be502b1f28a6869",
           "release": null
         },
         {
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "28cbb371966c25e31ebd9801cd66b7975ce0d70c",
+          "last_commit": "d8833cc4104498482c7ceb346be502b1f28a6869",
           "release": null
         },
         {
@@ -684,17 +684,17 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "5a4d2683ad3ad3a39a2b91aedf897c2c99983d42",
+          "last_commit": "cfbdc31e97783571014d66eea78dd50bd2f9f7e3",
           "release": null
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "0176d7310828a9ab56ecd0decef92838f8bda427",
+          "last_commit": "cfbdc31e97783571014d66eea78dd50bd2f9f7e3",
           "release": null
         },
         {
           "file": "src/policy/callbackVerify.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "847213156672ce7995bb7dd1d2989fec26a56197",
           "release": null
         },
         {
@@ -821,12 +821,12 @@
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "0176d7310828a9ab56ecd0decef92838f8bda427",
+          "last_commit": "cfbdc31e97783571014d66eea78dd50bd2f9f7e3",
           "release": null
         },
         {
           "file": "src/lib/holdClear.ts",
-          "last_commit": "3a92d181f15f137f28de520253912acf4fc5f1e7",
+          "last_commit": "cfbdc31e97783571014d66eea78dd50bd2f9f7e3",
           "release": null
         }
       ],
@@ -961,8 +961,8 @@
         },
         {
           "file": "src/policy/emergencyStop.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": "v1.9.0"
+          "last_commit": "e1e6076c69e5bcd1a6a92b003938f228f6aa6880",
+          "release": null
         },
         {
           "file": "src/policy/holds.ts",

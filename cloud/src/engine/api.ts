@@ -15,6 +15,7 @@ import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/
 import type { SecurityArea, SecurityChange } from "../../../src/policy/securitySettings.js";
 import type { MoneySli } from "../../../src/ops/moneySli.js";
 import type { CallbackQueue, CallbackTaskView, ContactView } from "../../../src/engine/callbacks.js";
+import type { ContactErasure, ContactPerson } from "../../../src/policy/callbackVerify.js";
 export type { CallbackQueue, CallbackTaskView, ContactView };
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
@@ -128,8 +129,9 @@ export interface EngineApi {
   /**
    * Try again: an approved payment whose execution failed is run once more by the executor's own resume path (never a
    * second payment), then followed, booked, archived and fed. Anything else answers nothing_to_retry and nothing runs.
+   * neverLeft: refused while a payout of it may be at the bank (the payment's page asks so).
    */
-  retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }>;
+  retry(proposalId: string, o?: { neverLeft?: boolean }): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }>;
   /**
    * 30 Nov (security review item 2): whether the confirmation of an approval in the cancel window reached an alert
    * target. Delivered: it is paid when its window ends. Not: it is held (retry refuses it) until a person releases or
@@ -326,6 +328,10 @@ export interface EngineApi {
   callbacks(): Promise<CallbackQueue>;
   /** A contact added to a supplier's master data by a signed-in person (`by`: the cloud's id for them). */
   callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }>;
+  /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
+  callbackContactExport(contactId: string): Promise<ContactPerson | null>;
+  /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure>;
   /** A call-back task opened for a new or changed account (its id in the queue), on a contact from before the change. */
   callbackOpen(a: { by: string; account: string; contact_id?: string }): Promise<{ ok: true; task: CallbackTaskView } | { ok: false; code: "not_found" | "conflict"; reason: string }>;
   /** The statement the person's passkey signs for this outcome now, its challenge, and the person's own keys to sign with. */
@@ -347,4 +353,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "paymentStop", "paymentStart", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "practiceCopy", "doNotPay", "clearInvoiceHold", "evidence", "evidenceReveal"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "doNotPay", "clearInvoiceHold"] as const);

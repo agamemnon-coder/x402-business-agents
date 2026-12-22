@@ -493,6 +493,20 @@ export class TenantDb {
     };
   }
 
+  /**
+   * A new start link's guard (./starterLink.ts): nobody at the company has, or ever had, a passkey when it commits, and
+   * the company is open. `done`, last in the same batch, takes the guard's row away again: no runner pushed anything,
+   * and the operator's page reads this table for the last push.
+   */
+  notStartedGuard(at: string): { check: Stmt; done: Stmt } {
+    const t = this.tenantId, id = `n_${at}_${crypto.randomUUID()}`;
+    return {
+      check: { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'not-started' WHERE NOT EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ?)
+          AND NOT EXISTS (SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'passkey.enrolled') AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND closed_at IS NULL)), ?)`, params: [t, id, t, t, t, at] },
+      done: { sql: "DELETE FROM push_log WHERE tenant_id = ? AND id = ?", params: [t, id] },
+    };
+  }
+
   /** An owner recovery's guard: no other recovery key of the company is open (unrevoked, unexpired) when it commits. */
   noOpenRecoveryGuard(at: string): Stmt {
     const t = this.tenantId;

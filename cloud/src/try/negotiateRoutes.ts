@@ -128,7 +128,7 @@ const bornOf = async (sql: Sql, tenant: string, now: Date) => {
   return Math.floor(Date.parse(row?.created_at ?? now.toISOString()) / 1000);
 };
 
-export function tryNegotiateRoutes<C extends NegotiateCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function tryNegotiateRoutes<C extends NegotiateCtx>(kit: Omit<EngineKit<C>, "legalHold">): EngineRoute<C>[] {
   const { json, err } = kit;
   return [
     { method: "POST", path: "/v1/try/negotiate", summary: "Agents negotiate an early-payment discount on a test invoice (a test company only): Purser's Sourcing agent and a simulated supplier's agent, both Claude, at most 4 signed offers, each checked by the CFO's rails and policy in code. Answers the offers, the outcome (agreed, escalated to the CFO, no deal), the agreement and its SHA-256, and compose. Claude off or capped: the recorded negotiation, labelled. 3 a company.", need: "admin", run: async (c) => {

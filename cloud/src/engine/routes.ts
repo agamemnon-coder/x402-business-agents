@@ -64,6 +64,11 @@ export interface EngineKit<C extends EngineCtx> {
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
    */
   tellOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<void>;
+  /**
+   * The company's legal hold (cloud/src/privacy.ts legalHold), or null. Asked before anything of a person is erased;
+   * it throws when the hold cannot be read, and the erasure is then refused too (fail closed; review a6246, M1).
+   */
+  legalHold(c: C): Promise<{ reason: string } | null>;
   /** The same, answering whether the owners' security event was written: a route that must not go on untold fails closed without it. */
   toldOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<boolean>;
   /**
@@ -138,6 +143,8 @@ const REENROL_ID = /^r[A-Za-z0-9_-]{22}$/;
 const NotaryAttest = z.object({ nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/), evidence: z.record(z.string(), z.unknown()) }).strict();
 const DEVICE = /^[a-z0-9-]{1,64}$/;
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
+/** Try again, as the payment's page asks it: only when nothing of the payment may have left (src/engine/host.ts retry). No body: as before. */
+const Retry = z.object({ never_left: z.literal(true) }).strict();
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
 const Supplier = z.object({
@@ -200,7 +207,7 @@ const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
@@ -624,6 +631,26 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "payee.bank_asked_again", { person, payee: c.params[0]!.slice(0, 80), result: out.result });
       return json(200, { check_id: out.check_id, result: out.result, matched_name: out.matched_name });
     }) },
+    { method: "GET", path: "/v1/engine/supplier-contacts/{id}/export", summary: "A supplier's contact person's own data (GDPR Art. 15, a signed-in owner, CFO or AP clerk; never a key): every row on file with their number or address, at any supplier (a phone number and an address are separate rows; another country's number is another person), where each came from (source_ref), the call-backs naming them, the invoices whose read text carries them (found_in), and what an erasure leaves (stays). Reads only.", need: "read", run: on(async (c, e) => {
+      callbackPerson(c, false);
+      const out = await e.callbackContactExport(c.params[0]!);
+      return out ? json(200, { contact_person: out }) : err(404, "no such contact");
+    }) },
+    { method: "POST", path: "/v1/engine/supplier-contacts/{id}/erase", summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. 409 under a legal hold, 503 when the hold cannot be read (nothing is erased). 409 too when the number is on file with two countries (which one?). The answer names the invoices that carry the number (found_in, bookkeeping, not erased; found_stopped when the look stopped at 200), those whose encrypted text did not open (not_opened), and what stays. Every owner is told.", need: "admin", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user || who.role !== "owner") throw new AuthError(403, "only a signed-in owner erases a supplier's contact person; a key, an agent or a model cannot");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to erase a contact person");
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+      // Under a legal hold nothing of anyone is erased, a supplier's contact person included (as eraseUser); a hold that
+      // cannot be read refuses as well. Asked before the engine is called, so nothing there changes.
+      let hold: { reason: string } | null;
+      try { hold = await kit.legalHold(c); } catch { return err(503, "the company's legal hold could not be read: nothing is erased until it can be"); }
+      if (hold) return err(409, `the company's records are under a legal hold: no one's data is erased until the platform releases it. ${hold.reason.slice(0, 300)}`);
+      const out = await e.callbackContactErase({ by: who.user, contact_id: c.params[0]! });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
+      await kit.tellOwners?.(c, "supplier_contact.erased", { person: who.user, contacts: out.erased.join(" ") });
+      return json(200, { erased: out.erased, found_in: out.found_in, found_stopped: out.found_stopped, not_opened: out.not_opened, stays: out.stays });
+    }) },
     { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
       return json(200, await e.callbacks());
@@ -1021,9 +1048,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.proposeCooldown(b.minutes, await displayName(c, user), user);
       return out.ok ? json(200, { proposal: out.proposal }) : err(409, out.reason);
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/retry", summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/retry", summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), or whose run never began at all, is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). { never_left: true } (the payment's page sends it) refuses it while a payout of it may be at the bank, so nothing is ever sent after an answer that did not come; one whose time passed, or that failed with its invoice free again, needs a new signature. Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused).", need: "admin", run: on(async (c, e) => {
       if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
-      const out = await e.retry(c.params[0]!);
+      const neverLeft = c.req.headers.get("content-type") ? (await kit.body(c, Retry, 200)).never_left : false;
+      const out = await e.retry(c.params[0]!, { neverLeft });
       return out.status === "retried" ? json(200, out) : err(409, out.message);
     }) },
     // Purser Cloud's Airwallex actions (src/engine/awxActions.ts): each at the Airwallex sandbox when the admin's switch

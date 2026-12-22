@@ -41,6 +41,7 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "POST /v1/admin/passkey": "any",
   "POST /v1/admin/step-up": "any",
   "POST /v1/admin/tenants": "tenants",
+  "POST /v1/admin/tenants/{id}/starter-link": "tenants",
   "POST /v1/admin/tenants/{id}/pilot": "tenants",
   "POST /v1/admin/tenants/{id}/pilot/window": "tenants",
   "POST /v1/admin/tenants/{id}/mail-route": "tenants",

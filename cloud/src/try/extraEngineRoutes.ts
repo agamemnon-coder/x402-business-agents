@@ -28,7 +28,7 @@ const fromB64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (ch) => ch.c
 /** The payables line's doc_ref for an inbox invoice (src/ap/ledgerKey.ts ledgerInvoiceNo; a test holds the two equal). */
 export const ledgerRef = (invoiceNo: string, vendor: string): string => `${invoiceNo.trim()} · ${vendor.trim()}`;
 
-export function tryExtraEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function tryExtraEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit<C>, "legalHold">): EngineRoute<C>[] {
   const { json, err } = kit;
   return [
     { method: "GET", path: "/v1/try/books/effect", summary: "The effect of one invoice on the books (the hands-on demo): { effect: { currency, entries, period, quarter, pnl: { before, after }, vat: { before, after }, vat_notice } | null, t0 }. Computed by the ledger's own report code over the company's posted lines; null until the invoice is in the books. ?invoice_no=&vendor=.", need: "read", run: async (c) => {

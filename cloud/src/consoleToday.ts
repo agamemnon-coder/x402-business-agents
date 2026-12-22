@@ -67,7 +67,7 @@ export const WHY: Record<string, string> = {
 
 /** Why a decided payment was refused before it began (src/policy/blocked.ts blockedCheck), as one plain line; any other check: "b_other". */
 export const STOPPED_BY: Record<string, string> = {
-  policy_hold: "b_policy_hold", eur_floor: "b_floor", usd_floor: "b_floor", payee_changed: "b_payee", payee_no_match: "b_name", clone_hold: "b_copy", already_paid: "b_paid", payout_underway: "b_underway", quote: "b_quote",
+  policy_hold: "b_policy_hold", eur_floor: "b_floor", usd_floor: "b_floor", payee_changed: "b_payee", payee_no_match: "b_name", clone_hold: "b_copy", already_paid: "b_paid", payout_underway: "b_underway", filed_at_own_bank: "b_underway", paid_before_restore: "b_underway", quote: "b_quote",
   terms_changed: "b_terms", unsigned: "b_terms", ledger_tampered: "b_terms", notary_unsigned: "b_terms", notary_tampered: "b_terms",
 };
 

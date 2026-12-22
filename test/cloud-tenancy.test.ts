@@ -117,6 +117,9 @@ describe("two companies", () => {
       // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
       "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
       "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
+      // 22 Dec 2026 (governance): a supplier's contact person, by its id in the caller's own engine (another company's
+      // K-… is not in it: test/governance-contact-person.test.ts).
+      "GET /v1/engine/supplier-contacts/{id}/export", "POST /v1/engine/supplier-contacts/{id}/erase",
       // 10 Dec (X-PLAN-062): a call-back task's statement and outcome; the task is the caller's own engine's (another
       // company's CB-… id answers 404: test/cloud-callback-routes.test.ts).
       "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",
@@ -171,8 +174,11 @@ describe("two companies", () => {
       // A's signed-in owner passes the gate a key does not (the passkey routes are for a session): B's invoice and
       // proposal are not there for A either, exactly like ones that do not exist.
       // A recovery route takes a fresh passkey assertion first: A's owner gives one, so the lookup itself is what refuses.
-      // So does letting a held payment go.
-      const up = recovery || reenrol || r.path === "/v1/engine/proposals/{id}/release" ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
+      // A contact person's erasure takes one too (22 Dec 2026); B's contact is not in A's engine: 404.
+      const contactErase = r.path === "/v1/engine/supplier-contacts/{id}/erase";
+      // Letting a held payment go takes one as well (22 Dec 2026): without it the gate refuses before any lookup.
+      const release = r.path === "/v1/engine/proposals/{id}/release";
+      const up = recovery || reenrol || contactErase || release ? await stepUpHeaders(c, A.session, A.ownerPasskey) : {};
       const signedIn = await c.req(r.method, path, { key: A.session, headers: up, ...(r.method === "POST" ? { body: recovery ? { assertion: {} } : { terms_sha256: "0".repeat(64), credential: {} } } : {}) });
       // The pay route is a test company's only: A (a product company) is turned away before any proposal is looked up.
       // A recovery that is not in A's engine is refused by the engine as unknown (409), as one that does not exist.

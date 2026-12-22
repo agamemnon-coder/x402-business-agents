@@ -15,7 +15,7 @@ export const PAYMENT_WORDS = {
   en: {
     to: "{amount} to {payee}", credit: "Credit note of {amount} from {payee}", inv: "Invoice {no}", all: "All invoices",
     paid: "Paid on {when}{where}.", bank: ", on the stand-in bank inside Purser", awx: ", in the Airwallex sandbox", due: "The invoice asks for payment by {day}.", was_due: "The invoice asked for payment by {day}.", no_due: "No due date.",
-    ready: "Checked and ready to send for signing.", waiting_cfo: "Waits for a signature.", sent: "Sent, waiting for the bank.", cooling: "Signed. It waits before it is sent.", held: "Held. {why}.", twin: "Held until you decide which of two invoices is real.", twin_btn: "Purser will not pay this for any signature while two invoices have this number and total. Decide that first.", blocked: "Blocked. {why}.", rejected: "Rejected. Nothing is paid.",
+    ready: "Checked and ready to send for signing.", waiting_cfo: "Waits for a signature.", sent: "Sent, waiting for the bank.", cooling: "Signed. It waits before it is sent.", unsent: "Signed, but it did not leave.", unsent_code: "Approved within the limit, but it did not leave.", unsent_any: "It did not leave.", other_paid: "Not sent. Another payment for this invoice exists.", off: "Stopped. This payment's record is not right.", too_late: "Not paid. The time to pay it has passed.", no_answer: "The bank has not answered yet.", differs: "The bank answered, and it does not match this payment.", held: "Held. {why}.", twin: "Held until you decide which of two invoices is real.", twin_btn: "Purser will not pay this for any signature while two invoices have this number and total. Decide that first.", blocked: "Blocked. {why}.", rejected: "Rejected. Nothing is paid.",
     h: "What happened", rest_h: "Every step, entry and id", none: "Nothing is recorded yet.", utc: "Times in UTC", inv_h: "The invoice",
     got: "The invoice came in", got_mail: "The invoice came in by e-mail", by_claude: "Claude read it: supplier, amount, due date and bank account. A model can make mistakes, so code checks what it read.", by_code: "Purser's code read it, without a model.",
     pass: "All checks passed", found: "Purser held it", c_not_paid_before: "not paid before", c_bank_on_file: "the bank account on file", c_known_supplier: "a known supplier",
@@ -37,7 +37,7 @@ export const PAYMENT_WORDS = {
   nl: {
     to: "{amount} aan {payee}", credit: "Creditnota van {amount} van {payee}", inv: "Factuur {no}", all: "Alle facturen",
     paid: "Betaald op {when}{where}.", bank: ", bij de nagebootste bank in Purser", awx: ", in de Airwallex-sandbox", due: "De factuur vraagt betaling uiterlijk {day}.", was_due: "De factuur vroeg betaling uiterlijk {day}.", no_due: "Geen vervaldatum.",
-    ready: "Gecontroleerd en klaar om te laten tekenen.", waiting_cfo: "Wacht op een handtekening.", sent: "Verzonden, wacht op de bank.", cooling: "Getekend. Wacht nog voor verzending.", held: "Aangehouden. {why}.", twin: "Aangehouden tot je beslist welke van twee facturen echt is.", twin_btn: "Purser betaalt deze met geen enkele handtekening zolang twee facturen dit nummer en totaal hebben. Beslis dat eerst.", blocked: "Geblokkeerd. {why}.", rejected: "Afgewezen. Er is niets betaald.",
+    ready: "Gecontroleerd en klaar om te laten tekenen.", waiting_cfo: "Wacht op een handtekening.", sent: "Verzonden, wacht op de bank.", cooling: "Getekend. Wacht nog voor verzending.", unsent: "Getekend, maar niet vertrokken.", unsent_code: "Goedgekeurd binnen de limiet, maar niet vertrokken.", unsent_any: "Ze is niet vertrokken.", other_paid: "Niet verstuurd. Er is al een andere betaling voor deze factuur.", off: "Gestopt. Wat van deze betaling is bewaard klopt niet.", too_late: "Niet betaald. De tijd om te betalen is voorbij.", no_answer: "De bank heeft nog niet geantwoord.", differs: "De bank antwoordde, en het klopt niet met deze betaling.", held: "Aangehouden. {why}.", twin: "Aangehouden tot je beslist welke van twee facturen echt is.", twin_btn: "Purser betaalt deze met geen enkele handtekening zolang twee facturen dit nummer en totaal hebben. Beslis dat eerst.", blocked: "Geblokkeerd. {why}.", rejected: "Afgewezen. Er is niets betaald.",
     h: "Wat er gebeurde", rest_h: "Elke stap, boeking en id", none: "Er is nog niets vastgelegd.", utc: "Tijden in UTC", inv_h: "De factuur",
     got: "De factuur kwam binnen", got_mail: "De factuur kwam binnen per e-mail", by_claude: "Claude las hem: leverancier, bedrag, vervaldatum en rekening. Een model kan fouten maken, dus code controleert wat het las.", by_code: "Pursers code las hem, zonder model.",
     pass: "Alle controles goed", found: "Purser hield hem aan", c_not_paid_before: "niet eerder betaald", c_bank_on_file: "de bekende bankrekening", c_known_supplier: "een bekende leverancier",
@@ -68,15 +68,22 @@ const pmw=(k,v)=>{let s=PP_W[NL?'nl':'en'][k]??PP_W.en[k]??k;for(const [a,b] of 
  *  record names none; then no bank is named. Never from whether Airwallex is on now. */
 const ppWhere=(bank)=>bank==='airwallex'?pmw('awx'):bank==='simulated'?pmw('bank'):'';
 const bankOf=(v,id)=>{const r=v&&(v.invoices||[]).find((x)=>x.invoice_id===id);return (r&&r.bank)||null};
+// An approved payment that did not go through says so (ProposalView.again): not that it waits for a signature. "Signed" is
+// said only when a person signed it; the block below it (opsAgain, ./consolePilotOps.ts) says the same in full.
+const ppAgain=(a)=>{const s=a&&a.state;if(s==='expired')return 'too_late';if(s==='unknown')return 'no_answer';if(s==='mismatch')return 'differs';
+  if(s==='dead'&&!OP_ANEW.includes(a.check))return OP_OTHER.includes(a.check)?'other_paid':'off';
+  return ['not_started','stopped','dead'].includes(s)?a.by==='person'?'unsent':a.by==='code'?'unsent_code':'unsent_any':''};
 /** Why a signed payment stands still, by the engine (./consoleHeld.ts): 'stopped' (all payments, Purser, or the pilot ends), 'held', 'blocked'; null: it waits its time, or nobody signed. Pure. */
 function wayOf(p,eng){if(!p||p.status!=='APPROVED')return null;const h=holdFor(eng,p.batch||p.id),w=windowFor(eng,p.batch||p.id); // a batch's line waits with its batch
   return h&&h.state==='held'?'held':!h&&p.blocked?'blocked':goesNever(eng,w&&w.not_before)?'stopped':null}
 /** Where the money is now, in one sentence. p: the engine's payment request, when there is one; eng: its status. */
-function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status),way=s==='waiting_cfo'&&!twin?wayOf(p,eng):null;
+function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status),open=s==='waiting_cfo'&&!twin,ag=open&&p?ppAgain(p.again):'',way=open?wayOf(p,eng):null;
+  // What no second try gets past, or nobody knows yet, goes before why it stands still.
+  if(ag&&!ag.startsWith('unsent'))return pmw(ag);
   if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
   if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
-  if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
+  if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(ag||(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo'));
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
 function detailTop(i,p,twin,bank,eng,copy){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
