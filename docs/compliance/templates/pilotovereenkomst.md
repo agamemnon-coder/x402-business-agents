@@ -37,7 +37,8 @@ ervan af, dan gaat deze overeenkomst voor. *Counsel: open. Purser is een eenmans
    evalueren die inkoopfacturen lezen, controleren en betalingen voorstellen, die de goedkeurders van de onderneming
    goedkeuren of afwijzen.
 2. De pilot loopt **30 dagen** vanaf de dag dat hij in Purser Cloud begint, voor ten hoogste **100 eigen facturen**
-   van de onderneming. Na de 30 dagen, of zodra de 100 facturen zijn gebruikt, neemt de onderneming geen nieuwe
+   van de onderneming. Zijn de 100 facturen gebruikt, dan neemt de onderneming geen nieuwe eigen factuur meer in;
+   oefenfacturen en betalingen gaan door tot het einde van de 30 dagen. Na de 30 dagen neemt de onderneming geen nieuwe
    factuur meer in en wordt geen betaling meer ingediend of verstuurd; zij blijft leesbaar (facturen, betalingen, de
    boekhouding, het audittrail en het rapport). Purser kan de pilot op verzoek van de onderneming verlengen. De
    eigenaren van de onderneming horen het vijf dagen voor het einde van de 30 dagen en bij dat einde. Wordt de pilot

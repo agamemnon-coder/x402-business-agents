@@ -37,8 +37,8 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
 1. Purser gives the company access to Purser Cloud (and, where agreed, the runner software) to evaluate AI agents that
    read supplier invoices, check them and propose payments, which the company's approvers approve or reject.
 2. The pilot runs **30 days** from the day it starts in Purser Cloud, for up to **100 of the company's own invoices**.
-   After the 30 days, or once the 100 invoices are used, the company takes in no new invoice and files or sends no
-   payment; it stays readable (invoices, payments, the books, the audit trail and the report). Purser may extend the
+   Once the 100 invoices are used, no new invoice of the company's own is taken in; practice invoices and payments go on
+   until the 30 days end. After the 30 days the company takes in no new invoice and files or sends no payment; it stays readable (invoices, payments, the books, the audit trail and the report). Purser may extend the
    pilot at the company's request. The company's owners are told five days before the 30 days end and at their end.
    If the pilot is not extended, Purser closes the company **14 days** after the 30 days end (later if the notice of
    the end has not yet reached an owner): sign-ins, passkeys, keys and message targets end then, and the company's

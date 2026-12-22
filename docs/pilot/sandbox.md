@@ -81,7 +81,8 @@ exact terms.
 
 ## When it ends
 
-The pilot runs 30 days or 100 invoices of the company's own; only the platform extends it. The owners are told on day 25
+The pilot runs 30 days, for up to 100 invoices of the company's own. At the hundredth no new invoice of its own is taken
+in; practice invoices and payments go on until the 30 days end. Only the platform extends it. The owners are told on day 25
 and at the end (e-mail where the deployment can send it, the company's own Slack, Teams or ntfy channel, and always the
 portal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'
 receipt page says the day they went ([retention.md](../privacy/retention.md)).
