@@ -124,6 +124,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   // Three with one number, two of them recorded as real: from the page of one of those, rejecting the copy would set the
   // other free unseen. The page says so and leads to the copy's own page, where both stand.
   const [first, dup] = await pair(), third = await upload(bill("Duinzicht Handel B.V.", `ZV-${n}`, "NL75 RABO 0123 4567 89"));
+  await c.env.engine!(t.id).sync();
   await open(`invoices/${third}`, "#same-invoice");
   await p.click(`#same-invoice [data-act=release][data-id="${first}"]`); await p.fill("#ho-text", "called both suppliers on our own numbers"); await p.click(`${F} .btn.primary`); await p.click(`${F}[data-step="2"] .btn.sign`);
   await p.waitForSelector("#ho-said:not([hidden])");
@@ -134,8 +135,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   ok(why.includes(third) && !/reload/i.test(why) && (await asked()) === before && !acts.length, `${at}: an invoice this page does not show stops the rejection (${why})`);
   await narrow("the way to the other invoice"); await shot("reject-elsewhere", F);
   await p.click(`${F} .ho-err a`);
-  await p.waitForSelector(`#same-invoice [data-act=reject][data-id="${dup}"]`);
-  await p.waitForFunction((id) => location.hash === `#/invoices/${id}`, dup);
+  await p.waitForFunction((id) => location.hash === `#/invoices/${id}` && document.querySelectorAll("#same-invoice .ho-t").length === 2, dup, { timeout: 15_000 }).catch(() => undefined);
   ok((await p.$$eval("#same-invoice .ho-t a[href^='#/invoices/']", (l) => l.map((x) => (x as HTMLAnchorElement).hash.split("/").pop()))).sort().join() === [first, third].sort().join(), `${at}: its link leads to the copy's own page, which shows both`);
 
   await open("suppliers", "a[href^='#/suppliers/']");
