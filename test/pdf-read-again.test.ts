@@ -85,13 +85,14 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     expect(c.host.readAgainAt()).toBeNull();
   });
 
-  it("is read again too when it never got a place among the PDFs being read", async () => {
-    const c = await company();
+  it("a read that got no place and one whose time ran out are told apart", async () => {
     timesOut();
-    for (let i = 0; i < PDF_READS_AT_ONCE * 12; i++) void pdfText(PDF, { ledger: {} }).catch(() => undefined);
-    const inv = await c.upload();
-    expect(inv.findings[0]!.message).toMatch(/other PDFs were being read/);
-    expect(c.host.readAgainAt()).toBe(T0.getTime() + READ_AGAIN_MS[0]);
+    const all = await Promise.all(Array.from({ length: PDF_READS_AT_ONCE * 12 }, () => pdfText(PDF, { ledger: {} }).then(() => null, (e: unknown) => e as PdfNotRead)));
+    expect(all.every((e) => e instanceof PdfNotRead)).toBe(true);
+    expect(all.filter((e) => e!.timedOut).every((e) => /took longer than/.test(e!.message))).toBe(true);
+    expect(all.filter((e) => !e!.timedOut).every((e) => /other PDFs were being read/.test(e!.message))).toBe(true);
+    expect(all[0]!.timedOut).toBe(true);
+    expect(all.at(-1)!.timedOut).toBe(false);
   });
 
   it("one that got no place is tried three times, each later than the last, then waits for a person; it says so each time", async () => {

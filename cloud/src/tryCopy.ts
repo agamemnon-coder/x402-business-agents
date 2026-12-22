@@ -1282,7 +1282,7 @@ export const LIVE = {
     "ap.received_why": "An invoice of {money} came in and was checked: {status}. Found: {why}.",
     "ap.received": "An invoice of {money} came in and was checked: {status}.",
     "ap.received_plain": "A document came in and was read and checked.",
-    "ap.received_again": "An invoice of {money} was read now and checked: {status}.",
+    "ap.received_reread": "An invoice of {money} was read now and checked: {status}.",
     "ap.status": "The invoice is now {status}.",
     "ap.status_waiting": "Waiting for your signature.",
     "ap.status_plain": "The invoice changed status.",

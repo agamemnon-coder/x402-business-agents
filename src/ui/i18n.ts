@@ -1791,7 +1791,7 @@ const EN = {
   "cs.eng.ev.ap.received_why": "An invoice of {money} came in and was checked: {status}. Found: {why}.",
   "cs.eng.ev.ap.received": "An invoice of {money} came in and was checked: {status}.",
   "cs.eng.ev.ap.received_plain": "A document came in and was read and checked.",
-  "cs.eng.ev.ap.received_again": "An invoice of {money} was read now and checked: {status}.",
+  "cs.eng.ev.ap.received_reread": "An invoice of {money} was read now and checked: {status}.",
   "cs.eng.ev.ap.status": "The invoice is now: {status}.",
   "cs.eng.ev.ap.status_plain": "The invoice changed status.",
   "cs.eng.ev.ap.duplicate_document": "The same file came in again. It was already filed, so nothing was added.",
@@ -4279,7 +4279,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.ap.received_why": "Een factuur van {money} kwam binnen en is gecontroleerd: {status}. Gevonden: {why}.",
   "cs.eng.ev.ap.received": "Een factuur van {money} kwam binnen en is gecontroleerd: {status}.",
   "cs.eng.ev.ap.received_plain": "Een document kwam binnen en is gelezen en gecontroleerd.",
-  "cs.eng.ev.ap.received_again": "Een factuur van {money} is nu gelezen en gecontroleerd: {status}.",
+  "cs.eng.ev.ap.received_reread": "Een factuur van {money} is nu gelezen en gecontroleerd: {status}.",
   "cs.eng.ev.ap.status": "De factuur is nu: {status}.",
   "cs.eng.ev.ap.status_plain": "De status van de factuur is gewijzigd.",
   "cs.eng.ev.ap.duplicate_document": "Hetzelfde bestand kwam nog een keer binnen. Het was al opgeslagen, dus er is niets toegevoegd.",
@@ -5211,7 +5211,7 @@ const day=(iso)=>{const m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(iso||'');return m?(
 const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(iso)+', '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC'};
 const cap=(s)=>s?String(s).charAt(0).toUpperCase()+String(s).slice(1):'';
 const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').replace(/_/g,' '));
-const finding=(f)=>NL&&f&&f.not_read?t('finding.not_read_'+(f.not_read.again_at?'again':'last'),{at:stamp(f.not_read.again_at)}):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'');
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'');
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};
