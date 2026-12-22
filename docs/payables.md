@@ -253,7 +253,8 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   then compared with the file under the right one. A person's word that the invoice is no copy ends with a correction, and
   a new supplier asked for on the old values is closed (`payee.add_closed`) and asked for again. It is refused once the
   payment waits for a signature or is under way, and while a new supplier from this invoice is before the CFO, approved
-  or failed. The CFO's approval shows every corrected field as it was read and as it is now, from the signed terms
+  or failed; one past its expiry no longer counts. The hold itself lists each field as "read X, now Y" (an account by its
+  last four characters), in Dutch too. The CFO's approval shows every corrected field as it was read and as it is now, from the signed terms
   (`document_corrected`). A scan nobody could read is kept and typed, or read again when a model is available.
 - **Payment references** are read whole, also without a colon, and no further than the reference (`src/ap/paymentRef.ts`).
   The Dutch 16-digit betalingskenmerk, the Belgian +++ message and RF (ISO 11649) have a check of their own; when it

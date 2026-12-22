@@ -107,6 +107,25 @@ const EN = {
   "finding.bank_details_invalid": "the bank details are invalid; nothing is paid to them",
   "finding.country_not_paid": "Purser does not pay to this country",
   "finding.corrected": "a person changed or typed what was read; a person compares it with the document before anything is paid",
+  "finding.corrected_head": "a person changed what was read",
+  "finding.corrected_typed": "Purser could not read this document, and a person typed what is on it",
+  "finding.corrected_read": "read",
+  "finding.corrected_now": "now",
+  "finding.corrected_nothing": "nothing",
+  "finding.corrected_tail": "A person compares it with the document before anything is paid",
+  "finding.corrected_f.supplier": "supplier",
+  "finding.corrected_f.invoice_number": "invoice number",
+  "finding.corrected_f.invoice_date": "invoice date",
+  "finding.corrected_f.due_date": "due date",
+  "finding.corrected_f.currency": "currency",
+  "finding.corrected_f.amount_before_vat": "amount before VAT",
+  "finding.corrected_f.vat": "VAT",
+  "finding.corrected_f.total": "total",
+  "finding.corrected_f.bank_account": "bank account",
+  "finding.corrected_f.bic": "BIC",
+  "finding.corrected_f.payment_reference": "payment reference",
+  "finding.corrected_f.credit_note": "credit note",
+  "finding.corrected_f.invoice_it_credits": "invoice it credits",
   "finding.credit_note": "a credit note: nothing is paid; a person checks it",
   "finding.currency_not_paid": "Purser does not pay this currency; a person pays it by hand",
   "finding.duplicate": "the same invoice is already on file; a second copy is never paid",
@@ -2650,6 +2669,25 @@ const NL: { readonly [K in Key]: string } = {
   "finding.bank_details_invalid": "de bankgegevens zijn ongeldig; er wordt niets op betaald",
   "finding.country_not_paid": "Purser betaalt niet naar dit land",
   "finding.corrected": "een mens heeft aangepast of ingetypt wat er gelezen was; een mens vergelijkt het met het document voordat er iets betaald wordt",
+  "finding.corrected_head": "een mens heeft aangepast wat er gelezen was",
+  "finding.corrected_typed": "Purser kon dit document niet lezen, en een mens heeft ingetypt wat erop staat",
+  "finding.corrected_read": "gelezen",
+  "finding.corrected_now": "nu",
+  "finding.corrected_nothing": "niets",
+  "finding.corrected_tail": "Een mens vergelijkt het met het document voordat er iets betaald wordt",
+  "finding.corrected_f.supplier": "leverancier",
+  "finding.corrected_f.invoice_number": "factuurnummer",
+  "finding.corrected_f.invoice_date": "factuurdatum",
+  "finding.corrected_f.due_date": "vervaldatum",
+  "finding.corrected_f.currency": "valuta",
+  "finding.corrected_f.amount_before_vat": "bedrag zonder btw",
+  "finding.corrected_f.vat": "btw",
+  "finding.corrected_f.total": "totaal",
+  "finding.corrected_f.bank_account": "bankrekening",
+  "finding.corrected_f.bic": "BIC",
+  "finding.corrected_f.payment_reference": "betalingskenmerk",
+  "finding.corrected_f.credit_note": "creditnota",
+  "finding.corrected_f.invoice_it_credits": "factuur die het crediteert",
   "finding.credit_note": "een creditnota: er wordt niets betaald; een mens controleert hem",
   "finding.currency_not_paid": "Purser betaalt deze valuta niet; een mens betaalt hem met de hand",
   "finding.duplicate": "dezelfde factuur staat al in de administratie; een tweede exemplaar wordt nooit betaald",
@@ -5287,7 +5325,12 @@ const day=(iso)=>{const m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(iso||'');return m?(
 const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(iso)+', '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC'};
 const cap=(s)=>s?String(s).charAt(0).toUpperCase()+String(s).slice(1):'';
 const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').replace(/_/g,' '));
-const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+// A corrected invoice's hold in Dutch, field by field, read out of the engine's own words (src/ap/correct.ts correctedFinding,
+// where no value can hold a curly quotation mark, so none can pass for a field). Null: not in that form.
+const fixedNl=(s)=>{const v=(x)=>x==='nothing'?t('finding.corrected_nothing'):x,q='(nothing|\\u201c[^\\u201d]*\\u201d)';
+  const each=[...String(s||'').matchAll(new RegExp('([A-Za-z ]+): read '+q+', now '+q,'g'))].map((m)=>tk('finding.corrected_f.'+m[1].trim().toLowerCase().replace(/ /g,'_'),m[1].trim())+': '+t('finding.corrected_read')+' '+v(m[2])+', '+t('finding.corrected_now')+' '+v(m[3]));
+  return each.length?t(/^Purser could not/.test(s)?'finding.corrected_typed':'finding.corrected_head')+': '+each.join('; ')+'. '+t('finding.corrected_tail'):null};
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};

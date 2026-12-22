@@ -2,10 +2,12 @@
 // next step. A person corrects what was read (src/ap/correct.ts). Refusals first: who may, when it is too late, what is
 // no value; then what a correction never does: clear a hold, hide a copy, make another account payable, change the file.
 // Then that what was read stays beside what the person made of it, and a scan nobody could read is typed or read again.
+import { existsSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
 import type { CorrectionFields } from "../src/ap/correct.js";
-import { clearPossibleDuplicate, correctReading, recheck } from "../src/ap/inbox.js";
+import { clearPossibleDuplicate, correctReading, recheck, releaseFlaggedWords } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
@@ -14,6 +16,7 @@ import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
+import { clientI18n } from "../src/ui/i18n.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
 
@@ -455,6 +458,22 @@ describe("a new supplier asked for on the first reading", () => {
     expect(filed.map((x) => JSON.parse(x.terms_json) as object)).toEqual([expect.objectContaining({ vendor: "Zuiderkade Papier B.V.", iban: "NL02ABNA0123456789" })]);
   });
 
+  it("past its expiry it does not stop a correction, also before the engine marked it; one second before, it does", async () => {
+    const { e, inv } = await start();
+    const r = await e.host.addSupplier(inv.id, { by: PERSON, how: HOW, address: ADDRESS });
+    if (!r.ok) throw new Error(r.reason);
+    const p = e.db.prepare("SELECT status, expires_at FROM proposals WHERE kind = 'payee_add'").get() as { status: string; expires_at: string };
+    expect(p.status).toBe("PENDING_APPROVAL");
+    const at = (ms: number) => ({ now: () => new Date(Date.parse(p.expires_at) + ms) });
+    const fix = { by: PERSON, actor: "human", fields: { vendor: "Zuiderkade Papier B.V.", iban: THIRD } };
+    expect(() => correctReading(e.db, at(-1000), inv.id, fix)).toThrow(/waits for a signature/);
+    // Approved, it is not let go by the clock alone.
+    e.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE kind = 'payee_add'").run();
+    expect(() => correctReading(e.db, at(0), inv.id, fix)).toThrow(/was approved/);
+    e.db.prepare("UPDATE proposals SET status = 'PENDING_APPROVAL' WHERE kind = 'payee_add'").run();
+    expect(await correctReading(e.db, at(0), inv.id, fix)).toMatchObject({ vendor: "Zuiderkade Papier B.V." });
+  });
+
   it("a correction that is refused closes nothing", async () => {
     const { e, inv } = await start();
     requestPayeeAddForInvoice(e.db, inv.id, "human");
@@ -539,5 +558,91 @@ describe("what the CFO signs of a corrected invoice", () => {
     release(e.db, inv.id);
     expect(await e.host.propose(inv.id)).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: "This is a scan, so you sign it." } });
     expect(e.db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("the hold of a corrected invoice says what was read and what it is now", () => {
+  const detail = (db: DB, id: string) => finding(db, id, "corrected")!.detail;
+  /** What the pages make of a finding: their own script (src/ui/i18n.ts), in the company's language. */
+  const said = (lang: "en" | "nl", f: F): string => {
+    const out = {} as { v: string };
+    runInNewContext(`${clientI18n(lang)};out.v=finding(f)`, { out, f });
+    return out.v;
+  };
+
+  it("each field, an account by its last four only, in English and in Dutch", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN);
+    await e.fix(inv.id, { vendor: "Bergtex Textil AG", iban: OTHER_IBAN, reference: "Order 4711" });
+    const d = detail(e.db, inv.id);
+    for (const x of ["supplier: read \u201cBergtex Textil GmbH\u201d, now \u201cBergtex Textil AG\u201d", "bank account: read \u201c\u20263000\u201d, now \u201c\u20264300\u201d", "BIC: read \u201cCOBADEFFXXX\u201d, now nothing", "payment reference: read \u201cBTX-2026-21\u201d, now \u201cOrder 4711\u201d"]) expect(d).toContain(x);
+    expect(d).not.toMatch(/0417|0532/);
+    const f = finding(e.db, inv.id, "corrected")!;
+    expect(said("en", f)).toBe(d);
+    const nl = said("nl", f);
+    for (const x of ["leverancier: gelezen \u201cBergtex Textil GmbH\u201d, nu \u201cBergtex Textil AG\u201d", "bankrekening: gelezen \u201c\u20263000\u201d, nu \u201c\u20264300\u201d", "BIC: gelezen \u201cCOBADEFFXXX\u201d, nu niets", "betalingskenmerk: gelezen \u201cBTX-2026-21\u201d, nu \u201cOrder 4711\u201d"]) expect(nl).toContain(x);
+    expect(nl).not.toMatch(/\bread\b|\bnow\b|nothing/);
+  });
+
+  it("the same words on every check, and other words after another correction", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN);
+    await e.fix(inv.id, { reference: "Order 4711" });
+    const first = detail(e.db, inv.id);
+    await recheck(e.db, {}, [inv.id]);
+    expect(detail(e.db, inv.id)).toBe(first);
+    await e.fix(inv.id, { reference: "Order 4712" });
+    expect(detail(e.db, inv.id)).not.toBe(first);
+  });
+
+  it("a value is text: it cannot end its quotes, add a field, hide a sign or run long", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN);
+    const trick = "A\u201d, now \u201cB\u201d; total: read nothing, now \u201c1.00\u202e {now} <img src=x>";
+    await e.fix(inv.id, { vendor: trick, reference: "x".repeat(140) });
+    const d = detail(e.db, inv.id);
+    expect(d.match(/\u201c/g)).toHaveLength(4);
+    expect(d.match(/\u201d/g)).toHaveLength(4);
+    expect(d).not.toMatch(/\p{Cf}/u);
+    expect(d.length).toBeLessThan(700);
+    const nl = said("nl", finding(e.db, inv.id, "corrected")!);
+    expect(nl.match(/gelezen \u201c/g)).toHaveLength(2);
+    expect(nl).not.toContain("totaal: gelezen");
+    expect(nl).toContain("{now}");
+  });
+
+  it("every field that can be corrected has its Dutch word", async () => {
+    const e = await engine();
+    const inv = await e.scan();
+    await e.fix(inv.id, { vendor: NEW, invoice_no: "CN-1", issue_date: "2026-11-02", due_date: "2026-11-16", currency: "EUR", subtotal: "100.00", tax: "19.00", total: "119.00", iban: "DE89370400440532013000", bic: "COBADEFFXXX", reference: "R 1", credit_note: true, credits_invoice_no: "BTX-1" });
+    expect(detail(e.db, inv.id)).toMatch(/^Purser could not read this document/);
+    const nl = said("nl", finding(e.db, inv.id, "corrected")!);
+    expect(nl.match(/: gelezen niets, nu \u201c/g)).toHaveLength(13);
+    for (const x of ["supplier", "number", "date", "currency", "amount", "VAT", "bank account", "payment"]) expect(nl).not.toContain(x);
+  });
+});
+
+describe("no way to clear a corrected invoice yet", () => {
+  it("the ways a person ends a hold refuse it, and it stays held", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN);
+    await e.fix(inv.id, { due_date: "2026-11-30" });
+    const word = { by: PERSON, actor: "human", note: "compared it with the document" };
+    expect(() => releaseFlaggedWords(e.db, {}, inv.id, word)).toThrow(/not held for its words/);
+    expect(() => clearPossibleDuplicate(e.db, {}, inv.id, { ...word, twins: [] })).toThrow(/not waiting as a possible duplicate/);
+    await recheck(e.db, {}, [inv.id]);
+    expect(finding(e.db, inv.id, "corrected")).toMatchObject({ level: "review" });
+    await expect(payApInvoice(e.db, e.bank, inv.id)).rejects.toThrow(/not ready to pay/);
+  });
+
+  // The passkey clearing (src/lib/holdClear.ts) comes with the join of the payment controls: from then on this runs.
+  const CLEARING = new URL("../src/lib/holdClear.ts", import.meta.url);
+  it.runIf(existsSync(CLEARING))("the clearing with a passkey does not offer it", async () => {
+    const { holdWays, CLEARABLE_HOLDS } = await import(/* @vite-ignore */ CLEARING.pathname) as { holdWays(f: readonly F[]): { clear: boolean; because: string | null }; CLEARABLE_HOLDS: ReadonlySet<string> };
+    const e = await engine();
+    const inv = await e.upload(EN);
+    await e.fix(inv.id, { due_date: "2026-11-30" });
+    expect(CLEARABLE_HOLDS.has("corrected")).toBe(false);
+    expect(holdWays(found(e.db, inv.id))).toMatchObject({ clear: false, because: "corrected" });
   });
 });

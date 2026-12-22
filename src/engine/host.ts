@@ -899,7 +899,7 @@ export class EngineHost {
 
   /** What a person may do about the reading, and did (InvoiceView.fix); nothing where neither is so. */
   private fixOf(inv: ApInvoiceRow): Pick<InvoiceView, "fix" | "reading"> {
-    const c = correctionOf(this.deps.db, inv.id), can = correctionRefused(this.deps.db, inv) === null, unread = unreadYet(this.deps.db, inv);
+    const c = correctionOf(this.deps.db, inv.id), can = correctionRefused(this.deps.db, inv, this.now()) === null, unread = unreadYet(this.deps.db, inv);
     if (!c && !can) return {};
     return {
       fix: { can, unread, again: unread && this.modelReads(), ...(c ? correctionView(c) : { fields: [], times: [] }) },

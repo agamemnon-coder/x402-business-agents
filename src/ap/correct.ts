@@ -16,6 +16,7 @@ import { z } from "zod";
 import { ibanSha } from "../agents/invoice.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { pastExpiry } from "../policy/approvals.js";
 import { sameName } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
 import { payableAccount, type ApStatus, type Finding } from "./checkerCore.js";
@@ -118,16 +119,17 @@ function made(was: Kept, f: CorrectionFields): Kept {
 const OVER = new Set(["REJECTED", "EXPIRED", "SUPERSEDED"]);
 
 /** A new supplier from this invoice that the CFO is deciding on, approved, or that may still run on what was signed. */
-const ADDING = "SELECT a.add_id, p.status FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'FAILED') LIMIT 1";
+const ADDING = "SELECT a.add_id, p.status, p.expires_at FROM payee_adds a JOIN proposals p ON p.proposal_id = a.proposal_id WHERE a.source = ? AND a.status = 'PROPOSED' AND p.status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'FAILED')";
 
 /** Why this invoice cannot be corrected (any more), in words; null: it can. */
-export function correctionRefused(db: DB, inv: ApInvoiceRow): string | null {
+export function correctionRefused(db: DB, inv: ApInvoiceRow, now: Date): string | null {
   if (inv.status === "waiting_cfo") return `${inv.id} waits for a signature: what is being signed is never changed; the CFO rejects it first`;
   if (inv.status === "paid" || inv.status === "rejected") return `${inv.id} is ${inv.status}: it is closed`;
   if (!["invoice", "credit_note", "reminder", "unread"].includes(inv.doc_kind)) return `${inv.id} is no invoice or credit note, so there is nothing of it to correct`;
   const p = inv.proposal_id ? (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined) : undefined;
   if (p && !OVER.has(p.status)) return ["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) ? `a payment of ${inv.id} was sent: what it was paid on is never changed` : `${inv.id} is filed for payment: what is being signed is never changed`;
-  const add = db.prepare(ADDING).get(inv.id) as { add_id: string; status: string } | undefined;
+  // One whose time ran out unsigned can never be signed any more, also before the engine marked it so.
+  const add = (db.prepare(ADDING).all(inv.id) as { add_id: string; status: string; expires_at: string }[]).find((x) => x.status !== "PENDING_APPROVAL" || !pastExpiry(db, x, now));
   if (add) return add.status === "PENDING_APPROVAL" ? `the new supplier of ${inv.id} (${add.add_id}) waits for a signature with the name and account as they were read; the CFO rejects it first` : `the new supplier of ${inv.id} (${add.add_id}) was approved with the name and account as they were read, so they are not changed here`;
   return null;
 }
@@ -146,7 +148,7 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
   db.transaction(() => {
     const inv = apInvoice(db, id);
     if (!inv) throw new Error(`no invoice ${id}`);
-    const closed = correctionRefused(db, inv);
+    const closed = correctionRefused(db, inv, now);
     if (closed) throw new Error(closed);
     const was = keptOf(inv), next = made(was, fits.data);
     const changed = ORDER.filter((k) => value(was, k) !== value(next, k));
@@ -227,15 +229,23 @@ export const correctionView = (c: Correction): { fields: { field: CorrectedField
   fields: c.changed.map((k) => ({ field: k, read: shown(k, value(c.first, k) || (k === "iban" ? c.first.reading.account_number : "")), now: shown(k, value(c.now, k)) })), times: c.times,
 });
 
-const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)!}` : xs[0] ?? "");
+/**
+ * One value inside the hold's words: text and nothing else. No control or direction signs, no quotation mark that could
+ * end its own, at most 140 characters.
+ */
+const quoted = (v: string): string => { const x = cleanText(v, 140).replace(/[\u201c\u201d]/g, '"'); return x ? `\u201c${x}\u201d` : "nothing"; };
+/** A field in the hold's words ("supplier"); the pages have each in Dutch under it (src/ui/i18n.ts finding.corrected_f.*). */
+const inWords = (k: CorrectedField): string => NAMES[k].replace(/^(?:that it is a|the) /, "");
 
 /**
- * The hold of a corrected invoice. The same words on every check of the same correction, and other words after another
- * one: a person's word that they looked is bound to them.
+ * The hold of a corrected invoice: each field as it was read and as it is now, an account by its last four characters.
+ * The same words on every check of the same correction, and other words after another one: a person's word that they
+ * looked is bound to them. The Dutch pages read the fields out of this text (src/ui/i18n.ts fixedNl), so its form is fixed.
  */
 export function correctedFinding(c: Correction): Finding {
-  const typed = c.unread ? "Purser could not read this document, and a person typed what is on it" : `a person changed ${list(c.changed.map((k) => NAMES[k]))}`;
-  return { code: "corrected", level: "review", detail: `${typed}${c.n > 1 ? ` (${c.n} corrections)` : ""}; what was read stays beside it. A person compares it with the document before anything is paid` };
+  const head = c.unread ? "Purser could not read this document, and a person typed what is on it" : "a person changed what was read";
+  const each = correctionView(c).fields.map((x) => `${inWords(x.field)}: read ${quoted(x.read)}, now ${quoted(x.now)}`).join("; ");
+  return { code: "corrected", level: "review", detail: `${head}: ${each}${c.n > 1 ? ` (${c.n} corrections)` : ""}. What was read stays beside it. A person compares it with the document before anything is paid` };
 }
 
 /** What the first reading was held for that no correction of it ends. */
