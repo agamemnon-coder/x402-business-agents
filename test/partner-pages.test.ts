@@ -143,7 +143,7 @@ describe("the partner pages", () => {
     expect(row).toEqual([["business", "For companies"], ["security", "Security"], ["docs", "Docs"], ["login", "Log in"]]);
     expect(full).toContain(`href="${LOGIN_URL}"`);
     expect(full).toContain(`href="${PILOT_PATH}"`);
-    const menu = /<details class="pmore"><summary>Menu<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details>/.exec(full)![1]!;
+    const menu = /<details class="pmore"><summary>Menu<\/summary><div class="pmenu" tabindex="-1">([\s\S]*?)<\/div><\/details>/.exec(full)![1]!;
     for (const l of MORE_LINKS) expect(menu).toContain(`href="${l.href}">${l.label}</a>`);
     const pages = buildPages();
     expect(pages.airwallex).toBe(AIRWALLEX_PAGE);
