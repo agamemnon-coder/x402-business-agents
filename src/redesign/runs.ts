@@ -349,10 +349,10 @@ function extraRuns(): RunRow[] {
     key: "anchor-1", iso: an.anchored_at, date: day(an.anchored_at), kind: "testnet", partners: ["Alta"],
     name: "Records anchored on chain",
     // Plain words for a CFO (jury review, 13 Nov); the calldata and the head are in "what" and the checks.
-    line: `One transaction seals ${an.height} records; anyone can re-check them. Alta testnet, test money.`,
+    line: `One transaction sealed ${an.height} records; the seal can be recomputed from the repository. Alta testnet, test money.`,
     title: "Records anchored", rails: "Alta testnet (one anchor transaction)",
     what: `Purser hashed ${an.parts.length} parts of its committed records (the recorded run's decision log, the main run's audit chain and its journal) into one head and wrote it as the calldata of one Alta testnet transaction.`,
-    checks: "npm run verify-anchor recomputes the head from the repository, reads the transaction from the chain (an Alta testnet RPC is needed) and prints MATCH or MISMATCH.", money: "Testnet · test money",
+    checks: "npm run verify-anchor recomputes the head from the repository, reads the transaction from the chain (an Alta testnet RPC is needed) and prints MATCH or MISMATCH. It printed MATCH in November; the testnet no longer returns the transaction.", money: "Testnet · test money",
     ids: [tx("Anchor", an.tx), { label: "Block", value: String(an.block) }],
     files: [{ label: "record (JSON)", href: blob("docs/runs/2026-11-13-anchor.json") }, { label: "run log", href: blob("docs/runs/2026-11-13-anchor.md") }],
   });
@@ -382,10 +382,10 @@ function extraRuns(): RunRow[] {
   if (an2) out.push({
     key: "anchor-2", iso: an2.anchored_at, date: day(an2.anchored_at), kind: "testnet", partners: ["Alta"],
     name: "Records anchored on chain again, the new Alta series among them",
-    line: `One transaction seals ${an2.height} records, the 19 Nov Alta series among them; anyone can re-check them. Alta testnet, test money.`,
+    line: `One transaction sealed ${an2.height} records, the 19 Nov Alta series among them; the seal can be recomputed from the repository. Alta testnet, test money.`,
     title: "Records anchored", rails: "Alta testnet (one anchor transaction)",
     what: `Purser hashed ${an2.parts.length} parts of its committed records into one head and wrote it as the calldata of one Alta testnet transaction.`,
-    checks: "npm run verify-anchor -- docs/runs/2026-11-19-anchor.json recomputes the head from the repository, reads the transaction from the chain (an Alta testnet RPC is needed) and prints MATCH or MISMATCH.", money: "Testnet · test money",
+    checks: "npm run verify-anchor -- docs/runs/2026-11-19-anchor.json recomputes the head from the repository, reads the transaction from the chain (an Alta testnet RPC is needed) and prints MATCH or MISMATCH. It printed MATCH in November; the testnet no longer returns the transaction.", money: "Testnet · test money",
     ids: [tx("Anchor", an2.tx), { label: "Block", value: String(an2.block) }],
     files: [{ label: "record (JSON)", href: blob("docs/runs/2026-11-19-anchor.json") }, { label: "run log", href: blob("docs/runs/2026-11-19-anchor.md") }],
   });
@@ -660,7 +660,7 @@ function extraRuns(): RunRow[] {
       line: `${countOf(t.paid, t.transfers)} Airwallex sandbox transfers PAID (by the sandbox's simulation), ${countOf(t.refused, t.centTried, true)} one-cent changes refused, ${countOf(t.held, t.holdTried, true)} cash holds by code. A test passkey.`,
       rate: { done: t.siteStepsPassed, of: t.runs, what: "walks passed every site step" },
       title: "The public /try, recorded", rails: "Airwallex sandbox (SWIFT transfers), Claude, virtual test passkey",
-      what: `The judge's journey on https://kit11.max-31b.workers.dev/try, ${t.runs} times ${browsers.includes("+") ? `(${browsers})` : `in ${browsers}`}, each a fresh test company: an invoice paid by the agent alone, one approved with a passkey and paid, a one-cent change refused, the proof checked on /verify, an invoice held by the cash check.`,
+      what: `A visitor's journey on https://kit11.max-31b.workers.dev/try, ${t.runs} times ${browsers.includes("+") ? `(${browsers})` : `in ${browsers}`}, each a fresh test company: an invoice paid by the agent alone, one approved with a passkey and paid, a one-cent change refused, the proof checked on /verify, an invoice held by the cash check.`,
       checks: `${stops(t).length ? `Each count is over the walks that reached its step: ${stops(t).join(", ")}. ` : ""}${countOf(t.approvalsMatching, t.signed)} ${t.signed < t.runs ? "signed approvals" : "approvals"} carry the hash the transfer carries; ${countOf(t.proofsValid, t.proofs, true)} proof files VALID; ${t.claude.entries} Claude entries, ${t.claude.fallbacks} fallbacks.`,
       money: "Sandbox · test money",
       ids: [],

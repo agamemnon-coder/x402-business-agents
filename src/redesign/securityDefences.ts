@@ -128,13 +128,14 @@ export function otherClassical(doc: string): { alg: string; chain: string } {
 
 /** What is still classical: each in post-quantum.md's own words, with what holds meanwhile and what would change it. */
 export interface Classical { what: string; alg: string; why: Quote; meanwhile: Quote; then?: Quote; anchor: string }
-export function stillClassical(f: PqFacts = pqFacts(), doc: string = repoText(PQ_DOC)): { intro: Quote; rows: Classical[]; library: Quote } {
+export function stillClassical(f: PqFacts = pqFacts(), doc: string = repoText(PQ_DOC)): { intro: { doc: string; says: string }; rows: Classical[]; library: Quote } {
   const others = otherClassical(doc);
   // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table, read by pqFacts): no longer a row here. A doc
   // that says it is classical again is refused, so this list is put back by a person, in the doc's words, not left short.
   if (!intentHybrid(f)) throw new Error(`${PQ_DOC} says a money row's intent is ${f.intent} alone: /security's list of what is still classical needs its row back`);
   return {
-    intro: { doc: PQ_DOC, quote: 'It claims nothing more: nothing here is "quantum-proof".' },
+    // 22 Dec 2026: in our own words (it was a quote with a quote in it); the document's own denial stays what it rests on.
+    intro: { doc: PQ_DOC, says: "These parts still use today's cryptography. We call nothing here quantum-proof." },
     rows: [
       {
         what: "Passkeys, on every approval", alg: f.passkey, anchor: "#passkeys-not-post-quantum-yet",
@@ -154,7 +155,7 @@ export function stillClassical(f: PqFacts = pqFacts(), doc: string = repoText(PQ
 
 export function classicalHtml(c = stillClassical()): string {
   return `<section class="two sk" id="classical" aria-labelledby="classical-h">
-<div class="two-h"><h2 id="classical-h">${esc("What is still classical")}</h2><p>${quoted(c.intro)}</p><p>${source(c.intro)}</p></div>
+<div class="two-h"><h2 id="classical-h">${esc("What is still classical")}</h2><p>${esc(c.intro.says)}</p><p>${outLink(repoHref(c.intro.doc), "post-quantum.md")}</p></div>
 <div><ul class="sk-rows">${c.rows.map((r) => `<li><div class="sk-w"><b>${esc(r.what)}</b><code>${esc(r.alg)}</code></div><div class="sk-y"><p>${quoted(r.why)} ${outLink(repoHref(PQ_DOC, r.anchor), "post-quantum.md")}</p>
 <details class="fold"><summary>${esc(r.then ? "What holds meanwhile, and what changes it" : "What holds meanwhile")}</summary><ul class="pl"><li>${quoted(r.meanwhile)}</li>${r.then ? `<li><span class="sk-m">${esc("When platforms ship it:")}</span> ${quoted(r.then)}</li>` : ""}</ul></details></div></li>`).join("")}</ul>
 <p class="sk-lib">${esc("The post-quantum library, in its own words:")} ${quoted(c.library)} ${source(c.library)}</p></div>

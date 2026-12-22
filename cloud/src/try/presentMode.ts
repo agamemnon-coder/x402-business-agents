@@ -154,15 +154,15 @@ export const PRESENT_PARTNERS = {
   sub: "The same controls, on each partner's own rails, each from a recorded run you can open. Test money only.",
   cards: [
     { logo: "airwallex", label: "Airwallex · sandbox", h: "Your approval travels with the money", p: "Each bank transfer carries the fingerprint of exactly what the CFO approved (797d4483… on a EUR 240.00 test transfer). Agent card limits are enforced by Airwallex itself: EUR 30.00 approved, EUR 30.01 declined.", link: `${AWX_TRAIL_CALLS} sandbox calls on /airwallex`, href: "https://kit11.max-31b.workers.dev/airwallex" },
-    { logo: "alta", label: "Alta (formerly Metal) · testnet · x402", h: "Agent spending limits, enforced on chain", p: "86 agent payments on Alta testnet in the main run. When an agent tried to pay more than its limit allows, the chain itself refused it (purchase #24).", link: "tx 0x2e92f9cb…1871", href: "https://testnet.metalntwx.com/tx/0x2e92f9cb4549246f58b9b888881c258bf117c6233c1d8f126f4833ae6ae41871" },
+    { logo: "alta", label: "Alta (formerly Metal) · testnet · x402", h: "Agent spending limits, enforced on chain", p: "86 agent payments on Alta testnet in the main run. When an agent tried to pay more than its limit allows, the chain itself refused it (purchase #24).", link: "The record on /alta", href: "https://purseragent.com/alta#refused" },
     { logo: "", word: "Visa Intelligent Commerce", label: "via Airwallex Airi · sandbox", h: "One credential, one purchase", p: "Each agent purchase gets its own card credential, bound to the exact amount. Used again, or for another amount, Purser refuses it before any payment is tried. 6 purchases paid across 4 sandbox runs.", link: "See it on /visa", href: "https://kit11.max-31b.workers.dev/visa" },
   ],
   all: "View live partner proof & architecture",
   allHref: "https://purseragent.com/proof",
   foot: "Alta (formerly Metal), Visa Intelligent Commerce via Airwallex Airi, Airwallex: no endorsement implied.",
   chain: "The same rule on chain: Alta (formerly Metal) refused an agent's purchase #24 because it was over the agent's limit.",
-  chainLink: "See the transaction →",
-  chainHref: "https://testnet.metalntwx.com/tx/0x2e92f9cb4549246f58b9b888881c258bf117c6233c1d8f126f4833ae6ae41871",
+  chainLink: "See the record →",
+  chainHref: "https://purseragent.com/alta#refused",
 } as const;
 
 /** The four stages on top of the workspace (v2). */
@@ -206,7 +206,7 @@ export const PRESENT_VERIFY = {
     { k: "sign", h: "Your passkey signed the exact terms", p: "It signed a fingerprint (SHA-256) of this amount, supplier and bank account. The server checks that signature before any money moves.", link: "Verify this payment yourself", href: "verify" },
     { k: "cent", h: "One cent changed: refused", p: "A changed payment has a different fingerprint, so your signature no longer fits. Nothing moved." },
     { k: "bank", h: "The bank keeps the fingerprint", p: "The Airwallex sandbox transfer carries the fingerprint of what you approved, and Airwallex's own approval is a second lock.", link: "Airwallex sandbox runs", href: "https://kit11.max-31b.workers.dev/airwallex" },
-    { k: "chain", h: "Agent limits, enforced on chain", p: "On Alta (formerly Metal) testnet the chain itself refused an agent payment over its limit. Anyone can look it up.", link: "See the transaction", href: "https://testnet.metalntwx.com/tx/0x2e92f9cb4549246f58b9b888881c258bf117c6233c1d8f126f4833ae6ae41871" },
+    { k: "chain", h: "Agent limits, enforced on chain", p: "On Alta (formerly Metal) testnet the chain itself refused an agent payment over its limit. It is kept in our records; on 22 December 2026 the testnet no longer returned the transaction.", link: "See the record", href: "https://purseragent.com/alta#refused" },
     { k: "log", h: "A log nobody can quietly rewrite", p: "Every step is hash-chained to the one before it, so a later edit shows. The records and the proof are yours to download." },
     { k: "code", h: "Open and tested", p: "The code is public, with more than 7,000 automated tests on every change.", link: "The code on GitHub", href: "https://github.com/agamemnon-coder/x402-business-agents" },
   ],

@@ -39,6 +39,7 @@ export const FOOTER_NAV_CSS = `footer.foot { padding: 34px 0 46px; color: var(--
 footer.foot .wrap { display: grid; gap: 4px; }
 footer.foot a { color: inherit; text-decoration: none; }
 footer.foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.tnote { margin-top: 40px; margin-bottom: 40px; color: var(--muted); font-size: 14px; }
 footer.foot .frow, footer.foot .fbottom { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 26px; }
 footer.foot .frow > :first-child { margin-right: auto; }
 footer.foot .frow > *, footer.foot .fbottom > * { display: inline-flex; align-items: center; min-height: 44px; }

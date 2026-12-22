@@ -1,6 +1,6 @@
 // "What is not finished" and the judges' questions (review, 21 Nov; src/redesign/notFinished.ts): the same five lines in
 // the README (near the top), in JUDGES.md and on /security (#not-finished, the anchor /proof links), the README's
-// "Questions judges ask" word for word as /security answers them (the rest from src/redesign/business.ts faqs()), and JUDGES.md linked from the README's top.
+// The judges' questions word for word as /security answers them ("Questions people ask" there since 22 Dec 2026) (the rest from src/redesign/business.ts faqs()), and JUDGES.md linked from the README's top.
 import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

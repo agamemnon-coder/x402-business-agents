@@ -61,11 +61,10 @@ export function recordOf(r: RunRow): { label: string; href: string } | null {
   return log ? { label: "Run record", href: siteHref(log.href) } : null;
 }
 
-/** How to verify it yourself: the explorer for a transaction, else the run's record. */
+/** How to verify it yourself: the run's record (22 Dec 2026: Alta's testnet no longer returns the transactions). */
 export function verifyOf(r: RunRow): { label: string; href: string } | null {
-  const id = keyIdOf(r);
-  if (id?.href && /explorer|testnet\.metalntwx/.test(id.href)) return { label: "Explorer", href: id.href };
-  return recordOf(r);
+  const rec = recordOf(r);
+  return rec && { ...rec, label: "Record" };
 }
 
 export const PROOF_RUNS_ID = "live-runs";
@@ -145,7 +144,7 @@ export function proofRunsHtml(groups = proofRuns()): string {
       + `<span class="pr-v">${v ? a(v.href, v.label) : ""}${v && recLink && recLink.href !== v.href ? ` ${a(recLink.href, "Record")}` : ""}${cmd ? ` <code class="cmd">${esc(cmd)}</code>` : ""}</span></li>`;
   };
   return `<section class="pruns" id="${PROOF_RUNS_ID}" data-rec="docs/runs" aria-labelledby="h-pruns"><h2 id="h-pruns">${icon("calendar-range", 19)} ${esc("What ran live, by partner")}</h2>
-<p class="pr-note">${esc("Test money throughout. Each run: the id to look up, how to check it. Rehearsals, control tests and partial runs: /runs.")}</p>
+<p class="pr-note">${esc("Test money throughout. Each run: its id and its record. Rehearsals, control tests and partial runs: /runs.")}</p>
 ${groups.map((g) => `<h3 id="${groupId(g.group)}">${esc(g.group)}</h3><ul class="prl">${g.runs.slice(0, PROOF_RUNS_SHOWN).map(row).join("")}</ul>${g.runs.length > PROOF_RUNS_SHOWN ? `<details class="prall"><summary>${esc(`Show all ${g.runs.length}`)}</summary><ul class="prl">${g.runs.slice(PROOF_RUNS_SHOWN).map(row).join("")}</ul></details>` : ""}`).join("\n")}${elsewhereRuns().length ? `\n<p class="pr-more"><a href="visa#${VISA_TAP_ID}">${esc(TAP_LINK)}</a></p>` : ""}</section>`;
 }
 

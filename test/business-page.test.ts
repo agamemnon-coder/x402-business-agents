@@ -245,19 +245,20 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/(?<![\w-])filter:\s*blur/);
     // Purser's colours: no emerald, amber, teal or indigo of its own.
     expect(PAGE_CSS).not.toMatch(/#38bdf8|#818cf8|#2dd4bf|#ffb547|var\(--amb\)|var\(--sky\)|var\(--g[0-2]\)/);
-    expect(BUSINESS_PAGE).toContain(`<footer class="bzfoot"><div class="wrap"><p><span>${BUSINESS_HONEST}</span>`);
+    // 22 Dec 2026: the site's one footer here too, its first words this page's honesty line (a short one of its own before).
+    expect(BUSINESS_PAGE).toContain(`<footer class="foot"><div class="wrap"><div class="frow"><span>${BUSINESS_HONEST}</span>`);
     // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
-    expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><a href="legal">Legal</a><!--purser:legal:footer--><!--/purser:legal:footer--><!--purser:commit--></p></div></footer>`);
+    const foot = BUSINESS_PAGE.slice(BUSINESS_PAGE.indexOf('<footer class="foot">'));
+    for (const l of ['href="/business#pilot">Contact</a>', 'href="/privacy">Privacy</a>', 'href="/legal">Legal</a>', "<!--purser:commit-->"]) expect(foot).toContain(l);
     expect(CONTACT_HREF).toBe("business#pilot");
     expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
-    expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);
     // Gone and still gone: the plans, the prices, the calculator, the questions, the two checklists.
     // (20 Dec 2026: the form's one fold, "Add details (optional)", is the only other <details>.)
     expect(m).not.toMatch(/class="bz(stats|card|d|a|-calc|-faq|-fold|v|p3|2|-nx|-need|-plans|-price|-rev)\b|<details\b(?! class="(?:more|pr-more)")|data-stat=/);
     // A story, not a wall: every word in main (the hidden status line included) within 900.
     expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(900);
-    expect(BUSINESS_PAGE).not.toMatch(/class="awx-strip|10 Airwallex features/);
+    expect(BUSINESS_PAGE.slice(0, BUSINESS_PAGE.indexOf('<footer class="foot">'))).not.toMatch(/class="awx-strip|10 Airwallex features/); // the site's footer has its own (22 Dec 2026)
   });
 
 });
@@ -291,7 +292,7 @@ describe("what the pages claim", () => {
   it("names no price on /business or /one-pager: no €, no plan's name or fee, no price list; the pilot is free", () => {
     const { starter, business, platformFee } = PRICING;
     for (const [name, html] of [["business", BUSINESS_PAGE], ["onePager", ONE_PAGER_PAGE]] as const) {
-      const t = text(html);
+      const t = text(html.replace(/<footer class="foot">[\s\S]*?<\/footer>/, "")); // 22 Dec 2026: the site's footer, one on every page
       // 13 Dec 2026: "a month-end review" (the business case's problem, src/config/brand.ts WHY_COMPANY) is no price.
       const found = [/€|\bEUR\s?\d+(?:[.,]\d+)?\s*(?:a|per)\s*month/i, /\ba month\b(?!-)|\/mo\b|per month|monthly/i, /\bprices?\b|\bpricing\b(?! after the pilot is agreed)/i, /\bplans?\b(?! to)/i, /\bcapped at \d+%|fee per payout|FEE_BPS_CAP/i]
         .map((re) => re.exec(t)?.[0] ?? null).filter((x) => x !== null);

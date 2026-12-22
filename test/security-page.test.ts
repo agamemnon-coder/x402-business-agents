@@ -298,7 +298,11 @@ describe("one example seal; the seven rules; what is still classical; the detail
     expect(c.rows.map((r) => [r.what, r.alg])).toEqual([["Passkeys, on every approval", f.passkey], ["Web Push, partners' tokens, the testnet chain", "ECDH P-256 · RSA · secp256k1"]]);
     expect([f.passkey, f.intent]).toEqual(["ES256", "Ed25519 + ML-DSA-65"]);
     expect(() => stillClassical({ ...f, intent: "Ed25519" })).toThrow(/money row's intent is Ed25519 alone/);
-    for (const q of [c.intro, c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
+    // 22 Dec 2026: the opening in our own words; the document it stands on still says the same.
+    expect(text).toContain(c.intro.says);
+    expect(c.intro.says).toContain("nothing here quantum-proof");
+    expect(read(c.intro.doc)).toMatch(/nothing here is\s+"quantum-proof"/);
+    for (const q of [c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
     expect(read("docs/security/cbom.cdx.json")).toMatch(/secp256k1/);
     expect(() => otherClassical(read("docs/security/post-quantum.md").replace("ECDH P-256, RSA, secp256k1 | Classical", "ECDH P-256 | Hybrid"))).toThrow(/other classical/);
   });

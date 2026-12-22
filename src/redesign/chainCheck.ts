@@ -19,6 +19,7 @@ import { MANDATE_REFUSED_TOPIC } from "../../worker/src/metalInspector.js";
 import { EXPLORER, explorerLink, metalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc } from "./ui.js";
+import { TESTNET_READ } from "../ui/testnetNote.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -54,7 +55,7 @@ export const chainChecks = (record: RunRecord, file: string, root = ROOT): Chain
 export const altaTxTargets = (checks: ChainCheck[]): AltaTxTarget[] => checks.map(({ hash, label, kind, record }) => ({ hash, label, kind, record }));
 
 export const CHAIN_CHECK_TITLE = "Check it on chain";
-export const CHAIN_CHECK_NOTE = "Alta testnet, test money. Each button asks this site to read the transaction from Alta testnet now (read-only, only these transactions, kept an hour) and compares what the chain returns with the repo. Alta's RPC address carries an access key, so your browser does not call it directly; the explorer link reads the same transaction there.";
+export const CHAIN_CHECK_NOTE = "Alta testnet, test money. When we asked on 22 December 2026, the testnet no longer returned these transactions; our records of them are in the repository. Each button asks the testnet again (read-only, only these transactions, kept an hour) and shows what it answers beside the record. Alta's RPC address carries an access key, so this site asks, not your browser.";
 
 const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
 
@@ -67,7 +68,7 @@ export function chainCheckHtml(checks: ChainCheck[]): string {
       : `Its log should be Alta's MandateRefused event for the mandate ${short(c.expect.mandate ?? "")}, as the main run's record says.`;
     return `<li class="ccx"${data} data-rec="${esc(c.record)}"><div class="ccx-h"><b>${esc(c.label)}</b> <code>${esc(short(c.hash))}</code> <a class="pf" href="${esc(c.explorer)}" target="_blank" rel="noopener">${esc("explorer")}&nbsp;↗</a></div><p class="ccx-s">${esc(says)}</p><button type="button" class="ccx-b">${esc(CHAIN_CHECK_TITLE)}</button><dl class="ccx-r" aria-live="polite" hidden></dl></li>`;
   };
-  return `<article class="ccxa" id="chain-check" data-path="${esc(ALTA_TX_PATH.slice(1))}/"><p class="q">${esc(CHAIN_CHECK_NOTE)}</p><ul class="ccxl">${checks.map(item).join("")}</ul></article>`;
+  return `<article class="ccxa" id="chain-check" data-path="${esc(ALTA_TX_PATH.slice(1))}/"><p class="q" data-rec="${esc(TESTNET_READ)}">${esc(CHAIN_CHECK_NOTE)}</p><ul class="ccxl">${checks.map(item).join("")}</ul></article>`;
 }
 
 export const CHAIN_CHECK_CSS = `

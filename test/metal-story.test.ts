@@ -214,7 +214,7 @@ describe("the payments, the refusal and the replace", () => {
     expect({ tx: d.tx, mandate: d.event.mandate, amount: d.event.amount, reason: d.event.reason_name }).toEqual({ tx: String(onChain.payload.tx), mandate: String(onChain.payload.mandate), amount: "0.04", reason: "OverPerPaymentCap" });
     // What the explorer shows beside the link (jury review, 7 Nov, #3), in the decoded fold.
     const m = String(onChain.payload.mandate);
-    expect(refusalNote(story.refusal)).toBe(`On the explorer: log #0 is Alta's MandateRefused event (undecoded there); topic 1 is the Sourcing mandate ${m.slice(0, 8)}…${m.slice(-4)} and its data carries ${String(onChain.payload.amount)}.`);
+    expect(refusalNote(story.refusal)).toBe(`As the explorer showed it: log #0 is Alta's MandateRefused event (undecoded there); topic 1 is the Sourcing mandate ${m.slice(0, 8)}…${m.slice(-4)} and its data carries ${String(onChain.payload.amount)}.`);
     expect(text(decoded)).toContain(refusalNote(story.refusal)!);
     expect(refusalNote(null)).toBeNull();
     expect(refusalNote({ ...story.refusal!, mandate: "" })).toBeNull();

@@ -44,7 +44,7 @@ export function notFinishedHtml(): string {
   const qs = judgeQuestions().map((f) => `<details id="jq-${f.id}"><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p><div class="links">${f.links.map(([h, l]) => (/^https:/.test(h) ? outLink(h, l) : `<a href="${esc(h)}">${esc(l)} →</a>`)).join("")}</div></details>`).join("");
   // The five lines in sight (the limits are the point); the judges' questions in one fold (CI, 21 Nov: the words in sight).
   return `<section class="nf" id="${NOT_FINISHED_ID}" aria-labelledby="nf-h"><h2 id="nf-h">${esc(NOT_FINISHED_TITLE)}</h2><ul>${NOT_FINISHED.map(line).join("")}</ul>
-<details class="fold jq" id="judge-questions"><summary>${esc("Questions judges ask")}</summary>${qs}</details></section>`;
+<details class="fold jq" id="judge-questions"><summary>${esc("Questions people ask")}</summary>${qs}</details></section>`;
 }
 
 /** The README's and JUDGES.md's block: the title in bold and the five lines, the docs linked relative to `base`. */

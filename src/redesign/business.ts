@@ -409,10 +409,6 @@ ol.pr-next li { counter-increment: pr-n; display: flex; align-items: center; gap
 ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 13px; font-size: 14px; font-weight: 600; background: var(--raise); }
 .end h2 { font-size: 64px; } .end p { margin: 18px 0 0; max-width: 30em; }
 @media (max-width: 820px) { .end h2 { font-size: 42px; } }
-/* The page's own footer: one line. */
-footer.bzfoot { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
-footer.bzfoot p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; } footer.bzfoot p > span:first-child { margin-right: auto; }
-footer.bzfoot a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 `;
 
 /** The pilot itself: what it is, how long, what it costs and what it is not (FOUNDING_POINTS and PILOT_AGREEMENT, in fewer words). */
@@ -528,11 +524,8 @@ ${legalRegion("consent")}
 </div>
 </main>
 <section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
-  // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
-  // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
-  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot,
+    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,

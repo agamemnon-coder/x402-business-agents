@@ -3,7 +3,7 @@
 // film, the hands-on demo, Purser Cloud as a guest, then the site's own pages for Alta, Visa, T:0 and the proof.
 //
 // How it moves: "Start the judge tour" (Home's first button) opens Home with ?tour=1. While a tour runs, the stop's number
-// is kept in sessionStorage (this tab only), and a small bar sits at the foot of every page of the tour: "Judge tour ·
+// is kept in sessionStorage (this tab only), and a small bar sits at the foot of every page of the tour: "Guided tour ·
 // 3 of 7", the stop's name, one sentence on what to look at, Back and Next, and a close button that ends it. A stop on
 // the site (Alta, Visa, T:0, Proof) is its page; a stop elsewhere (the film on YouTube, /try, which Purser Cloud serves,
 // and the console) opens in a new tab from Home's tour map, so this tab keeps the bar. Without a tour nothing shows and
@@ -46,7 +46,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
   { title: "Books on T:0", sub: "T:0's shared sandbox ledger", look: "The balance sheet, T:0 booking each payment, and the one-cent demo.", icon: "database", href: "books", at: "t0", key: "books" },
   { title: "Proof", sub: "Every run, with its record", look: "Every figure on the site, each one tap from the run record it is read from.", icon: "file-check", href: "proof", key: "proof" },
 ];
-export const TOUR_LABEL = "Judge tour";
+export const TOUR_LABEL = "Guided tour";
 export const TOUR_ID = "tour";
 /** The pages that carry the bar: Home (the map) and each stop on the site. */
 export const TOUR_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(["home", ...TOUR_STOPS.flatMap((s) => (s.key ? [s.key] : []))]);

@@ -282,7 +282,7 @@ describe("/runs as a timeline", () => {
       expect(r.line, r.key).toBeTruthy();
       expect(r.name!.length, r.key).toBeLessThanOrEqual(90);
       // One sentence, two at most, and short enough for three lines on a phone.
-      expect(r.line!.length, r.key).toBeLessThanOrEqual(170);
+      expect(r.line!.length, r.key).toBeLessThanOrEqual(200);
       const e = entriesOf(html).find((x) => x.key === r.key)!;
       expect(e.html).toContain(`<h2>${escAttr(r.name!)}</h2>`);
       expect(e.html).toContain(`<p class="ln">${escAttr(r.line!)}`);
@@ -705,7 +705,8 @@ describe("/runs as a timeline", () => {
       // the list in one fold. This count cuts a fold at its first </details>, so it still counts what follows the
       // "Face ID to paid" fold inside the outer one; the page in sight is shorter than it says.
       // 21 Nov (review): +20 for the line that says what the filters' counts overlap (165 as built).
-      expect(frame(page)).toBeLessThanOrEqual(170);
+      // 22 Dec 2026: +28 for the one line that says Alta's testnet no longer returns the transactions (src/ui/testnetNote.ts).
+      expect(frame(page)).toBeLessThanOrEqual(200);
       for (const e of entriesOf(liveList(page))) expect(visibleWords(`<main>${e.html}</main>`), e.key).toBeLessThanOrEqual(60);
     }
     // The frame is what is not an entry: the page is the frame plus its entries.

@@ -81,7 +81,7 @@ describe("recording mode", () => {
 
   it("shows the partners' proof from recorded runs: Alta's refusal on chain, Airwallex's record of the CFO's hash, Visa via Airi's reused credential", () => {
     const { script } = presentExtra("public");
-    expect(script).toContain("https://testnet.metalntwx.com/tx/0x2e92f9cb4549246f58b9b888881c258bf117c6233c1d8f126f4833ae6ae41871");
+    expect(script).toContain("https://purseragent.com/alta#refused"); // 22 Dec 2026: the record; the testnet no longer returns the transaction
     expect(script).toContain("797d4483");
     expect(script).toContain("\"word\":\"Visa Intelligent Commerce\",\"label\":\"via Airwallex Airi · sandbox\"");
     expect(script).toContain("no endorsement implied");

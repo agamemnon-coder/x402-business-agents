@@ -8,6 +8,7 @@ import { ALTERNATE_LINKS, withContactPoints } from "./agentDiscovery.js";
 import { SITE_BASE_CSS, SITE_LAST_CSS, SITE_TOKENS, siteFontFace } from "../ui/siteLook.js";
 import { formerlyMetal } from "../ui/formerly.js";
 import { MOTION_CSS } from "../ui/motion.js";
+import { withTestnetNote } from "../ui/testnetNote.js";
 import { ICONS, type Icon } from "../ui/icons.js";
 import { NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js";
 import { COMMIT_SLOT, YEAR_SLOT } from "../ui/buildStamp.js";
@@ -268,8 +269,8 @@ export const CONTACT_PATH = "/business#pilot";
 const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/for-agents", "For AI agents"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
-export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? ""): string {
-  return `<footer class="foot"><div class="wrap"><div class="frow"><span>Purser. Sandbox and test money only.</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${label}</a>`).join("")}</div>
+export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? "", says = "Purser. Sandbox and test money only."): string {
+  return `<footer class="foot"><div class="wrap"><div class="frow"><span>${esc(says)}</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${label}</a>`).join("")}</div>
 <details class="real" id="all-pages"><summary>All pages</summary>${footerNavHtml()}</details>
 <details class="real" id="real"><summary>What's real?</summary><div class="pop"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
@@ -515,7 +516,7 @@ export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">$
 export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string;
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
-  /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
+  /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** The footer's first words in place of the site's (/business: its honesty line). */ footerSays?: string;
   /** The way on as the band between the page and its footer (src/ui/siteFlow.ts): its link; Home's with the seal's detail in it. */ invite?: string; inviteSeal?: boolean;
   /** The exact same-origin paths the page's script may start as a worker (Trusted Types, src/ui/trustedTypes.ts). */ workers?: readonly string[];
   /** Script files of this site's own, after the page's script; the page's policy must allow each by its hash (src/ui/sealMotion.ts). */ scripts?: string;
@@ -551,8 +552,8 @@ ${SITE_LAST_CSS}${OPEN_CSS}${o.invite ? INVITE_CSS : ""}</style>
 </head>
 <body>
 ${header(o.tab)}
-${withMainId(o.body)}
-${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal)}\n` : ""}${o.footer ?? footer(o.source, o.real, o.links, o.builtOn)}
+${withTestnetNote(withMainId(o.body), `${o.js ?? ""}${o.data === undefined ? "" : JSON.stringify(o.data)}`)}
+${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal)}\n` : ""}${footer(o.source, o.real, o.links, o.builtOn, o.footerSays)}
 ${script}
 </body>
 </html>`);

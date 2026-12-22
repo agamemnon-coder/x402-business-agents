@@ -533,7 +533,7 @@ export const VERIFY_COMMANDS: readonly { cmd: string; what: string }[] = [
   { cmd: "verify-all", what: "recomputes the site's figures from the records; reads the linked Alta transactions" },
   { cmd: "verify-approval", what: "checks the owner's passkey approval offline" },
   { cmd: "verify-bundle", what: "checks a /try proof file offline" },
-  { cmd: "verify-anchor", what: "recomputes the sealed head and compares it with Alta" },
+  { cmd: "verify-anchor", what: "recomputes the sealed head and asks Alta for its transaction, which its testnet no longer returns" },
   { cmd: "proof:index", what: "lists every figure on this page with its record" },
 ];
 export function commandsHtml(): string {
