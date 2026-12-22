@@ -5418,7 +5418,7 @@ paths:
       operationId: uploadDocument
       tags:
         - Engine (payments)
-      summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope)."
+      summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. Without the admin scope (the AP clerk) the lists are brought up to date here too, as POST /v1/engine/sync does; error says what of that failed. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope)."
       requestBody:
         required: true
         content:

@@ -204,12 +204,14 @@ function enrolView(q){
   api('/v1/auth/invite',{method:'POST',token:'-',body:{enrolment_id:e,token:k}}).then((inv)=>{
     const status=el('div','si-st');status.setAttribute('role','status');const how={phone:false};
     const b=btn(si('inv_pk'),'primary big wide','scan-face');b.id='make-passkey';
+    let made=null;
+    // An owner's recovery: the accounts linked before are gone, and the Overview says so.
+    const inNow=async()=>{if(made.accounts_unlinked&&made.accounts_unlinked.length)idNote=[si('unlinked',{list:made.accounts_unlinked.map(provName).join(', ')}),'ok'];await siDone(inv.tenant)};
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      const made=await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
-      status.replaceChildren(note(t('cs.passkey_saved'),'ok'));history.replaceState(null,'','#/sign-in');await signIn(inv.tenant,status);
-      // An owner's recovery: the accounts linked before are gone, and the Overview says so.
-      if(made&&made.accounts_unlinked&&made.accounts_unlinked.length)idNote=[si('unlinked',{list:made.accounts_unlinked.map(provName).join(', ')}),'ok'];await siDone(inv.tenant)}
-      catch(x){b.disabled=false;if(!(x instanceof Expired))status.replaceChildren(...passkeyFail(x,b,how))}};
+      made=(await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone}))||{};
+      status.replaceChildren(note(t('cs.passkey_saved'),'ok'));history.replaceState(null,'','#/sign-in');await signIn(inv.tenant,status);await inNow()}
+      catch(x){b.disabled=false;if(x instanceof Expired)return;
+        if(made)savedLogIn(x,inv.tenant,status,(kids)=>siCard([el('h1','',si('inv_h',{company:inv.company})),...kids,status],'enrol'),inNow);else status.replaceChildren(...passkeyFail(x,b,how))}};
     // An account of this provider is linked already: the page asks before the new one takes its place.
     const accept=async(p,replace)=>{try{await idpGo(p,Object.assign({invite:{enrolment_id:e,token:k},privacy_notice:CFG.privacyNotice},replace?{replace:true}:{}),{purpose:'invite'})}
       catch(x){if(replace||!x||x.code!=='replaces_link')throw x;const again=$('#oidc-'+p);if(again)again.disabled=false;

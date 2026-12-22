@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { approveViewCsp, approveViewPage } from "../cloud/src/approveView.js";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
-import { checkServedPage, inlinePhonePage, normaliseConsole, RECORD_PATH, sha256Hex, shownBuild, verifyApprovalPages } from "../src/approve/integrity.js";
+import { IDPS } from "../cloud/src/oidc.js";
+import { checkServedPage, inlinePhonePage, KNOWN_IDPS, normaliseConsole, RECORD_PATH, sha256Hex, shownBuild, verifyApprovalPages } from "../src/approve/integrity.js";
 import { approvalPageRecord, recordText } from "../src/approve/pageRecord.js";
 import { openDb } from "../src/db/open.js";
 import { canonicalTerms, TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
@@ -123,7 +124,7 @@ describe("npm run verify-approval-page", () => {
   });
 
   it("checks Purser Cloud's console with its nonces and its own addresses set aside, and refuses one changed or naming another origin", () => {
-    const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true };
+    const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false } };
     for (const n of ["bm9uY2Ux", "c2Vjb25kbm9uY2U="]) {
       const c = checkServedPage(record, `${CLOUD_ORIGIN}/`, consolePage(n, cfg), consoleCsp(n));
       expect(c, c.problems.join("; ")).toMatchObject({ ok: true, page: "cloud-console" });
@@ -140,7 +141,12 @@ describe("npm run verify-approval-page", () => {
     try {
       const get = (path: string) => c.fetch(`${CLOUD_ORIGIN}${path}`);
       const bare = await verifyApprovalPages([CLOUD_ORIGIN], record, (async (u: string | URL | Request) => get(new URL(String(u)).pathname)) as typeof fetch);
-      expect(bare.lines, "the cloud's bare address checks both pages").toEqual([expect.stringContaining(`${CLOUD_ORIGIN}/ `), expect.stringMatching(/^ok .*\/approve\/P-0001 {2}cloud-approve page.*as published$/)]);
+      expect(bare.lines, "the cloud's bare address checks both pages").toEqual([
+        expect.stringMatching(/^ok .*cloud\.test\/ {2}cloud-console page.*as published$/), "      set by this deployment, not compared:",
+        `        origin: "${CLOUD_ORIGIN}"`, `        rpId: "${CLOUD_RP}"`, '        mailDomain: ""', "        trial: false", "        idps: []", "        guest: true", '        tells: {"email":false,"push":false}',
+        expect.stringMatching(/^ok .*\/approve\/P-0001 {2}cloud-approve page.*as published$/), "      set by this deployment, not compared:", `        origin: "${CLOUD_ORIGIN}"`, `        rpId: "${CLOUD_RP}"`,
+      ]);
+      expect(bare.ok).toBe(true);
       const res = await get("/approve/P-0042"), html = await res.text(), csp = res.headers.get("content-security-policy")!, at = `${CLOUD_ORIGIN}/approve/P-0042`;
       expect(checkServedPage(record, at, html, csp)).toMatchObject({ ok: true, page: "cloud-approve" });
       const changed = html.replace("navigator.credentials.get", "navigator.credentials.get/*x*/");
@@ -151,6 +157,62 @@ describe("npm run verify-approval-page", () => {
       ];
       for (const [what, url, page, policy] of bad) expect({ what, ok: checkServedPage(record, url, page, policy).ok }).toEqual({ what, ok: false });
     } finally { c.close(); }
+  });
+
+  // 22 Dec 2026: a deployment's own switches (the trial, the sign-in providers, the demo company, the alerts) stand in the
+  // console's config tag. They are not compared and never passed over in silence: printed, each of its one shape.
+  describe("the config tag of a page as a deployment serves it", () => {
+    const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: true, idps: ["google", "github"], guest: false, tells: { email: true, push: false } };
+    const at = `${CLOUD_ORIGIN}/`, page = consolePage("bg==", cfg as never), csp = consoleCsp("bg=="), raw = /<meta name="purser-cloud" content="([^"]*)">/.exec(page)![1]!;
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const own = JSON.parse(raw.replace(/&quot;/g, '"').replace(/&amp;/g, "&")) as Record<string, unknown>;
+    const check = (content: string, url = at) => checkServedPage(record, url, page.replace(raw, () => content), csp);
+    const withKey = (over: Record<string, unknown>) => check(esc(JSON.stringify({ ...own, ...over })));
+
+    it("passes with other switches than the record's, and names each of them", () => {
+      const c = checkServedPage(record, at, page, csp);
+      expect(c, c.problems.join("; ")).toMatchObject({ ok: true, page: "cloud-console", deployment: [["origin", CLOUD_ORIGIN], ["rpId", CLOUD_RP], ["mailDomain", "mail.cloud.test"], ["trial", true], ["idps", ["google", "github"]], ["guest", false], ["tells", { email: true, push: false }]] });
+      expect(check(raw).ok).toBe(true);
+    });
+
+    it("the providers it knows are the console's", () => { expect([...KNOWN_IDPS].sort()).toEqual([...IDPS].sort()); });
+
+    it.each<[string, Record<string, unknown>, RegExp]>([
+      ["a planted key", { helper: "x" }, /a key this check does not know/],
+      ["a string where a flag belongs", { trial: "true" }, /trial is not/], ["markup in a flag", { guest: "<img src=x>" }, /guest is not/], ["a provider nobody knows", { idps: ["google", "https://evil.test"] }, /idps is not/],
+      ["a provider twice", { idps: ["google", "google"] }, /idps is not/], ["another way of telling", { tells: { email: true, push: false, url: "https://evil.test" } }, /tells is not/], ["a flag of tells as a string", { tells: { email: "yes", push: false } }, /tells is not/],
+      ["a mail domain that is markup", { mailDomain: "<b>" }, /mailDomain is not/], ["a mail domain that is an address", { mailDomain: "https://evil.test/x" }, /mailDomain is not/],
+      ["another site's RP id", { rpId: "evil.test" }, /rpId is not/], ["an RP id that only ends the same", { rpId: "oud.test" }, /rpId is not/], ["another origin", { origin: "https://evil.test" }, /names https:\/\/evil\.test, not/],
+      ["a link of the page's own changed", { site: "https://evil.test" }, /hashes to/], ["the engine switched off", { engine: false }, /hashes to/],
+    ])("%s fails", (_what, over, why) => {
+      const c = withKey(over);
+      expect(c.ok).toBe(false);
+      expect(c.problems.join(" ")).toMatch(why);
+      expect(c.problems.join(" ")).not.toMatch(/<img|<b>/);
+    });
+
+    it("a key left out fails", () => {
+      const { guest: _g, ...rest } = own;
+      expect(check(esc(JSON.stringify(rest))).ok).toBe(false);
+    });
+
+    it("a parent domain of the host is an RP id it may have", () => {
+      const o = { origin: "https://app.cloud.test", rpId: "cloud.test" };
+      expect(checkServedPage(record, `${o.origin}/`, consolePage("bg==", { ...cfg, ...o } as never), csp)).toMatchObject({ ok: true });
+    });
+
+    it.each([["a character written another way (a browser reads &#34; as a quote)", raw.replace("&quot;trial&quot;", "&#34;trial&#34;")], ["a value a browser reads differently", raw.replace("mail.cloud.test", "mail&#46;cloud.test")],
+      ["a key twice, the first hidden from a reader", raw.replace("{", "{&quot;origin&quot;:&quot;https://evil.test&quot;,")], ["spaces in it", raw.replace("{", "{ ")], ["not JSON", "x"], ["a list", "[]"]])("%s fails", (_what, content) => {
+      expect(content).not.toBe(raw);
+      const c = check(content);
+      expect(c.ok).toBe(false);
+      expect(c.problems.join(" ")).toMatch(/config tag/);
+    });
+
+    it("a nonce that is not base64 fails, on the page or in the policy", () => {
+      expect(checkServedPage(record, at, page.split('nonce="bg=="').join('nonce="b g"'), csp.split("bg==").join("b g")).problems.join(" ")).toMatch(/nonce/);
+      expect(checkServedPage(record, at, page, csp.replace("'nonce-bg=='", "'nonce-bg==' 'nonce-*;'")).problems.join(" ")).toMatch(/nonce/);
+    });
   });
 
   it("the approval screen's record is what the page builds, whatever the nonce", () => {

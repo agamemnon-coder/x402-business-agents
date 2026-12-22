@@ -15,13 +15,15 @@ const BC_W={en:{total:'Total',n:'In this batch',one:'1 payment',more:'{n} paymen
     unseen:'Deze pagina kan niet laten zien hoeveel er wordt betaald en aan wie. Daarom is er geen knop om te tekenen. Er wordt niets betaald.',unread:'Deze pagina kan niet elke betaling in deze batch laten zien. Daarom is er geen knop om te tekenen. Er wordt niets betaald.'}};
 const bcw=(lang)=>BC_W[(lang||(NL?'nl':'en'))==='nl'?'nl':'en'];
 const MOVES_NOTHING=__MOVES_NOTHING__;
+/** A value a person can read: a string with something in it. Null, a number or nothing at all is not one. Pure. */
+const readable=(v)=>typeof v==='string'&&!!v.trim();
 /** Whether a batch's card shows all that is signed: a total, and a payee, an amount and an account on each of its lines. Pure. */
-const batchWhole=(c)=>!!c&&!c.problem&&Array.isArray(c.lines)&&c.lines.length>0&&c.count===c.lines.length&&(c.totals||[]).length>0&&c.lines.every((l)=>l.payee&&l.amount&&l.account);
+const batchWhole=(c)=>!!c&&!c.problem&&Array.isArray(c.lines)&&c.lines.length>0&&c.count===c.lines.length&&Array.isArray(c.totals)&&c.totals.length>0&&c.totals.every(readable)&&c.lines.every((l)=>!!l&&readable(l.payee)&&readable(l.amount)&&readable(l.account));
 /** Why there is no button to sign this proposal, as a sentence; null when what it pays is in view. Pure. */
-function noSign(p,lang){const f=factsIn(p,lang),fs=f.facts||[],w=bcw(lang);
+function noSign(p,lang){const f=factsIn(p,lang),fs=Array.isArray(f.facts)?f.facts:[],w=bcw(lang),shows=(i)=>Array.isArray(fs[i])&&readable(fs[i][1]);
   if(p.kind==='payment_batch')return batchWhole(f.batch_card)?null:f.batch_card&&f.batch_card.problem||w.unread;
   if(MOVES_NOTHING.includes(p.kind))return null;
-  return fs.length>1&&/\d/.test(String(fs[0][1]))&&String(fs[1][1]).trim()?null:w.unseen}
+  return shows(0)&&/\d/.test(fs[0][1])&&shows(1)?null:w.unseen}
 /** The warnings that stand above the terms: for a batch only those of the whole of it, its lines carry their own. Pure. */
 function warningsOf(p,lang){const f=factsIn(p,lang),ws=f.warnings||[],c=f.batch_card;if(!c)return ws;
   return ws.slice(0,ws.length-c.lines.reduce((n,l)=>n+l.warnings.length,0)).filter((x)=>x!==c.problem)}

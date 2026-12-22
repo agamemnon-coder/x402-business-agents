@@ -47,22 +47,23 @@ const suw=(k,v)=>vxw(SUW,k,v);
 const supplierName=(s,p)=>{if(!p)return s.name;const a=el('a','',s.name);a.href='#/suppliers/'+encodeURIComponent(p.beneficiary_id);return a};
 /** One payee on file (#/suppliers/BEN-…): what its bank said about the account, the question again, and its invoices. */
 async function payeeView(id){
-  title(suw('h'));
+  const live=running();title(suw('h'));
   const back=el('a','back',[ic('arrow-left'),' '+suw('all')]);back.href='#/suppliers';
   if(!await engineStatus()){view().replaceChildren(back,el('p','lede',suw('p_gone')));return}
   const [P,who]=await Promise.all([api('/v1/engine/payees'),me()]),p=(P.items||[]).find((x)=>x.beneficiary_id===id);
-  if(!p){view().replaceChildren(back,holdSaid(),el('h1','',suw('p_gone')));return}
+  if(!live())return;if(!p){view().replaceChildren(back,holdSaid(),el('h1','',suw('p_gone')));return}
   title(p.name);{const b=$('#crumbs b');if(b)b.textContent=p.name}
   const D=await api('/v1/suppliers/summary?q='+encodeURIComponent(p.name.slice(0,80))),s=(D.items||[]).find((x)=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
+  if(!live())return;
   const inv=s&&s.invoices?dl([[suw('invoices'),[String(s.invoices),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).join(' · ')],[suw('totals'),s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' · ')||'–'],
     ...(s.last_invoice?[[suw('last'),el('span','',[vxLink(s.last_invoice.invoice_id,s.last_invoice.invoice_no||s.last_invoice.invoice_id),', '+day(s.last_invoice.received_at)])]]:[])]):el('p','sub',suw('p_none'));
   view().replaceChildren(back,holdSaid(),el('div','dhead',[el('h1','',p.name),el('p','lede',suw('p_acct',{l4:p.iban_last4}))]),
     payeeBankCard(p,{on:P.on,owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:()=>route()}),el('section','card panel',[el('h2','',suw('p_inv')),inv]))}
 async function suppliersView(){
-  title(suw('h'));
+  const live=running();title(suw('h'));
   // With an engine: which of them are payees on file, each with its own page (payeeView), and what its bank last said.
   const [first,pays]=await Promise.all([api('/v1/suppliers/summary'),await engineStatus()?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null]);
-  const payee=new Map(((pays&&pays.items)||[]).map((p)=>[p.name.trim().toLowerCase(),p]));const who=await me().catch(()=>null);
+  const payee=new Map(((pays&&pays.items)||[]).map((p)=>[p.name.trim().toLowerCase(),p]));const who=await me().catch(()=>null);if(!live())return;
   // The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk).
   const imp=vxWriter(who)?el('section','vx-card rise su-imp',[el('h2','',suw('imp_h')),el('p','vx-fine',suw('imp_lede')),el('p','vx-fine',suw('imp_rule')),
     vxCsv(suw('imp_file'),suw('imp_go'),'/v1/suppliers/import',(r)=>suw('imp_done',r),suppliersView)]):null;

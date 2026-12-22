@@ -1541,11 +1541,14 @@ const PREP=new Map();
 const paidGo=(inv,how)=>{if(!inv||inv.status!=='paid'||!inv.proposal||typeof inv.proposal.id!=='string')return false;if(!(S.proposal&&S.proposal.id===inv.proposal.id)){S.proposal={id:inv.proposal.id,challenge:inv.proposal.challenge,terms_sha256:inv.proposal.terms_sha256,invoice:inv.id,alone:!!(inv.alone_limit&&inv.alone_limit.within)};S.settled={};S.cred=null;S.awx=null;save()}show('books',{settled:S.settled||{}},how);return true};
 // The server's current view of one invoice (null when it cannot be read).
 const invoiceNow=(id)=>api('GET','/v1/engine/invoices').then((r)=>{const items=r.status===200&&Array.isArray(r.json.items)?r.json.items:[];return items.find((x)=>x&&x.id===id)||null}).catch(()=>null);
+// The terms of GET .../terms, only when they are there to read (an amount, a currency and who is paid) and are the ones
+// this proposal's challenge is for: else null, and nothing asks for a passkey.
+const termsOf=(r,sha)=>{const j=r.status===200&&r.json||{},t=j.terms;return t&&typeof t==='object'&&j.terms_sha256===sha&&['amount','currency','beneficiary_name'].every((k)=>typeof t[k]==='string'&&t[k].trim())?t:null};
 // 3 Approve: the proposal's facts, its short hash and the exact terms in a fold; one button in two labelled stages.
 function factRows(p,inv,terms){
-  const facts=Array.isArray(p.facts)?p.facts.filter((f)=>Array.isArray(f)&&f.length===2):[];
+  const facts=Array.isArray(p.facts)?p.facts.filter(Array.isArray):[]; // the first two are what noSign asks for: the amount, then the payee
   const amount=facts[0]?String(facts[0][1]):'';
-  const payee=facts.find((f)=>f[0]==='Payee')||facts[1];
+  const payee=facts[1];
   const m=payee?/^(.*), IBAN \S*?(\w{2,8})$/.exec(String(payee[1])):null;
   const pairs=[];
   if(payee)pairs.push(m?[String(payee[0]),m[1]]:[String(payee[0]),String(payee[1])]);
@@ -1738,7 +1741,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     // The stored terms, for the rows of what is signed and the fold. Not read: nothing to sign yet (stage).
     const tr=await api('GET','/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms');
     if(S.screen!=='approve')return;
-    terms=tr.status===200&&tr.json.terms&&typeof tr.json.terms==='object'?tr.json.terms:null;
+    terms=termsOf(tr,p.terms_sha256);
     const f=factRows(p,inv,terms);const awx=fxCard(tr.status===200?tr.json.fx_quote:null,terms,tr.status===200?tr.json.fx_limit_bps:null);
     top.replaceChildren(el('div','receipt sheet',[el('p','sheet-h',A.sheet),f.payee,el('p','amount',f.amount),f.list,el('p','short mono hashpill',String(p.terms_sha256||'').slice(0,12)+'…')]),
       el('div','slot quote',awx?[awx]:[]),el('p','limit muted',A.limit),termsFold(p,terms),el('p','muted',[A.signs,' ',el('span','mono sha',fill(A.signsSha,{sha:String(p.terms_sha256||'').slice(0,8)})),saves]));
@@ -1863,7 +1866,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
   const attacks=el('div','attacks');attacks.hidden=true;
   box.append(top,main.node,attacks,out,el('p','',back),live.node);
   if(!pid){top.replaceChildren(note(Y.failed));return}
-  let T=null,intro=null;const F={};
+  let T=null,intro=null,sending=false;const F={};
   const KEYS=['amount','currency','beneficiary_name','iban_last4','bic','invoice_no'];
   const LABELS={amount:C.proposal.amount,currency:C.invoice.currency,beneficiary_name:C.proposal.payee,iban_last4:C.proposal.account,bic:C.proposal.bic,invoice_no:C.proposal.invoiceNo};
   const IDS={amount:'p-amt',currency:'p-cur',beneficiary_name:'p-payee',iban_last4:'p-acct',bic:'p-bic',invoice_no:'p-no'};
@@ -1884,7 +1887,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
     return el('div','acts end',[see,again])};
   api('GET','/v1/engine/proposals/'+encodeURIComponent(pid)+'/terms').then((r)=>{
     if(S.screen!=='pay')return;
-    if(r.status!==200||!r.json.terms||typeof r.json.terms!=='object'){top.replaceChildren(note(words(r.json,Y.failed)));return}
+    if(!termsOf(r,S.proposal&&S.proposal.terms_sha256)){top.replaceChildren(note(words(r.json,Y.failed)));return}
     T=r.json;
     const form=el('form','tryform',[fieldOf('amount','big'),el('div','two',[fieldOf('currency','cur'),fieldOf('iban_last4')]),fieldOf('beneficiary_name'),el('div','two',[fieldOf('bic'),fieldOf('invoice_no')])]);
     F.amount.inputMode='decimal';for(const k of ['amount','currency','iban_last4','bic','invoice_no'])F[k].classList.add('mono');
@@ -1898,7 +1901,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
     const up=(a)=>{const m=/^(\d+)\.(\d{2})$/.exec(String(a));if(!m)return null;const c=Number(m[1])*100+Number(m[2])+1;return Math.floor(c/100)+'.'+String(c%100).padStart(2,'0')};
     const plus=up(T.terms.amount);if(plus){F.amount.value=plus;mark()}
     // Three attacks, each the same pay route (or, for a planted instruction, a new invoice): what Purser did, and why.
-    const atk=(label,glyph,run)=>{const b=el('button','btn quiet atk',[icon(glyph,15),el('span','',label)]);b.type='button';b.addEventListener('click',()=>{if(!main.node.disabled)run()});return b};
+    const atk=(label,glyph,run)=>{const b=el('button','btn quiet atk',[icon(glyph,15),el('span','',label)]);b.type='button';b.addEventListener('click',()=>{if(!main.node.disabled&&!sending)run()});return b};
     attacks.replaceChildren(el('p','ah',Y.attacks),el('div','acts',[
       atk(Y.twice,'circle-check',()=>{reset();send()}),
       atk(Y.bank,'landmark',()=>{reset();F.iban_last4.value=String(T.terms.iban_last4)==='4931'?'0000':'4931';mark();send()}),
@@ -1906,15 +1909,24 @@ screen('pay',{heading:C.pay.heading,draw(box){
     attacks.hidden=false;
     main.node.classList.remove('asking');main.set(Y.button,()=>send());
   });
-  async function send(){
+  async function send(){if(sending)return;sending=true;try{await attempt()}finally{sending=false}}
+  // 22 Dec 2026: no signature kept (a reload, or a payment opened as already paid): the passkey is asked for the terms, so
+  // while it is asked the fields are the terms, locked, whatever was typed or attacked. Then the change comes back, marked.
+  const here=()=>S.screen==='pay'&&!!S.proposal&&S.proposal.id===pid; // still this payment's screen
+  async function signFirst(){
+    const st=await api('GET','/v1/engine');if(!here())return null;
+    const typed={},lock=(on)=>{for(const k of KEYS)F[k].disabled=on};for(const k of KEYS)typed[k]=F[k].value;
+    reset();lock(true);out.replaceChildren(note(Y.signFirst));main.node.textContent=C.approve.waiting;
+    try{return await signTerms(S.proposal.challenge,st.json.passkey&&st.json.passkey.credential_id)}catch(e){return null}
+    finally{lock(false);for(const k of KEYS)F[k].value=typed[k];mark()}
+  }
+  async function attempt(){
     const v=values();
     if(v.amount===null){F.amount.setCustomValidity(Y.amountBad);F.amount.reportValidity();return}
     let cred=S.cred;
     if(!cred){
-      // After a reload without the kept signature: the passkey again, for the same terms (the challenge is their hash).
-      const st=await api('GET','/v1/engine');
-      main.node.textContent=C.approve.waiting;
-      try{cred=await signTerms(S.proposal.challenge,st.json.passkey&&st.json.passkey.credential_id)}catch(e){main.set(Y.button,()=>send());out.replaceChildren(note(C.approve.cancelled));return}
+      cred=await signFirst();if(!here())return;
+      if(!cred){main.set(Y.button,()=>send());out.replaceChildren(note(C.approve.cancelled));return}
       S.cred=cred;save();
     }
     // While the request runs: "Paying…" with the ring; the answer is drawn the moment it is in (paid: screen 5's stamp).

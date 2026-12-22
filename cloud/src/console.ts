@@ -557,6 +557,9 @@ const btn=(label,cls,icon)=>{const b=el('button','btn'+(cls?' '+cls:''),[icon?ic
 // reached (v1.5.2 sweep: due 17 and 23 Nov read late on 27 Nov).
 let today=new Date().toISOString().slice(0,10);
 const view=()=>$('#view');
+// Which opening of a page this is (route() counts them). A page that waited for its reads asks live() before it draws:
+// another page may have been opened meanwhile, and a slow one is never drawn over it (22 Dec 2026).
+let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
 const note=(text,tone)=>el('p','note-'+(tone||'info'),text);
 // 11 Dec 2026 (X-591-101, empty and error states): one shape for "nothing here yet" and "this did not load": an icon, a
 // title, one line, and the way on (a button or a link). Kept the class "empty" so the views' own checks still find it.
@@ -718,6 +721,12 @@ const pkPhone=(on)=>on?{hints:['hybrid']}:{};
 function phoneRetry(b,o){const ph=el('button','linkish',t('cs.passkey_use_phone'));ph.type='button';ph.onclick=()=>{o.phone=true;b.click()};return el('p','',[ic('scan-face'),' ',ph])}
 // What a failed enrolment shows: its reason, and under a passkey that was not saved the way to the phone.
 function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}
+// The passkey was saved, and only the log-in after it was cancelled or failed: one button, which logs in and does nothing
+// else. The starter key or invite is used up, so the address and the language button open the log-in page from here.
+function savedLogIn(e,slug,status,put,then){siKeep=null;history.replaceState(null,'','#/sign-in');
+  const b=btn(t('cs.log_in'),'primary big','scan-face');const say=(x)=>status.replaceChildren(...(x.name==='NotAllowedError'?[]:[note(signInWords(x),'bad')]));
+  b.onclick=async()=>{b.disabled=true;try{await signIn(slug,status);await then()}catch(x){b.disabled=false;if(!(x instanceof Expired))say(x)}};
+  put([note(t('cs.saved_log_in'),'ok'),b]);say(e)}
 async function enrolPasskey(o){
   const userId=crypto.getRandomValues(new Uint8Array(16));
   const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:crypto.getRandomValues(new Uint8Array(32)),
@@ -752,6 +761,8 @@ function startView(q){
   }
   // Each stage in a fresh block, so it fades in (CSS only, off for those who ask for less motion).
   const body=el('div','');const stageOf=(kids)=>body.replaceChildren(el('div','stage',kids));
+  // Set up already, and here again by the same link: the way to the log-in page.
+  const login=()=>el('p','hint',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
   function stage1(){
     draw(1);
     const s=el('input','field');s.placeholder='your-company';s.spellcheck=false;s.id='start-slug';
@@ -761,7 +772,7 @@ function startView(q){
     // No starter key yet: the way to one (the pilot), under the field that asks for it.
     const apply=pilotLink(t('cs.apply_pilot'));
     stageOf([ls,el('div','addr',[s,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),lk,k,
-      el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b]);
+      el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b,login()]);
     // Plain words for what went wrong; the API's own reason ("not a Purser API key") stays out of the page.
     b.onclick=async()=>{slug=s.value.trim().toLowerCase();key=k.value.trim();
       if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
@@ -787,15 +798,17 @@ function startView(q){
     // Or with an account first (cloud/src/consoleSignIn.ts): the owner looks around at once, and makes the passkey next.
     const idps=info.owner_has_passkey?[]:idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),async()=>{await nameIt();const e=await inviteOf();await idpGo(p,{invite:{enrolment_id:e.enrolment_id,token:e.token},privacy_notice:CFG.privacyNotice},{purpose:'invite'})},status));
     const pkOff=b.disabled;const c=consentBox({set disabled(v){b.disabled=v||pkOff;for(const x of idps)x.disabled=v},get disabled(){return false}});
-    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,c,b,...(idps.length?[el('div','or',si('or')),...idps]:[])]);
+    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,c,b,...(idps.length?[el('div','or',si('or')),...idps]:[]),login()]);
+    let saved=false;
     b.onclick=async()=>{b.disabled=true;try{
       await nameIt();
       status.replaceChildren(note(t('cs.follow_device')));
       const e=await inviteOf();
-      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});
+      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});saved=true;
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
-      stage3()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(...passkeyFail(e,b,how))}};
+      stage3()}catch(e){b.disabled=false;if(e instanceof Expired)return;
+      if(saved)savedLogIn(e,slug,status,stageOf,stage3);else status.replaceChildren(...passkeyFail(e,b,how))}};
   }
   async function stage3(){
     draw(3);status.replaceChildren();siKeep=null;const lb=$('.si-lang');if(lb)lb.remove();
@@ -1021,6 +1034,9 @@ function uploadRow(o){
   const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
   const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
+  // After it is filed: the lists read the cloud's copy, which a sync feeds. The clerk may not ask for one, and the upload's
+  // own answer did it (r). Filed stays filed: a sync that fails is said beside it.
+  const fed=async(r)=>{if(!(ME&&ME.scopes||[]).includes('admin'))return r;try{return await engineCall('/v1/engine/sync',{method:'POST'})}catch(e){if(e instanceof Expired)throw e;return {error:e.message}}};
   const busy=(on)=>{up.disabled=on;up.textContent=on?t('cs.eng.uploading'):t('cs.eng.upload')};
   async function send(fs){
     if(!fs.length||up.disabled)return;
@@ -1038,8 +1054,7 @@ function uploadRow(o){
       const inv=r.invoice&&r.invoice.id?r.invoice:null;
       const open=()=>{const a=el('a','',t('cs.eng.open_invoice'));a.href='#/invoices/'+encodeURIComponent(inv.id);return a};
       if(r.kind==='duplicate_document'){said.replaceChildren(el('p','note-info',[t('cs.eng.duplicate'),inv?' ':null,inv?open():null]));return}
-      // The upload filed it in the engine; the list reads the cloud's copy, which the engine feeds on a sync.
-      const s=await engineCall('/v1/engine/sync',{method:'POST'});engineStale();
+      const s=await fed(r);engineStale();
       await o.filed();
       said.replaceChildren(note(inv?t('cs.eng.filed',{id:inv.id}):t('cs.eng.filed_other'),'ok'));
       if(s&&s.error)said.append(note(s.error,'bad'));
@@ -1047,14 +1062,14 @@ function uploadRow(o){
     finally{busy(false)}
   }
   async function sendMany(fs){
-    busy(true);said.replaceChildren();let filed=0,dup=0;const bad=[];
+    busy(true);said.replaceChildren();let filed=0,dup=0,last=null;const bad=[];
     try{
       for(const [n,f] of fs.entries()){up.textContent=t('cs.eng.batch_busy',{n:n+1,of:fs.length});
         const name=String(f.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime=fileType(f);
         if(!mime||f.size>ENG_MAX||!f.size){bad.push(name+': '+(!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):t('cs.eng.unreadable')));continue}
-        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else filed++}
+        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else{filed++;last=r}}
         catch(e){if(e instanceof Expired)throw e;bad.push(name+': '+(e&&e.message?e.message:''))}}
-      if(filed){const s=await engineCall('/v1/engine/sync',{method:'POST'});engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
+      if(filed){const s=await fed(last);engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
       said.replaceChildren(note(t('cs.eng.batch_done',{n:filed,d:dup,b:bad.length}),filed?'ok':'info'),...bad.slice(0,10).map((x)=>note(x,'bad')));
     }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
     finally{busy(false)}
@@ -1093,11 +1108,11 @@ function invoiceRow(i){
 let BOOKED={};
 const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','rejected','blocked'].includes(i.status)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
 async function invoicesView(q,embed){
-  if(!embed)title(t('nav.invoices'));
+  const live=running();if(!embed)title(t('nav.invoices'));
   // Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov).
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
-  // With an engine: the panel "At work" for everyone, the upload for who may manage the company (an owner).
-  const eng=await engineStatus();const write=!!eng&&(await me()).scopes.includes('admin');
+  // With an engine: the panel "At work" for everyone, the upload for who may upload (an owner, the AP clerk).
+  const eng=await engineStatus();const may=eng?(await me()).scopes:[],write=may.includes('admin'),files=write||may.includes('ap');if(!live())return;
   // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
   // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
   // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
@@ -1146,7 +1161,7 @@ async function invoicesView(q,embed){
     for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;// To sign, held, ready, paid and rejected add up to all; the older groups open where a link names them.
       if(k!=='all'&&!n||['act','blocked','open'].includes(k)&&filter!==k)continue;const b=el('button','chip',[label||td('f_'+k),' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
@@ -1207,7 +1222,7 @@ async function invoicesView(q,embed){
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
   wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,wrap,
+  const nodes=[embed?null:head(t('nav.invoices'),files?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),files?uploadRow({filed:reload}):null,wrap,
     // The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for.
     write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
@@ -2135,7 +2150,7 @@ function offboardingCard(m){
   const card=el('div','card panel offboarding');card.id='offboarding';card.replaceChildren(...kids);return card}
 
 async function settingsView(q){
-  title(t('cs.nav.settings'));
+  const live=running();title(t('cs.nav.settings'));
   const m=await me();
   const owner=m.scopes.includes('admin');
   // The pages' language: an owner sets the company's; a signed-in person may choose their own (or follow the company).
@@ -2167,6 +2182,7 @@ async function settingsView(q){
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).
   const kt=await keyLogCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The approver's own security key: its own card for a CFO, inside Security for an owner (securityCard).
+  if(!live())return;
   const cards={profile:you,identities:ids,'security-key':null,continuity:cont,keylog:kt,sessions,'company-details':company,'own-bank':ownBank,policy,access,estop,'security-settings':securitySettingsCard(m),'shadow-mode':shadowCard(),feedback:fb,'sign-out':danger};
   if(!owner){if(CFG.engine&&m.kind==='session'&&m.scopes.includes('approve'))cards['security-key']=securityKeyCard();cards['owner-only']=note(t('cs.only_owner',{name:m.tenant.name}));
     view().replaceChildren(head(t('cs.nav.settings')),settingsPage(settingsOf(cards,m)));settingsLand(q);return}
@@ -2175,7 +2191,7 @@ async function settingsView(q){
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
   // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
-  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
   Object.assign(cards,{notify,people,keys,'menu-pages':menuCard,security,'security-centre':centre,data:dataCard,offboarding:offboardingCard(m)});
   view().replaceChildren(head(t('cs.nav.settings'),t('cs.settings_lede')),settingsPage(settingsOf(cards,m)));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
@@ -2527,10 +2543,11 @@ function askContext(path){const b=document.body.dataset,m=/^\/invoices\/([^/]+)$
   if(k&&id&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(id))b.askId=id;else delete b.askId;
   if(k&&(S.guest||(ME&&ME.demo)))b.askDemo='1';else delete b.askDemo}
 async function route(){
+  const run=++RUN;
   const h=location.hash||'#/';const [path,qs]=h.slice(1).split('?');const q=new URLSearchParams(qs||'');
   S=load();shell();askContext(path);
   // The person and the demo's day first, so every page counts due and overdue from the same day (cached after once).
-  if(S&&!ME){try{await me()}catch(e){}}
+  if(S&&!ME){try{await me()}catch(e){}if(run!==RUN)return}
   sandboxBar();
   // No timer of the panel "At work" outlives the view it was mounted in.
   workStop();
@@ -2574,7 +2591,7 @@ async function route(){
     const rcf=/^\/records(?:\/([a-z]{2,20}))?$/.exec(path);
     if(rcf){await recordsView(q,rcf[1]||'access');shell();navCountOnce();
       // The line on top names the tab in words, not its address.
-      const cb=$('#crumbs b');if(cb&&rcf[1])cb.textContent=t('cs.rec.tab.'+rcf[1]);return}
+      const cb=$('#crumbs b');if(cb&&rcf[1]&&run===RUN)cb.textContent=t('cs.rec.tab.'+rcf[1]);return}
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
     const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
@@ -2582,7 +2599,8 @@ async function route(){
     await pages[path](q);shell();navCountOnce();
   // A session that ended while the page loaded (another request met the 401 first) has gone to the sign-in already:
   // its page is not overwritten by this one's failure.
-  }catch(e){if(e instanceof Expired||!S)return;
+  // Nor is the page opened after it.
+  }catch(e){if(e instanceof Expired||!S||run!==RUN)return;
     const again=btn(t('cs.state.retry'),'primary r','arrow-right');again.onclick=()=>route();
     const home=el('a','btn',[t('cs.state.home')]);home.href='#/overview';
     view().replaceChildren(stateBox('bad','triangle-alert',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home]))}

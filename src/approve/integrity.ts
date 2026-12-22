@@ -8,8 +8,8 @@
 // docs/evidence/approval-page.json; test/approval-page-integrity.test.ts fails when the code and the record differ; and
 // `npm run verify-approval-page -- <url>` fetches the live page and compares it with the record, from any machine,
 // without trusting the relay. Purser Cloud's console, where an owner or CFO approves in the browser, is recorded the
-// same way, as is its approval screen (/approve/<proposal>, cloud/src/approveView.ts): their per-response nonces and the
-// deployment's own addresses (origin, RP id, mail domain) set to placeholders before hashing, as test/cloud-console.test.ts reads them.
+// same way, as is its approval screen (/approve/<proposal>, cloud/src/approveView.ts): their per-response nonces and what
+// the deployment sets in the config tag (SET_BY_DEPLOYMENT below) set to placeholders before hashing, as test/cloud-console.test.ts reads them.
 //
 // Each page also shows a short build id (the first 48 bits of the hash of its template, script and stylesheet), so a
 // person can see which build is in front of them. A lying relay can print any id: the id says which build is claimed;
@@ -21,9 +21,8 @@ import { createHash } from "node:crypto";
 export const BUILD_PLACEHOLDER = "__PURSER_PAGE_BUILD__";
 /** The committed record. */
 export const RECORD_PATH = "docs/evidence/approval-page.json";
-/** What a nonce and the console's per-deployment addresses become before hashing. */
+/** What a nonce becomes before hashing. */
 export const NONCE_PLACEHOLDER = "NONCE";
-export const CLOUD_CFG_PLACEHOLDER = { origin: "https://ORIGIN", rpId: "RP_ID", mailDomain: "MAIL_DOMAIN" } as const;
 
 const STYLESHEET_TAG = '<link rel="stylesheet" href="/assets/approve.css">';
 const SCRIPT_TAG = '<script type="module" src="/assets/approve.js"></script>';
@@ -75,28 +74,63 @@ const unescAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<")
 /** The config tag of each of Purser Cloud's pages a person approves on, by the page's name in the record. */
 const CLOUD_TAGS: Readonly<Record<string, string>> = { "cloud-console": "purser-cloud", "cloud-approve": "purser-approve" };
 
+/** The sign-in providers the console can offer (cloud/src/oidc.ts IDPS; the test holds the two equal). */
+export const KNOWN_IDPS: readonly string[] = ["google", "microsoft", "github", "apple"];
+
+const isFlag = (v: unknown): boolean => typeof v === "boolean";
+const isHost = (v: unknown): v is string => typeof v === "string" && /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(v);
+const hostOf = (origin: unknown): string | null => { try { const u = new URL(String(origin)); return u.origin === origin ? u.hostname : null; } catch { return null; } };
 /**
- * The console page, or the approval screen, and its CSP with the parts that differ per response or per deployment set
- * to placeholders: the nonces, and the origin, RP id and mail domain in its config tag (which must agree with the address it was fetched
- * from: `origin` when given). Throws when the config tag is missing or names another origin.
+ * What a deployment sets in the config tag: not part of the published build, so not compared. Each has one shape, said
+ * here in words; a value of another shape fails the page, and a right one is printed for a person to read.
  */
-export function normaliseConsole(html: string, csp: string, origin?: string): { html: string; csp: string } {
-  const nonces = new Set([...html.matchAll(/ nonce="([^"]+)"/g)].map((m) => m[1]!));
-  const fromCsp = [...csp.matchAll(/'nonce-([^']+)'/g)].map((m) => m[1]!);
-  for (const n of fromCsp) nonces.add(n);
+const SET_BY_DEPLOYMENT: Readonly<Record<string, { shape: string; fits: (v: unknown, cfg: Record<string, unknown>) => boolean }>> = {
+  origin: { shape: "an address such as https://app.example.com", fits: (v) => hostOf(v) !== null },
+  rpId: { shape: "the page's own host or a parent domain of it", fits: (v, cfg) => { const host = hostOf(cfg.origin); return isHost(v) && host !== null && (host === v || (v.includes(".") && host.endsWith(`.${v}`))); } },
+  mailDomain: { shape: "a domain, or empty", fits: (v) => v === "" || isHost(v) },
+  trial: { shape: "true or false", fits: isFlag },
+  idps: { shape: `a list of ${KNOWN_IDPS.join(", ")}`, fits: (v) => Array.isArray(v) && new Set(v).size === v.length && v.every((x) => KNOWN_IDPS.includes(x as string)) },
+  guest: { shape: "true or false", fits: isFlag },
+  tells: { shape: '{"email": true or false, "push": true or false}', fits: (v) => typeof v === "object" && v !== null && Object.keys(v).sort().join() === "email,push" && Object.values(v).every(isFlag) },
+};
+/** What the code puts in the tag: compared, as every other byte of the page is. */
+const SET_BY_CODE: readonly string[] = ["engine", "t0Close", "pilot", "privacyNotice", "privacyUrl", "site", "worker"];
+
+/**
+ * The console page, or the approval screen, and its CSP with the parts that differ per response or per deployment set to
+ * placeholders: the nonces (base64 characters only), and what SET_BY_DEPLOYMENT names in the config tag (the origin must
+ * agree with the address it was fetched from: `origin` when given), which come back as `deployment`. Throws, naming every
+ * problem, when the tag is missing, is not written exactly as the Worker writes it (a browser and this check would read
+ * it differently), names another origin, or holds a key it does not know or a value of the wrong shape.
+ */
+export function normaliseConsole(html: string, csp: string, origin?: string): { html: string; csp: string; deployment: [string, unknown][] } {
+  const nonces = new Set([...html.matchAll(/ nonce="([^"]+)"/g), ...csp.matchAll(/'nonce-([^']+)'/g)].map((m) => m[1]!));
+  const problems: string[] = [];
   let out = html;
   let outCsp = csp;
   for (const n of nonces) {
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(n)) { problems.push("a nonce holds more than base64 characters"); continue; }
     out = out.split(` nonce="${n}"`).join(` nonce="${NONCE_PLACEHOLDER}"`);
     outCsp = outCsp.split(`'nonce-${n}'`).join(`'nonce-${NONCE_PLACEHOLDER}'`);
   }
   const tag = /<meta name="(purser-cloud|purser-approve)" content="([^"]*)">/.exec(out);
   if (!tag) throw new Error("not Purser Cloud's console or its approval screen: no config tag");
-  const cfg = JSON.parse(unescAttr(tag[2]!)) as Record<string, unknown>;
-  if (origin !== undefined && cfg.origin !== origin) throw new Error(`the page's config names ${String(cfg.origin)}, not ${origin}, the address it was fetched from`);
-  const fixed = { ...cfg, ...(typeof cfg.origin === "string" ? { origin: CLOUD_CFG_PLACEHOLDER.origin } : {}), ...(typeof cfg.rpId === "string" ? { rpId: CLOUD_CFG_PLACEHOLDER.rpId } : {}), ...(typeof cfg.mailDomain === "string" ? { mailDomain: CLOUD_CFG_PLACEHOLDER.mailDomain } : {}) };
+  let read: unknown = null;
+  try { read = JSON.parse(unescAttr(tag[2]!)); } catch { /* said below */ }
+  if (typeof read !== "object" || read === null || Array.isArray(read) || escAttr(JSON.stringify(read)) !== tag[2]) throw new Error([...problems, "its config tag is not written as Purser Cloud writes it, so a browser could read it differently"].join("; "));
+  const cfg = read as Record<string, unknown>;
+  const deployment: [string, unknown][] = [];
+  const fixed: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(cfg)) {
+    const known = Object.hasOwn(SET_BY_DEPLOYMENT, k) ? SET_BY_DEPLOYMENT[k]! : null;
+    if (!known) { if (!SET_BY_CODE.includes(k)) problems.push(`its config tag holds a key this check does not know: ${JSON.stringify(k.replace(/[^\w.-]/g, "?").slice(0, 40))}`); fixed[k] = v; continue; }
+    if (known.fits(v, cfg)) deployment.push([k, v]); else problems.push(`${k} is not ${known.shape}`);
+    fixed[k] = `(${k})`;
+  }
+  if (origin !== undefined && cfg.origin !== origin && hostOf(cfg.origin) !== null) problems.push(`the page's config names ${String(cfg.origin)}, not ${origin}, the address it was fetched from`);
+  if (problems.length > 0) throw new Error(problems.join("; "));
   out = out.replace(tag[0], () => `<meta name="${tag[1]!}" content="${escAttr(JSON.stringify(fixed))}">`);
-  return { html: out, csp: outCsp };
+  return { html: out, csp: outCsp, deployment };
 }
 
 /** The build id a phone page shows, or null. */
@@ -104,7 +138,7 @@ export function shownBuild(html: string): string | null {
   return /data-build="([0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4})"/.exec(html)?.[1] ?? null;
 }
 
-export interface PageCheck { ok: boolean; page: string | null; problems: string[]; sha256: string; build: string | null }
+export interface PageCheck { ok: boolean; page: string | null; problems: string[]; sha256: string; build: string | null; /** What the deployment set in a cloud page's config tag: checked for shape, not compared. */ deployment?: [string, unknown][] }
 
 /**
  * Checks a page as fetched from `url` against the record: which recorded page it is (by path), that its HTML (normalised
@@ -119,9 +153,9 @@ export function checkServedPage(record: PageRecord, url: string, html: string, c
   const want = here.find((p) => CLOUD_TAGS[p.name] && html.includes(`<meta name="${CLOUD_TAGS[p.name]!}" `)) ?? here[0];
   const problems: string[] = [];
   if (!want) return { ok: false, page: null, problems: [`no recorded approval page is served at ${u.pathname}`], sha256: sha256Hex(html), build: null };
-  let body = html, policy = csp ?? "";
+  let body = html, policy = csp ?? "", deployment: [string, unknown][] | undefined;
   if (want.served_by === "cloud") {
-    try { ({ html: body, csp: policy } = normaliseConsole(html, csp ?? "", u.origin)); } catch (e) { problems.push((e as Error).message); }
+    try { ({ html: body, csp: policy, deployment } = normaliseConsole(html, csp ?? "", u.origin)); } catch (e) { problems.push((e as Error).message); }
   }
   const sha256 = sha256Hex(body);
   if (sha256 !== want.sha256) problems.push(`the served ${want.name} page hashes to ${sha256}, not the recorded ${want.sha256}: its HTML or script differs from the published build`);
@@ -129,7 +163,7 @@ export function checkServedPage(record: PageRecord, url: string, html: string, c
   else if (policy !== want.csp) problems.push(`its Content-Security-Policy is not the recorded one: ${csp}`);
   const build = shownBuild(html);
   if (want.build && build !== want.build) problems.push(`it shows build ${build ?? "none"}, not ${want.build}`);
-  return { ok: problems.length === 0, page: want.name, problems, sha256, build };
+  return { ok: problems.length === 0, page: want.name, problems, sha256, build, ...(deployment ? { deployment } : {}) };
 }
 
 /**
@@ -153,6 +187,7 @@ export async function verifyApprovalPages(urls: string[], record: PageRecord, fe
       const c = checkServedPage(record, url, r.html, r.csp);
       if (!c.ok) ok = false;
       lines.push(c.ok ? `ok    ${url}  ${c.page} page, sha256 ${c.sha256}${c.build ? `, build ${c.build}` : ""}: as published` : `FAIL  ${url}  ${c.problems.join("; ")}`);
+      if (c.deployment) lines.push("      set by this deployment, not compared:", ...c.deployment.map(([k, v]) => `        ${k}: ${JSON.stringify(v)}`));
     }
   }
   return { ok, lines };
