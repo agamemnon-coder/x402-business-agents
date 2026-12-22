@@ -58,7 +58,7 @@ export const TODAY_JS = `
     var b;
     if (a.do === "open") { if (!/^(https:\\/\\/|\\/(?!\\/))/.test(a.url)) return null; b = el("a", "gw-b" + (main ? " solid" : ""), tv(a.label)); b.href = a.url; b.target = "_blank"; b.rel = "noopener noreferrer"; return b; }
     b = tdB(tv(a.label), main);
-    if (a.do === "done") { b.addEventListener("click", function () { tdDo({ action: "done", id: a.id }); }); return b; }
+    if (a.do === "done" || a.do === "seen") { b.addEventListener("click", function () { tdDo({ action: a.do, id: a.id }); }); return b; }
     if (a.do === "copy") b.addEventListener("click", function () { navigator.clipboard.writeText(a.text).then(function () { tdSay(tw("copied")); }, function () { tdSay(tw("notCopied")); }); });
     else b.addEventListener("click", function () { if (a.to === "watch") tdDo({ action: "look" }, function () { tdShow("watch"); }); else if (a.to === "deadlines") tdShow("dates"); else if (a.to === "record") coShow(a.id); else deskShow(a.to === "growth" ? "growth" : "req"); });
     return b;

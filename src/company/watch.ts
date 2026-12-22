@@ -41,6 +41,19 @@ const parse = <T>(schema: z.ZodType<T>, s: SiteAnswer): T | null => { try { retu
 export const SITE_WORDS: Record<SiteName, Words> = { portal: { en: "The portal", nl: "Het portaal" }, demo: { en: "The demo", nl: "De demo" }, site: { en: "The site", nl: "De site" } };
 const DASHBOARD: Record<SiteName, string> = { portal: "purser-cloud", demo: "purser-try", site: "kit11" };
 const dashboard = (s: SiteName, tab: "settings" | "observability/logs"): string => `https://dash.cloudflare.com/?to=/:account/workers/services/view/${DASHBOARD[s]}/production/${tab}`;
+/** An alarm of the five-minute checks that stands. `seen` is missing where nobody was asked. */
+export type Alarm = UptimeStatus["open_alerts"][number] & { seen?: boolean };
+export const ALARM_ITEMS = "watch:uptime:";
+/** An address that is down is told again and again until the owner has seen it: that button is here. */
+export const alarmItems = (alarms: readonly Alarm[]): Item[] => alarms.map((a) => {
+  const what = a.summary.split(":")[0]!, again = a.key.startsWith("down:") && a.seen === false, since = hourWords(a.since);
+  return {
+    id: `${ALARM_ITEMS}${a.key}#${a.incident}`, from: "watch", group: "security", due: null, title: { en: what, nl: what.replace(/ is down$/, " ligt eruit") },
+    why: { en: `${a.summary}. Since ${since.en}.${again ? " Your phone is told every half hour until you say that you saw it." : ""}`, nl: `Dit alarm staat sinds ${since.nl}. Op de statuspagina staan de metingen.${again ? " Je telefoon krijgt elk halfuur een bericht tot je zegt dat je het zag." : ""}` },
+    act: { do: "open", url: "/status", label: { en: "Open the status page", nl: "Open de statuspagina" } },
+    ...(again ? { also: { do: "seen", id: `${a.key}#${a.incident}`, label: { en: "I saw it", nl: "Ik zag het" } } } : {}),
+  } satisfies Item;
+});
 export const UPDATE_LIST = "npm run sanctions:update";
 /** Days before the hold on which Watch starts to say so, as .github/workflows/sanctions-age.yml does. */
 const LIST_WARN_DAYS = 2, BEHIND_DAYS = 3, DOMAIN_DAYS = 21, CERTIFICATE_DAYS = 14, SILENT_MS = 30 * 60_000;
@@ -114,7 +127,7 @@ export function watch(w: WatchInput): WatchReport {
     const last = w.uptime.last_run_at, silent = !last || w.now - Date.parse(last) > SILENT_MS, alerts = w.uptime.open_alerts;
     check("uptime", { en: "Five-minute checks", nl: "Controle elke vijf minuten" }, silent || alerts.length ? "bad" : "good", silent ? "No round in the last half hour." : alerts.length ? alerts.length === 1 ? "One alarm stands." : `${alerts.length} alarms stand.` : "No alarm stands.", silent ? "Geen ronde in het laatste halfuur." : alerts.length ? alerts.length === 1 ? "Er staat één alarm." : `Er staan ${alerts.length} alarmen.` : "Er staat geen alarm.");
     if (silent) item("uptime:silent", { title: { en: "The five-minute checks have stopped", nl: "De controle van elke vijf minuten staat stil" }, why: { en: "While they are silent, nobody is told when the site or the portal is down.", nl: "Zolang ze stil zijn, hoort niemand het als de site of het portaal eruit ligt." }, due: null, act: open(dashboard("site", "observability/logs"), "Open its log", "Open het logboek") });
-    for (const a of alerts) item(`uptime:${a.key}#${a.incident}`, { title: { en: a.summary.split(":")[0]!, nl: a.summary.split(":")[0]! }, why: { en: `${a.summary}. Since ${hourWords(a.since).en}.`, nl: `Dit alarm staat sinds ${hourWords(a.since).nl}. Op de statuspagina staan de metingen.` }, due: null, act: open("/status", "Open the status page", "Open de statuspagina") });
+    items.push(...alarmItems(alerts));
     if (!w.uptime.alerting.ok) { check("alerting", { en: "Alarms reach you", nl: "Alarmen bereiken je" }, "bad", "No channel is set.", "Er is geen kanaal ingesteld."); item("alerting", { title: { en: "Nobody is told when the site goes down", nl: "Niemand hoort het als de site eruit ligt" }, why: { en: "No alarm channel is set on the site's Worker. Set UPTIME_NTFY_URL to a private ntfy topic on your phone.", nl: "Op de Worker van de site is geen alarmkanaal ingesteld. Zet UPTIME_NTFY_URL op een eigen ntfy-onderwerp op je telefoon." }, due: null, act: open(dashboard("site", "settings"), "Open its settings", "Open de instellingen"), also: { do: "copy", text: "npx wrangler secret put UPTIME_NTFY_URL", label: { en: "Copy the command", nl: "Kopieer het commando" } } }); }
     else check("alerting", { en: "Alarms reach you", nl: "Alarmen bereiken je" }, "good", `By ${w.uptime.alerting.channels.join(", ")}.`, `Via ${w.uptime.alerting.channels.join(", ")}.`);
   }

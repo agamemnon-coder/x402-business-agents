@@ -8,7 +8,7 @@
 import { COMPANY_PATH, CompanyAction, type CompanyState, type Deadline, type Item, type WatchReport } from "../../src/company/api.js";
 import { dueItems } from "../../src/company/deadlines.js";
 import { laterUntil, today } from "../../src/company/today.js";
-import { listMissing, watch, watchSilent, type FailedRun, type MainCommit, type Settings, type WatchInput } from "../../src/company/watch.js";
+import { ALARM_ITEMS, alarmItems, listMissing, watch, watchSilent, type Alarm, type FailedRun, type MainCommit, type Settings, type WatchInput } from "../../src/company/watch.js";
 import { readCertificateEnds, readDomainEnds, readFailedRuns, readMain, readSites, type Get } from "../../src/company/watchReads.js";
 import { DAY_MS } from "../../src/company/when.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
@@ -23,6 +23,9 @@ export interface CompanyOptions {
   get: Get;
   /** This Worker's five-minute probes, asked of the "uptime" instance. */
   uptime: () => Promise<WatchInput["uptime"]>;
+  /** The same instance's alarms that stand now, and the owner's "I saw it"; without them Today shows those of the last look. */
+  alarms?: () => Promise<Alarm[]>;
+  seen?: (id: string) => Promise<boolean>;
   settings: Settings;
   /** GITHUB_READ_TOKEN, optional: for api.github.com only. */
   githubToken?: string;
@@ -69,7 +72,9 @@ export class CompanyDesk {
 
   private async items(): Promise<Item[]> {
     const now = this.o.now().getTime(), w = this.stored(), silent = watchSilent(w ? new Date(w.at).toISOString() : null, now);
-    return [...(silent ? [silent] : []), ...(w?.report.items ?? []), ...dueItems(this.o.deadlines, now), ...(this.o.support?.items() ?? []), ...(await this.o.more().catch((e: unknown) => { this.o.log({ level: "error", event: "company_records_failed", error: e instanceof Error ? e.name : "Error" }); return []; }))];
+    // Watch looks every hour; an alarm on the phone must be on Today the minute the owner opens it.
+    const live = (await this.o.alarms?.().catch(() => null)) ?? null, read = (w?.report.items ?? []).filter((i) => !live || !i.id.startsWith(ALARM_ITEMS) || !i.id.includes("#"));
+    return [...(silent ? [silent] : []), ...(live ? alarmItems(live) : []), ...read, ...dueItems(this.o.deadlines, now), ...(this.o.support?.items() ?? []), ...(await this.o.more().catch((e: unknown) => { this.o.log({ level: "error", event: "company_records_failed", error: e instanceof Error ? e.name : "Error" }); return []; }))];
   }
 
   async state(): Promise<CompanyState> {
@@ -96,6 +101,7 @@ export class CompanyDesk {
     const now = this.o.now().getTime();
     if (a.data.action === "look") { if (now - (this.stored()?.at ?? 0) >= LOOK_AGAIN_MS) await this.look(); }
     else if (a.data.action === "back") this.sql.exec("DELETE FROM company_later WHERE id = ?", a.data.id);
+    else if (a.data.action === "seen") { if (!(await this.o.seen?.(a.data.id))) return json(404, { error: "that is no longer waiting", state: await this.state() }); }
     else if (a.data.action === "later") {
       const id = a.data.id, item = (await this.items()).find((i) => i.id === id);
       if (!item) return json(404, { error: "that is no longer waiting", state: await this.state() });

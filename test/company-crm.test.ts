@@ -7,7 +7,7 @@ import { add, BASE, DAY, INBOX, SEAL, SEAL2, setup, SITE, T0, type S } from "./s
 import { inboxSessionRequest, INBOX_SESSION_MS, mintSession } from "../worker/src/inboxSession.js";
 import { textKeyId } from "../worker/src/pilotSeal.js";
 import { COMPANY_PATH, type CompanyState } from "../src/company/api.js";
-import { askedWords, CRM_FILE_PATH, CRM_PATH, FRESH_MS, inDutch, searchWords, SIGNED_IN_HEADER, STAGES, stageOf, WAYS_OUT, workingDays, type CompanyRecord } from "../src/company/crm.js";
+import { askedWords, CRM_FILE_PATH, CRM_PATH, FRESH_MS, inDutch, searchWords, SIGNED_IN_HEADER, STAGES, stageOf, WAYS_OUT, workingDays } from "../src/company/crm.js";
 import { KEEP } from "../src/company/keep.js";
 import { GROWTH_PATH } from "../src/growth/api.js";
 import { contactRefusals, type Contact } from "../src/growth/rules.js";

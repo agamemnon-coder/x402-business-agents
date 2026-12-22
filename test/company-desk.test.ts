@@ -18,6 +18,7 @@ import { readFailedRuns, readSites, settingsFrom } from "../src/company/watchRea
 import { DAY_MS, dayOf, hourWords, nextMorning } from "../src/company/when.js";
 import { deadlinesText } from "../scripts/company-deadlines.js";
 import { UPTIME_TARGETS } from "../src/ops/uptime.js";
+import type { CompanyOptions } from "../worker/src/companyDesk.js";
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { TODAY_HTML, TODAY_JS } from "../src/ops/inboxToday.js";
 
@@ -213,16 +214,37 @@ describe("Deadlines", () => {
   it("stops when a page it reads is gone", () => expect(() => made({ pages: new Map() })).toThrow(/is gone/));
 });
 
-function setup(f: Fakes = {}) {
+function setup(f: Fakes = {}, over: Partial<CompanyOptions> = {}) {
   const asked: { url: string; init: RequestInit }[] = [], logs: Record<string, unknown>[] = [];
   let clock = NOW, ip = 0;
   const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token-for-tests", inboxKey: INBOX, now: () => new Date(clock), log: (l) => logs.push(l),
-    company: { get: fakeGet(f, asked), uptime: async () => ({ ...WELL!, last_run_at: new Date(clock).toISOString() }), settings: NONE, deadlines: [] } });
+    company: { get: fakeGet(f, asked), uptime: async () => ({ ...WELL!, last_run_at: new Date(clock).toISOString() }), settings: NONE, deadlines: [], ...over } });
   const raw = (init: RequestInit & { headers?: Record<string, string> } = {}) => desk.fetch(new Request(`${BASE}${COMPANY_PATH}`, { ...init, headers: { "cf-connecting-ip": `192.0.2.${++ip % 250}`, ...init.headers } }));
   const state = async () => (await raw({ headers: { authorization: `Bearer ${INBOX}` } })).json() as Promise<CompanyState>;
   const post = async (body: unknown) => { const r = await raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: BASE }, body: JSON.stringify(body) }); return { status: r.status, j: (await r.json()) as CompanyState }; };
   return { desk, asked, logs, raw, state, post, wait: (ms: number) => { clock += ms; } };
 }
+describe("an alarm on the phone", () => {
+  const alarm = (seen: boolean, key = "down:app_home") => ({ key, firing: true, since: "2026-12-22T09:00:00Z", summary: "app.purseragent.com / is down: 2 probes in a row failed", incident: 3, seen });
+  it("is on Today at once, not at Watch's next look, and goes from it when it is over", async () => {
+    let now: ReturnType<typeof alarm>[] = [];
+    const s = setup({}, { alarms: async () => now }); expect((await s.state()).today).toEqual([]);
+    now = [alarm(false)];
+    expect((await s.state()).today[0]).toMatchObject({ id: "watch:uptime:down:app_home#3", group: "security", title: { nl: "app.purseragent.com / ligt eruit" }, also: { do: "seen", id: "down:app_home#3" } });
+    now = [alarm(false, "latency:app_home")]; expect((await s.state()).today[0]).not.toHaveProperty("also");
+    now = []; expect((await s.state()).today).toEqual([]);
+  });
+  it("is told no more once the owner saw it, and stays on Today", async () => {
+    const got: string[] = []; let seen = false;
+    const s = setup({}, { alarms: async () => [alarm(seen)], seen: async (id) => { got.push(id); seen = true; return id === "down:app_home#3"; } });
+    const r = await s.post({ action: "seen", id: "down:app_home#3" });
+    expect([r.status, got]).toEqual([200, ["down:app_home#3"]]);
+    expect((await s.state()).today[0]).not.toHaveProperty("also");
+    for (const id of ["down:app_home", "budget:kit11#1", "down:x#1; DROP", ""]) expect((await s.post({ action: "seen", id })).status).toBe(400);
+    expect((await s.post({ action: "seen", id: "down:try_home#1" })).status).toBe(404);
+  });
+});
+
 describe("the desk", () => {
   it("opens for the owner only, and asks nothing of anyone before it knows who is there", async () => {
     const s = setup({ portal: NO_LIST });

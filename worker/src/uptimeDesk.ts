@@ -7,7 +7,7 @@
 // on the next rounds, up to MAX_ATTEMPTS, never past a day. With no channel set (or one set wrongly) nothing is sent and
 // nothing is dropped: the notices wait, and alerting.ok is false with the reason, until the owner sets one.
 
-import { alertingFrom, deliver, evaluate, probeOnce, transitions, uptimeStatus, type AlertState, type Alerting, type Delivery, type Notice, type UptimeStatus } from "../../src/ops/uptime.js";
+import { alertingFrom, deliver, evaluate, incidentId, probeOnce, REPEAT_MARK, repeatNotice, transitions, uptimeStatus, type AlertState, type Alerting, type Delivery, type Notice, type UptimeStatus } from "../../src/ops/uptime.js";
 import type { CheckRow, FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { Sql } from "./core.js";
 
@@ -25,11 +25,23 @@ export class UptimeDesk {
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS uptime_probes_at ON uptime_probes (at_ms)");
     sql.exec("CREATE TABLE IF NOT EXISTS uptime_alerts (key TEXT PRIMARY KEY, firing INTEGER NOT NULL, since TEXT NOT NULL, summary TEXT NOT NULL, incident INTEGER NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS uptime_seen (id TEXT PRIMARY KEY)");
     sql.exec(`CREATE TABLE IF NOT EXISTS uptime_notices (
       id TEXT PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, at_ms INTEGER NOT NULL, headline TEXT NOT NULL, words TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, deliveries TEXT NOT NULL DEFAULT '[]'
     )`);
   }
+
+  private seen(): Set<string> { return new Set((this.sql.exec("SELECT id FROM uptime_seen").toArray() as { id: string }[]).map((r) => r.id)); }
+  /** The owner saw this incident: it is not told again. False when it no longer stands. */
+  markSeen(id: string): boolean {
+    if (!this.alerts().some((a) => a.firing && incidentId(a) === id)) return false;
+    this.sql.exec("INSERT OR IGNORE INTO uptime_seen (id) VALUES (?)", id);
+    this.sql.exec("UPDATE uptime_notices SET done = 2 WHERE done = 0 AND id LIKE ?", `%${REPEAT_MARK}%`);
+    return true;
+  }
+  /** The alarms that stand, each with whether the owner has seen it (for /inbox; the public page does not say it). */
+  open(): (AlertState & { seen: boolean })[] { const seen = this.seen(); return this.alerts().filter((a) => a.firing).map((a) => ({ ...a, seen: seen.has(incidentId(a)) })); }
 
   private alerting(): Alerting { return alertingFrom(this.opts.env); }
 
@@ -53,6 +65,12 @@ export class UptimeDesk {
     for (const a of next) this.sql.exec("INSERT INTO uptime_alerts (key, firing, since, summary, incident) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET firing = excluded.firing, since = excluded.since, summary = excluded.summary, incident = excluded.incident", a.key, a.firing ? 1 : 0, a.since, a.summary, a.incident);
     // The id is the key: a notice already recorded is never recorded (or sent) again.
     for (const n of notices) this.sql.exec("INSERT OR IGNORE INTO uptime_notices (id, key, kind, at, at_ms, headline, words) VALUES (?, ?, ?, ?, ?, ?, ?)", n.id, n.key, n.kind, n.at, Date.parse(n.at), n.subject, n.text);
+    for (const id of this.seen()) if (!next.some((a) => a.firing && incidentId(a) === id)) this.sql.exec("DELETE FROM uptime_seen WHERE id = ?", id);
+    // A reminder is only worth its own moment: one that was not taken is dropped at the next, and none waits for a channel.
+    const again = this.alerting().ok ? repeatNotice(next, this.seen(), now) : null;
+    this.sql.exec("UPDATE uptime_notices SET done = 2 WHERE done = 0 AND id LIKE ? AND id <> ?", `%${REPEAT_MARK}%`, again?.id ?? "");
+    if (again) this.sql.exec("INSERT OR IGNORE INTO uptime_notices (id, key, kind, at, at_ms, headline, words) VALUES (?, ?, ?, ?, ?, ?, ?)", again.id, again.key, again.kind, again.at, now, again.subject, again.text);
+    this.sql.exec("DELETE FROM uptime_notices WHERE at_ms < ?", now - KEEP_MS);
     const alerting = await this.sendPending(now);
     return { probes: rows.length, failed: rows.filter((r) => !r.ok).length, notices: notices.length, alerting_ok: alerting.ok };
   }
@@ -87,7 +105,7 @@ export class UptimeDesk {
   /** What /status/uptime.json shows: the probes, the objectives, the open alerts, the latest notices (subjects only). */
   status(): UptimeStatus {
     const now = this.now();
-    const notices = (this.sql.exec("SELECT id, kind, at, headline AS subject, done, deliveries FROM uptime_notices ORDER BY at_ms DESC, id LIMIT 20").toArray() as { id: string; kind: "alert" | "recovery"; at: string; subject: string; done: number; deliveries: string }[])
+    const notices = (this.sql.exec("SELECT id, kind, at, headline AS subject, done, deliveries FROM uptime_notices WHERE id NOT LIKE ? ORDER BY at_ms DESC, id LIMIT 20", `%${REPEAT_MARK}%`).toArray() as { id: string; kind: "alert" | "recovery"; at: string; subject: string; done: number; deliveries: string }[])
       .map((n) => ({ id: n.id, kind: n.kind, at: n.at, subject: n.subject, delivered: n.done === 1, deliveries: JSON.parse(n.deliveries) as Delivery[] }));
     return uptimeStatus(this.rows(now - KEEP_MS), now, { from: "the kit11 Worker (Cloudflare cron, every 5 minutes)", alerting: this.alerting(), alerts: this.alerts(), notices });
   }

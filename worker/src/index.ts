@@ -282,7 +282,7 @@ export class RelayObject extends DurableObject<Env> {
       // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
       growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] },
       // The company desk: Watch asks the public health pages, GitHub and the registers, and this Worker's own probes.
-      company: { get: (url, init) => fetch(url, init), uptime: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeStatus(), deadlines: PAGES.deadlines ?? [], ...(this.env.GITHUB_READ_TOKEN ? { githubToken: this.env.GITHUB_READ_TOKEN } : {}),
+      company: { get: (url, init) => fetch(url, init), uptime: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeStatus(), alarms: () => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeOpen(), seen: (id) => this.env.RELAY.get(this.env.RELAY.idFromName("uptime")).uptimeSeen(id), deadlines: PAGES.deadlines ?? [], ...(this.env.GITHUB_READ_TOKEN ? { githubToken: this.env.GITHUB_READ_TOKEN } : {}),
         settings: settingsFrom(this.env as unknown as Record<string, unknown>, pilotChannelReport(this.env as unknown as Record<string, unknown>).channels.length) } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
@@ -329,6 +329,9 @@ export class RelayObject extends DurableObject<Env> {
   async uptimeStatus(): Promise<UptimeStatus> {
     return this.uptimeDesk().status();
   }
+  /** The alarms that stand and the owner's "Seen", by RPC from the pilot instance's desk behind /inbox only. */
+  async uptimeOpen(): Promise<ReturnType<UptimeDesk["open"]>> { return this.uptimeDesk().open(); }
+  async uptimeSeen(id: string): Promise<boolean> { return this.uptimeDesk().markSeen(id); }
 
   /** /try's sandbox payout, by RPC from the AwxFx entrypoint only: the "awx-payout" instance's desk, with the payout key inside its client. */
   private payoutDesk(): AwxPayoutDesk {

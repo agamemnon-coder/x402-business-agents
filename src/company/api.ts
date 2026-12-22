@@ -22,7 +22,9 @@ export type Act =
   | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth"; label: Words }
   | { do: "go"; to: "record"; id: string; label: Words }
   /** The owner says it is handled: closes a case and nothing else. */
-  | { do: "done"; id: string; label: Words };
+  | { do: "done"; id: string; label: Words }
+  /** The owner saw an alarm: it is not told again on the phone. The alarm itself stands until its cause is gone. */
+  | { do: "seen"; id: string; label: Words };
 
 export interface Item {
   /** The same while the matter is the same; a matter that gets worse has another id, so "not now" never hides the worse one. */
@@ -75,6 +77,7 @@ export const CompanyAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("back"), id: z.string().min(1).max(200) }),
   z.strictObject({ action: z.literal("look") }),
   z.strictObject({ action: z.literal("done"), id: z.string().regex(/^CA-[A-HJ-NP-Z2-9]{8}$/) }),
+  z.strictObject({ action: z.literal("seen"), id: z.string().regex(/^down:[a-z0-9_]{1,40}#\d{1,9}$/) }),
   // Read once and not kept.
   z.strictObject({ action: z.literal("ask"), text: z.string().trim().min(1).max(10_000) }),
   z.strictObject({ action: z.literal("idea"), question: z.string().trim().min(8).max(300).transform((s) => s.replace(/\s+/g, " ")), lang: z.enum(["en", "nl"]) }),
