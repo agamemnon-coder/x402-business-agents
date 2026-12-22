@@ -36,19 +36,28 @@ export function accountOf(db: DB, credentialId: string): string | null {
 /**
  * Whose a security key from before 22 Dec 2026 is, which the ledger knew by name only: the account of the only person who
  * ever held a passkey under that name, and held one when the key was registered. Null when that could be somebody else:
- * two accounts with the name, or someone erased since, whose name is gone (`erased`). A wrong "nobody" costs its person a
- * new registration; a wrong person would sign for another.
+ * two accounts with the name, or someone erased since, whose name is gone (`erased`: their passkey was active then). A
+ * wrong "nobody" costs its person a new registration; a wrong person would sign for another.
  */
 export function holderByName(db: DB, key: { label: string; enrolled_at: string }): { person: string | null; erased: boolean } {
-  let holders: { person: string; label: string; enrolled_at: string }[];
+  let holders: { person: string; credential_id: string; label: string; enrolled_at: string }[];
   try {
-    holders = db.prepare("SELECT p.person, k.label, k.enrolled_at FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id").all() as typeof holders;
+    holders = db.prepare("SELECT p.person, k.credential_id, k.label, k.enrolled_at FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id").all() as typeof holders;
   } catch { return { person: null, erased: false }; /* a runner: no accounts */ }
   const then = (h: { enrolled_at: string }) => Date.parse(h.enrolled_at) <= Date.parse(key.enrolled_at);
-  const erased = holders.some((h) => h.label === "[erased]" && then(h));
+  const activeStill = (h: { credential_id: string }) => {
+    const at = passkeyRevokedAt(db, h.credential_id);
+    return at === null || Date.parse(at) >= Date.parse(key.enrolled_at);
+  };
+  const erased = holders.some((h) => h.label === "[erased]" && then(h) && activeStill(h));
   const named = holders.filter((h) => samePerson(h.label, key.label));
   const one = new Set(named.map((h) => h.person)).size === 1 && named.some(then) && !erased;
   return { person: one ? named[0]!.person : null, erased };
+}
+
+/** When a revoked passkey stopped, as the audit log has it; null when it does not say. */
+export function passkeyRevokedAt(db: DB, credentialId: string): string | null {
+  return (db.prepare("SELECT MAX(ts) AS ts FROM audit_log WHERE event = 'passkey.revoked' AND subject = ?").get(credentialId) as { ts: string | null }).ts;
 }
 
 /** The signer of a passkey: its label's name and its account. */

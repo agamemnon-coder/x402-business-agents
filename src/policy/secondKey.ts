@@ -18,7 +18,7 @@ import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { fxConversionEur, fxPartsEurCents, supplierPaymentEur } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
-import { accountOf, holderByName, sameHolder, type Signer } from "./samePeople.js";
+import { accountOf, holderByName, passkeyRevokedAt, sameHolder, type Signer } from "./samePeople.js";
 
 export { paymentOf, PAYMENT_KINDS };
 
@@ -119,8 +119,8 @@ function accessEndedSince(db: DB, person: string, at: string): boolean {
   const ended = db.prepare(`SELECT k.credential_id FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id
     WHERE p.person = ? AND (k.label LIKE '%(revoked: access removed)' OR k.label LIKE '%(revoked: owner recovery)')`).all(person) as { credential_id: string }[];
   return ended.some((k) => {
-    const r = db.prepare("SELECT MAX(ts) AS ts FROM audit_log WHERE event = 'passkey.revoked' AND subject = ?").get(k.credential_id) as { ts: string | null };
-    return r.ts === null || Date.parse(r.ts) >= Date.parse(at);
+    const stopped = passkeyRevokedAt(db, k.credential_id);
+    return stopped === null || Date.parse(stopped) >= Date.parse(at);
   });
 }
 

@@ -379,6 +379,19 @@ describe("a company from before 22 December: whose a security key is was known b
     expect((await w.host.status()).security_keys).toEqual([]);
   });
 
+  it("someone erased before the key was registered takes it from nobody", async () => {
+    const w = world();
+    await enrol(w, face(), DIRK);
+    later(w, 60);
+    await w.host.forgetPasskey("u_dirk");
+    later(w, 60);
+    await enrol(w, face(), CARLA);
+    await securityKey(w, usb(), CARLA);
+    before(w);
+    w.reopen();
+    expect(kept(w)).toEqual([{ person: "u_carla", status: "ACTIVE", label: "Carla CFO" }]);
+  });
+
   it("a key older than the first passkey of the only person with its name is not theirs", async () => {
     const { w, phone } = await signed();
     w.db.prepare("UPDATE passkeys SET enrolled_at = '2026-11-11T09:00:00.000Z' WHERE credential_id = ?").run(phone.credentialId);
