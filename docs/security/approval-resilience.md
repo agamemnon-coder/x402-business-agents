@@ -119,6 +119,13 @@ Each one fails safe: nothing is paid twice. What is still open is named in its i
   (`cloud/src/engine/closedCompany.ts`). A closed company's engine only drops the approval keys, wipes, and looks up
   payouts already at Airwallex; a company whose row cannot be read is not open. Proof: `test/cloud-engine-reconcile.test.ts`
   "a closed company's Durable Object" and `test/company-closed-engine.test.ts`.
+- **G. Closed in Purser Cloud (22 December): one failed read could end a signed payment without a word.** The alarm
+  dropped a payment whose cancel window was over before the engine had taken it in. The row now stays until the engine
+  answers: moved on by a minute, doubling, at most hourly, and each failure is logged (`engine_window_not_handed_over`).
+  And a read of the company's row that fails is asked again at once, up to twice, before the payment is refused at the
+  rail (`askedAgain` in `cloud/src/engine/closedCompany.ts`). Still not readable: nothing is sent, and what is said later
+  is that Purser held it, not that Airwallex refused it. Proof: `test/cloud-engine-object.test.ts` "a payment whose
+  cancel window ended …" and `test/company-closed-engine.test.ts` "one read of the company's row that fails …".
 
 ## Run it
 

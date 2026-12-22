@@ -23,6 +23,7 @@ import type { ActGuard, SpendKind } from "../../../src/airwallex/routedRail.js";
 import { ActCapReached, CompanyClosed } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
+import { askedAgain } from "./closedCompany.js";
 import { companyMode, overCap, pilotSpendSql, pilotUse, SPEND_TABLE, type PilotCaps } from "../pilot.js";
 import { endedWords, pilotWindow } from "../pilotWindow.js";
 import { isPilotFive } from "../try/pilotFiveCompany.js";
@@ -85,10 +86,9 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
    * call, never cached. A company that is not there, or a mark that cannot be read: nothing is sent.
    */
   const sendable = async (): Promise<void> => {
-    let row: { closed_at: string | null } | null;
-    try { row = await o.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [o.tenantId]); } catch {
-      throw new CompanyClosed("whether this company is closed could not be read; nothing is sent");
-    }
+    // One read that fails is asked again at once (./closedCompany.ts askedAgain): a refusal here ends a signed payment.
+    const row = await askedAgain(() => o.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [o.tenantId]).catch(() => "unread" as const), (r) => r === "unread");
+    if (row === "unread") throw new CompanyClosed("whether this company is closed could not be read; nothing is sent");
     if (!row) throw new CompanyClosed("no such company; nothing is sent");
     if (row.closed_at) throw new CompanyClosed("this company is closed: nothing more is sent to Airwallex");
   };
@@ -101,7 +101,7 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       const trial = await trialRefusal(o.sql, o.tenantId);
       if (trial) return trial;
       // The platform freeze (../platformFreeze.ts), before anything else is asked: nothing is sent while it stands.
-      if ((await freezeState(o.sql)).on) return `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
+      if ((await askedAgain(() => freezeState(o.sql), (f) => f.unreadable === true)).on) return `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
       const s = await switches();
       if (!s) return "the switches could not be read";
       if (!on(s, "awx_act")) return "Airwallex actions are switched off (awx_act)";

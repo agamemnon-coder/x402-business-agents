@@ -164,6 +164,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   /**
    * The object's alarm (30 Nov, layer 4): every approved payment whose cancel window has ended is handed to the engine's
    * retry, once, which checks the window and everything else again (one the CFO cancelled answers nothing_to_retry).
+   * One the engine did not take in (the company's row could not be read, the engine did not open) keeps its row and is
+   * asked again later (joined review of 22 Dec, finding 14): a signed payment is never dropped without a word.
    * What is not due yet waits for the next alarm. Then, when a row for it is due, the engine's resume (open item A).
    */
   async alarm(): Promise<void> {
@@ -202,8 +204,17 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     }
     const rows = sql.exec("SELECT key, value FROM do_state WHERE key LIKE 'window:%'").toArray() as { key: string; value: string }[];
     for (const r of rows.filter((x) => Date.parse(x.value) <= now)) {
-      sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
-      await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+      // Moved on before it is handed over, so an object that dies during it asks again then and no sooner; the engine
+      // pays a payment that began once, whoever asks. The row goes only when the engine answered.
+      const tries = Number(sql.exec("SELECT value FROM do_state WHERE key = ?", `tries:${r.key}`).toArray()[0]?.value ?? 0) + 1;
+      const next = new Date(now + backoff(tries)).toISOString();
+      sql.exec("UPDATE do_state SET value = ? WHERE key = ?", next, r.key);
+      sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", `tries:${r.key}`, String(tries));
+      const out = await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+      if (!out.ok) { logEvent("error", "engine_window_not_handed_over", { error: out.error, tries, next }); continue; }
+      // A new window kept for it meanwhile stands: only the row as it was moved on goes.
+      sql.exec("DELETE FROM do_state WHERE key = ? AND value = ?", r.key, next);
+      sql.exec("DELETE FROM do_state WHERE key = ?", `tries:${r.key}`);
     }
     await this.reconcileIfDue(tenant);
     await this.resumeIfDue(tenant);

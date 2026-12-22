@@ -10,7 +10,9 @@
 //     closes stops there.
 //
 // A company whose row is gone counts as closed. A row that cannot be read is not "open": the action is refused, and the
-// alarm keeps its windows and asks again. Reads only, always one company's row.
+// alarm keeps its windows and asks again. One read that fails is asked again at once, up to twice (askedAgain, joined
+// review of 22 Dec, finding 43): at the rail a refusal ends a signed payment, so one lost answer must not be one. Reads
+// only, always one company's row.
 import type { Sql } from "../store.js";
 import { ERASED_WORDS } from "./openable.js";
 
@@ -18,6 +20,19 @@ import { ERASED_WORDS } from "./openable.js";
 export const CLOSED_ACTS: ReadonlySet<string> = new Set(["forgetPasskey", "wipe"]);
 export const CLOSED_WORDS = "this company is closed: its engine only drops the approval keys, looks up the payouts already sent and wipes";
 export const UNREADABLE_WORDS = "whether this company is open could not be read; nothing is done until it can";
+
+/** The waits before a read that failed is asked again: short, since a payment stands still for them. */
+const ASK_AGAIN_MS = [50, 200];
+/** Asks, and asks again while the answer says it could not be read; the last answer stands. */
+export async function askedAgain<T>(ask: () => Promise<T>, unread: (answer: T) => boolean): Promise<T> {
+  let answer = await ask();
+  for (const ms of ASK_AGAIN_MS) {
+    if (!unread(answer)) break;
+    await new Promise((r) => setTimeout(r, ms));
+    answer = await ask();
+  }
+  return answer;
+}
 
 export type CompanyState = "open" | "closed" | "unreadable";
 
@@ -27,7 +42,9 @@ export async function companyState(sql: Sql, tenantId: string): Promise<CompanyS
 }
 
 /** Why this company's engine does nothing now but CLOSED_ACTS, or null while the company is open. */
-export async function closedWords(sql: Sql, tenantId: string): Promise<string | null> {
+export const closedWords = (sql: Sql, tenantId: string): Promise<string | null> => askedAgain(() => wordsNow(sql, tenantId), (w) => w === UNREADABLE_WORDS);
+
+async function wordsNow(sql: Sql, tenantId: string): Promise<string | null> {
   try {
     const t = await sql.first<{ name: string; closed_at: string | null }>("SELECT name, closed_at FROM tenants WHERE id = ?", [tenantId]);
     if (!t) return "no such company";
