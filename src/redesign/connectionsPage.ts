@@ -91,7 +91,7 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 /** The bank file, with the state its guide states in its first lines; null when the guide states none. */
 export function bankFile(guide = read(BANK_FILE_DOC)): SiteConnection | null {
   const kind = /\*\*Label: (?:format export, )?(built, not tested live)\.\*\*/.exec(guide)?.[1] as ConnectionKind | undefined;
-  return kind ? { id: "bank-file", name: "SEPA payment file", kind, state: STATE_WORDS[kind], what: "One payment you signed, written as the SEPA file a bank reads (pain.001). You upload it yourself in your bank's own portal: Purser calls no bank, and one payment never gives two files.", needs: "A bank that takes the file. No bank has taken one yet.", guide: `${REPO_BLOB}${BANK_FILE_DOC}`, record: null } : null;
+  return kind ? { id: "bank-file", name: "SEPA payment file", kind, state: STATE_WORDS[kind], what: "Writes one payment that you signed as a file for your bank. One payment never gives two files.", needs: "You run Purser on your own computer and upload the file at your bank. No bank has taken one yet.", guide: `${REPO_BLOB}${BANK_FILE_DOC}`, record: null } : null;
 }
 
 /** What the Moneybird run read back, only while its record has no difference. */
@@ -180,10 +180,8 @@ const showed = (id: string): string => {
   return "";
 };
 const ran = (k: State) => k === "sandbox" || k === "testnet" || k === "live" || k === "built, run once in a sandbox";
-/** The first sentence of what it does; the guide beside it has the rest. */
-export const inShort = (what: string): string => /^[\s\S]*?\.(?=\s+["A-Z]|$)/.exec(what)?.[0] ?? what;
-/** The fold of a row: each entry of the catalogue in its own words, what is still needed, the run and the guide. */
-const partHtml = (c: SiteConnection) => `<div class="cx-p" data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><p><b>${esc(c.name.replace(" (formerly Metal)", ""))}:</b> ${esc(STATE_WORDS[c.kind])}. ${esc(inShort(c.what))}${showed(c.id) ? ` <strong>${esc(showed(c.id))}</strong>` : ""}</p><p><b>${ran(c.kind) || c.kind === "format export" || c.needs.startsWith("Nothing") ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>
+/** The fold of a row: each entry of the catalogue in its own words, who does what to use it, the run and the guide. */
+const partHtml = (c: SiteConnection) => `<div class="cx-p" data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><p><b>${esc(c.name.replace(" (formerly Metal)", ""))}:</b> ${esc(STATE_WORDS[c.kind])}. ${esc(c.what)}${showed(c.id) ? ` <strong>${esc(showed(c.id))}</strong>` : ""}</p><p><b>What it takes:</b> ${esc(c.needs)}</p>
 <p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name.replace(" (formerly Metal)", ""))}</span></a></p></div>`;
 const rowHtml = (r: ConnectionRow) => `<li data-product="${esc(r.id)}"><h3>${r.id === "t0" ? t0Name(esc(r.name)) : esc(r.name)}</h3><div class="cx-w"><p>${esc(r.line)}</p><p class="cx-st${r.parts.every((c) => ran(c.kind)) ? " ran" : ""}">${(r.id === "t0" ? t0Name : String)(esc(rowStatus(r)))}</p></div><details><summary>How to connect<span class="cx-sr"> ${esc(r.name.replace(" (formerly Metal)", ""))}</span></summary>${r.parts.map(partHtml).join("")}</details></li>`;
 const rowsHtml = (rows: readonly ConnectionRow[]) => (rows.length ? `<ul>${rows.map(rowHtml).join("")}</ul>` : "");

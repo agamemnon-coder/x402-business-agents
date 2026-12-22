@@ -61,7 +61,7 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 | Cost | Email Routing: no charge known (check current price). |
 | Review / time | DNS: minutes to hours. |
 | What Purser does then | Each company gets `<company>@in.<domain>` (Settings, Company, Inbox). Each company forwards its own invoices there: [email-forwarding.md](email-forwarding.md). Gmail's confirmation code shows in Settings. |
-| Label | built; no domain routed yet, so not tested live. SPF/DKIM/DMARC checks of incoming mail are **not built** ([go-live.md](../go-live.md)). |
+| Label | built; no domain routed yet, so not tested live. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
 
 ### 1.2 Sign in with Google
 
@@ -159,8 +159,8 @@ A provider whose two secrets are not both set is simply not shown on the sign-in
 | Set | `XERO_OAUTH_CLIENT_ID`, `XERO_OAUTH_CLIENT_SECRET` (secrets), with 1.0. |
 | Cost | Building and testing against the free **Demo Company** costs nothing. Since 2026 Xero charges developers by tier, by the number of connected organisations, with a small free tier (check current price at developer.xero.com). |
 | Review / time | Beyond the free tier's connection limit, and to be listed on the **Xero App Store**, Xero's app partner certification (weeks). |
-| What Purser does then | Each company clicks "Connect Xero" and picks its own organisation; "Send bills to Xero (drafts)" sends its supplier invoices as DRAFT bills, once each. Purser never authorises or pays a bill in Xero. |
-| Label | built, not tested live. To change it: connect a Xero Demo Company, send bills, check them in Xero, record the run. |
+| What Purser does then | Each company clicks "Connect Xero" and picks its own organisation; "Send bills to Xero (drafts)" sends its supplier invoices as DRAFT bills, once each. Purser never authorises or pays a bill in Xero. OAuth2 with PKCE; the tokens are sealed per company, refreshed, and removed when the owner disconnects, at any time. |
+| Label | built, not tested live: tested with a stand-in shaped like Xero's documentation. To change it: connect a Xero Demo Company, send bills, check them in Xero, record the run. |
 
 ### 1.7 QuickBooks Online (Intuit)
 

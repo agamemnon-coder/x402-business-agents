@@ -13,11 +13,11 @@ What is built and what is not (20 Nov 2026):
 - **Built, tested with stand-ins:** the address per company, a daily quota (500 messages, 500 MB), duplicates queued
   once, unknown addresses refused (`cloud/src/mail.ts`); and, new, Gmail's forwarding confirmation code shown to the
   company's owners in Settings (below).
-- **Not built: sender checks (SPF, DKIM, DMARC).** Purser does not read a message's authentication results today
-  ([go-live.md](../go-live.md): "code checks after" the domain exists). Forwarding breaks SPF anyway (the message then
-  comes from Google's or Microsoft's servers); DKIM usually survives, and Gmail and Microsoft 365 add ARC seals. A
-  check, when it is built, should read DKIM and ARC, not SPF. What protects the money today: the invoice checks
-  (a known supplier, unchanged bank details, no duplicate) and the CFO's passkey on every payment.
+- **Built, tested with header fixtures: sender checks (SPF, DKIM, DMARC).** Purser reads the result Cloudflare Email
+  Routing writes on arrival (`src/lib/mailAuth.ts`), never one the sender wrote. An invoice from a message that fails
+  them, or carries none, waits for a person (`sender_unverified`); a pass lowers no other check. Forwarding breaks SPF
+  (the message then comes from Google's or Microsoft's servers); DKIM usually survives, and Gmail and Microsoft 365 add
+  ARC seals. Rules and limits: [payables.md](../payables.md).
 - **Not tested live:** no mail domain is routed yet, so no message from Gmail or Outlook has reached Purser.
 
 ## Gmail (a personal Google account)

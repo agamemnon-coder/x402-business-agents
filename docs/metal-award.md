@@ -46,6 +46,11 @@ are dated, each with its own record; the rehearsals and the Friday runs before t
 | Query #37 on the old Sourcing mandate during the replace | Refused by Alta's facilitator, `mandate_revoked`: a 402, so no transaction |
 | Read back from the chain on 12 November: the three agents' mandates on Northwind's account at block 26003049, spent 1.18 (41 payments), 0.15 (3) and 0.69 (1), as the main run recorded them, none revoked | [The check of 12 November](runs/2026-11-12-metal-inspector.md): 8 read-only calls, its record [2026-11-12-metal-inspector.json](runs/2026-11-12-metal-inspector.json) |
 
+**In Purser Cloud's Connections** (label: testnet): a mandate per agent on chain, x402 payments, limits that change only
+with two passkeys ([12 November](runs/README.md), a separate test account) and the audit log's head anchored on chain
+([19 November](runs/2026-11-19-alta-series.md)). It needs the runner with an Alta testnet RPC (`METAL_RPC_URL`) and a
+wallet per agent; test money only.
+
 **Who signs what on chain.** In the main run the CFO approves with Face ID inside Purser, over the exact terms; the
 second approver on the mandate change was a test passkey pressed by the build tool, labelled as such. Then one owner
 key of the account, held by Purser's runner, signed each replace on chain (audit actor `owner-signer`): **the chain

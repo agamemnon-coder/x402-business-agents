@@ -1,9 +1,9 @@
 # QuickBooks Online: the plan for "bills to QuickBooks"
 
 Status (20 Nov 2026): the **connect flow is built, not tested live**. Each company's owner connects its own QuickBooks
-Online company in Purser Cloud (Settings, "Connect QuickBooks"); Purser keeps the tokens sealed for that company,
-refreshes them and disconnects them (`cloud/src/connect.ts`, `test/cloud-books-connect.test.ts`). **Sending bills is
-planned, not built.** Until it is, a company imports the QuickBooks CSV (`GET /v1/export/csv/quickbooks/bills`).
+Online company in Purser Cloud (Settings, "Connect QuickBooks"; OAuth2); Purser keeps the tokens sealed for that company,
+refreshes them and disconnects them (`cloud/src/connect.ts`, `test/cloud-books-connect.test.ts`). It has not yet run against an Intuit
+sandbox company. **Sending bills is planned, not built.** Until it is, a company imports the QuickBooks CSV (`GET /v1/export/csv/quickbooks/bills`).
 
 Why it waits: a QuickBooks bill cannot be made from names alone the way a Xero bill can. It needs the id of an
 existing vendor and of an expense account, so a push has to look them up (and make a missing vendor) first.
