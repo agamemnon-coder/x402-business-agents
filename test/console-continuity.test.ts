@@ -127,7 +127,9 @@ describe("the console carries it", () => {
     expect(html).toContain(CONTINUITY_VIEW_JS.trim());
     const settings = script.slice(script.indexOf("async function settingsView(q){"), script.indexOf("// --- Connections (21 Nov)"));
     expect(settings.match(/continuityCard\(\)/g)).toHaveLength(1);
-    expect(settings.match(/,cont,/g)).toHaveLength(2);
+    // One set of cards for an owner and for everyone else, by the list both are drawn from (test/settings-search.test.ts).
+    expect(settings.match(/,continuity:cont,/g)).toHaveLength(1);
+    expect(settings.indexOf(",continuity:cont,")).toBeLessThan(settings.indexOf("if(!owner){"));
     expect(script).toContain("engineCall('/v1/engine/passkey/start',add?{method:'POST',body:{add:true}}:{method:'POST'})");
     expect(script).not.toContain("allowCredentials:[{type:'public-key',id:fromB64u(mine.credential_id)}]");
     expect(script.match(/myAllow\(eng,mine\)/g)!.length).toBeGreaterThanOrEqual(4);

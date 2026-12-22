@@ -5,14 +5,53 @@
 //     groups (You, Company, Safety, Advanced), each with its icon; on a phone a row of pills that scrolls sideways;
 //   - each section: a small muted heading, then its cards; a simple setting is a row (its title and one line on the left,
 //     its control on the right: a switch, a select or a button), and the danger zone is a card of its own;
-//   - a deep link (#/settings?at=estop) still lands on its card: the cards keep their ids (scrollToAt in ./console.ts).
+//   - a deep link (#/settings?at=estop) lands on its card: into view, unfolded, with the focus on the card itself and
+//     never on its switch or button (settingsLand);
+//   - which sections and cards there are, and who sees them, is one list (./settingsList.ts), read by the search too.
 // Elements only through el(), text as text, no style attribute; the switch is a native checkbox with role="switch", so
 // the keyboard and a screen reader get it for free. Motion stops under prefers-reduced-motion. Words in src/ui/i18n.ts
 // (cs.set.*), English and Dutch.
 
+import { findText, SETTINGS } from "./settingsList.js";
+
+const LIST = JSON.stringify(SETTINGS.map((s) => ({ ...s, cards: s.cards.map(({ id, h, see, ask, row }, i) => ({ id, h, see, ask, row, f: findText(s, s.cards[i]!) })) }))).replace(/</g, "\\u003c");
+
 export const SETTINGS_JS = String.raw`
 // --- Settings' layout (./consoleSettings.ts) -----------------------------------------------------------------------------
 const SET_GROUPS=['you','company','safety','advanced'];
+const SET_LIST=` + LIST + String.raw`;
+const inLang=(h)=>h[NL?1:0];
+// Who sees a card, by what GET /v1/me said.
+const setMay=(m,s)=>(m.scopes||[]).includes(s),setHere=(m)=>m.kind==='session';
+const SET_SEE={all:()=>true,person:(m)=>setHere(m)&&!!m.user,account:(m)=>setHere(m)&&!m.demo,real:(m)=>!m.demo,owner:(m)=>setMay(m,'admin'),notOwner:(m)=>!setMay(m,'admin'),
+  ownerHere:(m)=>setMay(m,'admin')&&setHere(m)&&!m.demo,ownerReal:(m)=>setMay(m,'admin')&&!m.demo,approver:(m)=>!!CFG.engine&&setHere(m)&&!setMay(m,'admin')&&setMay(m,'approve'),
+  keyInSecurity:(m)=>!!CFG.engine&&SET_SEE.ownerHere(m)&&setMay(m,'approve'),passkey:(m)=>setHere(m)&&m.signed_in_with==='passkey'&&!m.demo,
+  engine:(m)=>!!CFG.engine&&!m.demo,engineHere:(m)=>!!CFG.engine&&setHere(m),centre:(m)=>securityShown(m),leave:(m)=>offboardingShown(m)};
+// What only the API knows, asked once a sign-in, when a search finds such a setting. No answer: it is not offered.
+const SET_ASK={identities:()=>api('/v1/me/identities').then((r)=>!!(r.offered.length||r.linked.length)),engine:()=>engineStatus().then((e)=>!!(e&&e.emergency_stop)),
+  continuity:(m)=>engineStatus().then((e)=>continuityShown(m,e)),keylog:async(m)=>!!CFG.engine&&keyLogShown(m,await api('/v1/engine/keylog'))};
+let SET_SAID={token:null};
+function setAsked(k,m,then){if(!S)return false;if(SET_SAID.token!==S.token)SET_SAID={token:S.token};const said=SET_SAID;
+  if(!(k in said)){said[k]=null;Promise.resolve().then(()=>SET_ASK[k](m)).then((x)=>!!x,()=>false).then((x)=>{said[k]=x;if(x&&said===SET_SAID)then()})}return said[k]===true}
+// The settings a search finds, for this person: every typed word in the title, the section or its other words, in either
+// language; a title that starts with what was typed goes first. It reads, and opens nothing. then: draw again.
+function settingsFind(q,m,then){
+  const ws=String(q||'').trim().toLowerCase().split(/\s+/).filter(Boolean);if(!m||!ws.length||ws.join('').length<2)return [];const out=[];
+  for(const s of SET_LIST)for(const c of s.cards){if(!c.h||!SET_SEE[c.see](m)||!ws.every((w)=>c.f.includes(w)))continue;if(c.ask&&!setAsked(c.ask,m,then))continue;
+    const h=inLang(c.h),sec=inLang(s.h),n=c.h.map((x)=>x.toLowerCase()),typed=ws.join(' ');
+    out.push({id:c.id,icon:s.icon,h,sec:sec===h?t('cs.set.g.'+s.group):sec,rank:n.some((x)=>x.startsWith(typed))?0:n.some((x)=>x.includes(typed))?1:2})}
+  return out.sort((a,b)=>a.rank-b.rank)}
+// The page's sections from the list: cards holds what each card is by its id (nothing when it has nothing to show).
+function settingsOf(cards,m){return SET_LIST.map((s)=>settingsSection(s.key,s.group,s.icon,inLang(s.h),s.cards.filter((c)=>!c.row&&SET_SEE[c.see](m)).map((c)=>{const n=cards[c.id];if(n&&!n.id)n.id=c.id;return n})))}
+// Landing on a setting (?at=its id, or its section's name): unfold what it is in, bring it into view, focus it.
+function settingsLand(q){
+  const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;
+  const own=SET_LIST.some((s)=>s.cards.some((c)=>c.id===at)),sec=SET_LIST.find((s)=>s.key===at||s.cards.some((c)=>c.id===at));
+  const n=(own||!sec?document.getElementById(at):null)||(sec?document.getElementById('set-'+sec.key):null)||document.getElementById(at);if(!n)return;
+  for(let d=n.closest('details');d;d=d.parentElement&&d.parentElement.closest('details'))d.open=true;
+  if(!n.hasAttribute('tabindex'))n.tabIndex=-1;
+  n.scrollIntoView({block:n.classList.contains('set-row')?'center':'start'});n.focus({preventScroll:true});
+  n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}
 // A switch: a native checkbox (keyboard, form semantics and its checked state as they are) shown as a switch, its
 // aria-checked kept equal to checked however checked changes (a click, or a card putting it back after a refusal).
 function settingsToggle(id,checked){
@@ -109,6 +148,9 @@ export const SETTINGS_CSS = String.raw`
 .signed-in #view .set-sec > h2.set-sh { margin: 0 0 0 4px; font-size: 11.5px; font-weight: 500 !important; letter-spacing: .13em; text-transform: uppercase; color: var(--faint, var(--muted)); }
 .signed-in #view .set-sec > .card { margin: 0; scroll-margin-top: 96px; }
 .signed-in #view .set-miss { display: none !important; }
+/* A row the search opened: the ring inside the card, which clips what stands out of it. */
+.signed-in #view .set-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 11px; }
+.signed-in #view .set-row.flash { outline-offset: -3px; }
 /* A card of rows: no padding of its own, a hairline between rows. */
 .signed-in #view .card.set-card { padding: 2px 0; overflow: hidden; }
 .signed-in #view .card.set-card > :not(.set-row) { margin-left: 20px; margin-right: 20px; }

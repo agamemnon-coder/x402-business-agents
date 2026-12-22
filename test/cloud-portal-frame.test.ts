@@ -10,13 +10,14 @@ import { MESSAGES } from "../src/ui/i18n.js";
 /** Every address the console answered before the redesign (24113d39), menu or not, and where it is now. */
 const PLACES: Record<string, "menu" | { tab: string } | { behind: string }> = {
   overview: "menu", invoices: "menu", suppliers: "menu", receivables: "menu", cash: "menu", transactions: "menu", books: "menu",
-  agents: "menu", passports: "menu", tokenisation: "menu", security: "menu", register: "menu", pq: "menu", connections: "menu", pilot: "menu", settings: "menu",
+  agents: "menu", passports: "menu", tokenisation: "menu", security: "menu", register: "menu", pq: "menu", records: "menu", connections: "menu", pilot: "menu", settings: "menu",
   airwallex: { tab: "connections" }, claude: { tab: "connections" }, sandbox: { tab: "pilot" }, onboarding: { tab: "pilot" }, exit: { tab: "pilot" },
   archive: { behind: "invoices" }, callbacks: { behind: "suppliers" }, shadow: { behind: "register" }, "security-settings": { behind: "security" }, company: { behind: "settings" },
 };
 const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
 const script = /<script type="module" nonce="n">([\s\S]*?)<\/script>/.exec(html)![1]!;
-const routes = [.../const pages=\{([\s\S]*?)\};\n/.exec(script)![1]!.matchAll(/'\/([a-z-]+)':/g)].map((m) => m[1]!);
+/** The pages in the router's own table, and Records, which it opens by its tab (#/records/access). */
+const routes = [...(/const rcf=\/\^\\\/records/.test(script) ? ["records"] : []), ...[.../const pages=\{([\s\S]*?)\};\n/.exec(script)![1]!.matchAll(/'\/([a-z-]+)':/g)].map((m) => m[1]!)];
 const menu = [...html.matchAll(/<a href="#\/([a-z-]+)" data-tab="([a-z-]+)"([^>]*)>/g)].map((m) => ({ href: m[1]!, tab: m[2]!, hidden: / hidden/.test(m[3]!) }));
 
 /** groupOf and familyOf as the page runs them, with the menu's pages shown except those in `off`. */
@@ -48,7 +49,8 @@ describe("every page of the portal is still there", () => {
   });
 
   it("has no page without a place, and no place without a page", () => {
-    expect(routes.filter((r) => r !== "more").sort()).toEqual(Object.keys(PLACES).sort());
+    // More and What's new belong to no group: a phone's bottom bar leads to the one, Help to the other.
+    expect(routes.filter((r) => r !== "more" && r !== "whats-new").sort()).toEqual(Object.keys(PLACES).sort());
     const placed = [...NAV_GROUPS.flatMap((g) => [...g[1]]), ...Object.keys(NAV_PART_OF)];
     expect(placed.sort()).toEqual(Object.keys(PLACES).sort());
     for (const top of [...Object.values(NAV_UNDER), ...Object.values(NAV_PART_OF)]) expect(PLACES[top], top).toBe("menu");

@@ -32,7 +32,7 @@ export const SHELL_WORDS = {
     fl_none: "No invoices yet: the flow fills as they arrive.", act_spent: "{spent} of {cap} this month",
     act_more: "{n} agents in Purser", open: "Open", to_tx: "Payments", to_inv: "Invoices", to_agents: "Agents",
     st_code: "Not run here", st_switch: "Off by default", code_only: "Code only", how: "How it works",
-    see: "Watch a negotiation", k_search: "Search", k_ph: "Search pages, invoices, suppliers", k_none: "Nothing found",
+    see: "Watch a negotiation", k_search: "Search", k_settings: "Settings", k_ph: "Search pages, settings, invoices", k_none: "Nothing found",
     sb_min: "Collapse the sidebar", sb_max: "Expand the sidebar", as_of: "{name} · figures as of {day}",
     k_cash: "Cash position", k_wait: "Invoices waiting for the CFO", k_paid: "Paid this month",
     k_paid_sub: "{n} invoices · {prev} in {month}", k_spend: "Agent spend vs limits",
@@ -55,7 +55,7 @@ export const SHELL_WORDS = {
     fl_none: "Nog geen facturen: de stroom vult zich zodra ze binnenkomen.", act_spent: "{spent} van {cap} deze maand",
     act_more: "{n} agents in Purser", open: "Openen", to_tx: "Transacties", to_inv: "Facturen", to_agents: "Agents",
     st_code: "Hier niet gedraaid", st_switch: "Standaard uit", code_only: "Alleen code", how: "Hoe hij werkt",
-    see: "Bekijk een onderhandeling", k_search: "Zoeken", k_ph: "Zoek pagina's, facturen, leveranciers", k_none: "Niets gevonden",
+    see: "Bekijk een onderhandeling", k_search: "Zoeken", k_settings: "Instellingen", k_ph: "Zoek pagina's, instellingen, facturen", k_none: "Niets gevonden",
     sb_min: "Zijbalk inklappen", sb_max: "Zijbalk uitklappen", as_of: "{name} · cijfers per {day}", k_cash: "Kaspositie",
     k_wait: "Facturen voor de CFO", k_paid: "Betaald deze maand", k_paid_sub: "{n} facturen · {prev} in {month}",
     k_spend: "Uitgaven agents vs limieten", k_spend_sub: "van {cap} maandlimiet · {n} kaarten",
@@ -130,7 +130,7 @@ function navSync(){
   for(const a of document.querySelectorAll('#tabs a[data-tab]')){const k=a.dataset.tab;if(k===tab)a.setAttribute('aria-current','page');else if(k===lit||(k===NAV_UNDER[tab]))a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')}
   for(const a of document.querySelectorAll('#btabs a[data-group]')){const k=a.dataset.group;const grp=NAV_GROUPS.find((x)=>x[0]===k);
     if(grp)a.href='#/'+(LAST_IN[k]||grp[1].find(tabOn)||grp[1][0]);
-    if(k==='more'?tab==='more'||tab==='company'||(g&&g[0]==='connect'):g&&g[0]===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+    if(k==='more'?tab==='more'||tab==='company'||tab==='whats-new'||(g&&g[0]==='connect'):g&&g[0]===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   // The page's tabs: its family on any screen, else on a phone the pages of its group (a laptop has those in the menu).
   const sn=$('#subnav');if(sn){const fam=familyOf(tab),pages=fam.length?fam:g&&g[0]!=='connect'&&g[1].includes(tab)?g[1].filter(tabOn):[];sn.classList.toggle('fam',!!fam.length);
     if(pages.length>1){const want=pages.join(',')+'|'+tab;if(sn.dataset.k!==want){sn.dataset.k=want;sn.setAttribute('aria-label',sw('in_group',{group:sw('g_'+g[0])}));
@@ -155,7 +155,7 @@ function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
   m.addEventListener('keydown',(e)=>{const xs=its(),i=xs.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();shut(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=xs[(i+(e.key==='ArrowDown'?1:-1)+xs.length)%xs.length];if(n)n.focus()}});
   document.addEventListener('pointerdown',(e)=>{if(!m.contains(e.target)&&!b.contains(e.target))shut()});window.addEventListener('hashchange',()=>shut())}
 const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.href=CFG.site+path;a.target='_blank';a.rel='noopener noreferrer';return a};
-{const m=$('#helpmenu');if(m){m.prepend(outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
+{const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';m.prepend(outLink(sw('help_docs'),'/docs'),w,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
 // Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it.
@@ -174,11 +174,13 @@ async function moreView(){title(sw('more_h'));const m=await me();shell();
   const stop=btn(sw('stop'),'danger stop-all');stop.hidden=true;stop.onclick=openStop;
   const leave=btn(sw('out'),'','log-out');leave.onclick=()=>$('#out').click();
   const help=el('div','card rows mo-help',[outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status')]);for(const a of help.children)a.className='row-s mo-r';
+  help.children[0].after(row('info',wn('h'),'#/whats-new'));
   if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cw('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
   out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));view().replaceChildren(...out);
   if(CFG.engine)stopSync(await engineStatus())}
-// Search (Ctrl K, or the menu's field): pages by name at once; invoices, suppliers and payments of this company as the API
+// Search (Ctrl K, or the menu's field): pages by name and settings by title at once (settingsFind, ./consoleSettings.ts:
+// it opens a setting on its page and never changes one); invoices, suppliers and payments of this company as the API
 // finds them (GET /v1/search, the company's own rows); last, the same words to Ask Purser. Arrows choose, Enter opens,
 // Escape closes; a screen reader hears the choice (a combobox and its list) and how many there are.
 function palette(q0){
@@ -193,8 +195,10 @@ function palette(q0){
       const add=(icon,main,small,right,run)=>{const li=el('li','',[ic(icon),el('span','k-m',main),small?el('small','',small):null,right?el('span','num',right):null]);li.id='ko-'+n++;li.setAttribute('role','option');li.onclick=()=>{d.close();run()};kids.push(li)};
       const head=(k)=>{const li=el('li','k-h',sw(k));li.setAttribute('role','presentation');kids.push(li)};
       const pages=[...document.querySelectorAll('#tabs a[data-tab]')].filter((a)=>!a.hidden||q).map((a)=>[a.dataset.tab,groupOf(a.dataset.tab)]).filter(([k,g])=>(tabOn(k)||NON_AP_TABS.includes(k))&&(!q||(tabName(k)+' '+(g&&g[1].length>1?sw('g_'+g[0]):'')).toLowerCase().includes(q)));
-      if(q&&found.length&&pages.length)head('k_pages');
-      for(const [k,g] of q&&found.length?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
+      const sets=settingsFind(q,ME,()=>{if(d.open)d._draw()}).slice(0,5),more=found.length||sets.length;
+      if(q&&more&&pages.length)head('k_pages');
+      for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
+      if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
       for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?statusWords(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));
       const total=n-(q.length>1&&$('#pask-fab')?1:0);if(!total&&q)kids.unshift(el('li','kn',sw('k_none')));if(failed)kids.push(el('li','kn',sw('k_fail')));
@@ -210,7 +214,7 @@ function palette(q0){
 // A question typed here goes to Ask Purser's own panel (cloud/src/ask/page.ts), which answers it; nothing is sent before.
 function askPurser(q){document.dispatchEvent(new CustomEvent('purser-ask:open',{detail:{q}}))}
 addEventListener('keydown',(e)=>{if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'&&document.body.classList.contains('signed-in')){e.preventDefault();const d=$('#kdlg');if(d&&d.open)d.close();else palette()}});
-{const k=$('#kbtn');if(k){k.querySelector('.kt').textContent=sw('k_search');k.setAttribute('aria-label',sw('k_search'));k.onclick=()=>palette();if(!/Mac|iP/.test(navigator.platform||''))k.querySelector('kbd').textContent='Ctrl K'}}
+{const k=$('#kbtn');if(k){k.querySelector('.kt').textContent=sw('k_search');k.onclick=()=>palette();const kb=k.querySelector('kbd');if(!/Mac|iP/.test(navigator.platform||''))kb.textContent='Ctrl K';k.setAttribute('aria-label',sw('k_search')+' '+kb.textContent)}}
 // The sidebar collapses to its icons (each named in its title); the choice is kept in this browser.
 function sbSet(min){document.documentElement.classList.toggle('sbmin',min);const b=$('#sbx');if(b){b.setAttribute('aria-pressed',String(min));b.setAttribute('aria-label',sw(min?'sb_max':'sb_min'));b.title=sw(min?'sb_max':'sb_min')}try{localStorage.setItem('purser.cloud.sb',min?'1':'')}catch(e){}}
 {const b=$('#sbx');if(b)b.onclick=()=>sbSet(!document.documentElement.classList.contains('sbmin'));let v=false;try{v=localStorage.getItem('purser.cloud.sb')==='1'}catch(e){}sbSet(v);
