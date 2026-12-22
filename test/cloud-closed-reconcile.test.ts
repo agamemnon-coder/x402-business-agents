@@ -198,6 +198,35 @@ describe("a closed company's payout SUBMITTING at Airwallex, its engine not load
   });
 });
 
+describe("a closed company whose engine fails to open once", () => {
+  it("its look-up is kept for later: the next alarm opens it and adopts the payout exactly once, and nothing is created", { timeout: 60_000 }, async () => {
+    vi.setSystemTime(T0);
+    const bank = new FakeAirwallexGateway();
+    const w = await submittingThenDied(bank);
+    const created = bank.creates;
+    // The engine's open fails once (the company's row unreadable for that one read); every other read answers.
+    const base = (w.env as { DB: D1Like }).DB as unknown as { prepare(q: string): { bind(...v: unknown[]): Record<string, unknown> } };
+    let fail = 1;
+    const DB = { ...base, prepare: (q: string) => {
+      const st = base.prepare(q);
+      if (fail > 0 && q.startsWith("SELECT name, language FROM tenants")) { fail--; return { ...st, bind: (...v: unknown[]) => ({ ...st.bind(...v), first: async () => { throw new Error("D1_ERROR: no answer"); } }) }; }
+      return st;
+    } } as unknown as D1Like;
+    const env = { ...(w.env as object), DB };
+    const b = await object(w.kept.storage, env);
+    // Cloudflare runs the alarm that was set, and then each one the object sets, when it comes due.
+    await b.alarm();
+    expect(fail, "the first open failed").toBe(0);
+    for (let i = 0; i < 12 && w.kept.alarm.at !== null; i++) {
+      vi.setSystemTime(new Date(Math.max(Date.now(), w.kept.alarm.at) + 1_000));
+      await b.alarm();
+    }
+    expect((w.kept.raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.adopted'").get() as { n: number }).n).toBe(1);
+    expect(w.kept.raw.prepare("SELECT transfer_id FROM transfers").all()).toEqual([{ transfer_id: bank.transfers[0]!.id }]);
+    expect(bank.creates, bank.calls.join("\n")).toBe(created);
+  });
+});
+
 describe("the approval keys dropped after the close, from an engine that is not loaded", () => {
   it("the key goes and is not usable, the payout already at the bank is still adopted exactly once, and nothing is created", { timeout: 60_000 }, async () => {
     vi.setSystemTime(T0);
@@ -212,6 +241,7 @@ describe("the approval keys dropped after the close, from an engine that is not 
     await alarmsOver(w.kept, w.env, 3);
     expect(bank.creates, bank.calls.join("\n")).toBe(created);
     expect(w.kept.raw.prepare("SELECT transfer_id FROM transfers").all()).toEqual([{ transfer_id: bank.transfers[0]!.id }]);
+    expect((w.kept.raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.adopted'").get() as { n: number }).n).toBe(1);
   });
 });
 

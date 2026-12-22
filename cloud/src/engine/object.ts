@@ -186,7 +186,16 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     // An object that died inside a create has no row for that look-up yet (it is written after the answer, or when the
     // engine opens), and no resume will open the engine now: so it is opened here, and the look-up set when something is open.
     if (state === "closed") {
-      try { await this.reconcileLater(await this.open(tenant)); } catch (e) { logEvent("error", "engine_closed_open_failed", { error: e }); }
+      // Counted as running, so a wipe that arrives meanwhile waits for it. An open that fails keeps the look-up for later
+      // (the reconciliation's row, due in RECONCILE_MS): never no alarm while a payout may stand SUBMITTING, as under a
+      // legal hold the purge waits and nothing else would look it up.
+      const run = this.open(tenant).then((h) => this.reconcileLater(h));
+      this.running.add(run);
+      try { await run; } catch (e) {
+        logEvent("error", "engine_closed_open_failed", { error: e });
+        sql.exec(STATE_TABLE);
+        sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
+      } finally { this.running.delete(run); }
       await this.reconcileIfDue(tenant);
       await this.nextAlarm({ closed: true });
       return;

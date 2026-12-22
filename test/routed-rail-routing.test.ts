@@ -544,3 +544,50 @@ describe("words for an Airwallex-side failure", () => {
     expect(fromAirwallexSide(null)).toBe(false);
   });
 });
+
+describe("the emergency stop at the rail, asked asynchronously (Purser Cloud's railStop)", () => {
+  /** A stop that answers only after the event loop turned: a create that does not wait for it would reach the bank first. */
+  const slowStop = (said: string[]) => async (what: string, ref: string) => { await new Promise((r) => setTimeout(r, 5)); said.push(`${what} ${ref}`); return "the emergency stop is on"; };
+
+  function stopped() {
+    const awx = bank("airwallex");
+    const sim = bank("simulated");
+    const routes = memoryRoutes();
+    const guard = guardOf();
+    const asked: string[] = [];
+    const batches = {
+      createBatch: async () => { asked.push("createBatch"); return { id: "b-1", status: "DRAFTING" }; },
+      findBatchByRequestId: async () => undefined, getBatch: async () => ({ id: "b-1", status: "DRAFTING" }),
+      addItems: async () => { asked.push("addItems"); return { id: "b-1", status: "DRAFTING" }; },
+      quoteBatch: async () => ({}), listItems: async () => [],
+      submitBatch: async () => { asked.push("submitBatch"); return { id: "b-1", status: "SUBMITTED" }; },
+      deleteBatch: async () => undefined,
+    } as unknown as BatchTransferRail;
+    const said: string[] = [];
+    const rail = new RoutedRail(awx.rail, sim.rail, routes, guard.g, batches, () => undefined, slowStop(said));
+    routes.set("ben:awx-ben-1", { bank: "airwallex", twin: null });
+    return { awx, rail, asked, said, guard };
+  }
+  const line = { requestId: "q-1", beneficiaryId: "awx-ben-1", amountCents: 1000, currency: "EUR", sourceCurrency: "EUR", method: "LOCAL" as const, reference: "r", reason: "x", metadata: {} };
+
+  it("a batch's lines and its submission are refused, and the bank is never asked", async () => {
+    const s = stopped();
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.batches!.addItems("b-1", [line as never])).rejects.toThrow(new HeldBeforeCreate("the emergency stop is on"));
+      await expect(s.rail.batches!.submitBatch("b-1")).rejects.toThrow(new HeldBeforeCreate("the emergency stop is on"));
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.asked).toEqual([]);
+    expect(s.said).toEqual(["batch b-1", "batch b-1"]);
+    expect(s.guard.spent).toEqual([]);
+  });
+
+  it("a conversion at the Airwallex side is refused, and the bank is never asked to convert", async () => {
+    const s = stopped();
+    const q = await s.rail.within("airwallex", () => s.rail.createQuote(quoteArgs));
+    await expect(s.rail.within("airwallex", () => s.rail.createConversion({ requestId: "req-stop-1", quote: q, approvalSha256: "c".repeat(64) }))).rejects.toThrow(new HeldBeforeCreate("the emergency stop is on"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.awx.calls.filter((c) => c.startsWith("createConversion"))).toEqual([]);
+    expect(s.said).toEqual(["conversion req-stop-1"]);
+  });
+});
