@@ -2,7 +2,7 @@
 // recorded run, each agent's decision in its own words, and T:0's part from T:0's own record, said to be another run.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { INVOICE_RUN_FILE, invoiceRun, oneInvoice, oneInvoiceHtml, WHO_DOES_WHAT, type InvoiceRun } from "../src/redesign/oneInvoice.js";
+import { INVOICE_RUN_FILE, invoiceRun, oneInvoice, oneInvoiceHtml, ONE_INVOICE_CSS, WHO_DOES_WHAT, type InvoiceRun } from "../src/redesign/oneInvoice.js";
 import { t0Rail } from "../src/redesign/railFacts.js";
 import { homePage } from "../src/redesign/home.js";
 import { esc } from "../src/redesign/ui.js";
@@ -27,6 +27,12 @@ describe("one invoice, four agents", () => {
     const code = raw(); for (const e of code.events.main) if (e.event === "ap.coded") e.fields.source = "code";
     expect(oneInvoice(code)).toBeNull(); expect(oneInvoiceHtml(oneInvoice(code))).toBe("");
     expect(invoiceRun().ok).toBe(true); const bad = raw(); bad.ok = false; expect(oneInvoice(bad)).toBeNull();
+  });
+
+  it("lets the invoice pass the agents and stop at you: the books' part is another run", () => {
+    // The sheet on the line stands at the fifth stop without a scroll-tied motion, and moves only for a reader who wants motion.
+    expect(ONE_INVOICE_CSS).toMatch(/\.oi::after \{[^}]*\/ 6 \* 4 \+/); expect(ONE_INVOICE_CSS).toMatch(/@supports \(animation-timeline: view\(\)\) \{ @media \(prefers-reduced-motion: no-preference\)/);
+    expect(ONE_INVOICE_CSS).not.toContain("infinite"); expect([...oneInvoiceHtml().matchAll(/<h3>(?:<span[^>]*>)?([^<]+)/g)].map((m) => m[1])[4]).toBe("You");
   });
 
   it("says who does what, and what the agents left to a person", () => {

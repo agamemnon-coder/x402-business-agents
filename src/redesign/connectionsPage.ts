@@ -112,7 +112,7 @@ const showed = (id: string): string => {
 const ran = (k: State) => k === "sandbox" || k === "testnet" || k === "live" || k === "built, run once in a sandbox";
 /** The first sentence of what it does; the guide beside it has the rest. */
 export const inShort = (what: string): string => /^[\s\S]*?\.(?=\s+["A-Z]|$)/.exec(what)?.[0] ?? what;
-const itemHtml = (c: SiteConnection) => `<li data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><div><h3>${esc(c.name)}</h3><p class="cx-st${ran(c.kind) ? " ran" : ""}">${esc(first(c.state))}</p></div><div><p>${esc(inShort(c.what))}</p>${showed(c.id) ? `<p><strong>${esc(showed(c.id))}</strong></p>` : ""}${c.record ? "" : `<p class="cx-n"><b>${ran(c.kind) || c.kind === "format export" ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>`}
+const itemHtml = (c: SiteConnection) => `<li data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><div><h3>${esc(c.name)}</h3><p class="cx-st${ran(c.kind) ? " ran" : ""}">${esc(first(c.state))}</p></div><div><p>${esc(inShort(c.what))}</p>${showed(c.id) ? `<p><strong>${esc(showed(c.id))}</strong></p>` : ""}${c.record ? "" : `<p class="cx-n"><b>${ran(c.kind) || c.kind === "format export" || c.needs.startsWith("Nothing") ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>`}
 <p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name)}</span></a></p></div></li>`;
 
 const CSS = `${T0_ZERO_CSS}${ASK_CSS}
@@ -130,7 +130,7 @@ const CSS = `${T0_ZERO_CSS}${ASK_CSS}
 
 export function connectionsPage(groups = connectGroups()): string {
   const used = ORDER.filter((s) => groups.some((g) => g.items.some((c) => c.kind === s)));
-  const body = `<main id="main" class="cx"><div class="wrap"><h1>It connects to what you already have.</h1><p class="lead">Your books, your bank and your own AI. Each one here says how far it really is. All of it ran on test money.</p>
+  const body = `<main id="main" class="cx"><div class="wrap"><h1>It connects to what you already have.</h1><p class="lead">Your books, your bank and your own AI. Each one here says how far it really is. Test money only.</p>
 <dl class="cx-key">${used.map((s) => `<div><dt>${esc(first(STATE_WORDS[s]))}</dt><dd>${esc(STATE_MEANS[s])}</dd></div>`).join("")}</dl>
 ${groups.map((g) => `<section class="cx-g" id="${esc(g.id)}" aria-labelledby="h-${esc(g.id)}"><h2 id="h-${esc(g.id)}">${esc(g.title)}</h2><p>${esc(g.line)}</p>${g.id === "ai" ? exampleHtml() : ""}<ul>${g.items.map(itemHtml).join("")}</ul></section>`).join("\n")}
 <p class="cx-foot">${esc(NO_ENDORSEMENT)}</p></div></main>`;
