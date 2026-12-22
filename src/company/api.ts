@@ -43,7 +43,7 @@ export type CheckState = "good" | "bad" | "soon" | "unknown" | "off";
 export interface Check { id: string; name: Words; state: CheckState; says: Words }
 export interface WatchReport { at: string; checks: Check[]; items: Item[] }
 
-export type DeadlineKind = "sanctions" | "review" | "access" | "key" | "expiry" | "exception" | "law" | "legal_clock";
+export type DeadlineKind = "sanctions" | "review" | "access" | "key" | "expiry" | "exception" | "law" | "legal_clock" | "task";
 export interface Deadline {
   id: string; kind: DeadlineKind; title: Words;
   /** What happens when it is not done, in plain words, where the kind alone does not say it. */

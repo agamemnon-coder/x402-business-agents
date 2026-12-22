@@ -659,6 +659,36 @@
       "due": null,
       "when": "With each release, and before it is sent to a prospect",
       "source": "docs/compliance/vendor-questionnaire.md"
+    },
+    {
+      "id": "task:dnb_afm",
+      "kind": "task",
+      "title": {
+        "en": "Ask DNB and AFM your free question",
+        "nl": "Stel DNB en AFM je gratis vraag"
+      },
+      "miss": {
+        "en": "Their answer decides which way of paying may start first. The page is written; you read it and send it.",
+        "nl": "Hun antwoord bepaalt welke manier van betalen het eerst mag. De pagina ligt klaar; jij leest en verstuurt hem."
+      },
+      "due": null,
+      "when": "Which way of paying can start first with real money",
+      "source": "docs/compliance/innovationhub.md"
+    },
+    {
+      "id": "task:lawyer",
+      "kind": "task",
+      "title": {
+        "en": "Send the pilot texts to a lawyer",
+        "nl": "Stuur de pilotteksten naar een advocaat"
+      },
+      "miss": {
+        "en": "Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now.",
+        "nl": "Tot een advocaat ze heeft gelezen, mag geen bedrijf er een echte factuur in doen. Dit kan weken duren, dus begin nu."
+      },
+      "due": null,
+      "when": "No real invoice may go into a pilot before the agreement and the data agreement are read",
+      "source": "docs/compliance/regulatory-perimeter.md#tasks-without-a-date"
     }
   ]
 }

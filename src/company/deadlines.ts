@@ -58,6 +58,12 @@ const LAW_WORDS: Readonly<Record<string, { title: Words; miss: Words }>> = {
   "2030-07-01": { title: { en: "Send Purser's own invoices as e-invoices", nl: "Stuur Pursers eigen facturen als e-factuur" }, miss: { en: "After this day an ordinary PDF is no longer a valid invoice between businesses in two EU countries.", nl: "Na deze dag is een gewone pdf geen geldige factuur meer tussen bedrijven in twee EU-landen." } },
 };
 
+/** The law page's tasks without a date, in plain words, with the page to start from. */
+const TASK_WORDS: Readonly<Record<string, { id: string; title: Words; miss: Words; source: string }>> = {
+  "Texts to the lawyer": { id: "lawyer", title: { en: "Send the pilot texts to a lawyer", nl: "Stuur de pilotteksten naar een advocaat" }, miss: { en: "Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now.", nl: "Tot een advocaat ze heeft gelezen, mag geen bedrijf er een echte factuur in doen. Dit kan weken duren, dus begin nu." }, source: `${LAW_PAGE}#tasks-without-a-date` },
+  "Free question to DNB and AFM": { id: "dnb_afm", title: { en: "Ask DNB and AFM your free question", nl: "Stel DNB en AFM je gratis vraag" }, miss: { en: "Their answer decides which way of paying may start first. The page is written; you read it and send it.", nl: "Hun antwoord bepaalt welke manier van betalen het eerst mag. De pagina ligt klaar; jij leest en verstuurt hem." }, source: "docs/compliance/innovationhub.md" },
+};
+
 export interface DeadlineSources {
   /** Every Markdown page under docs/ and at the root, path to text. */
   pages: ReadonlyMap<string, string>;
@@ -92,6 +98,13 @@ export function deadlinesFrom(s: DeadlineSources): Deadline[] {
   for (const x of s.exceptions) { const name = x.control ?? x.id ?? "a control"; out.push({ id: `exception:${name}`, kind: "exception", title: { en: `End or renew the exception for ${name}`, nl: `Beëindig of verleng de uitzondering voor ${name}` }, due: x.expires ? dateIn(x.expires) : null, when: x.expires ?? "no expiry", source: EXCEPTIONS_FILE }); }
   for (const r of tables(page(LAW_PAGE), ["When", "Action", "Row"])) { const due = dateIn(r.When!); if (!due) continue; const w = LAW_WORDS[due]; if (!w) throw new Error(`${LAW_PAGE}: say the action of ${due} in plain words too (LAW_WORDS)`); out.push({ id: `law:${due}`, kind: "law", ...w, due, when: `${plain(r.When!)}: ${plain(r.Action!)}`, source: `${LAW_PAGE}#owner-actions-with-deadlines` }); }
 
+  // What only the owner can do and no rule puts a date on: open until the page says on which day it was done.
+  for (const r of tables(page(LAW_PAGE), ["Task", "What waits for it", "Done on"])) {
+    const name = plain(r.Task!), w = TASK_WORDS[name];
+    if (!w) throw new Error(`${LAW_PAGE}: say "${name}" in plain words too (TASK_WORDS)`);
+    if (empty(r["Done on"])) out.push({ id: `task:${w.id}`, kind: "task", title: w.title, miss: w.miss, due: null, when: plain(r["What waits for it"]!), source: w.source });
+  }
+
   // The two registers a clock runs from: a personal data breach (GDPR Art. 33: 72 hours to the authority; 48 hours to a
   // company, the DPA) and a person's request about their data (Art. 12(3): one month).
   for (const r of tables(page(BREACH_PAGE), ["Id", "Role", "Aware at / occurred", "Closed"])) {
@@ -109,7 +122,7 @@ export function deadlinesFrom(s: DeadlineSources): Deadline[] {
 }
 
 /** How many days ahead a deadline becomes something to do. */
-const AHEAD: Record<Deadline["kind"], number> = { sanctions: 2, review: 14, access: 14, key: 30, expiry: 30, exception: 14, law: 45, legal_clock: 3650 };
+const AHEAD: Record<Deadline["kind"], number> = { sanctions: 2, review: 14, access: 14, key: 30, expiry: 30, exception: 14, law: 45, legal_clock: 3650, task: 0 };
 export const pageUrl = (source: string): string => `${REPO_URL}/blob/main/${source}`;
 /** What happens when nothing is done, where the deadline does not say so itself: the first words the owner reads. */
 const MISS: Record<Deadline["kind"], Words> = {
@@ -120,6 +133,7 @@ const MISS: Record<Deadline["kind"], Words> = {
   expiry: { en: "It stops working after its last day.", nl: "Na de laatste dag werkt het niet meer." },
   exception: { en: "A security rule stays switched off longer than was agreed.", nl: "Een beveiligingsregel blijft langer uit dan is afgesproken." },
   law: { en: "The law sets this day.", nl: "De wet stelt deze dag." },
+  task: { en: "Other work waits for it.", nl: "Ander werk wacht erop." },
   legal_clock: { en: "The law sets this time; later is a breach of it.", nl: "De wet stelt deze termijn; later is een overtreding." },
 };
 const OPEN: Words = { en: "Open the page", nl: "Open de pagina" };
@@ -147,6 +161,7 @@ export function dueItems(list: readonly Deadline[], now: number): Item[] {
     out.push({ id: `deadlines:${d.id}:${late ? "late" : "soon"}`, from: "deadlines", group: d.kind === "legal_clock" ? "legal" : d.kind === "key" || d.kind === "expiry" || d.kind === "exception" ? "security" : "other", due: new Date(ends(d.due!)).toISOString(), title: d.title,
       why: { en: `${miss.en} ${day.en}`, nl: `${miss.nl} ${day.nl}` }, act: { do: "open", url: pageUrl(d.source), label: OPEN } });
   }
+  for (const d of list.filter((x) => x.kind === "task")) out.push({ id: `deadlines:${d.id}`, from: "deadlines", group: "other", due: null, title: d.title, why: d.miss!, act: { do: "open", url: pageUrl(d.source), label: OPEN } });
   // A duty with no date to count from: said once, among the rest.
   const access = list.find((d) => d.kind === "access" && d.due === null);
   if (access) out.push({ id: "deadlines:access:never", from: "deadlines", group: "other", due: null, title: access.title, why: { en: "Someone who no longer needs a login may still have one. It is due every quarter and no review is recorded yet. Go through the four rows and write the date on the page.", nl: "Iemand die geen toegang meer nodig heeft, kan die nog hebben. Dit moet elk kwartaal en er staat nog geen controle genoteerd. Loop de vier regels na en zet de datum op de pagina." }, act: { do: "open", url: pageUrl(access.source), label: OPEN } });
