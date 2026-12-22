@@ -779,13 +779,18 @@ Two layers, different purposes.
   restore of the whole database **in place**, scripted since 5 December (`cloud/scripts/d1TimeTravel.ts`):
   1. `cd` to the repository root, with `CLOUDFLARE_API_TOKEN` set and `npm --prefix worker ci` done.
   2. Find the point: `npm run cloud:time-travel -- info --database purser-cloud --timestamp <ISO time before the mistake>`.
-  3. Restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud --keys-file <new file outside the repository>`
+  3. Stop intake first, until step 4 is done: no uploads, no invoice e-mails, no new companies. What arrives between the copy of
+     the keys and the restore is lost with its key. Then restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud --keys-file <new file outside any repository>`
      (or `--bookmark <b>`). It copies `tenant_deks`, `sealed_files` and `engine_file_keys` (the only keys to the companies' files,
      wrapped) to that file first and puts them back after; if that failed it says so and gives the command (after a restore to
-     before migration 0045, apply the migrations first). Do not leave it at that: files stored since do not open without them. It refuses a time in the future or outside the window (30 days on Workers Paid; pass
+     before migration 0045, apply the migrations first). Do not leave it at that: files stored since do not open without them.
+     A key made after the restore is never deleted: the script keeps it and names it where a person must look. If the payout switches and the keys both
+     fail, the error holds both, with the command and the undo bookmark. **Delete the keys file** once a file stored after the
+     restore point opens. It refuses a time in the future or outside the window (30 days on Workers Paid; pass
      `--window-days 7` on Free) and a production database without `--confirm` repeating its name, and prints the
      bookmark that undoes it before it restores.
-  4. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
+  4. Repeat every closing, purge and personal erasure made after the restore point: the restore brought those rows back. A
+     company that set its own KMS key after that point sets it again. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
      ahead; the sync is idempotent). Check `GET /v1/health`, then each company's chains (`npm run drill:backup` shows
      the check; on a real database, `npm run backup:offsite -- d1` refuses a database whose chains break).
   Rehearse it on a scratch database first: `npm run cloud:time-travel -- drill --database purser-drill --record <file>`

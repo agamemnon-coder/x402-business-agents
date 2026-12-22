@@ -17,7 +17,7 @@
 //   - A key under a sealing key the operator declared lost (PURSER_SEALING_KEYS_LOST) is replaced by a new one, the old
 //     wrapped one kept in the object and its data key in the database (keepLostDek): what it encrypted does not open, and the
 //     same file sent again is filed under the new. If the lost secret is found after all, the old key opens again by itself
-//     and what it encrypted is read with it; nothing new is encrypted under it.
+//     and what it encrypted is read with it; a document or transcription so read is encrypted again under the current key.
 //   - Without a sealing key at all (OAUTH_TOKEN_KEY): production files nothing; the public demo stores plain, as before.
 //
 // A document: pieces of 1 MiB, each AES-256-GCM with a random nonce under a key derived from the company's and the
@@ -99,11 +99,20 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     throw new DocUnopenable(key.is === "off" ? `${what} is kept encrypted, and this deployment has no key for it (OAUTH_TOKEN_KEY)` : `${what}: ${key.why}`);
   };
 
-  /** What `open` gives with the company's key or, where that does not open it, with one replaced after a loss. */
-  const withKeys = <T>(what: string, open: (raw: Buffer) => T): T => {
+  /**
+   * What `open` gives with the company's key or, where that does not open it, with one replaced after a loss. Then `renew`
+   * encrypts it again under the current key, in one transaction (it reads back what it wrote and throws where that is not the
+   * same, so the old one stays): what was opened does not need the old key again.
+   */
+  const withKeys = <T>(what: string, open: (raw: Buffer) => T, renew: (v: T) => void): T => {
     const raw = need(what);
     try { return open(raw); } catch (e) {
-      for (const k of key.is === "on" ? key.older : []) try { return open(k); } catch { /* not this one */ }
+      for (const k of key.is === "on" ? key.older : []) {
+        let v: T;
+        try { v = open(k); } catch { continue; /* not this one */ }
+        try { storage.transactionSync(() => renew(v)); } catch (x) { logEvent("error", "engine_file_not_renewed", { tenant: tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
+        return v;
+      }
       throw e;
     }
   };
@@ -212,7 +221,11 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     k.fill(0);
   }
 
-  const read = (sha: string): Buffer => withKeys("this document", (raw) => readWith(raw, sha));
+  const read = (sha: string): Buffer => withKeys("this document", (raw) => readWith(raw, sha), (b) => {
+    db.exec("DELETE FROM do_sealed_docs WHERE sha256 = ?", sha);
+    write(sha, b);
+    readWith(need("this document"), sha); // hashed and compared there
+  });
   function readWith(raw: Buffer, sha: string): Buffer {
     const k = docKey(raw, sha);
     const bad = () => new DocUnopenable("this document is kept encrypted and does not open (changed, incomplete, or another company's): it is not used");
@@ -287,6 +300,13 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
 
   const textKey = (raw: Buffer) => Buffer.from(hkdfSync("sha256", raw, Buffer.alloc(0), `purser-engine-text|${tenantId}`, 32));
   const textAad = (aad: string) => Buffer.from(`purser.text/v1|${tenantId}|${aad}`);
+  const openText = (raw: Buffer, sealed: string, aad: string): string => {
+    const b = Buffer.from(sealed, "base64url");
+    const d = createDecipheriv("aes-256-gcm", textKey(raw), b.subarray(0, IV), { authTagLength: TAG });
+    d.setAAD(textAad(aad));
+    d.setAuthTag(b.subarray(b.length - TAG));
+    return d.update(b.subarray(IV, b.length - TAG), undefined, "utf8") + d.final("utf8");
+  };
   const seal: LedgerSeal = {
     on: () => key.is !== "off",
     plainRefused: () => o.plainRefused === true || state.get(NO_PLAIN_TEXT) !== null,
@@ -298,13 +318,14 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
     },
     open(sealed, aad) {
       need("a text read from a document");
-      const b = Buffer.from(sealed, "base64url");
       try {
-        return withKeys("a text read from a document", (raw) => {
-          const d = createDecipheriv("aes-256-gcm", textKey(raw), b.subarray(0, IV), { authTagLength: TAG });
-          d.setAAD(textAad(aad));
-          d.setAuthTag(b.subarray(b.length - TAG));
-          return d.update(b.subarray(IV, b.length - TAG), undefined, "utf8") + d.final("utf8");
+        return withKeys("a text read from a document", (raw) => openText(raw, sealed, aad), (text) => {
+          // A transcription, only where it still stands as it was read; the keys beside the audit chain are never written again.
+          const was = LEDGER_SEALED + sealed;
+          if (!db.exec("SELECT 1 AS x FROM ap_scan_readings WHERE transcription = ? LIMIT 1", was).toArray().length) return;
+          const next = seal.seal(text, aad);
+          if (openText(need("a text read from a document"), next, aad) !== text) throw new Error("a transcription did not read back; it is as it was");
+          db.exec("UPDATE ap_scan_readings SET transcription = ? WHERE transcription = ?", LEDGER_SEALED + next, was);
         });
       } catch { throw new DocUnopenable("a text kept encrypted does not open (changed, moved, or another company's): it is not used"); }
     },
