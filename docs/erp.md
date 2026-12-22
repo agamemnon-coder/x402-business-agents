@@ -148,6 +148,12 @@ and the file is written to a temporary file and renamed, so a crash leaves the o
 that cannot be read says so and asks to authorise Exact Online again.
 
 ### Exact Online
+
+**Connected in Purser Cloud** (built, not yet run against a live Exact administration): once the platform has registered
+Purser Cloud's Exact app, each company's owner connects its own administration (Connections, **Connect Exact Online**;
+`/v1/connect/exact/start`). The tokens are sealed per company. The company's runner sets `ERP_EXACT_OAUTH=on` and posts
+purchase invoices and journals through Exact's REST API with that company's token. Without it, with your own app:
+
 1. Register an app in the Exact App Center (a client id, a client secret, a redirect URI).
 2. A person with access to the administration authorises it once; the code from the redirect is exchanged for a
    refresh token (`ERP_EXACT_REFRESH_TOKEN`). Exact rotates it on every refresh and it expires after 30 days unused.

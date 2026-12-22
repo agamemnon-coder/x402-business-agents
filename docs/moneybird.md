@@ -16,6 +16,9 @@ Purser's first accounting link for small companies. When Purser has booked or pa
 invoice lands in the company's Moneybird administration, together with its supplier, the PDF, the VAT, the ledger
 account and the payment.
 
+Moneybird has no CSV import for purchase invoices or journal entries, so there is no Moneybird CSV: the runner's
+connector posts them through Moneybird's API.
+
 **Status: run live once, in a Moneybird sandbox administration with test data (12 November 2026,
 [run record](runs/2026-11-12-moneybird-sandbox.md)). Purser sent suppliers, purchase invoices with their PDF, a
 payment, a journal entry and a correction, read every purchase invoice back, and found no difference with its own

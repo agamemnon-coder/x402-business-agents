@@ -1013,6 +1013,7 @@ company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits
 | Slack, Teams | Their incoming webhooks, in the Block Kit and Adaptive Card formats of `cloud/src/connections.ts` | Built and tested with a stand-in; not yet sent live |
 | ntfy | A topic's https URL (ntfy.sh or the company's own server): the alert as plain text, an ASCII title, high priority and the link to Purser Cloud as its click; no action button (X-591-050, migration 0027) | Built and tested with a stand-in; not yet sent live |
 | Signed webhook | The company's webhook (below): the event exactly as before, ids and amounts only, no payee's name | Tested with a stand-in, as before |
+| WhatsApp | Twilio's Messages API (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`). The API takes a number (`POST /v1/alerts/targets`); the form in Connections, Alerts does not offer it yet | Built and tested with a stand-in; not yet sent live |
 
 - **What an alert says:** the amount, the payee, why it waits, the due day and a link to the invoice's page in Purser
   Cloud (`/#/invoices/<id>`). Every alert says `[TEST MONEY]` until `ALERTS_LIVE_MONEY` is `on`.

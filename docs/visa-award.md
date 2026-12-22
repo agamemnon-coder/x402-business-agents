@@ -22,6 +22,7 @@ Visa Intelligent Commerce through Airwallex's Airi: an agent pays with a Visa cr
 
 - **Runs:** Live in the Airwallex sandbox with a test card on 7 November (a scripted run, no Claude call; [first run](runs/2026-11-07-vic-1.md)), 12, 13 and 14 November: 1 paid in the 14 Nov run (6 paid across 4 Visa runs).
 - **The 14 Nov run is the whole story in one record:** the agent asks, Purser waits for the CFO's Face ID on the exact terms, Airi's mandate carries that hash, one tap in Airi, paid; then the same credential, for another amount and a second time, refused by Purser before any Airwallex call ([latest run](runs/2026-11-14-vic-5.md); [13 Nov](runs/2026-11-13-vic-4.md)).
+- **To run it:** the runner with `KIT11_AIRI_RAIL=on`, the Airwallex sandbox keys and Airi's test card; `npm run airi:vic-5 -- --dry` runs the flow on stand-ins, with no network.
 - **Test money only.**
 
 ### What Visa asks, and how Purser meets it
