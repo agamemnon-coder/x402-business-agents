@@ -589,7 +589,7 @@ jobs:
   # cached on that checksum, never committed. About 4 minutes. Record: docs/evidence/formal-model.md.
   formal:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30 # 9 to 12 minutes as a rule; on 22 December a slow runner needed 12 for the first model alone and was cut off at 15
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
