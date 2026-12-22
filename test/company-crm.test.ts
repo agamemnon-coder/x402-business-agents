@@ -2,44 +2,18 @@
 // model, made-up companies only. The refusals first: a session of somebody not on the list, a mail that asks for the list,
 // a contact who asked to stop, a wrong key, an export without a new sign-in. Then what a record says, and its end.
 import { readFileSync } from "node:fs";
-import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { sqlOver } from "./support/trySign.js";
-import { fakeGet } from "./support/companyDesk.js";
-import { INBOX_KEY_MIN, PilotDesk } from "../worker/src/pilotDesk.js";
-import { growthSender } from "../worker/src/growthDesk.js";
+import { add, BASE, DAY, INBOX, SEAL, SEAL2, setup, SITE, T0, type S } from "./support/crmDesk.js";
 import { inboxSessionRequest, INBOX_SESSION_MS, mintSession } from "../worker/src/inboxSession.js";
 import { textKeyId } from "../worker/src/pilotSeal.js";
 import { COMPANY_PATH, type CompanyState } from "../src/company/api.js";
-import { askedWords, CRM_FILE_PATH, CRM_PATH, FRESH_MS, inDutch, searchWords, SIGNED_IN_HEADER, STAGES, stageOf, WAYS_OUT, workingDays, type CompanyRecord, type CrmList } from "../src/company/crm.js";
+import { askedWords, CRM_FILE_PATH, CRM_PATH, FRESH_MS, inDutch, searchWords, SIGNED_IN_HEADER, STAGES, stageOf, WAYS_OUT, workingDays, type CompanyRecord } from "../src/company/crm.js";
 import { KEEP } from "../src/company/keep.js";
 import { GROWTH_PATH } from "../src/growth/api.js";
 import { contactRefusals, type Contact } from "../src/growth/rules.js";
-import { PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH } from "../src/business/pilotRequest.js";
+import { PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH } from "../src/business/pilotRequest.js";
 
-const BASE = "https://purseragent.com", INBOX = "i".repeat(INBOX_KEY_MIN) + "nbox-key", SEAL = "s".repeat(40), SEAL2 = "t".repeat(40), DAY = 86_400_000, T0 = Date.parse("2026-12-22T09:12:00Z");
-const SITE = "molenaar-techniek.example", OWNER = "owner@purser.example";
-interface Answer { error?: string; code?: string; id?: string; stopped?: boolean; list: CrmList; record?: CompanyRecord; out?: { file: string; type: string; text: string } }
-interface Setup { db?: Database.Database; sealKey?: string | null; previous?: string }
-function setup(o: Setup = {}) {
-  const db = o.db ?? new Database(":memory:"), logs: Record<string, unknown>[] = [];
-  let clock = T0, ip = 0;
-  const desk = new PilotDesk(sqlOver(db), {
-    adminToken: "relay-token", inboxKey: INBOX, ...(o.sealKey === null ? {} : { sealKey: o.sealKey ?? SEAL }), ...(o.previous ? { sealKeyPrevious: o.previous } : {}), now: () => new Date(clock), log: (l) => logs.push(l),
-    growth: { agents: "off", page: async (a) => ({ ok: true, url: a, text: "Molenaar Techniek builds machines in Tilburg." }), sender: growthSender({}), work: [] },
-    company: { get: fakeGet(), uptime: async () => ({ open_alerts: [], last_run_at: new Date(clock).toISOString(), alerting: { ok: true, channels: ["ntfy"], problems: [] } }), settings: { missing: [], off: [] }, deadlines: [] },
-  });
-  const raw = (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) => desk.fetch(new Request(`${BASE}${path}`, { ...init, headers: { "cf-connecting-ip": `192.0.2.${++ip % 250}`, ...init.headers } }));
-  const send = async (path: string, body: unknown, headers: Record<string, string> = {}) => { const r = await raw(path, { method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: BASE, ...headers }, body: JSON.stringify(body) }); return { status: r.status, j: (await r.json()) as Answer }; };
-  const crm = (body: unknown, headers?: Record<string, string>) => send(CRM_PATH, body, headers);
-  const get = async <T>(path: string) => (await raw(path, { headers: { authorization: `Bearer ${INBOX}` } })).json() as Promise<T>;
-  const list = async () => (await get<{ list: CrmList }>(CRM_PATH)).list;
-  const dump = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => JSON.stringify(db.prepare(`SELECT * FROM ${t.name}`).all())).join("\n");
-  const request = async (name: string, email: string) => { const r = await raw(PILOT_REQUEST_PATH, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ name, email }) }); expect(r.status).toBe(201); return ((await r.json()) as { reference: string }).reference; };
-  return { db, desk, logs, raw, send, crm, get, list, dump, request, now: () => clock, at: (days: number) => { clock = T0 + days * DAY; } };
-}
-type S = ReturnType<typeof setup>;
-const add = async (s: S, over: Record<string, unknown> = {}): Promise<CompanyRecord> => { const r = await s.crm({ action: "add", name: "Molenaar Techniek", website: SITE, address: `info@${SITE}`, ...over }); expect(r.status, r.j.error).toBe(200); return r.j.record!; };
+const OWNER = "owner@purser.example";
 /** A lead on the Growth desk with one message sent. */
 async function written(s: S): Promise<string> {
   const g = (body: unknown) => s.send(GROWTH_PATH, body) as unknown as Promise<{ status: number; j: { error?: string; lead?: string; state: { leads: { id: string; draft: { rev: number } | null }[] } } }>;
@@ -260,7 +234,7 @@ describe("one record per company, from what exists", () => {
     s.at(3); expect(await stage({ action: "pilot", state: "start", day: "2026-12-25" })).toBe("pilot_runs");
     s.at(33); expect(await stage({ action: "pilot", state: "end", day: "2027-01-24" })).toBe("talking");
     s.at(34); expect(await stage({ action: "stage", stage: "customer" })).toBe("customer");
-    expect((await s.crm({ action: "open", id: c.id })).j.record!.pilot).toEqual({ started: "2026-12-25", ended: "2027-01-24" });
+    expect((await s.crm({ action: "open", id: c.id })).j.record!.pilot).toEqual({ started: "2026-12-25", ended: "2027-01-24", day: null });
   });
 
   it("holds the stage's order as code", () => {
@@ -299,7 +273,7 @@ describe("what Today says of a company", () => {
     expect(t.today.map((i) => [i.from, i.group])).toEqual([["pilots", "person"], ["growth", "other"]]);
     expect(t.today[0]).toMatchObject({ title: { en: "Answer the pilot request: visser-hout.example" }, act: { do: "go", to: "record" }, due: new Date(workingDays(T0, 3)).toISOString() });
     await s.send(PILOT_REQUESTS_ADMIN_PATH, { reference: ref, status: "replied" });
-    expect((await today(s)).today.map((i) => i.from)).toEqual(["growth"]);
+    expect((await today(s)).today.map((i) => [i.from, i.group])).toEqual([["pilots", "other"], ["growth", "other"]]);
   });
 
   it("brings the owner's own next step on its day, not before", async () => {

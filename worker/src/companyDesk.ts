@@ -12,8 +12,10 @@ import { listMissing, watch, watchSilent, type FailedRun, type MainCommit, type 
 import { readCertificateEnds, readDomainEnds, readFailedRuns, readMain, readSites, type Get } from "../../src/company/watchReads.js";
 import { DAY_MS } from "../../src/company/when.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
+import { Refused } from "./growthDesk.js";
+import type { SupportDesk } from "./supportDesk.js";
 
-const HOUR_MS = 3_600_000, MAX_BODY = 2_000;
+const HOUR_MS = 3_600_000, MAX_BODY = 30_000;
 /** The slow readings (GitHub, the registers) are kept this long; a register that did not answer is asked again sooner. */
 const SLOW_MS = 6 * HOUR_MS, KEEP_MS = 3 * DAY_MS, LOOK_AGAIN_MS = 60_000;
 
@@ -34,7 +36,7 @@ export class CompanyDesk {
   private looking: Promise<void> | null = null;
 
   /** `more`: the items of the agents that read the company's records (./crmDesk.ts). */
-  constructor(private readonly sql: Sql, private readonly o: CompanyOptions & { now: () => Date; log: (l: Record<string, unknown>) => void; more: () => Promise<Item[]> }) {
+  constructor(private readonly sql: Sql, private readonly o: CompanyOptions & { now: () => Date; log: (l: Record<string, unknown>) => void; more: () => Promise<Item[]>; support: SupportDesk | null; names: () => Promise<string[]> }) {
     sql.exec("CREATE TABLE IF NOT EXISTS company_watch (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, report TEXT NOT NULL, slow TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS company_later (id TEXT PRIMARY KEY, until INTEGER NOT NULL)");
   }
@@ -67,16 +69,16 @@ export class CompanyDesk {
 
   private async items(): Promise<Item[]> {
     const now = this.o.now().getTime(), w = this.stored(), silent = watchSilent(w ? new Date(w.at).toISOString() : null, now);
-    return [...(silent ? [silent] : []), ...(w?.report.items ?? []), ...dueItems(this.o.deadlines, now), ...(await this.o.more().catch((e: unknown) => { this.o.log({ level: "error", event: "company_records_failed", error: e instanceof Error ? e.name : "Error" }); return []; }))];
+    return [...(silent ? [silent] : []), ...(w?.report.items ?? []), ...dueItems(this.o.deadlines, now), ...(this.o.support?.items() ?? []), ...(await this.o.more().catch((e: unknown) => { this.o.log({ level: "error", event: "company_records_failed", error: e instanceof Error ? e.name : "Error" }); return []; }))];
   }
 
   async state(): Promise<CompanyState> {
     const now = this.o.now().getTime(), w = this.stored();
     const put = new Map((this.sql.exec("SELECT id, until FROM company_later WHERE until > ?", now).toArray() as { id: string; until: number }[]).map((r) => [r.id, r.until]));
-    return { now: new Date(now).toISOString(), ...today(await this.items(), put, now), watch: { at: w ? new Date(w.at).toISOString() : null, checks: w?.report.checks ?? [] }, deadlines: [...this.o.deadlines] };
+    return { now: new Date(now).toISOString(), ...today(await this.items(), put, now), watch: { at: w ? new Date(w.at).toISOString() : null, checks: w?.report.checks ?? [] }, deadlines: [...this.o.deadlines], ideas: (await this.o.support?.ideas()) ?? [] };
   }
 
-  prune(): void { this.sql.exec("DELETE FROM company_later WHERE until < ?", this.o.now().getTime()); }
+  prune(): void { this.sql.exec("DELETE FROM company_later WHERE until < ?", this.o.now().getTime()); this.o.support?.prune(); }
 
   /** The owner's request (the caller has checked the key). */
   async fetch(req: Request): Promise<Response> {
@@ -94,10 +96,20 @@ export class CompanyDesk {
     const now = this.o.now().getTime();
     if (a.data.action === "look") { if (now - (this.stored()?.at ?? 0) >= LOOK_AGAIN_MS) await this.look(); }
     else if (a.data.action === "back") this.sql.exec("DELETE FROM company_later WHERE id = ?", a.data.id);
-    else {
+    else if (a.data.action === "later") {
       const id = a.data.id, item = (await this.items()).find((i) => i.id === id);
       if (!item) return json(404, { error: "that is no longer waiting", state: await this.state() });
       this.sql.exec("INSERT INTO company_later (id, until) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET until = excluded.until", id, laterUntil(item, now));
+    }
+    else {
+      const desk = this.o.support;
+      if (!desk) return json(404, { error: "not found" });
+      try {
+        if (a.data.action === "ask") { const support = desk.read(a.data.text); this.o.log({ level: "info", event: "company_desk", action: "ask" }); return json(200, { ...(await this.state()), support }); }
+        if (a.data.action === "done") { if (!desk.done(a.data.id)) return json(404, { error: "that is no longer waiting", state: await this.state() }); }
+        else if (a.data.action === "idea") await desk.keep(a.data.question, await this.o.names(), a.data.lang);
+        else desk.drop(a.data.id);
+      } catch (e) { if (!(e instanceof Refused)) throw e; return json(e.status, { error: e.message, ...e.extra }); }
     }
     this.o.log({ level: "info", event: "company_desk", action: a.data.action });
     return json(200, await this.state());

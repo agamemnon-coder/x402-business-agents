@@ -21,6 +21,7 @@
 import { esc, icon, page } from "../redesign/ui.js";
 import { GROWTH_CSS, GROWTH_HTML, GROWTH_JS } from "./inboxGrowth.js";
 import { COMPANIES_CSS, COMPANIES_HTML, COMPANIES_JS } from "./inboxCompanies.js";
+import { SUPPORT_CSS, SUPPORT_JS } from "./inboxSupport.js";
 import { LANG_HTML, TODAY_CSS, TODAY_HTML, TODAY_JS } from "./inboxToday.js";
 import { PILOT_INVOICE_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
@@ -84,7 +85,7 @@ main { padding: 28px 0 48px; }
   .ib-tools:last-of-type { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ib-tools:last-of-type .btn { padding: 0 6px; font-size: 12.5px; justify-content: center; }
   .ib-chan .btn { flex: 1; justify-content: center; } .ib-acts .ib-done { margin-left: 0; } .ib-ref { margin-left: 0; }
 }
-${GROWTH_CSS}${TODAY_CSS}${COMPANIES_CSS}`;
+${GROWTH_CSS}${TODAY_CSS}${COMPANIES_CSS}${SUPPORT_CSS}`;
 
 const JS = `
 (function () {
@@ -254,9 +255,9 @@ const JS = `
     if (!on || !("Notification" in window) || Notification.permission !== "granted") return;
     try { new Notification(fresh.length === 1 ? "New pilot request" : fresh.length + " new pilot requests", { body: fresh.map(function (r) { return String(r.name) + " · " + String(r.reference); }).join("\\n"), tag: "purser-inbox" }); } catch (e) {}
   };
-${GROWTH_JS}${TODAY_JS}${COMPANIES_JS}
+${GROWTH_JS}${TODAY_JS}${SUPPORT_JS}${COMPANIES_JS}
   var lock = function (why, bad) {
-    growthClear(); coClear(); deskClose();
+    growthClear(); coClear(); spClear(); deskClose();
     key = ""; session = false; rows = []; known = null; if (timer) clearInterval(timer); timer = null;
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle;

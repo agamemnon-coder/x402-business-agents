@@ -17,15 +17,18 @@ import {
   type CompanyRecord, type CrmList, type Happened, type NextStep, type PersonView, type RowKind, type Stage, type TimelineRow,
 } from "../../src/company/crm.js";
 import { KEEP, WHY } from "../../src/company/keep.js";
+import { callSheet, dayOfPilot, FIRM_QUESTIONS, openQuestions, openWords, pilotHelp, pilotStep, STEP_WORDS, type Agreement, type FirmAnswers, type PilotCounts, type PilotFacts, type Step } from "../../src/company/pilots.js";
+import { caseDue, caseItem, caseOf } from "../../src/company/support.js";
 import type { Words } from "../../src/company/api.js";
 import { DAY_MS } from "../../src/company/when.js";
 import type { LeadView } from "../../src/growth/api.js";
-import { asksToStop, FREE_MAIL, mailDomain, type Contact } from "../../src/growth/rules.js";
+import { asksToStop, FREE_MAIL, mailDomain, type Contact, type Sender } from "../../src/growth/rules.js";
 import { publicPageUrl } from "../../src/lib/publicUrl.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
 import { newId, Refused, type GrowthDesk, type Sent } from "./growthDesk.js";
 import type { PilotRow } from "./pilotDesk.js";
 import { sealedFileHead, SealRefused, sha256Hex, type PilotSealer, type SealPlace } from "./pilotSeal.js";
+import type { SupportDesk } from "./supportDesk.js";
 import { countUnder, openRow, resealRows, sealRow, type SealedTable } from "./sealedRows.js";
 
 const MAX_BODY = 30_000, MAX_FILE_BODY = 2_100_000, AUDIT_DAYS = 365;
@@ -37,13 +40,14 @@ interface Deps {
   requests: () => Promise<{ rows: PilotRow[]; unreadable: ReadonlySet<string> }>;
   setRequest: (ref: string, status: "replied" | "done") => void;
   eraseRequest: (ref: string) => void;
+  support: SupportDesk; sender: Sender;
 }
 
 /** A company's own words; name and host are empty while a lead or a request says them. */
-interface CompanyWords { name: string; host: string; next: { text: string; at: string | null } | null }
+interface CompanyWords { name: string; host: string; next: { text: string; at: string | null } | null; firm?: FirmAnswers; agreement?: Agreement | null }
 interface PersonWords extends Contact { name: string; role: string }
-interface EventWords { text: string; message?: string; stage?: Stage; day?: string }
-type EventKind = "answer" | "call" | "note" | "stage" | "pilot_start" | "pilot_end";
+interface EventWords { text: string; message?: string; stage?: Stage; day?: string; step?: Step; counts?: PilotCounts }
+type EventKind = "answer" | "call" | "note" | "stage" | "pilot_start" | "pilot_end" | "step" | "counts";
 interface Event { id: string; at: number; kind: EventKind; w: EventWords }
 interface FileRow { id: string; at: number; size: number; name: string }
 interface Company {
@@ -53,7 +57,7 @@ interface Company {
   lead: Awaited<ReturnType<GrowthDesk["forRecords"]>>[number] | null; requests: PilotRow[]; people: { id: string; w: PersonWords }[]; events: Event[]; files: FileRow[];
 }
 
-const SEALED = [{ table: "crm_companies", ref: "id" }, { table: "crm_people", ref: "id" }, { table: "crm_events", ref: "id" }, { table: "crm_files", ref: "id" }] as const satisfies readonly SealedTable[];
+const SEALED = [{ table: "crm_companies", ref: "id" }, { table: "crm_people", ref: "id" }, { table: "crm_events", ref: "id" }, { table: "crm_files", ref: "id" }, { table: "company_ideas", ref: "id" }] as const satisfies readonly SealedTable[];
 const GONE = "That company is not here any more.", NO_KEY = "Set PILOT_SEAL_KEY first. Names are stored only sealed.";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -72,7 +76,7 @@ const ROW: Record<RowKind, Words> = {
   found: { en: "Found", nl: "Gevonden" }, draft: { en: "A draft waits for you", nl: "Er ligt een concept klaar" }, sent: { en: "You sent a message", nl: "Je stuurde een bericht" },
   answer: { en: "They answered", nl: "Ze antwoordden" }, call: { en: "Call", nl: "Gebeld" }, note: { en: "Note", nl: "Notitie" }, file: { en: "File", nl: "Bestand" },
   request: { en: "They asked for a pilot", nl: "Ze vroegen een pilot aan" }, stage: { en: "You set the stage", nl: "Je koos de fase" },
-  pilot_start: { en: "Pilot started", nl: "Pilot gestart" }, pilot_end: { en: "Pilot ended", nl: "Pilot afgelopen" }, step: { en: "Next step", nl: "Volgende stap" },
+  pilot_start: { en: "Pilot started", nl: "Pilot gestart" }, pilot_end: { en: "Pilot ended", nl: "Pilot afgelopen" }, step: { en: "Sent", nl: "Verstuurd" }, counts: { en: "Counts you typed", nl: "Aantallen die je invulde" },
 };
 
 export class CrmDesk {
@@ -189,14 +193,14 @@ export class CrmDesk {
     }
     return out;
   }
-  private pilot(c: Company): CompanyRecord["pilot"] {
+  private pilot(c: Company): PilotFacts["pilot"] {
     const start = c.events.filter((e) => e.kind === "pilot_start").at(-1), end = c.events.filter((e) => e.kind === "pilot_end").at(-1), l = c.lead;
     if (start) return { started: start.w.day!, ended: end && end.at >= start.at ? end.w.day! : null };
     return l?.started_at ? { started: iso(l.started_at).slice(0, 10), ended: end?.w.day ?? (l.finished_at ? iso(l.finished_at).slice(0, 10) : null) } : null;
   }
   /** The last message, answer, call or change of stage; null when Purser never wrote to or spoke with them. */
   private contact(c: Company): number | null {
-    const at = [...(c.lead?.sent.map((s) => s.at) ?? []), ...c.events.filter((e) => e.kind !== "note").map((e) => e.at)];
+    const at = [...(c.lead?.sent.map((s) => s.at) ?? []), ...c.events.filter((e) => e.kind !== "note" && e.kind !== "counts").map((e) => e.at)];
     return at.length ? Math.max(...at) : null;
   }
   /** Until when the record is held, in ms; null while a pilot or a contract runs. */
@@ -221,8 +225,30 @@ export class CrmDesk {
   private next(c: Company): NextStep | null {
     const n = c.w.next, l = c.lead?.lead, asked = c.requests.filter((r) => r.status === "new").at(-1) ?? null;
     if (n) return { text: { en: n.text, nl: n.text }, at: n.at, by: "owner", group: "person", go: "record" };
+    const step = pilotStep(this.facts(c), this.t());
+    if (step) return { text: STEP_WORDS[step.step].do, at: iso(step.at), by: "agent", group: "person", go: "record" };
     return proposed({ stage: stageOf(this.happened(c)), waits: l?.waits ?? null, followUpFrom: l?.next?.from ?? null, asked });
   }
+  /** What the Pilots agent may see of a company: the first person's name, the days and what the owner typed. */
+  private facts(c: Company): PilotFacts {
+    const asked = c.requests.filter((r) => r.status === "new").at(-1) ?? c.requests.at(-1), p = this.pilot(c);
+    return {
+      name: asked?.name ?? this.people(c).find((x) => x.name)?.name ?? "", reference: asked?.reference ?? null, asked: asked ? { at: Date.parse(asked.received_at), answered: asked.status !== "new" } : null,
+      pilot: p, counts: c.events.filter((e) => e.kind === "counts").at(-1)?.w.counts ?? null,
+      // A pilot that started again begins at its first check-in again.
+      done: c.events.filter((e) => e.kind === "step" && e.w.step && (!p || e.w.step === "reply" || e.at >= Date.parse(`${p.started}T00:00:00Z`))).map((e) => e.w.step!),
+    };
+  }
+  /** A request that reports a security problem or asks about somebody's data: the owner's alone, with the law's clock. */
+  private caseIn(c: Company): Item | null {
+    for (const r of c.requests) {
+      const kind = r.status === "new" && r.comments ? caseOf(r.comments) : null, at = Date.parse(r.received_at);
+      if (kind) { const { also: _, ...item } = caseItem({ id: `${c.id}:${r.reference}`, kind, at, due: caseDue(kind, at) }); return { ...item, act: { do: "go", to: "record", id: c.id, label: { en: "Open", nl: "Open" } } }; }
+    }
+    return null;
+  }
+  /** The names a kept question may not hold. */
+  names(): Promise<string[]> { return this.alone(async () => (await this.load()).companies.flatMap((c) => [nameOf(c), ...this.people(c).map((p) => p.name)]).filter(Boolean)); }
   private timeline(c: Company): TimelineRow[] {
     const l = c.lead, out: TimelineRow[] = [];
     const row = (id: string, at: number, kind: RowKind, more: Partial<TimelineRow> = {}) => out.push({ id, at: iso(at), kind, title: ROW[kind], ...more });
@@ -232,13 +258,15 @@ export class CrmDesk {
       if (l.lead.draft) row("draft", this.t(), "draft", { text: l.lead.draft.subject });
     }
     for (const r of c.requests) row(`request:${r.reference}`, Date.parse(r.received_at), "request", r.comments ? { text: r.comments } : {});
-    for (const e of c.events) row(e.id, e.at, e.kind, { ...(e.w.text ? { text: e.w.text } : {}), ...(e.w.message ? { message: e.w.message } : {}) });
+    for (const e of c.events) row(e.id, e.at, e.kind, { ...(e.w.step ? { title: STEP_WORDS[e.w.step].sent } : {}), ...(e.w.text ? { text: e.w.text } : {}), ...(e.w.message ? { message: e.w.message } : {}) });
     for (const f of c.files) row(f.id, f.at, "file", { file: { name: f.name, size: f.size, url: `${CRM_FILE_PATH}?id=${f.id}` } });
     return out.reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   }
   private record(c: Company): CompanyRecord {
-    const until = this.until(c);
-    return { id: c.id, name: nameOf(c), stage: stageOf(this.happened(c)), next: this.next(c), host: hostOf(c), people: this.people(c), timeline: this.timeline(c), lead: c.lead?.lead.id ?? null, requests: c.requests.map((r) => r.reference), pilot: this.pilot(c), until: until === null ? null : iso(until) };
+    const until = this.until(c), p = this.pilot(c), facts = this.facts(c), stage = stageOf(this.happened(c)), mine = c.stopped === false && !this.caseIn(c);
+    return {
+      help: mine && stage !== "no" ? pilotHelp(facts, this.o.sender, this.t()) : null, call: stage === "pilot_asked" || stage === "talking" ? callSheet(false) : stage === "pilot_runs" ? callSheet(true) : [], counts: facts.counts, firm: c.w.firm ?? {}, agreement: c.w.agreement ?? null,
+      id: c.id, name: nameOf(c), stage, next: this.next(c), host: hostOf(c), people: this.people(c), timeline: this.timeline(c), lead: c.lead?.lead.id ?? null, requests: c.requests.map((r) => r.reference), pilot: p && { ...p, day: p.ended ? null : dayOfPilot(p.started, this.t()) }, until: until === null ? null : iso(until) };
   }
   private list(held: { companies: Company[]; unreadable: number }, signedInAt: number, only: ReadonlySet<string> | null = null): CrmList {
     const last = (c: Company) => Math.max(c.last_at, c.lead?.last_at ?? 0, ...c.requests.map((r) => Date.parse(r.received_at)), ...c.events.map((e) => e.at));
@@ -257,15 +285,20 @@ export class CrmDesk {
       const t = this.t(), out: Item[] = [], open: Words = { en: "Open", nl: "Open" };
       let work: { c: Company; n: NextStep } | null = null;
       for (const c of (await this.load()).companies) {
-        const n = this.next(c), name = nameOf(c);
-        if (!n) continue;
-        if (n.group === "person" && (n.by === "agent" || (n.at !== null && Date.parse(n.at) <= t))) {
-          const request = n.go === "requests";
-          out.push({ id: `${request ? "pilots" : "growth"}:${c.id}:${n.by === "owner" ? `step:${n.at}` : request ? `reply:${c.requests.find((r) => r.status === "new")?.reference}` : "reply"}`, from: request ? "pilots" : "growth", group: "person", due: n.at === null ? null : new Date(Date.parse(n.at)).toISOString(),
+        const n = this.next(c), name = nameOf(c), law = this.caseIn(c);
+        if (law) { out.push(law); continue; }
+        // A pilot company's open questions stand on its line, or are one of their own when nothing else waits there.
+        const stage = stageOf(this.happened(c)), ask = stage === "pilot_asked" || stage === "pilot_runs" || (stage === "talking" && c.requests.length > 0) ? openQuestions(c.w.firm) : [], still = openWords(ask), more = (w: Words): Words => (ask.length ? { en: `${w.en} ${still.en}`, nl: `${w.nl} ${still.nl}` } : w), before = out.length;
+        const own = () => { if (ask.length && out.length === before) out.push({ id: `pilots:${c.id}:ask:${ask.join("+")}`, from: "pilots", group: "other", due: null, title: { en: `Ask at the next talk: ${name}`, nl: `Vraag bij het volgende gesprek: ${name}` }, why: still, act: { do: "go", to: "record", id: c.id, label: open } }); };
+        if (!n) { own(); continue; }
+        const asked = c.requests.find((r) => r.status === "new"), step = n.by === "agent" ? pilotStep(this.facts(c), t) : null, request = n.by === "agent" && !step && Boolean(asked);
+        if (n.group === "person" && (request || n.at === null || Date.parse(n.at) <= t)) {
+          out.push({ id: `${request || step ? "pilots" : "growth"}:${c.id}:${n.by === "owner" ? `step:${n.at}` : step ? `${step.step}:${iso(step.at).slice(0, 10)}` : request ? `reply:${asked!.reference}` : "reply"}`, from: request || step ? "pilots" : "growth", group: "person", due: n.at === null ? null : new Date(Date.parse(n.at)).toISOString(),
             title: { en: `${n.text.en}: ${name}`, nl: `${n.text.nl}: ${name}` },
-            why: n.by === "owner" ? { en: "You planned this for today.", nl: "Dit had je voor vandaag gepland." } : request ? { en: "They asked for a pilot and wait for your answer.", nl: "Ze vroegen een pilot aan en wachten op je antwoord." } : { en: "They wrote back and wait for you.", nl: "Ze schreven terug en wachten op jou." },
+            why: (request || step ? more : (w: Words) => w)(n.by === "owner" ? { en: "You planned this for today.", nl: "Dit had je voor vandaag gepland." } : step ? { en: "The message is ready to read and send.", nl: "Het bericht ligt klaar om te lezen en te versturen." } : request ? { en: "They asked for a pilot and wait for your answer.", nl: "Ze vroegen een pilot aan en wachten op je antwoord." } : { en: "They wrote back and wait for you.", nl: "Ze schreven terug en wachten op jou." }),
             act: { do: "go", to: "record", id: c.id, label: open } });
-        } else if (n.by === "agent" && n.at === null && (!work || c.lead!.last_at < work.c.lead!.last_at)) work = { c, n };
+        } else if (n.by === "agent" && n.go === "growth" && n.at === null && (!work || c.lead!.last_at < work.c.lead!.last_at)) work = { c, n };
+        own();
       }
       if (work) out.push({ id: `growth:next:${work.c.id}:${work.c.lead!.lead.waits}`, from: "growth", group: "other", due: null, title: { en: `${work.n.text.en}: ${nameOf(work.c)}`, nl: `${work.n.text.nl}: ${nameOf(work.c)}` }, why: { en: "The next company on your Growth desk.", nl: "Het volgende bedrijf op je Groei-pagina." }, act: { do: "go", to: "record", id: work.c.id, label: open } });
       return out;
@@ -340,11 +373,13 @@ export class CrmDesk {
       case "note": {
         const c = company(a.id), message = a.message?.trim() ?? "";
         // Their words are read once, by code, for a request to stop. They stay only when the owner ticked that.
-        if (a.kind === "answer" && asksToStop(message)) { await this.stop(c); return after(c.id, { stopped: true }); }
+        // Before a stop erases the record: a question about their data keeps its clock, without their name.
+        const read = a.kind === "answer" && message ? this.o.support.read(message, this.people(c).find((p) => p.name)?.name ?? "") : null, support = read ? { support: read } : {};
+        if (a.kind === "answer" && asksToStop(message)) { await this.stop(c); return after(c.id, { stopped: true, ...(read?.case ? support : {}) }); }
         if (!a.text && a.kind !== "answer") throw new Refused(400, "Write one line.");
         await this.event(c.id, a.kind, { text: a.text, ...(a.keep && message ? { message } : {}) });
         if (a.kind !== "note" && c.lead) this.o.growth.noteAnswer(c.lead.lead.id, a.kind === "answer");
-        return after(c.id);
+        return after(c.id, support);
       }
       case "forget": {
         const c = company(a.id);
@@ -353,6 +388,25 @@ export class CrmDesk {
       }
       case "file": return this.keepFile(company(a.id), a.name, a.data).then(() => after(a.id));
       case "pilot": await this.pilotMark(company(a.id), a.state === "start" ? "pilot_start" : "pilot_end", a.day); return after(a.id);
+      case "did": {
+        const c = company(a.id), p = this.pilot(c);
+        if (a.step === "reply" ? !c.requests.some((r) => r.status === "new") : !p) throw new Refused(409, "That step is not waiting any more.");
+        await this.event(c.id, "step", { text: "", step: a.step });
+        if (a.step === "reply") for (const r of c.requests) if (r.status === "new") this.o.setRequest(r.reference, "replied");
+        return after(c.id);
+      }
+      case "firm": await this.save(company(a.id), { firm: Object.fromEntries(FIRM_QUESTIONS.filter((q) => a[q]).map((q) => [q, a[q]])) }); return after(a.id);
+      case "agreement": {
+        const c = company(a.id), t = this.t();
+        if (a.state === "none") { await this.save(c, { agreement: null }); return after(c.id); }
+        if (!a.version || !a.date) throw new Refused(400, "Give the version and the day.");
+        if (Date.parse(a.date) > t) throw new Refused(400, "That day has not come yet.");
+        if ((a.price_cents === null) !== (a.price_from === null)) throw new Refused(400, "A price needs its first day.");
+        if (a.price_cents !== null && a.state !== "signed") throw new Refused(409, "Write a price down once the agreement is signed.");
+        await this.save(c, { agreement: { state: a.state, version: a.version, date: a.date, price_cents: a.price_cents, price_from: a.price_from } });
+        return after(c.id);
+      }
+      case "counts": await this.event(company(a.id).id, "counts", { text: "", counts: { invoices: a.invoices, for_cfo: a.for_cfo, stopped: a.stopped, first_minutes: a.first_minutes } }); return after(a.id);
       case "person_export": { const c = company(a.id), out = this.personCopy(c, a.person); this.audit("person_export", 1); return { ...(await after(c.id)), out }; }
       case "person_erase": { const c = company(a.id); this.erasePerson(c, a.person); this.audit("person_erase", 1); return after(c.id); }
       case "stop": await this.stop(company(a.id)); return after(a.id, { stopped: true });

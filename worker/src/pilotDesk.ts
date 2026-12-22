@@ -44,6 +44,7 @@ import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
 import { PilotSealer, SEALED_TEXT_PREFIX, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
+import { SupportDesk } from "./supportDesk.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
@@ -261,14 +262,15 @@ export class PilotDesk {
     // only while the terms are live, deleted with its request.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
     this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting(), sealer: this.sealer }) : null;
+    const support = o.growth && o.company ? new SupportDesk(sql, { now: this.now, sealer: this.sealer, sender: o.growth.sender }) : null;
     // The records link this desk's requests and the Growth desk's leads, so they need both.
-    this.crm = this.growth && o.company ? new CrmDesk(sql, {
+    this.crm = this.growth && support && o.growth ? new CrmDesk(sql, {
       sealer: this.sealer, now: this.now, log: (l) => this.logLine(l), growth: this.growth,
       requests: async () => { const rows = await this.requests(); return { rows, unreadable: new Set(rows.filter((r) => r.email === UNREADABLE).map((r) => r.reference)) }; },
       setRequest: (ref, status) => { sql.exec("INSERT OR REPLACE INTO pilot_status (ref, status, at) SELECT ref, ?, ? FROM pilot_requests WHERE ref = ?", status, this.now().getTime(), ref); },
-      eraseRequest: (ref) => { this.eraseRequest(ref); },
+      eraseRequest: (ref) => { this.eraseRequest(ref); }, support, sender: o.growth.sender,
     }) : null;
-    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [] }) : null;
+    this.company = o.company ? new CompanyDesk(sql, { ...o.company, now: this.now, log: (l) => this.logLine(l), more: async () => (await this.crm?.items()) ?? [], support, names: async () => (await this.crm?.names()) ?? [] }) : null;
   }
 
   /** For the Growth desk's Monday brief: the pilot requests not answered yet, and this week's. Counts only. */

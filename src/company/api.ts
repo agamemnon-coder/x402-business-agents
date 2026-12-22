@@ -2,6 +2,7 @@
 // start page, and the one path it is served on. An agent hands over items and nothing else: a warning, or a draft, for
 // the owner to act on. No item, action or answer here sends, posts, pays, approves, deletes, changes a setting or merges.
 import { z } from "zod";
+import type { SupportAnswer } from "./support.js";
 
 export const COMPANY_PATH = "/api/company";
 
@@ -19,7 +20,9 @@ export type Act =
   | { do: "open"; url: string; label: Words }
   | { do: "copy"; text: string; label: Words }
   | { do: "go"; to: "watch" | "deadlines" | "requests" | "growth"; label: Words }
-  | { do: "go"; to: "record"; id: string; label: Words };
+  | { do: "go"; to: "record"; id: string; label: Words }
+  /** The owner says it is handled: closes a case and nothing else. */
+  | { do: "done"; id: string; label: Words };
 
 export interface Item {
   /** The same while the matter is the same; a matter that gets worse has another id, so "not now" never hides the worse one. */
@@ -61,11 +64,20 @@ export interface CompanyState {
   later: { item: Item; until: string }[];
   watch: { at: string | null; checks: Check[] };
   deadlines: Deadline[];
+  /** Questions people asked, without names, kept as ideas for the site's answer pages. */
+  ideas: { id: string; question: string }[];
 }
+/** What Support made of what somebody wrote. A case is for the owner alone: then there is no answer. */
+export interface SupportRead { case: { kind: "security" | "privacy"; due: string } | null; answers: SupportAnswer[] }
 
 export const CompanyAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("later"), id: z.string().min(1).max(200) }),
   z.strictObject({ action: z.literal("back"), id: z.string().min(1).max(200) }),
   z.strictObject({ action: z.literal("look") }),
+  z.strictObject({ action: z.literal("done"), id: z.string().regex(/^CA-[A-HJ-NP-Z2-9]{8}$/) }),
+  // Read once and not kept.
+  z.strictObject({ action: z.literal("ask"), text: z.string().trim().min(1).max(10_000) }),
+  z.strictObject({ action: z.literal("idea"), question: z.string().trim().min(8).max(300).transform((s) => s.replace(/\s+/g, " ")), lang: z.enum(["en", "nl"]) }),
+  z.strictObject({ action: z.literal("idea_drop"), id: z.string().regex(/^QU-[A-HJ-NP-Z2-9]{8}$/) }),
 ]);
 export type CompanyAction = z.infer<typeof CompanyAction>;

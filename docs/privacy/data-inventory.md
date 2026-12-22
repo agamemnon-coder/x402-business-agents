@@ -307,6 +307,8 @@ ticks *Keep the whole message*: then it is sealed and goes with the record. Log 
 | `crm_files` | A file the owner adds: at most 1.5 MB, its name and bytes sealed | Business, personal: what the file shows | The same | As its company | With it, or alone |
 | `crm_links`, `crm_index` | Which lead and request belong to which record; keyed fingerprints (HMAC-SHA-256) of the words a record is found by | Pseudonymous | Finding a record | As its company | With it |
 | `crm_audit` | What left or was erased: the kind, how many and when; no name | Technical | Showing that a right was honoured (Art. 5(2)) | A year | Hourly |
+| `company_cases` | A security report or a request about somebody's data that the owner pasted: which of the two and when; not whose it is or what it said | Technical | Keeping the law's term (c) | A year after it was handled; an open one stays | Hourly |
+| `company_ideas` | A question kept as an idea for an answer page; refused with an address, a number or a name from the records in it; sealed | Technical | Better answers on the site (f) | 180 days | Hourly, or *Remove* |
 
 A person's rights: beside each person the page says why their data is held and until when, gives a copy and erases them;
 the export and the erasure by e-mail address above cover these records too.

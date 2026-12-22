@@ -45,7 +45,7 @@ export const storedUnsealed = (v: string | null | undefined): string | null =>
 const KEY_ID_BYTES = 4;
 
 /** Where a value lives: its table, column and the row's reference (a pilot request's, or a Growth desk row's id); a file adds its SHA-256. */
-export interface SealPlace { table: "pilot_files" | "pilot_extra" | "pilot_who" | "crm_companies" | "crm_people" | "crm_events" | "crm_files" | "growth_leads" | "growth_drafts" | "growth_sent" | "growth_blocked"; column: string; ref: string; sha256?: string }
+export interface SealPlace { table: "pilot_files" | "pilot_extra" | "pilot_who" | "crm_companies" | "crm_people" | "crm_events" | "crm_files" | "company_ideas" | "growth_leads" | "growth_drafts" | "growth_sent" | "growth_blocked"; column: string; ref: string; sha256?: string }
 
 export class SealRefused extends Error {}
 

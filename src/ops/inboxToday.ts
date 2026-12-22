@@ -58,6 +58,7 @@ export const TODAY_JS = `
     var b;
     if (a.do === "open") { if (!/^(https:\\/\\/|\\/(?!\\/))/.test(a.url)) return null; b = el("a", "gw-b" + (main ? " solid" : ""), tv(a.label)); b.href = a.url; b.target = "_blank"; b.rel = "noopener noreferrer"; return b; }
     b = tdB(tv(a.label), main);
+    if (a.do === "done") { b.addEventListener("click", function () { tdDo({ action: "done", id: a.id }); }); return b; }
     if (a.do === "copy") b.addEventListener("click", function () { navigator.clipboard.writeText(a.text).then(function () { tdSay(tw("copied")); }, function () { tdSay(tw("notCopied")); }); });
     else b.addEventListener("click", function () { if (a.to === "watch") tdDo({ action: "look" }, function () { tdShow("watch"); }); else if (a.to === "deadlines") tdShow("dates"); else if (a.to === "record") coShow(a.id); else deskShow(a.to === "growth" ? "growth" : "req"); });
     return b;
@@ -80,6 +81,7 @@ export const TODAY_JS = `
     if (!s.today.length) { var li = el("li", "gw-card td-none"), h = el("h2", "", tw("none")); h.tabIndex = -1; li.append(h, el("p", "", tw(s.later.length ? "noneOff" : unknown ? "nonePart" : "noneWhy"))); now.append(li); }
     if (s.waiting.length) tdPart("wait", tw("wait"), function (d) { var ul = el("ul", "td-list td-stack"); s.waiting.forEach(function (i) { var a = tdAct(i.act, false); if (a) a.setAttribute("aria-label", tv(i.act.label) + ": " + tv(i.title)); ul.append(tdRow(tv(i.title), tv(i.why), a)); }); d.append(ul); });
     if (s.later.length) tdPart("off", tw("off"), function (d) { var ul = el("ul", "td-list td-stack"); s.later.forEach(function (l) { var b = tdB(tw("back"), false); b.setAttribute("aria-label", tw("back") + ": " + tv(l.item.title)); b.addEventListener("click", function () { tdDo({ action: "back", id: l.item.id }); }); ul.append(tdRow(tv(l.item.title), tw("until") + " " + tdDate(l.until, true), b)); }); d.append(ul); });
+    spPart(s);
     tdPart("watch", tw("seen"), function (d) {
       var ul = el("ul", "td-list"), rank = { bad: 0, soon: 1, unknown: 2, good: 3, off: 4 };
       s.watch.checks.slice().sort(function (a, b) { return rank[a.state] - rank[b.state]; }).forEach(function (c) { ul.append(tdRow(tv(c.name), tv(c.says), el("span", "gw-val" + (c.state === "bad" ? " td-bad" : ""), tw(c.state === "off" ? "stateOff" : c.state)))); });
@@ -101,12 +103,12 @@ export const TODAY_JS = `
     });
     deskWords();
   };
-  var tdTake = function (j) { tdState = j; var seen = JSON.stringify([j.today, j.waiting, j.later, j.watch, j.deadlines, tdLang]); if (seen !== tdDrawn) { tdDrawn = seen; tdDraw(); } };
-  var tdDo = function (body, then) {
+  var tdTake = function (j) { tdState = j; var seen = JSON.stringify([j.today, j.waiting, j.later, j.watch, j.deadlines, j.ideas, tdLang]); if (seen !== tdDrawn) { tdDrawn = seen; tdDraw(); } };
+  var tdDo = function (body, then, say) {
     api(COMPANY, { method: "POST", body: body }).then(function (x) {
       if (x.res.status === 401) { load(false); return; }
       var s = x.res.ok ? x.j : x.j && x.j.state; if (s) { tdDrawn = ""; tdTake(s); if (then && x.res.ok) then(s); }
-      if (!x.res.ok && !s) { tdSay((x.j && x.j.error) || String(x.res.status)); tdDraw(); }
+      if (!x.res.ok && !s) { (say || tdSay)((x.j && x.j.error) || String(x.res.status)); if (!say) tdDraw(); }
     }, function () { tdSay(tw("offline")); tdDraw(); });
   };
   var tdLoad = function () {

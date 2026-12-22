@@ -9,6 +9,7 @@ import type { Group, Words } from "./api.js";
 import { contactRefusals, type Contact } from "../growth/rules.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { DAY_MS } from "./when.js";
+import { STEPS, type Agreement, type FirmAnswers, type Help, type PilotCounts } from "./pilots.js";
 
 export const CRM_PATH = "/api/company/records";
 /** A file's download (GET ?id=, a random id): nothing of a company is in an address. */
@@ -49,14 +50,20 @@ export interface PersonView {
   may_write: { ok: boolean; why: Words };
   held: { why: Words; /** ISO; null: as long as the pilot or contract runs, and the written term after it. */ until: string | null };
 }
-export type RowKind = "found" | "draft" | "sent" | "answer" | "call" | "note" | "file" | "request" | "stage" | "pilot_start" | "pilot_end" | "step";
+export type RowKind = "found" | "draft" | "sent" | "answer" | "call" | "note" | "file" | "request" | "stage" | "pilot_start" | "pilot_end" | "step" | "counts";
 export interface TimelineRow { id: string; at: string; kind: RowKind; title: Words; text?: string; message?: string; file?: { name: string; size: number; url: string } }
-export interface NextStep { text: Words; at: string | null; by: "owner" | "agent"; group: Group; /** Where it is done: this page, or a part of the desk. */ go: "record" | "growth" | "requests" }
+export interface NextStep { text: Words; at: string | null; by: "owner" | "agent"; group: Group; /** Where it is done: this page, or a part of the desk. */ go: "record" | "growth" }
 export interface CompanyRow { id: string; name: string; stage: Stage; next: NextStep | null }
 export interface CompanyRecord extends CompanyRow {
   host: string; people: PersonView[]; timeline: TimelineRow[];
   /** What it is linked to: the lead's id and the requests' references. */
-  lead: string | null; requests: string[]; pilot: { started: string; ended: string | null } | null; until: string | null;
+  lead: string | null; requests: string[]; pilot: { started: string; ended: string | null; day: number | null } | null; until: string | null;
+  /** What the Pilots agent has ready to send, and its sheet for the call; null when there is nothing to do. */
+  help: Help | null; call: Words[];
+  /** What the owner typed from the company's own progress page; null: unknown. */
+  counts: PilotCounts | null;
+  /** What the owner asked at the first talk; a question without an answer is open. */
+  firm: FirmAnswers; agreement: Agreement | null;
 }
 export interface CrmList {
   now: string; seal_key_missing: boolean; companies: CompanyRow[];
@@ -67,6 +74,7 @@ export interface CrmList {
 }
 
 const Id = z.string().regex(/^CO-[A-HJ-NP-Z2-9]{8}$/), PersonId = z.string().regex(/^(?:PE-[A-HJ-NP-Z2-9]{8}|lead:GL-[A-HJ-NP-Z2-9]{8}|request:PR-[A-Z0-9]{10})$/), Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => Number.isFinite(Date.parse(d)));
+const Count = z.number().int().min(0).max(100_000);
 const line = (max: number) => z.string().trim().max(max).transform((s) => s.replace(/\s+/g, " "));
 export const CrmAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("open"), id: Id }),
@@ -80,6 +88,10 @@ export const CrmAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("forget"), id: Id, row: z.string().regex(/^(?:EV|FI)-[A-HJ-NP-Z2-9]{8}$/) }),
   z.strictObject({ action: z.literal("file"), id: Id, name: line(200), data: z.string().max(Math.ceil(FILE_MAX_BYTES / 3) * 4 + 4) }),
   z.strictObject({ action: z.literal("pilot"), id: Id, state: z.enum(["start", "end"]), day: Day }),
+  z.strictObject({ action: z.literal("did"), id: Id, step: z.enum(STEPS) }),
+  z.strictObject({ action: z.literal("firm"), id: Id, bookkeeping: line(200), direct_debit: line(300), g_account: line(200), second_person: line(200) }),
+  z.strictObject({ action: z.literal("agreement"), id: Id, state: z.enum(["none", "sent", "signed"]), version: line(60), date: Day.nullable(), price_cents: z.number().int().min(0).max(10_000_000).nullable(), price_from: Day.nullable() }),
+  z.strictObject({ action: z.literal("counts"), id: Id, invoices: Count, for_cfo: Count, stopped: Count, first_minutes: Count.nullable() }),
   z.strictObject({ action: z.literal("person_export"), id: Id, person: PersonId }),
   z.strictObject({ action: z.literal("person_erase"), id: Id, person: PersonId }),
   z.strictObject({ action: z.literal("stop"), id: Id }),
@@ -129,7 +141,7 @@ const LEAD_NEXT: Record<Exclude<LeadWaits, null>, { text: Words; group: Group }>
 };
 /** The next step the desk proposes when the owner set none: someone who waits first. */
 export function proposed(o: { stage: Stage; waits: LeadWaits; followUpFrom: string | null; asked: { received_at: string } | null }): NextStep | null {
-  if (o.asked) return { text: { en: "Answer the pilot request", nl: "Beantwoord de pilotaanvraag" }, at: new Date(workingDays(Date.parse(o.asked.received_at), PILOT_REPLY_WORKING_DAYS)).toISOString(), by: "agent", group: "person", go: "requests" };
+  if (o.asked) return { text: { en: "Answer the pilot request", nl: "Beantwoord de pilotaanvraag" }, at: new Date(workingDays(Date.parse(o.asked.received_at), PILOT_REPLY_WORKING_DAYS)).toISOString(), by: "agent", group: "person", go: "record" };
   if (o.stage === "no" || o.stage === "customer" || o.stage === "pilot_runs") return null;
   if (o.waits) return { ...LEAD_NEXT[o.waits], at: null, by: "agent", go: "growth" };
   return o.followUpFrom ? { text: { en: "Wait for their answer, then write the follow-up", nl: "Wacht op antwoord, schrijf dan het vervolgbericht" }, at: o.followUpFrom, by: "agent", group: "other", go: "growth" } : null;

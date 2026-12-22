@@ -55,6 +55,8 @@ Who may open it is asked on every request: take an address off `PILOT_OWNER_EMAI
 |---|---|---|
 | **Watch** | Says what is wrong, every hour | Code: reads the health page of the portal, the demo and the site field by field, the five-minute checks, GitHub's scheduled checks, what is live against `main`, the domain and its certificate, and which settings are missing |
 | **Deadlines** | Says what is due | Code: one list, made from the pages that keep each date |
+| **Pilots** | Says where each request and each running pilot stands, and has the reply, the check-in for day 7, 14 and 25, the end report and a sheet for the call ready to copy | Code, from [`pilots.ts`](../../src/company/pilots.ts). *I sent it* moves it on |
+| **Support** | Answers a question with the words of one of Purser's own pages, and that page beside it | Code, from [`support.ts`](../../src/company/support.ts). No page, no answer: it says so |
 | **Follow-up** on Today | Names the company that waits for you, and the step you planned for today | Code, from the records |
 | **Growth**, **Content**, **Follow-up** | Find, write, post | [The Growth desk](growth-desk.md) |
 
@@ -65,6 +67,18 @@ when that moment has passed. The portal's health page does not say whether a pay
 domain and its certificate renew by themselves, so Watch speaks only when that did not happen. What it could not read it calls *unknown*, never in order. When Watch itself stops, that is the first thing
 on Today after three hours.
 
+**Pilots sees what you type and nothing else.** On each company's page four questions wait for the first talk: the
+bookkeeping package, the direct debits, a G-account, and who the second person is. Open ones stand on Today until they are
+answered. Where the agreement stands (sent or signed, version, day) and later the agreed price are your own note; what
+keeps a real invoice out until the agreement is recorded is Purser Cloud's own check, which this desk neither reads nor
+opens. How many invoices they brought in is *unknown* until you type the numbers from their own progress page.
+
+**Support never answers two kinds of message**: a report of a security problem and a request about somebody's data. Those
+come to the top of Today with their term, 72 hours or a month, until you say they are handled. What you paste is read once
+and not kept. A question no page answers can be kept as an idea for the site, without names.
+[`company-answers.json`](../evidence/company-answers.json) holds the site's answers it looks in; `npm run company:answers`
+makes it from the pages.
+
 **Deadlines keeps no list of its own.** [`company-deadlines.json`](../evidence/company-deadlines.json) is made by
 `npm run deadlines` from the *Review by* of every document, the [access reviews](../security/access-recertification.md#reviews),
 the [keys](../security/key-management.md#when-each-was-last-set), the [regulatory dates](../compliance/regulatory-perimeter.md#owner-actions-with-deadlines),
@@ -74,8 +88,8 @@ change a date, change its page, run the command and commit both. A test compares
 
 ## What it never does
 
-It never sends, posts, pays, approves, deletes, changes a setting or merges. There is no such code: Today takes three
-requests, *not now*, *bring back* and *look again*. A record is written and erased by you alone. A button opens a page or copies words. Pilot companies' invoices and
+It never sends, posts, pays, approves, deletes, changes a setting or merges. There is no such code: every request to it is
+a note to itself. A record is written and erased by you alone. A button opens a page or copies words. Pilot companies' invoices and
 books are in Purser Cloud, which this desk cannot read.
 
 ## What to set
@@ -109,3 +123,5 @@ repository and domain. Nothing of a visitor or a company is in those requests.
 setting's value never shown, the order, *not now*, the one list against its pages, and who may open it.
 [`test/company-crm.test.ts`](../../test/company-crm.test.ts): a session not on the list, a mail that asks for the list, a
 stop, a wrong key and an export without a new sign-in are refused; then the records themselves.
+[`test/company-agents.test.ts`](../../test/company-agents.test.ts): what no agent answers, an answer only with its page, and
+the words for each step of a pilot, in both languages.
