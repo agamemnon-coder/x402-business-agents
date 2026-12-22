@@ -26,15 +26,19 @@ export interface Ask { method: string; path: string; body: Record<string, unknow
 export const SHA = "a".repeat(64), OTHER_SHA = "b".repeat(64);
 const AMOUNT = (SIGNED.cents / 100).toFixed(2);
 export const PAID = (over: Record<string, unknown> = {}): Answer => ({ status: 200, json: { outcome: "paid", transfers_before: 0, transfers_after: 1, settled: {}, ...over } });
+export interface Told { state: string; sha: string; asked?: string; signatures: string }
+/** The drawing's place on the page (src/ui/plate.ts): what the page tells it, and the drawing's own word that its moment has come. */
+export interface DrawingPlace { now: Told | null; told: ((n: Told) => void) | null; due: boolean; word: (() => void) | null }
 export const REFUSED: Answer = { status: 200, json: { outcome: "refused", transfers_before: 1, transfers_after: 1, sent_sha256: OTHER_SHA, settled: null } };
 export const TERMS = (approved: boolean): Answer => ({ status: 200, json: { approved, status: approved ? "APPROVED" : "PENDING", terms: { amount: AMOUNT, currency: "EUR", iban_last4: "3000", reference: SIGNED.no } } });
 
 const buf = (s: string) => new TextEncoder().encode(s).buffer;
 const credential = (response: Record<string, unknown>) => ({ id: "Y3JlZA", rawId: buf("cred"), type: "public-key", authenticatorAttachment: "platform", getClientExtensionResults: () => ({}), response });
 
-/** A page with the demo on it. `on` answers an ask, or undefined for the engine's ordinary answer. */
-export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)") {
-  const ids = Object.fromEntries(["d-am", "d-say", "d-go", "d-sides", "d-note", "d-seal"].map((i) => [i, new El()])) as Record<string, El>;
+/** A page with the demo on it. `on` answers an ask, or undefined for the engine's ordinary answer. drawing: a live drawing
+ *  stands there; what it is told, with the number of asks before it, is in `drawn`, and the words wait for `drawing.moment()`. */
+export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, o: { drawing?: boolean } = {}, ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)") {
+  const ids = Object.fromEntries(["d-am", "d-say", "d-go", "d-sides", "d-note", "d-seal", "d-try"].map((i) => [i, new El()])) as Record<string, El>;
   const device = { cancel: false, broken: false }; // the next signing window is closed without a signature, or its answer can't be read
   const root = new El(), asks: Ask[] = [], told: unknown[] = [], store = new Map<string, string>();
   root.querySelector = ((s: string) => ids[s.slice(1)] ?? new El()) as unknown as () => El;
@@ -52,6 +56,7 @@ export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, 
     if (p.endsWith("/pay")) return (a.body?.terms as { amount: string }).amount === AMOUNT ? PAID() : REFUSED;
     return { status: 404, json: { error: "no such route" } };
   };
+  const drawn: (Told & { after: string[] })[] = [], late: ([() => void, number] | null)[] = [];
   const window: Record<string, unknown> = {
     fetch: async (path: string, o: { method: string; body?: string }) => {
       const ask: Ask = { method: o.method, path, body: o.body === undefined ? undefined : JSON.parse(o.body) as Record<string, unknown> };
@@ -65,20 +70,26 @@ export function homeDemoPage(on: (ask: Ask, nth: number) => Answer | undefined, 
       create: async () => credential({ clientDataJSON: buf("{}"), attestationObject: buf("a"), getTransports: () => ["internal"], getPublicKeyAlgorithm: () => -7 }),
       get: async () => { if (device.cancel) { device.cancel = false; throw Object.assign(new Error("closed"), { name: "NotAllowedError" }); } const bad = device.broken; device.broken = false; return credential(bad ? null as never : { clientDataJSON: buf("{}"), authenticatorData: buf("d"), signature: buf("s"), userHandle: null }); },
     } },
-    PublicKeyCredential: class {}, PurserSeal: { micro: () => "", seal: () => ({ set: () => undefined, print: () => undefined }) },
+    PublicKeyCredential: class {},
     location: { hash: "", search: "", pathname: "/home", hostname: "localhost", origin: "http://localhost" }, history: { replaceState: () => undefined }, innerWidth: 390,
     sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
     dispatchEvent: (e: { detail: unknown }) => told.push(e.detail), CustomEvent: class { detail: unknown; constructor(_: string, o: { detail: unknown }) { this.detail = o.detail; } },
     // A pause between two asks passes at once; the passkey's own two minutes never do.
-    setTimeout: (f: () => void, ms: number) => (ms < 30_000 ? setTimeout(f, 0) : 0), clearTimeout,
+    // So does the longest the words wait for a drawing, unless one is there (then a test says when: moment, or late).
+    setTimeout: (f: () => void, ms: number) => { if (o.drawing && ms >= 3_000 && ms < 30_000) { late.push([f, ms]); return -late.length; } return ms < 30_000 ? setTimeout(f, 0) : 0; }, clearTimeout: (t: number) => { if (t < 0) late[-t - 1] = null; else clearTimeout(t); },
     AbortController, AbortSignal, TextEncoder, URL, Blob, btoa, atob, crypto, console,
   };
   window.window = window;
   runInNewContext(DEMO_JS, window);
+  const place = (root as unknown as { seal: DrawingPlace }).seal;
+  // As src/ui/plate.ts: "signing" and "refused" have a moment to come; "signed" while it is signing changes nothing.
+  if (o.drawing) place.told = (n) => { const was = drawn.at(-1)?.state; drawn.push({ ...n, after: asks.map((a) => a.path) }); if (n.state !== "signed" || was !== "signing") place.due = !(n.state === "signing" || n.state === "refused"); };
   const text = (e: El) => e.textContent.replace(/\s+/g, " ").trim();
   const state = () => root.dataset.state ?? "";
   const page = {
-    asks, told, state, device, seal: () => ids["d-seal"]!.attrs["aria-label"] ?? "", button: () => text(ids["d-go"]!), say: () => text(ids["d-say"]!), note: () => ids["d-note"]!.children.map((c) => (typeof c === "string" ? c : text(c))).join(" "),
+    asks, told, state, device, drawn, place, amount: () => text(ids["d-am"]!), tryIt: () => !ids["d-try"]!.hidden,
+    /** The drawing's own word; and the longest the page waits for it. */
+    moment: () => { place.due = true; place.word?.(); }, late: () => { const l = late.filter((x): x is [() => void, number] => !!x); late.length = 0; for (const [f] of l) f(); return l.map(([, ms]) => ms); }, seal: () => ids["d-seal"]!.attrs["aria-label"] ?? "", button: () => text(ids["d-go"]!), say: () => text(ids["d-say"]!), note: () => ids["d-note"]!.children.map((c) => (typeof c === "string" ? c : text(c))).join(" "),
     shown: () => `${page.say()} ${page.note()}`,
     asked: (end: string) => asks.filter((a) => a.path.endsWith(end) && a.method === "POST"),
     /** Press the button and wait until the page rests: a state with a button that does something. */

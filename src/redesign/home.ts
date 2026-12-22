@@ -29,6 +29,7 @@ import { TOUR_ID } from "./tour.js";
 import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
 import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
 import { MOVING_CSS, motionTag } from "../ui/sealMotion.js";
+import { plateTag } from "../ui/plate.js";
 import { GLOBE_COPY, GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.js";
 import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
 import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
@@ -154,7 +155,9 @@ export const HOME_CSS = `
 .hero-t .l { font-size: 21px; line-height: 1.45; color: var(--muted); margin: 30px 0 34px; max-width: 21em; }
 .acts { display: flex; gap: 14px; flex-wrap: wrap; }
 .award { margin: 32px 0 0; font-size: 15px; color: var(--muted); text-wrap: balance; max-width: 24em; } .award a { text-underline-offset: 3px; }
-.hero .demo { justify-self: center; width: min(806px, 56vw); margin: -20px -140px 40px; }
+.hero .demo { justify-self: center; width: min(806px, 56vw, max(560px, 100svh - 156px)); margin: -26px -140px 40px; }
+/* Between the two widths the seal stands against the right side of the window, so its right half stays inside when it parts. */
+@media (min-width: 1181px) and (max-width: 1439px) { .hero .demo { justify-self: end; margin-right: calc(24px - max(40px, (100vw - 1240px) / 2)); } }
 .night { background: var(--night); color: var(--on-night); padding: 120px 0 128px; }
 .home h2 { font-size: 68px; line-height: .96; max-width: 13em; }
 .home .lead { max-width: 33em; margin-top: 24px; }
@@ -187,11 +190,15 @@ export const HOME_CSS = `
 .lines dl { margin: 0; } .lines dt { font-weight: 700; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; } .lines dd { margin: 4px 0 30px; color: var(--muted); max-width: 34em; }
 .lines a { color: var(--text); text-underline-offset: 3px; }
 @media (max-width: 1080px) {
-  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
-  .hero-t { padding-top: 22px; } .hero-t h1 { font-size: min(54px, 13.4vw); max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
   .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
-  .hero .demo { width: 532px; margin: -2px calc((100% - 532px) / 2) 0; }
 }
+/* A narrow window: the payment, its amount and the button come right under the headline, in the first view. */
+@media (max-width: 1180px) {
+  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
+  .hero-t { display: contents; } .hero-t h1 { position: relative; z-index: 3; order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); max-width: 9.6em; } .hero .demo { order: 2; justify-self: center; width: min(532px, 100vw - 20px); margin: 2px calc(10px - var(--gut)) 0; } .hero-t .l { order: 3; font-size: 18px; margin: 26px 0 22px; } .hero .acts { order: 4; } .hero .award { order: 5; margin: 26px 0 0; }
+}
+/* A phone with its browser bars out. */
+@media (max-width: 1180px) and (max-height: 760px) { .hero-t h1 { font-size: min(31px, 8.6vw); padding-top: 0; } .hero .demo { width: min(532px, 100vw - 20px, max(280px, 100svh - 304px)); } .hero .go { margin-top: 8px; } .hero .d-note { margin-top: 8px; line-height: 1.32; } }
 @media (max-width: 820px) {
   .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }
   .part { padding-top: 76px; }
@@ -327,7 +334,7 @@ export function homePage(run: AgentRun = agentRun()): string {
   const body = `<main class="home">
 <section class="hero"><div class="wrap"><div class="hero-t">${homeHeadingHtml()}
 <p class="l">${esc(HOME_LEAD)}</p>
-<div class="acts"><a class="btn primary" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
+<div class="acts"><a class="btn" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
 <p class="award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a>. Test money only, for now.</p></div>
 ${demoHtml()}</div></section>
 <section class="night" id="how" aria-labelledby="h-how"><div class="wrap"><h2 id="h-how">${esc(H.how.head)}</h2><p class="lead">${esc(H.how.lead)}</p>
@@ -345,7 +352,7 @@ ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}`, scripts: `${motionTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

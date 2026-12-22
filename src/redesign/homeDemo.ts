@@ -1,5 +1,5 @@
 // Home's live demo (21 Dec 2026, the owner: "a kind of /try on the homepage, but much cleaner"; then his banknote design).
-// One payment, drawn as its seal (src/ui/seal.ts), one signature, one changed cent. It drives the real engine of the
+// One payment, drawn as its seal (22 Dec 2026: in relief, written by a pen; src/ui/plate.ts), one signature, one changed cent. It drives the real engine of the
 // hands-on demo (cloud/src/try/, passed on by the site's Worker: worker/src/tryEngine.ts), on the same origin, so the passkey belongs to this address:
 //
 //   Sign      POST /v1/try/start            a test company of the visitor's own (24 hours, made-up data, test money)
@@ -28,6 +28,8 @@ import { SAMPLES } from "../../cloud/src/engine/samples.gen.js";
 import { BOT_SOLVER_JS } from "../../cloud/src/try/botCheck.js";
 import { FILM_URL } from "../config/brand.js";
 import { TRY_ALONE_LIMIT } from "../config/policy.js";
+import { PILOT_LABEL, PILOT_PATH } from "../ui/more.js";
+import { PLATE_CSS } from "../ui/plate.js";
 import { TRY_FULL_URL, esc } from "./ui.js";
 
 export const DEMO_ID = "demo";
@@ -100,7 +102,7 @@ export const DEMO_COPY = {
   unseenSay: ["It was signed. Purser can't see", "yet whether it was paid."], unseen: "Check again: Purser asks with the same signature, and pays an invoice only once.",
   notPaidSay: ["It was signed, but Purser", "did not pay it."],
   centLost: "The one-cent check got no answer, so its result isn't known. You can ask again.", centOdd: "The one-cent check did not end in a refusal, so none is shown here.",
-  seal: { waiting: "Empty rings: this payment is not signed yet.", signed: "The seal of this payment, printed: it is signed.", unsure: "Empty rings: whether this payment is signed is not known yet.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
+  seal: { waiting: "Empty rings: this payment is not signed yet.", signed: "The seal of this payment, written by a pen: it is signed.", unsure: "Empty rings: whether this payment is signed is not known yet.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
   noscript: "The live demo needs JavaScript, and a person with a passkey: Face ID, a fingerprint or a security key.",
 } as const;
 
@@ -117,9 +119,9 @@ export function demoHtml(): string {
   const C = DEMO_COPY, idle = C.idle.map((l) => l.replace("{limit}", euro(DEMO_LIMIT.start)));
   return `<div class="demo" id="${DEMO_ID}" data-state="idle" data-rec="${SAMPLES_REC}"><h2 class="vh">Live demo</h2>
 <div class="d-stage"><div class="d-seal" id="d-seal" role="img" aria-label="${esc(C.seal.waiting)}"></div>
-<div class="pay"><p class="who">${esc(SIGNED.vendor)}</p><p class="am" id="d-am">${esc(euros(SIGNED.cents))}</p><p class="d" id="d-say" role="status" aria-live="polite">${idle.map((l) => `<span>${esc(l)}</span>`).join(" ")}</p>
-<button class="btn accent" type="button" id="d-go">${faceSvg}<span>${esc(C.sign.other)}</span></button></div>
+<div class="pay"><p class="who">${esc(SIGNED.vendor)}</p><p class="am" id="d-am">${esc(euros(SIGNED.cents))}</p><p class="d" id="d-say" role="status" aria-live="polite">${idle.map((l) => `<span>${esc(l)}</span>`).join(" ")}</p></div>
 <p class="sides" id="d-sides" hidden><span>${esc(C.sides[0])}</span><span>${esc(C.sides[1])}</span></p></div>
+<div class="go"><a class="btn accent" id="d-try" href="${PILOT_PATH}" hidden>${esc(PILOT_LABEL)}</a><button class="btn accent" type="button" id="d-go">${faceSvg}<span>${esc(C.sign.other)}</span></button></div>
 <div class="d-note" id="d-note"><p>${esc(C.live)}</p></div>
 <noscript><p class="d-no">${esc(C.noscript)} <a href="${esc(FILM_URL)}">${esc(C.film)}</a></p></noscript>
 </div>`;
@@ -137,27 +139,37 @@ export function windowHtml(): string {
 }
 
 export const DEMO_CSS = `
-/* The live demo: the payment inside its seal. The stage is a square; its sizes follow it (cqw), so it holds at any width. */
-.demo { min-width: 0; scroll-margin-top: 16px; }
-.d-stage { position: relative; aspect-ratio: 1; container-type: inline-size; }
-.d-seal { position: absolute; inset: 0; pointer-events: none; }
-.pay { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40cqw; text-align: center; }
+/* The live demo: the payment inside its seal. The stage is a square; its sizes follow it (cqw), so it holds at any width.
+   The words end, and the button starts, at one fixed height: nothing jumps when a line changes. */
+.demo { position: relative; min-width: 0; scroll-margin-top: 16px; container-type: inline-size; }
+.d-stage { position: relative; aspect-ratio: 1; }${PLATE_CSS}
+.pay { position: absolute; z-index: 2; left: 50%; bottom: 44.4cqw; transform: translateX(-50%); width: 42cqw; text-align: center; }
 .pay p { margin: 0; }
-.pay .who { font-size: 16px; font-weight: 600; }
-.pay .am { font-size: 7cqw; font-stretch: 104%; font-weight: 740; letter-spacing: -.045em; line-height: 1.1; margin: 2px 0 4px; white-space: nowrap; }
-.pay .am u { text-decoration-thickness: .08em; text-underline-offset: .12em; }
-.pay .d { font-size: 15px; line-height: 1.5; color: var(--muted); margin-bottom: 14px; } .pay .d span { display: block; white-space: nowrap; }
-.pay .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
-.demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
-.sides { position: absolute; z-index: 2; left: 50%; bottom: -14px; transform: translateX(-50%); margin: 0; display: grid; grid-template-columns: 150px 150px; gap: 16px; font-size: 15px; font-weight: 600; text-align: center; white-space: nowrap; }
+.pay .who { font-size: clamp(14px, 2.15cqw, 16px); font-weight: 600; }
+.pay .am { font-size: 6.75cqw; font-stretch: 104%; font-weight: 740; letter-spacing: -.045em; line-height: 1.1; margin: 1px 0 3px; white-space: nowrap; font-variant-numeric: lining-nums; }
+.pay .am u { text-decoration-thickness: .08em; text-underline-offset: .1em; }
+.pay .d { font-size: clamp(13px, 2cqw, 15px); line-height: 1.45; color: var(--muted); } .pay .d span { display: block; white-space: nowrap; }
+.go { position: absolute; z-index: 3; left: 50%; top: 57.2cqw; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; } .go [hidden] { display: none; }
+.go .btn { height: clamp(44px, 6.7cqw, 50px); padding: 0 clamp(16px, 3.2cqw, 24px); font-size: clamp(15px, 2.3cqw, 17px); } .go .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
+/* Refused: the way on is the button, the way back a quiet line under it. */
+.demo[data-state="refused"] #d-go { height: 30px; padding: 0 12px; background: none; box-shadow: none; color: var(--text); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.demo[data-state="refused"] .pay { bottom: 45.8cqw; } .demo[data-state="refused"] .go { top: 55.4cqw; } .demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
+/* Each name beside its own half, in the free corner under it. */
+.sides { position: absolute; z-index: 2; left: 0; right: 0; bottom: 1.5cqw; margin: 0; padding: 0 1.5cqw; display: flex; justify-content: space-between; font-size: 15px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
 .sides[hidden] { display: none; } .sides span + span { color: var(--bad); }
-.d-note { min-height: 72px; margin: 38px auto 0; max-width: 460px; text-align: center; font-size: 15px; color: var(--muted); }
+.d-note { position: relative; z-index: 2; min-height: 72px; margin: 30px auto 0; max-width: 460px; text-align: center; font-size: 15px; color: var(--muted); transition: opacity .35s; } .demo[data-live][data-seal="signing"][data-state="paying"] .d-note { opacity: .28; }
 .d-note p { margin: 0; text-wrap: balance; }
 .d-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; }
 .d-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: 560 15px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .d-no { margin: 0; text-align: center; font-size: 15px; }
-@media (max-width: 1080px) { .pay .am { font-size: 7.2cqw; } .pay .who { font-size: 15px; } .pay .d { font-size: 14px; line-height: 1.4; margin-bottom: 10px; } .pay .btn { height: 46px; padding: 0 16px; font-size: 15px; } .sides { grid-template-columns: 126px 126px; gap: 10px; font-size: 14px; bottom: -26px; } .d-note { padding: 0 20px; min-height: 66px; margin-top: 44px; } }
-@media (max-width: 820px) { .d-note { box-sizing: border-box; max-width: min(460px, 100vw); padding: 0 28px; } }
+/* A narrow window: the button leaves the seal and stands under it, as wide as a thumb needs. */
+@media (max-width: 1180px) {
+  .pay { width: 60cqw; bottom: auto; top: 48.6cqw; transform: translate(-50%, -50%); } .demo[data-state="refused"] .pay { bottom: auto; } .pay .who { font-size: max(14px, 2.9cqw); } .pay .am { font-size: 9.1cqw; margin: 0 0 2px; } .pay .d { font-size: max(12.2px, 2.8cqw); letter-spacing: -.005em; line-height: 1.3; }
+  .go, .demo[data-state="refused"] .go { position: relative; left: auto; top: auto; transform: none; flex-direction: row; justify-content: center; gap: 4px; margin-top: 12px; padding: 0 10px; } .go .btn { flex: 0 1 350px; height: 54px; font-size: 17px; }
+  .demo[data-state="refused"] #d-try { flex: 0 1 230px; } .demo[data-state="refused"] #d-go { flex: none; height: 54px; font-size: 16px; }
+  .sides { bottom: -3px; padding: 0 6px; font-size: 13px; } .demo[data-state="refused"] .go { margin-top: 18px; }
+  .d-note { box-sizing: border-box; margin-top: 18px; padding: 0 20px; min-height: 66px; }
+}
 
 /* The product window, on the night band. */
 .win { background: #fff; --text: #0b1c2c; --muted: #46596a; --line: #e2e9ec; color: var(--text); border-radius: 20px; overflow: hidden; display: grid; grid-template-columns: 330px minmax(0, 1fr); font-size: 17px; }
@@ -213,7 +225,7 @@ export const DEMO_JS = `(() => {
   const root = document.getElementById(${JSON.stringify(DEMO_ID)});
   if (!root || !window.fetch) return;
   const C = ${JSON.stringify(DEMO_COPY)}, SIGNED = ${JSON.stringify({ vendor: SIGNED.vendor, no: SIGNED.no, cents: SIGNED.cents, due: SIGNED.due, dueLong: SIGNED.dueLong })}, REST = ${JSON.stringify(SAMPLE_SHA256)}, FILM = ${JSON.stringify(FILM_URL)}, FULL = ${JSON.stringify(TRY_FULL_URL)};
-  const $ = (s) => root.querySelector(s), am = $("#d-am"), say = $("#d-say"), go = $("#d-go"), sides = $("#d-sides"), note = $("#d-note"), sealBox = $("#d-seal");
+  const $ = (s) => root.querySelector(s), am = $("#d-am"), say = $("#d-say"), go = $("#d-go"), sides = $("#d-sides"), note = $("#d-note"), sealBox = $("#d-seal"), go2 = $("#d-try");
   const euros = (c) => "€" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fill = (s, v) => s.replace(/\\{(\\w+)\\}/g, (_, k) => String(v[k] ?? ""));
   const V = { amount: euros(SIGNED.cents), more: euros(SIGNED.cents + 1), vendor: SIGNED.vendor, no: SIGNED.no, due: SIGNED.due, limit: ${JSON.stringify(euro(DEMO_LIMIT.start))} };
@@ -223,7 +235,7 @@ export const DEMO_JS = `(() => {
   { const h = location.hash, m = /^#[ej]=([A-Za-z0-9_.~-]{1,256})$/.exec(h);
     if (/^#second=|^#agents$/.test(h)) { location.replace(FULL + h); return; }
     if (m) { token = m[1]; history.replaceState(null, "", location.pathname + location.search); }
-    if (/[?&]from=try(&|$)/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); if (innerWidth <= 1080) root.scrollIntoView(); } }
+    if (/[?&]from=try(&|$)/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); if (innerWidth <= 1180) root.scrollIntoView(); } }
 
   // --- the device's own word for its passkey ---
   const ua = navigator.userAgent || "", touch = navigator.maxTouchPoints > 1;
@@ -242,18 +254,28 @@ export const DEMO_JS = `(() => {
     onGo = o.go[1] || null; go.setAttribute("aria-disabled", String(!onGo)); go.classList.toggle("accent", !o.quiet);
     go.replaceChildren(...(o.face ? [face] : []), el("span", "", fill(o.go[0], V)));
     note.replaceChildren(...(o.note || []).filter(Boolean).map((l) => (typeof l === "string" ? el("p", "", fill(l, V)) : l)), ...(o.links && o.links.length ? [el("div", "d-links", ...o.links)] : []));
-    const no = state === "refused"; sides.hidden = !no;
-    if (no) { const t = euros(SIGNED.cents + 1); am.replaceChildren(t.slice(0, -1), el("u", "", t.slice(-1))); } else am.textContent = V.amount;
+    const no = state === "refused"; sides.hidden = go2.hidden = !no;
+    if (no || state === "cheating") { const t = euros(SIGNED.cents + 1); am.replaceChildren(t.slice(0, -1), el("u", "", t.slice(-1))); } else am.textContent = V.amount;
   }
 
   // --- the seal: from the engine's own hashes once there are any ---
-  const text = (cents) => PurserSeal.micro({ payee: SIGNED.vendor, amount: euros(cents), invoice: SIGNED.no, due: SIGNED.dueLong });
-  const seal = PurserSeal.seal(sealBox, { sha: REST, signatures: "passkey,pq", state: "waiting", text: text(SIGNED.cents), askedText: text(SIGNED.cents + 1) });
+  // The drawing (src/ui/plate.ts) reads root.seal and takes its place (told); until then, and where it cannot run, the still
+  // for the state stands there. It is told; it never answers with anything but "my moment has come" (word).
+  const seal = root.seal = { now: null, told: null, due: true, word: null };
   const signatures = () => (S.leg === "bound" ? "passkey,pq" : S.leg === "native" ? "pq-passkey" : "passkey");
-  function draw(state, print) {
+  /** state: waiting, signing (the pen writes: approve() alone says it, once the engine has checked the signature), signed, refused. */
+  function draw(state) {
     const o = { sha: (S.proposal && S.proposal.terms_sha256) || REST, state, asked: S.askedSha };
     o.signatures = state === "waiting" ? (step === "sign" && leg !== "bound" ? "passkey" : "passkey,pq") : signatures();
-    sealBox.setAttribute("aria-label", C.seal[state]); if (print) seal.print(o); else seal.set(o);
+    sealBox.setAttribute("aria-label", C.seal[state === "signing" ? "signed" : state]); root.dataset.seal = state; seal.now = o; if (seal.told) seal.told(o);
+  }
+  // "Signed" and "Refused" come with the drawing: the pen lifts, the halves part. At once where nothing is being drawn, and
+  // never later than this, whatever the drawing does.
+  let late = 0;
+  function withDrawing(most, words) {
+    clearTimeout(late); seal.word = null; if (!seal.told || seal.due) return words();
+    const me = run, say = () => { clearTimeout(late); seal.word = null; if (me === run) words(); };
+    seal.word = say; late = setTimeout(say, most);
   }
   function tell() { dispatchEvent(new CustomEvent(${JSON.stringify(DEMO_SIGNED_EVENT)}, { detail: S.settled ? { sha: S.proposal.terms_sha256, signatures: signatures(), account: String(terms.iban_last4 ?? ""), at: S.signedAt || null, proof: S.proof || null } : null })); }
 
@@ -407,7 +429,7 @@ export const DEMO_JS = `(() => {
     if (me !== run) return;
     if (yes) {
       // The engine verified the signature over the exact terms: only now is the seal engraved, while the payment is made.
-      S.cred = body.credential; S.pq = body.pq ?? null; S.leg = body.pq ? "bound" : leg === "native" || leg === "skipped" ? leg : "none"; S.passed = ["sign"]; S.signedAt = at; save(); draw("signed", true);
+      S.cred = body.credential; S.pq = body.pq ?? null; S.leg = body.pq ? "bound" : leg === "native" || leg === "skipped" ? leg : "none"; S.passed = ["sign"]; S.signedAt = at; save(); draw("signing");
       return pay(me, false);
     }
     if (gone(t) || (a && gone(a))) return stopped(new Stop({ status: 410, json: {} }));
@@ -430,6 +452,7 @@ export const DEMO_JS = `(() => {
       S.terms = terms; S.screen = "books"; save(); return paid();
     }
     if (gone(y)) return stopped(new Stop(y));
+    draw("signed"); // signed it is, whatever became of the payment
     const l = y.json.layers || {}, why = said(y) || (l.signature && l.signature.verified === false ? l.signature.reason : l.executor && l.executor.said) || "";
     step = "error";
     // A definite no to the only ask: signed, not paid. Anything else leaves open what the unanswered ask did.
@@ -449,8 +472,8 @@ export const DEMO_JS = `(() => {
   };
   /** more: what the one-cent check answered instead of a refusal. */
   function paid(quiet, more) {
-    step = "paid"; draw("signed", !quiet); tell();
-    show("paid", { say: signedWords(), go: [C.cheat, cheat], note: more ? [where(), more] : [where(), ...(S.leg === "none" ? [C.noLegYet] : [])], links: [link(C.note, "#note"), ...(quiet ? [press(C.again, reset)] : [])] });
+    step = "paid"; draw("signed"); tell();
+    withDrawing(6500, () => show("paid", { say: signedWords(), go: [C.cheat, cheat], note: more ? [where(), more] : [where(), ...(S.leg === "none" ? [C.noLegYet] : [])], links: [link(C.note, "#note"), ...(quiet ? [press(C.again, reset)] : [])] }));
   }
 
   // --- 4. One cent more, with the same signature ---
@@ -468,9 +491,9 @@ export const DEMO_JS = `(() => {
     paid(true, lost(r, "outcome") ? C.centLost : theirs(said(r)) || C.centOdd);
   }
   const saveFile = (o) => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: "application/json" })); a.href = u; a.download = "purser-proof.json"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
-  function refused(quiet) {
-    step = "refused"; draw("refused", !quiet);
-    show("refused", { say: C.refusedSay, go: [C.again, reset], quiet: true, links: [...(proof ? [press(C.proof, () => saveFile(proof)), link(C.check, "/verify")] : []), link(C.books, FULL)] });
+  function refused() {
+    step = "refused"; draw("refused");
+    withDrawing(3000, () => show("refused", { say: C.refusedSay, go: [C.again, reset], quiet: true, links: [...(proof ? [press(C.proof, () => saveFile(proof)), link(C.check, "/verify")] : []), link(C.books, FULL)] }));
   }
 
   // --- what can go wrong before the signature is sent, and a test company that is gone ---
@@ -487,10 +510,10 @@ export const DEMO_JS = `(() => {
   function reset() { run++; if (abort) abort.abort(); forget(); idle(); draw("waiting"); tell(); }
 
   // A payment already signed in this tab (a reload, Back): shown as it stands, not offered again.
-  idle();
+  idle(); draw("waiting");
   try {
     const o = JSON.parse(sessionStorage.getItem(KEY) || "null");
-    if (o && o.settled && o.cred && o.terms && o.proposal && o.terms.reference === SIGNED.no) { S = o; terms = o.terms; proof = o.refusedProof || null; if (proof && o.askedSha) { refused(true); tell(); } else paid(true); }
+    if (o && o.settled && o.cred && o.terms && o.proposal && o.terms.reference === SIGNED.no) { S = o; terms = o.terms; proof = o.refusedProof || null; if (proof && o.askedSha) { refused(); tell(); } else paid(true); }
   } catch (e) {}
   ${BOT_SOLVER_JS}
 })();`;

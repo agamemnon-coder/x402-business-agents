@@ -1,7 +1,6 @@
 /**
- * Home's motion (21 Dec 2026, the owner: "let that bill design move"): the hero's seal engraves itself when the visitor
- * signs and breaks when one cent changes, the payment note is paper that unrolls and bends, and a seal unwinds into the
- * globe. Three WebGL2 drawings, no library, one cached file (/assets/purser-motion.js) that the page loads by its hash:
+ * Home's motion (21 Dec 2026, the owner: "let that bill design move"): the payment note is paper that unrolls
+ * and bends, and a seal unwinds into the globe (the hero's own seal and its pen: src/ui/plate.ts, which joins these). WebGL2, no library, one cached file (/assets/purser-motion.js) that the page loads by its hash:
  * the policy names the hash and no address, so nothing else can be loaded in its place.
  *
  * It decides nothing. It draws the states src/ui/seal.ts hands it (PurserSeal.at(el).live), from that module's own
@@ -121,7 +120,6 @@ const PurserMotion = (() => {
   const TAU = Math.PI * 2, SHADERS = ${JSON.stringify({ seal: [SEAL_VS, SEAL_FS], note: [NOTE_VS, NOTE_FS] })};
   ${FRAME_JUDGE_JS}
   const clamp = (v) => Math.max(0, Math.min(1, v)), io = (v) => (v < .5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2), out = (v) => 1 - (1 - v) ** 3;
-  const spring = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 - Math.exp(-7 * v) * Math.cos(16 * v)), same = (v) => v;
   const flat = (list) => list.flatMap((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
   /** One seal's lines, a row of 20 numbers each, in the order the pen takes them; the rings are PurserSeal's own. */
@@ -192,7 +190,7 @@ const PurserMotion = (() => {
   const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: true, addEventListener() {} };
   const quiet = () => weak || calm.matches || !!(navigator.connection && navigator.connection.saveData);
   const pointer = { x: 0, y: 0 };
-  const canvas = (el, first) => { const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); c.className = "p-motion"; if (first) el.prepend(c); else el.append(c); return c; };
+  const canvas = (el) => { const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true"); c.className = "p-motion"; el.append(c); return c; };
   /** Gives a drawing's memory back at once, not when the browser gets to it. */
   const drop = (cv, gl) => { const x = gl && !gl.isContextLost() && gl.getExtension("WEBGL_lose_context"); cv.remove(); if (x) x.loseContext(); };
   const far = (it) => { const b = it.el.getBoundingClientRect(); return b.bottom < 0 ? -b.bottom : b.top > innerHeight ? b.top - innerHeight : 0; };
@@ -228,59 +226,8 @@ const PurserMotion = (() => {
     new IntersectionObserver((l) => { const e = l[l.length - 1]; it.seen = e.isIntersecting; it.share = e.intersectionRatio; it.loop.go(); }, { threshold: [0, .35, .6] }).observe(it.el); return it;
   };
   const guard = (it, cv) => cv.addEventListener("webglcontextlost", () => { if (it.alive) end(it); });
-  /** A run of values: each step takes the values from where they are to where they should be. */
-  const player = (now) => {
-    let plan = [], at = 0, from = null;
-    return {
-      now, busy: () => plan.length > 0,
-      finish: () => { for (const s of plan) { if (s.first) s.first(); Object.assign(now, s.to); } plan = []; },
-      play: (steps) => { plan = steps; at = 0; from = null; },
-      run: (dt) => {
-        if (!plan.length) return; const s = plan[0]; if (!from) { if (s.first) s.first(); from = { ...now }; } at += dt * 1000;
-        for (const n in s.to) { const [ease, wait, ms] = (s.each && s.each[n]) || [s.ease || io, 0, s.ms]; now[n] = from[n] + (s.to[n] - from[n]) * ease(clamp((at - wait) / ms)); }
-        if (at >= s.ms) { Object.assign(now, s.to); plan.shift(); at = 0; from = null; }
-      },
-    };
-  };
   /** Follows the pointer with some weight; says whether it still moves. */
   const follow = (v, x, y, dt) => { const k = 1 - Math.exp(-dt * 6); v[0] += (x - v[0]) * k; v[1] += (y - v[1]) * k; if (Math.hypot(x - v[0], y - v[1]) < .002) { v[0] = x; v[1] = y; return false; } return true; };
-
-  // ---- The hero's seal ----
-
-  const hero = (el) => {
-    const kit = PurserSeal.kit, eye = [0, 0], P = player({ cut: 0, mix: 0, split: 0 }), it = { el, rank: 0 };
-    let cv = null, words = null, S = null, o = null, was = "", art = "", texts = [];
-    const which = () => kit.noteFamilies({ signatures: o.signatures }), terms = () => S.terms(o.sha, o.state === "refused" ? o.asked : null, which());
-    /** A state from the page. It moves only on the page's word (print), and back to empty when the visitor starts again. */
-    const told = (next, print) => {
-      const key = JSON.stringify(next); o = { ...next }; if (!S) { was = ""; return; } if (key === was) { it.loop.go(); return; }
-      const fresh = !was; was = key; P.finish(); const n = P.now, to = o.state === "waiting" ? { cut: 0, mix: 0, split: 0 } : o.state === "signed" ? { cut: 2, mix: 0, split: 0 } : { cut: 2, mix: 1, split: 1 };
-      if (o.state === "waiting" && n.cut > 0 && !fresh) P.play([...(n.split ? [{ ms: 700, to: { split: 0, mix: 0 } }] : []), { ms: 900, first: () => { n.cut = Math.min(1, n.cut); }, to: { cut: 0 } }, { ms: 1, first: terms, to: {} }]);
-      else if (print && o.state === "signed") { terms(); Object.assign(n, { cut: 0, mix: 0, split: 0 }); P.play([{ ms: 2900, to: { cut: 1 } }, { ms: 800, ease: same, to: { cut: 2 } }]); }
-      else if (print && o.state === "refused") { terms(); Object.assign(n, { cut: 2, mix: 0, split: 0 }); P.play([{ ms: 1400, to: { split: 1, mix: 1 }, each: { split: [spring, 0, 1400], mix: [same, 250, 1000] } }]); }
-      else { terms(); Object.assign(n, to); }
-      it.loop.go();
-    };
-    /** The microprint round the edge is type, not lines: a flat sheet, uncovered by the pen and broken with the seal. */
-    const print = (w, h, R, tilt) => {
-      const d = ratio, key = [w, h, d, kit.inks().dark, o.text, o.askedText].join(), n = P.now, g = words.getContext("2d");
-      if (key !== art) { art = key; const I = kit.inks(); texts = [[o.text, I.ink], [o.askedText || o.text, I.bad]].map(([t, c]) => { const [s, q] = kit.sheet(w, h, d); if (t && R > 130) kit.strokeMicro(q, t, w / 2, h / 2, R * 1.04, R > 300 ? 8.5 : 7.5, c); return s; }); }
-      const W = Math.round(w * d), H = Math.round(h * d); if (words.width !== W || words.height !== H) { words.width = W; words.height = H; } g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-      const open = Math.min(1, n.cut * 1.45 - .45); if (open <= 0) return;
-      const half = (s, sheet, a) => { if (a <= 0) return; g.save(); g.globalAlpha = a * .8; g.translate(w / 2 + s * n.split * R * .055, h / 2 + s * n.split * R * .03); g.scale(Math.cos(tilt[0]), Math.cos(tilt[1])); g.beginPath(); if (open < 1) { g.moveTo(0, 0); g.arc(0, 0, R * 1.3, -TAU / 4, -TAU / 4 + TAU * open); g.closePath(); } else g.rect(s > 0 ? 0 : -w, -h, s ? w : 2 * w, 2 * h); g.clip(); g.drawImage(sheet, -w / 2, -h / 2, w, h); g.restore(); };
-      if (n.split || n.mix > 0) { half(-1, texts[0], 1); half(1, texts[0], 1 - n.mix); half(1, texts[1], n.mix); } else half(0, texts[0], 1);
-    };
-    it.up = () => { const at = PurserSeal.at(el); if (!at) return null; cv = canvas(el, true); words = canvas(el, true); cv.after(words); S = makeSeal(cv); if (!S) { cv.remove(); words.remove(); return false; } guard(it, cv); was = art = ""; P.finish(); at.live(told); return true; };
-    it.down = () => { if (cv) drop(cv, S && S.gl); if (words) words.remove(); cv = words = S = null; };
-    it.flat = () => { const at = PurserSeal.at(el); if (at) at.live(null); };
-    it.paint = (dt) => {
-      const w = el.clientWidth, h = el.clientHeight, R = Math.min(w, h) * .436; if (!w) return false;
-      P.run(dt); const swing = follow(eye, pointer.x * .15, -pointer.y * .15, dt), tilt = [eye[0], eye[1]];
-      S.draw({ x: w / 2, y: h / 2, R, ...P.now, tilt, shift: (eye[0] - eye[1] * .5) * 1.4 - .4 / TAU, width: R > 300 ? .9 : .8 }); print(w, h, R, tilt); return swing || P.busy();
-    };
-    it.print = (on) => { cv.hidden = words.hidden = on; PurserSeal.at(el).live(on ? null : told); };
-    it.state = () => o; return add(it);
-  };
 
   // ---- The note ----
 
@@ -337,10 +284,10 @@ const PurserMotion = (() => {
   const guests = [], join = (g) => { guests.push(g); };
   const start = () => {
     if (typeof IntersectionObserver !== "function" || quiet()) return;
-    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), seal = by("d-seal"), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio);
-    const h = seal && hero(seal), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, pointer, ratio: () => ratio })).filter(Boolean);
-    if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (h) entry(pic, h.state); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
-    addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (h) h.loop.go(); if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
+    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio);
+    const demo = document.getElementById("demo"), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, pointer, ratio: () => ratio })).filter(Boolean);
+    if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (demo && demo.seal) entry(pic, () => demo.seal.now); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
+    addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
     document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { for (const it of items) it.loop.go(); });
     calm.addEventListener("change", () => { if (quiet()) endAll(); });
     // On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were.
