@@ -1,4 +1,5 @@
-// The signed pilot agreement on the platform's companies page (22 Dec 2026; cloud/src/pilotAgreement.ts,
+// Two parts. For a company: the words beside its mail address, and on its pages, while its own invoices are not taken in
+// yet (agMail, agGate; GET /v1/me own_invoices). For the platform: the signed pilot agreement on its companies page (22 Dec 2026; cloud/src/pilotAgreement.ts,
 // docs/pilot/agreement-gate.md): per company whether one is recorded, and a small form that records it. It judges
 // nothing: the API takes it only from a person signed in with their own passkey, asked for it again. What is typed is
 // sent once, to POST /v1/admin/tenants/{id}/agreement, and kept nowhere in the page.
@@ -9,12 +10,20 @@ export const AGREEMENT_WORDS = {
     version: "Version on the text, e.g. 1.0", signed_on: "Day it was signed", signatory_name: "Who signed", signatory_role: "Their role",
     confirm: "I have the signed agreement.", save: "Record",
     e_missing: "Fill in: {field}.", e_confirm: "Tick that you have the signed agreement.", e_person: "Sign out and sign in again with Face ID: only a person records an agreement, never a key.",
+    g_why_agreement_missing: "Purser first records your signed agreement: send it to your contact at Purser.",
+    g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
+    g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
+    g_mail: "This address takes no invoices yet: mail to it goes back to the sender. {why} Give it to suppliers after that.",
   },
   nl: {
     has: "Overeenkomst {version}, getekend op {day}", none: "Geen overeenkomst vastgelegd: eigen facturen worden geweigerd", record: "Leg de overeenkomst vast", replace: "Leg een andere vast", cancel: "Annuleer",
     version: "Versie op de tekst, bijv. 1.0", signed_on: "Dag van tekenen", signatory_name: "Wie er tekende", signatory_role: "Functie",
     confirm: "Ik heb de getekende overeenkomst.", save: "Leg vast",
     e_missing: "Vul in: {field}.", e_confirm: "Vink aan dat je de getekende overeenkomst hebt.", e_person: "Log uit en log weer in met Face ID: alleen een mens legt een overeenkomst vast, nooit een sleutel.",
+    g_why_agreement_missing: "Purser legt eerst je getekende overeenkomst vast: stuur die naar je contactpersoon bij Purser.",
+    g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
+    g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
+    g_mail: "Dit adres neemt nog geen facturen aan: mail gaat terug naar de afzender. {why} Geef het daarna pas aan leveranciers.",
   },
 } as const;
 
@@ -24,6 +33,12 @@ export const AGREEMENT_JS = String.raw`
 // --- A company's signed agreement on the platform page (cloud/src/consoleAgreement.ts) ---------------------------------
 const AG_W=` + json(AGREEMENT_WORDS) + String.raw`;
 const agw=(k,v)=>{let s=AG_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+/** Whether the company's own invoices are still refused (GET /v1/me own_invoices), and that in words: g_page or g_mail. */
+const agClosed=(m)=>!!m&&(m.own_invoices==='agreement_missing'||m.own_invoices==='transfer_record_missing');
+const agGate=(m,k)=>agw(k,{why:agw('g_why_'+m.own_invoices)});
+/** The company's mail address: for suppliers when invoices are taken in, and otherwise with the reason why not yet. */
+const agMail=(m,cls)=>{const line=(w)=>el('p','inbox'+(cls?' '+cls:''),[ic('mail'),w,el('b','mono',m.inbox)]);
+  return agClosed(m)?el('div','',[line(agw('g_addr')),note(agGate(m,'g_mail'),'warn')]):line(t('cs.mail_to'))};
 /** The request from what was typed, or {error,field}: the shape only; the API judges the rest. Pure. */
 function agreementBody(f){const out={};for(const k of ['version','signed_on','signatory_name','signatory_role']){const v=String(f[k]||'').trim();if(!v)return {error:agw('e_missing',{field:agw(k)}),field:k};out[k]=v}
   if(f.confirmed!==true)return {error:agw('e_confirm'),field:'confirmed'};out.confirmed=true;return {body:out}}

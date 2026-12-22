@@ -790,7 +790,7 @@ function startView(q){
     ME=null;const m=await me();
     // 22 Dec 2026: a second way in, asked for here, while the owner can still sign in (cs.lost.platform says why).
     const sa=el('a','btn',t('cs.second.go'));sa.href='#/settings?at=people';const second=el('div','w5',[el('h3','',t('cs.second.h')),el('p','sub',t('cs.second.p')),sa]);second.id='second-way';
-    const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
+    const inbox=m.inbox?agMail(m):note(agClosed(m)?agGate(m,'g_page'):t('cs.inbox_later'));
     // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
     if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
       // The first 5 minutes (16 Dec 2026): each step in order, with the page it happens on; nothing here is done for them.
@@ -1066,7 +1066,7 @@ async function invoicesView(q,embed){
   // Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov).
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
   // With an engine: the panel "At work" for everyone, the upload for who may manage the company (an owner).
-  const eng=await engineStatus();const write=!!eng&&(await me()).scopes.includes('admin');
+  const eng=await engineStatus();const mine=await me();const write=!!eng&&mine.scopes.includes('admin');
   // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
   // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
   // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
@@ -1115,7 +1115,7 @@ async function invoicesView(q,embed){
     for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;// To sign, held, ready, paid and rejected add up to all; the older groups open where a link names them.
       if(k!=='all'&&!n||['act','blocked','open'].includes(k)&&filter!==k)continue;const b=el('button','chip',[label||td('f_'+k),' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)?agw('g_after'):write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
@@ -1174,7 +1174,7 @@ async function invoicesView(q,embed){
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
   wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,wrap,
+  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,write?uploadRow({filed:reload}):null,wrap,
     // The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for.
     write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
@@ -2051,7 +2051,7 @@ async function settingsView(q){
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
-    settingsRow(t('cs.inbox'),m.inbox?t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed'))),fwd,langCo,langCoMsg]);
+    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed'))),fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await identitiesCard(m).catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await sessionsCard().catch(()=>null):null;
   // 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,

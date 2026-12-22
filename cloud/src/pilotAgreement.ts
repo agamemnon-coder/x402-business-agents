@@ -3,9 +3,10 @@
 //
 //   the record   one row per company (pilot_agreement, migration 0050): the version of the text, the day, and the name
 //                and role of who signed. Written by a person of the platform, signed in with their own passkey and asked
-//                for it again (cloud/src/app.ts POST /v1/admin/tenants/{id}/agreement); never by a key or an agent. A
-//                new record replaces the old one, and the event names the version it replaced. Nothing removes it while
-//                the company is open.
+//                for it again (cloud/src/app.ts POST /v1/admin/tenants/{id}/agreement); a key alone is refused. One gap: an
+//                admin who has no passkey yet registers the first one with the key, so until then whoever holds the
+//                key can make one and sign in. A new record replaces the old one, and the event names the version it
+//                replaced. Nothing removes it while the company is open.
 //   the gate     requireOwnInvoicesOpen: the one function every way in for a company's own invoices and files asks,
 //                before a byte is stored or shown to a model. It also asks whether the third-party register records the
 //                services that would touch them (docs/compliance/third-parties.json; ../../src/compliance/transferRecord.ts).
@@ -126,21 +127,38 @@ export async function servicesTouching(sql: Sql, tenantId: string): Promise<Touc
 export type TransferRows = ReadonlyMap<string, TransferRow | undefined>;
 const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; transfer?: TransferRow }[]).map((p) => [p.id, p.transfer]));
 
-/** A way in for a company's own invoices or files. Anything else (a practice invoice) is not asked. */
-export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Date, rows: TransferRows = DEPLOYED): Promise<void> {
+/** What stands in the way of a company's own invoices, or "open": for its own pages (GET /v1/me, the pilot's steps). */
+export type OwnInvoices = "open" | "agreement_missing" | "transfer_record_missing";
+
+interface GateState { state: OwnInvoices; provider?: TouchingService; gaps?: string[]; old: { provider: TouchingService; checked: string }[] }
+
+async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRows): Promise<GateState> {
   // Not asked: the demo company, and the public trial's and the pilot in 5 minutes' companies (t_try_). Those can bring a
   // visitor's own files with no agreement recorded (docs/pilot/agreement-gate.md, "Not asked here"): the owner's decision.
-  if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return;
-  if (!(await agreementOf(sql, tenantId))) throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
+  if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return { state: "open", old: [] };
+  if (!(await agreementOf(sql, tenantId))) return { state: "agreement_missing", old: [] };
+  const old: GateState["old"] = [];
   for (const id of await servicesTouching(sql, tenantId)) {
     const row = rows.get(id), gaps = transferGaps(row);
-    if (gaps.length) {
-      logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: id, missing: gaps.join(", ") }, now);
-      throw new PilotRefused(403, "transfer_record_missing", TRANSFER_MISSING);
-    }
-    if (transferCheckOld(row, now)) logEvent("warn", "transfer_check_old", { provider: id, checked: row!.checked ?? "" }, now);
+    if (gaps.length) return { state: "transfer_record_missing", provider: id, gaps, old };
+    if (transferCheckOld(row, now)) old.push({ provider: id, checked: row!.checked ?? "" });
+  }
+  return { state: "open", old };
+}
+
+/** Whether the company's own invoices are taken in now, and if not, why: the same check as the gate, for a page to say. */
+export const ownInvoicesState = async (sql: Sql, tenantId: string, now: Date, rows: TransferRows = DEPLOYED): Promise<OwnInvoices> => (await gateState(sql, tenantId, now, rows)).state;
+
+/** A way in for a company's own invoices or files. Anything else (a practice invoice) is not asked. */
+export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Date, rows: TransferRows = DEPLOYED): Promise<void> {
+  const g = await gateState(sql, tenantId, now, rows);
+  for (const o of g.old) logEvent("warn", "transfer_check_old", o, now);
+  if (g.state === "agreement_missing") throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
+  if (g.state === "transfer_record_missing") {
+    logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: g.provider!, missing: g.gaps!.join(", ") }, now);
+    throw new PilotRefused(403, "transfer_record_missing", TRANSFER_MISSING);
   }
 }
 
 /** Whether a refusal is this gate's: it stands until a person records something, so a queued e-mail waits and is not retried. */
-export const isGateRefusal = (e: unknown): e is PilotRefused => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
+export const isGateRefusal = (e: unknown): e is PilotRefused & { code: Exclude<OwnInvoices, "open"> } => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");

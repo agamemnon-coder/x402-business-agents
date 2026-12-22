@@ -13,6 +13,7 @@ import { ASK_KINDS, ASK_SOURCES, askTermsSha256, parseTerms, type AskKind, type 
 import { withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import type { Sql } from "../store.js";
+import { requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { TenantDb } from "../tenant.js";
 
 /** How long an ask waits for the CFO before it lapses (nothing happens when it does). */
@@ -50,8 +51,15 @@ export function askView(r: AskRow, origin: string, now: Date) {
 export const proposerOf = (caller: Caller | null, channel?: string): string => (caller ? `${caller.kind}:${caller.principal}` : `channel:${channel ?? "unknown"}`).slice(0, 120);
 
 /**
+ * Whether an ask brings in what an invoice of the company's own says: its extracted terms, a merchant's checkout, or a
+ * new supplier with its bank account. A payment by the id of an invoice already here, a limit, a rule and the stop do not.
+ */
+export const bringsOwnInvoice = (kind: AskKind, terms: Record<string, unknown>): boolean => kind === "supplier" || (kind === "payment" && typeof terms.invoice_id !== "string");
+
+/**
  * A new ask: its terms parsed for its kind, hashed, stored waiting with its expiry; nothing else. Rate-limited per
- * proposer and per company (429, nothing written). The answer carries the signing link and says nothing executed.
+ * proposer and per company (429, nothing written). Terms from the company's own invoice are a way in like an upload: 403
+ * (PilotRefused) until its agreement is recorded (../pilotAgreement.ts). The answer carries the signing link and says nothing executed.
  */
 export async function createAsk(sql: Sql, a: { tenantId: string; kind: AskKind; terms: unknown; source: AskSource; by: string; now: Date; origin: string }) {
   if (!(ASK_KINDS as readonly string[]).includes(a.kind)) throw new HeadlessRefused(400, "bad_kind", `an ask is one of ${ASK_KINDS.join(", ")}`);
@@ -60,6 +68,7 @@ export async function createAsk(sql: Sql, a: { tenantId: string; kind: AskKind; 
   try { terms = parseTerms(a.kind, a.terms); } catch (e) { throw new HeadlessRefused(400, "invalid_terms", e instanceof Error ? e.message : "the terms do not fit"); }
   if (!(await withinRate(sql, `headless:${a.tenantId}:${a.by}`, a.now, { windowSec: 60, max: ASKS_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_MINUTE} asks a minute from one key or channel; nothing was proposed`);
   if (!(await withinRate(sql, `headless-co:${a.tenantId}`, a.now, { windowSec: 3600, max: ASKS_PER_HOUR_PER_COMPANY }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_HOUR_PER_COMPANY} asks an hour for one company; nothing was proposed`);
+  if (bringsOwnInvoice(a.kind, terms)) await requireOwnInvoicesOpen(sql, a.tenantId, a.now);
   const db = new TenantDb(sql, a.tenantId);
   const row: AskRow = {
     id: `hk_${randomBytes(16).toString("hex")}`, kind: a.kind, source: a.source, terms_json: JSON.stringify(terms), terms_sha256: askTermsSha256(a.kind, terms), status: "waiting",

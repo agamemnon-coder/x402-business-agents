@@ -18,6 +18,7 @@ import { connectPage } from "./connectPage.js";
 import { isSandbox, LIVE_REFUSED, pilotPrecheck, PilotRefused } from "../pilot.js";
 import { mcpAnswer, SUBMIT_PURPOSE, type AskOutcome } from "./mcp.js";
 import { createAsk, HeadlessRefused, proposerOf } from "../headless/asks.js";
+import { isGateRefusal } from "../pilotAgreement.js";
 import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, SUBMIT_ONLY_REFUSED, submitFor, submitTokenMay } from "./submit.js";
 import { requireSandbox } from "../sandboxRoutes.js";
 import type { AwxReadPort } from "./awxCodemode.js";
@@ -155,6 +156,7 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
           const a = await createAsk(c.env.sql, { tenantId: caller.tenantId, kind, terms, source: "mcp", by: proposerOf(caller), now: c.now, origin: c.env.origin });
           return { ok: true, ask: { id: a.id, kind: a.kind, status: a.status, terms_sha256: a.terms_sha256, signing_link: a.signing_link, executed: false } };
         } catch (e) {
+          if (isGateRefusal(e)) return { ok: false, code: e.code, message: e.message };
           if (e instanceof HeadlessRefused) return { ok: false, code: e.status === 429 ? "rate_limited" : e.status === 400 ? "invalid_arguments" : "refused", message: e.message };
           throw e;
         }

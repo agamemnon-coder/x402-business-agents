@@ -62,7 +62,7 @@ export interface McpCtx {
 }
 
 /** What an ask tool's call made: the ask (terms, SHA-256, signing link), or why nothing was proposed. */
-export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused"; message: string };
+export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused" | "agreement_missing" | "transfer_record_missing"; message: string };
 
 type Json = Record<string, unknown>;
 /** A resource a result points to (MCP resource_link, 2025-06-18 and later): the client may read it with resources/read. */

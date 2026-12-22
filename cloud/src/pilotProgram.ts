@@ -21,7 +21,7 @@ import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
-import { agreementOf } from "./pilotAgreement.js";
+import { ownInvoicesState } from "./pilotAgreement.js";
 import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
 import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -335,7 +335,7 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     // The pilot's steps for a real company: its suppliers, its invoices, Purser's checks, the CFO's first signature, the report.
     steps: {
       // Whether the company's own invoices and files are taken in yet (./pilotAgreement.ts); until then the page says practice.
-      own_open: !pilot || !!(await agreementOf(d.sql, tenantId)),
+      own_open: (await ownInvoicesState(d.sql, tenantId, now)) === "open",
       suppliers: { listed, on_file: onFile },
       invoices: { yours: handled.yours, practice: handled.practice },
       checks: { checked: handled.all, held_for_review: checks.all.held_for_review, stopped: checks.all.stopped },

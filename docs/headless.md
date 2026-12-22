@@ -19,6 +19,10 @@ Nothing executes until a person files the ask in Purser and the CFO signs the en
 | E-mail | the company's ask address (`cloud/src/headless/channels.ts` `receiveAskMail`) | a forwarded PDF invoice becomes an ask; senders on the allow-list only, with SPF/DKIM/DMARC passed; anyone else is a quarantined note |
 | ACP checkout | `POST /v1/headless/acp/checkout-sessions` | a checkout session becomes a payment ask |
 
+In Purser Cloud an ask with an invoice's own terms, a checkout or a new supplier is a way in for the company's own
+invoices. Until its signed agreement is recorded it is refused (`agreement_missing`) and nothing is stored
+([agreement-gate.md](pilot/agreement-gate.md)).
+
 Untrusted text (memos, invoice text, chat words, model output) is data: control and direction-changing characters are
 refused, every field is bounded, and unknown fields are refused.
 

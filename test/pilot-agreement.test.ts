@@ -8,9 +8,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { consumeMail, fileMail, requeueWaitingMail, type MailJob } from "../cloud/src/edge/inbox.js";
+import { AGREEMENT_JS, AGREEMENT_WORDS } from "../cloud/src/consoleAgreement.js";
+import { consolePage } from "../cloud/src/console.js";
+import { bringsOwnInvoice } from "../cloud/src/headless/asks.js";
 import { receiveAskMail } from "../cloud/src/headless/channels.js";
 import { receiveEmail } from "../cloud/src/mail.js";
 import { AGREEMENT_MISSING, pruneAgreements, requireOwnInvoicesOpen, servicesTouching, TRANSFER_MISSING, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
+import { MESSAGES } from "../src/ui/i18n.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
 import { PILOT_JS, PILOT_WORDS } from "../cloud/src/consolePilot.js";
 import { NOTICE_WORDS } from "../cloud/src/ownerNotice.js";
@@ -146,11 +150,46 @@ describe("without a recorded agreement, every way in is refused before anything 
     const push = (over: Record<string, unknown>) => c.req("POST", "/v1/sync", { key: T.key, body: { invoices: [inv(over)] } });
     expect((await c.req("POST", "/v1/sync", { key: T.key, body: { documents: [{ sha256, filename: "i.pdf", mime: "application/pdf", base64: pdf.toString("base64") }], invoices: [inv()] } })).status).toBe(200);
     await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [T.id]);
-    for (const over of [{ vendor: "W" }, { invoice_no: "2" }, { total: "99.00" }, { currency: "USD" }]) refused(await push({ ...over, updated_at: at(1), body: { v: 2 } }));
-    expect(await c.env.sql.first("SELECT vendor, invoice_no, total, version FROM invoices WHERE tenant_id = ? AND id = 'AP-0001'", [T.id])).toEqual({ vendor: "V", invoice_no: "1", total: "10.00", version: 1 });
+    // Another file the cloud already holds, under this invoice: no new document, and still another invoice.
+    const other = createHash("sha256").update("another held file").digest("hex");
+    await c.env.sql.run("INSERT INTO documents (tenant_id, sha256, filename, mime, size, blob_key, received_at) SELECT tenant_id, ?, filename, mime, size, blob_key, received_at FROM documents WHERE tenant_id = ?", [other, T.id]);
+    for (const over of [{ vendor: "W" }, { invoice_no: "2" }, { total: "99.00" }, { currency: "USD" }, { doc_sha256: other }]) refused(await push({ ...over, updated_at: at(1), body: { v: 2 } }));
+    expect(await c.env.sql.first("SELECT vendor, invoice_no, total, doc_sha256, version FROM invoices WHERE tenant_id = ? AND id = 'AP-0001'", [T.id])).toEqual({ vendor: "V", invoice_no: "1", total: "10.00", doc_sha256: sha256, version: 1 });
     expect((await push({ status: "paid", updated_at: at(2), body: { v: 3 } })).status).toBe(200);
     expect((await c.env.sql.first<{ status: string }>("SELECT status FROM invoices WHERE tenant_id = ? AND id = 'AP-0001'", [T.id]))!.status).toBe("paid");
   });
+
+  it("an ask with an invoice's own terms, a checkout or a new supplier: over the API, ACP and the headless MCP endpoint; no ask is stored", async () => {
+    const T = await c.tenant("gate-asks", { agreement: false });
+    const extracted = { supplier_name: "Stockline Data GmbH", iban: "DE02120300000000202051", amount_cents: 89_000, currency: "EUR", invoice_no: "STO-G-9", due_date: "2026-12-02", memo: "data licence" };
+    const supplier = { name: "Stockline Data GmbH", iban: "DE02120300000000202051", country: "DE", reason: "named on an invoice" };
+    const checkout = { id: "cs_1", status: "ready_for_payment", currency: "eur", line_items: [{ id: "li_1", item: { id: "sku_1", quantity: 1 }, total: 1200 }], totals: [{ type: "total", display_text: "Total", amount: 1200 }] };
+    const key = (await c.req("POST", "/v1/keys", { key: T.session, body: { name: "asks", scopes: ["read", "propose"] } })).json.api_key as string;
+    const asks = () => count("headless_asks", T);
+    const post = (kind: string, terms: unknown) => c.req("POST", "/v1/headless/asks", { key, body: { kind, terms } });
+    refused(await post("payment", { extracted }));
+    refused(await post("supplier", supplier));
+    refused(await c.req("POST", "/v1/headless/acp/checkout-sessions", { key, body: { checkout_session: checkout, merchant: "Shop" } }));
+    const token = (await c.req("POST", "/v1/claude/connectors", { key: T.session, body: { name: "Asker", propose: true } })).json.token as string;
+    const tool = async (name: string, args: unknown) => JSON.stringify((await c.req("POST", "/mcp/headless", { key: token, headers: { accept: "application/json, text/event-stream" }, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } })).json);
+    for (const said of [await tool("propose_payment", { extracted }), await tool("add_supplier", supplier)]) {
+      expect(said).toContain("agreement_missing");
+      expect(said).toContain('"isError":true');
+    }
+    expect(await asks()).toBe(0);
+    // What names an invoice already here, or no invoice at all, stays open: a payment by its id, a limit, a rule, the stop.
+    const open: [string, unknown][] = [["payment", { invoice_id: "AP-0004" }], ["limit_change", { key: "ap.alone_eur", to: "100.00", reason: "lower" }], ["rule", { text: "agents may pay alone up to EUR 200" }], ["pause_agent", { agent: "all", reason: "stop" }]];
+    for (const [kind, terms] of open) expect((await post(kind, terms)).status, kind).toBe(201);
+    expect(await tool("propose_payment", { invoice_id: "AP-0004" })).not.toContain("agreement_missing");
+    expect(await asks()).toBe(open.length + 1);
+    // With the agreement recorded the same three are asked.
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    expect((await post("payment", { extracted })).status).toBe(201);
+    expect((await post("supplier", supplier)).status).toBe(201);
+    const acp = await c.req("POST", "/v1/headless/acp/checkout-sessions", { key, body: { checkout_session: checkout, merchant: "Shop" } });
+    expect(acp.status, JSON.stringify(acp.json)).toBe(201);
+    expect(await asks()).toBe(open.length + 4);
+  }, 60_000);
 
   it("the company's own files: past payments, supplier list, back-test, bank statement; and connecting its own systems", async () => {
     refused(await c.req("POST", "/v1/shadow/import", { key: O.session, body: { csv: "invoice_no,amount,date\nBT-3,50.00,2026-11-21\n" } }));
@@ -377,6 +416,21 @@ describe("no way around the check", () => {
     expect(callers.length).toBeGreaterThan(4);
   });
 
+  it("an ask is written in one place, and the check stands before the write; every other caller goes through it", () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []));
+    const writers = files("cloud/src").filter((f) => /insert\("headless_asks"|INTO headless_asks/i.test(readFileSync(f, "utf8")));
+    expect(writers).toEqual([join("cloud", "src", "headless", "asks.ts")]);
+    const src = readFileSync(writers[0]!, "utf8"), fn = src.slice(src.indexOf("export async function createAsk("), src.indexOf("export async function listAsks("));
+    expect(src.split('insert("headless_asks"')).toHaveLength(2);
+    expect(fn.indexOf("if (bringsOwnInvoice(a.kind, terms)) await requireOwnInvoicesOpen(")).toBeGreaterThan(0);
+    expect(fn.indexOf("await requireOwnInvoicesOpen(")).toBeLessThan(fn.indexOf('insert("headless_asks"'));
+    // Closed by default: a payment's terms that do not name an invoice already here count as the company's own.
+    expect(bringsOwnInvoice("payment", {})).toBe(true);
+    expect([bringsOwnInvoice("payment", { extracted: {} }), bringsOwnInvoice("payment", { acp: {} }), bringsOwnInvoice("supplier", {}), bringsOwnInvoice("payment", { invoice_id: "AP-0001" }), bringsOwnInvoice("rule", {})]).toEqual([true, true, true, false, false]);
+    const doc = readFileSync("docs/pilot/agreement-gate.md", "utf8");
+    for (const way of ["`POST /v1/headless/asks` with `extracted`", "`propose_payment` with `extracted` on `/mcp/headless`", "`add_supplier` on `/mcp/headless`", "`POST /v1/headless/acp/checkout-sessions`"]) expect(doc).toContain(way);
+  });
+
   it("the public page and the inventory name what the check does not cover", () => {
     for (const s of [subprocessorsPage(), readFileSync("docs/privacy/data-inventory.md", "utf8"), readFileSync("docs/pilot/agreement-gate.md", "utf8")].map((x) => x.replace(/\s+/g, " "))) {
       expect(s).toMatch(/pilot in 5 minutes/);
@@ -403,6 +457,48 @@ describe("no way around the check", () => {
     expect(PILOT_JS).toContain("S.own_open===false");
     for (const lang of ["en", "nl"] as const) for (const k of ["v1_wait", "v2_wait"] as const) expect(PILOT_WORDS[lang][k]).toBeTruthy();
   });
+
+  it("beside the company's mail address: that it takes no invoices yet and why, in English and Dutch; the plain line once it does", async () => {
+    c.env.mailDomain = DOMAIN;
+    try {
+      const T = await c.tenant("gate-address", { agreement: false });
+      const me = async () => (await c.req("GET", "/v1/me", { key: T.session })).json as { inbox: string; own_invoices: string };
+      const inboxRow = async () => ((await c.req("GET", "/v1/connections/mine", { key: T.session })).json.items as { id: string; status: string }[]).find((x) => x.id === "inbox")!.status;
+      const closed = await me();
+      expect(closed).toMatchObject({ inbox: `gate-address@${DOMAIN}`, own_invoices: "agreement_missing" });
+      expect(await inboxRow()).toBe("not_connected");
+      // The page's own functions over what /v1/me said, on a stand-in for its elements (text only).
+      const page = (nl: boolean, ME: unknown) => {
+        const flat = (k: unknown): string => (k == null || k === false ? "" : Array.isArray(k) ? k.map(flat).join("") : String(k));
+        const el = (_t: string, cls: string, kids?: unknown) => { const e = { parts: [flat(kids)], style: {}, setAttribute: () => undefined, append: (...k: unknown[]) => { e.parts.push(flat(k)); }, toString: () => `[${cls}]${e.parts.join("")}` }; return e; };
+        const env: Record<string, unknown> = { NL: nl, ME, L: {}, el, ic: () => "", note: (w: string, tone: string) => `[${tone}]${w}`, t: (k: string) => (MESSAGES[nl ? "nl" : "en"] as Record<string, string>)[k], dday: String, vxw: (w: Record<string, Record<string, string>>, k: string) => w[nl ? "nl" : "en"]![k] };
+        return new Function(...Object.keys(env), `${AGREEMENT_JS}\n${PILOT_JS}\nreturn { agMail, ppWindow };`)(...Object.values(env)) as { agMail: (m: unknown) => object; ppWindow: (w: unknown) => object };
+      };
+      const W = { started_at: "2026-12-01T00:00:00Z", ends_at: "2026-12-31T00:00:00Z", days_left: 20, used: 0, invoice_limit: 100, ended: null };
+      for (const [nl, says, never] of [[false, /takes no invoices yet: mail to it goes back to the sender\. Purser first records your signed agreement/, "Suppliers mail invoices to"], [true, /neemt nog geen facturen aan: mail gaat terug naar de afzender\. Purser legt eerst je getekende overeenkomst vast/, "Leveranciers mailen facturen naar"]] as const) {
+        for (const shown of [String(page(nl, closed).agMail(closed)), String(page(nl, closed).ppWindow(W))]) {
+          expect(shown).toContain(closed.inbox);
+          expect(shown).toMatch(says);
+          expect(shown).not.toContain(never);
+        }
+        const transfer = { ...closed, own_invoices: "transfer_record_missing" };
+        expect(String(page(nl, transfer).agMail(transfer))).not.toMatch(/signed agreement|getekende overeenkomst/);
+      }
+      await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+      const open = await me();
+      expect(open.own_invoices).toBe("open");
+      expect(await inboxRow()).toBe("connected");
+      for (const [nl, says] of [[false, "Suppliers mail invoices to"], [true, "Leveranciers mailen facturen naar"]] as const) for (const shown of [String(page(nl, open).agMail(open)), String(page(nl, open).ppWindow(W))]) {
+        expect(shown).toContain(says);
+        expect(shown).not.toContain("[warn]");
+      }
+      // The first run, the invoices page, the start card and Settings ask the same function; no page writes the line by itself.
+      const html = consolePage("n", { origin: ORIGIN, rpId: "app.example", mailDomain: DOMAIN, engine: true });
+      expect(html.split("t('cs.mail_to')")).toHaveLength(2);
+      for (const used of ["const inbox=m.inbox?agMail(m)", "agClosed(mine)?note(agGate(mine,'g_page'),'warn')", "agClosed(mine)?agw('g_after')", "agClosed(m)?agGate(m,'g_page'):m.inbox?t('cs.start.invoices_sub')", "agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward')"]) expect(html, used).toContain(used);
+      expect(Object.keys(AGREEMENT_WORDS.nl)).toEqual(Object.keys(AGREEMENT_WORDS.en));
+    } finally { delete c.env.mailDomain; }
+  }, 60_000);
 
   it("says it in Dutch too", () => {
     for (const s of [AGREEMENT_MISSING, TRANSFER_MISSING]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
