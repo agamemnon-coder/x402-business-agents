@@ -47,6 +47,7 @@ import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms, standingFindings } from "./securityLog.js";
+import { agentModels } from "./agentModels.js";
 import { buildDigest, digestMailOn, DigestRefused, keptDigest, keptDigests, mailReady, monthOf, setDigestMail } from "./monthlyDigest.js";
 import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REVIEW_EVERY_DAYS, ReviewRefused, reviewChallenge, signOff } from "./accessReviewSign.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
@@ -1597,6 +1598,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/transactions/{id}", summary: "One movement, with its earlier versions.", need: "read", run: async (c) => { const r = await oneTransaction(db(c), c.params[0]!); return r ? json(200, r) : notFound("transaction"); } },
   { method: "GET", path: "/v1/ledger/entries", summary: "Ledger entries with their lines; filter by from, to; paginated.", need: "read", run: async (c) => json(200, await ledgerEntries(db(c), c.url.searchParams)) },
   { method: "GET", path: "/v1/reports/{name}", summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger.", need: "read", run: async (c) => json(200, await report(db(c), c.params[0]!, c.url.searchParams, c.now)) },
+  { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run. Read only.", need: "read", run: async (c) => json(200, await agentModels(c.env.sql, c.caller!.tenantId)) },
   { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c))) },
   { method: "GET", path: "/v1/authority-map", summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only.", need: "read", run: async (c) => json(200, await readAuthorityMap(db(c))) },
   { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => {

@@ -82,6 +82,15 @@ REC_PAGES.monthly=async function(body){
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
 };
 const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
+// Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
+function modelsCard(){
+  const card=el('section','card panel rec-models');card.hidden=true;
+  api('/v1/agents/models',{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length)return;
+    const rows=r.agents.map((a)=>{const now=a.spans[a.spans.length-1],before=a.spans.slice(0,-1).reverse().map((s)=>t('cs.rec.md.before',{model:s.model,from:recDay(s.from),to:recDay(s.to)}));
+      return recRow(cap(a.agent),[t('cs.rec.md.since',{at:recDay(a.since)}),t(now.runs===1?'cs.rec.md.run':'cs.rec.md.runs',{n:String(now.runs)})].concat(before.slice(0,2)).join(' · '),a.now)});
+    card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),el('ul','plain rec-rows',rows));card.hidden=false}).catch(()=>{});
+  return card;
+}
 `;
 
 /** The pages' look: rows on one card, as Connections draws them; the design's tokens only. */
@@ -90,6 +99,7 @@ export const RECORDS_CSS = String.raw`
 #view nav.rec-tabs a { padding: 10px 14px; border-radius: 12px 12px 0 0; color: var(--muted); text-decoration: none; font-weight: 600; white-space: nowrap; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; }
 #view nav.rec-tabs a.on { color: var(--text); border-bottom: 2px solid var(--accent); }
 #view .rec-sec { margin: 0 0 26px; }
+#view .card.rec-models { margin: 18px 0; } #view .card.rec-models .rec-said { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
 #view .rec-h { font-size: 19px; margin: 0 0 10px; }
 #view .rec-sum { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
 #view .rec-state { margin: 0 0 12px; font-size: 16px; }

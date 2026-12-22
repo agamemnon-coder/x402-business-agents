@@ -3,6 +3,7 @@
 
 import { remindDueReviews } from "./accessReviewSign.js";
 import { runMonthlyDigests } from "./monthlyDigest.js";
+import { noticeModelChanges } from "./agentModels.js";
 import { freezeState } from "./platformFreeze.js";
 import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
@@ -569,6 +570,8 @@ export default {
     await edge("access_review_remind_failed", async () => { await remindDueReviews({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Last month's digest for every owner (./monthlyDigest.ts): kept in the portal, mailed where mail is set and on.
     await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // An agent that runs another model than before (./agentModels.ts): every owner told once.
+    await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
     await edge("evidence_forward_failed", async () => {

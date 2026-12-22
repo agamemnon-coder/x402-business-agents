@@ -45,6 +45,12 @@ const day0 = new Date().toISOString().slice(0, 8);
 await row("AP-0101", "Paperclip BV", "paid", `${day0}02T09:00:00.000Z`, { outcome: "executed", amount: "120.50", currency: "EUR", payee: "Paperclip BV", rule: { by_code: true }, approval: { by: "Purser's code", method: "policy", at: `${day0}02T09:00:00.000Z` } });
 await row("AP-0102", "Hollands Hout", "paid", `${day0}03T11:00:00.000Z`, { outcome: "executed", amount: "2400.00", currency: "EUR", payee: "Hollands Hout", rule: { by_code: false }, approval: { by: "Clara Jansen", method: "passkey", at: `${day0}03T10:58:00.000Z` } });
 await row("AP-0103", "Unknown Trading Ltd", "held", `${day0}04T15:00:00.000Z`, { outcome: "refused", amount: "990.00", currency: "EUR", payee: "Unknown Trading Ltd", refused: "the bank account changed since the last payment" });
+// Two agents' runs, and one model change (the engine's audit rows, as its sync writes them).
+let aseq = 100000;
+const arun = (ts: string, event: string, actor: string, payload: Record<string, unknown>) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [t.id, ++aseq, ts, actor, event, "task", JSON.stringify(payload), "0".repeat(64), "1".repeat(64)]);
+await arun(`${day0}01T09:00:00.000Z`, "agent.run", "payer", { agent: "payer", model: "claude-sonnet-4-5" });
+await arun(`${day0}05T09:00:00.000Z`, "agent.run", "payer", { agent: "payer", model: "claude-opus-4-1" });
+await arun(`${day0}05T10:00:00.000Z`, "claude.read", "reader", { model: "claude-haiku-4-5" });
 const nextMonth = new Date(); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 2);
 ok((await runMonthlyDigests({ sql: c.env.sql }, nextMonth)) >= 1, "this month's digest is kept");
 const PORT = 9500 + Math.floor(Math.random() * 300), ORIGIN = `http://localhost:${PORT}`;
@@ -81,6 +87,10 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
       [(await p.locator("#crumbs b").textContent()) === "Monthly report", "the line on top names the tab in words"],
       [(await p.locator("#view .pill").count()) === 0, "no pills"]];
   } },
+  { name: "models", hash: "#/agents", wait: ".rec-models:not([hidden]) li.rec-row", check: async (p) => {
+    const rows = await p.$$eval(".rec-models li.rec-row", (ls) => ls.map((l) => l.textContent));
+    return [[rows.length >= 2 && rows.some((r) => /claude-opus-4-1/.test(r ?? "") && /before: claude-sonnet-4-5/.test(r ?? "")), "each agent's model now, and the one before"]];
+  } },
 ];
 /** The first row's name and what stands beside it share a line, on a phone too. */
 async function sameLine(p: Page): Promise<boolean> {
@@ -115,7 +125,7 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   }
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
-    const part = pg.name === "why" ? page.locator(".why-dossier") : null;
+    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : null;
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
     await page.screenshot({ path: join(shots, `${tag}.png`) });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });

@@ -325,6 +325,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/access-review/challenge": "startAccessReviewSignOff",
   "POST /v1/access-review/sign-off": "signOffAccessReview",
   "GET /v1/records/digests": "listMonthlyDigests",
+  "GET /v1/agents/models": "listAgentModels",
   "GET /v1/records/digests/{month}": "getMonthlyDigest",
   "POST /v1/records/digest-mail": "setDigestMail",
   "POST /v1/users/{id}/deactivate": "deactivateUser",
