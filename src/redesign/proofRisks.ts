@@ -69,19 +69,19 @@ ${rows.map((r) => `<tr><th scope="row">${esc(r.risk)}</th><td>${esc(r.control)} 
 
 export const RISKS_CSS = `
 .prisk { margin: 24px 0 8px; padding: 20px; }
-.prisk h2 { font-size: clamp(20px, 2.2vw, 26px); margin: 0; }
+.prisk h2 { font-size: 24px; margin: 0; }
 .prisk summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-height: 44px; }
 .prisk summary::-webkit-details-marker { display: none; }
-.prisk summary::after { content: "▾"; margin-left: auto; color: var(--accent); } .prisk details[open] summary::after { content: "▴"; }
-.prisk .prisk-s { font-size: 14.5px; color: var(--muted); }
+.prisk summary::after { content: "▾"; margin-left: auto; color: var(--text); } .prisk details[open] summary::after { content: "▴"; }
+.prisk .prisk-s { font-size: 14px; color: var(--muted); }
 .prisk details[open] > p { margin-top: 12px; }
-.prisk > p { margin: 0 0 12px; color: var(--muted); font-size: 15.5px; }
+.prisk > p { margin: 0 0 12px; color: var(--muted); font-size: 16px; }
 .prisk-t { overflow-x: auto; }
-.prisk table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.prisk table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.45; }
 .prisk th, .prisk td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-top: 1px solid var(--border); }
-.prisk thead th { border-top: 0; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
-.prisk tbody th { font-weight: 700; white-space: nowrap; }
-.prisk td small { display: block; margin-top: 2px; color: var(--faint); font: 500 12.5px var(--mono); }
+.prisk thead th { border-top: 0; font-size: 14px; color: var(--faint); }
+.prisk tbody th { font-weight: 600; white-space: nowrap; }
+.prisk td small { display: block; margin-top: 2px; color: var(--faint); font: 400 14px var(--mono); }
 .prisk td a { display: inline-flex; align-items: center; min-height: 24px; }
 @media (max-width: 700px) {
   .prisk table, .prisk tbody, .prisk tr, .prisk th, .prisk td { display: block; }

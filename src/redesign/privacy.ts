@@ -128,7 +128,7 @@ export const NO_TRACKING_LINE = "No tracking cookies, no cross-site tracking: br
  * Cloudflare Web Analytics (20 Dec 2026, the owner; worker/src/webAnalytics.ts): on only when the site's Worker has
  * WEB_ANALYTICS_TOKEN, and then on the public pages only. What its beacon sends, as read from it on 20 Dec 2026.
  */
-export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on the CFO's dashboard, the approval pages, /verify or /pilot-scope.";
+export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on a page where you sign with a passkey (Home and its live demo, /pilot, the approval pages), nor on the CFO's dashboard, /verify or /pilot-scope. On Home and /pilot we count views ourselves instead: the page's name and the day, nothing else.";
 
 /** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
 const plain = (s: string) => s.replace(/\s*\(\[[^\]]+\]\([^)]+\)\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
@@ -165,54 +165,53 @@ export const RIGHTS: readonly { id: string; icon: string; right: string; art: st
 ];
 
 export const PRIVACY_CSS = `.pv-trust { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.pv-trust li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); font-size: 15px; line-height: 1.35; }
-.pv-trust li b { display: block; font-size: 15.5px; } .pv-trust li span.t { color: var(--muted); font-size: 14px; }
-.pv-trust .ic, .pv-sec .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.pv-trust li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); font-size: 16px; line-height: 1.35; }
+.pv-trust li b { display: block; font-size: 16px; } .pv-trust li span.t { color: var(--muted); font-size: 14px; }
+.pv-trust .ic, .pv-sec .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); flex: none; }
 .pv-sec { padding: 20px; display: grid; gap: 14px; min-width: 0; }
-.pv-sec h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.01em; }
-.pv-sec .sub { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.pv-sec h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 18px; letter-spacing: -.01em; }
+.pv-sec .sub { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.45; }
 /* Where data lives: three zones. */
 .pv-map { display: grid; gap: 10px; grid-template-columns: 1.6fr 1fr 1fr; }
 .pv-zone { border-radius: 16px; padding: 14px; display: grid; gap: 8px; align-content: start; border: 1.5px dashed var(--border); }
-.pv-zone.eu { border-style: solid; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-.pv-zone h3 { margin: 0; font-size: 13px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.pv-zone.eu h3 { color: var(--accent); }
+.pv-zone.eu { border-style: solid; border-color: var(--track); background: var(--raise); }
+.pv-zone h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.pv-zone.eu h3 { color: var(--text); }
 .pv-zone ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.pv-zone li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 14.5px; line-height: 1.3; }
-.pv-zone li .i { flex: none; color: var(--accent); } .pv-zone.open li .i, .pv-zone.out li .i { color: var(--muted); }
-.pv-zone li small { display: block; color: var(--muted); font-size: 13.5px; }
+.pv-zone li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 14px; line-height: 1.3; }
+.pv-zone li .i { flex: none; color: var(--text); } .pv-zone.open li .i, .pv-zone.out li .i { color: var(--muted); }
+.pv-zone li small { display: block; color: var(--muted); font-size: 14px; }
 @media (max-width: 800px) { .pv-map { grid-template-columns: minmax(0, 1fr); } }
 /* Rights. */
 .pv-rights { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pv-rights article { display: grid; gap: 8px; align-content: start; padding: 16px; border-radius: 16px; background: var(--sunken); }
-.pv-rights h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16.5px; }
-.pv-rights h3 .i { color: var(--accent); }
-.pv-rights small.art { color: var(--muted); font-size: 13px; font-weight: 650; letter-spacing: .02em; margin-top: -4px; }
-.pv-rights p { margin: 0; font-size: 15px; line-height: 1.45; }
-.pv-rights code { justify-self: start; font: 600 13px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.pv-rights h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.pv-rights h3 .i { color: var(--text); }
+.pv-rights small.art { color: var(--muted); font-size: 14px; font-weight: 600; margin-top: -4px; }
+.pv-rights p { margin: 0; font-size: 16px; line-height: 1.45; }
+.pv-rights code { justify-self: start; font: 600 14px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); overflow-wrap: anywhere; }
 @media (max-width: 800px) { .pv-rights { grid-template-columns: minmax(0, 1fr); } }
 /* Retention: three lanes on one time axis. */
 .pv-time { display: grid; gap: 10px; }
-.pv-lane { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14.5px; }
-.pv-lane b { display: block; font-size: 15px; } .pv-lane small { color: var(--muted); font-size: 13.5px; }
+.pv-lane { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14px; }
+.pv-lane b { display: block; font-size: 16px; } .pv-lane small { color: var(--muted); font-size: 14px; }
 .pv-bar { position: relative; height: 14px; border-radius: 7px; background: var(--sunken); overflow: hidden; }
-.pv-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--accent); transform-origin: left; }
-.pv-bar i.now { width: 3%; background: var(--ok); } .pv-bar i.short { width: 8%; background: color-mix(in srgb, var(--accent) 55%, var(--surface)); } .pv-bar i.seven { width: 100%; }
-@media (prefers-reduced-motion: no-preference) { .pv-bar i { animation: pv-grow 1.1s .2s cubic-bezier(.2,.7,.2,1) both; } }
-@keyframes pv-grow { from { transform: scaleX(0); } to { transform: none; } }
-.pv-axis { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; font-size: 13px; color: var(--muted); }
+.pv-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--muted); transform-origin: left; }
+.pv-bar i.now { width: 3%; background: var(--ok); } .pv-bar i.short { width: 8%; background: var(--raise); } .pv-bar i.seven { width: 100%; }
+
+.pv-axis { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; font-size: 14px; color: var(--muted); }
 .pv-axis span:last-child { display: flex; justify-content: space-between; }
 @media (max-width: 560px) { .pv-lane, .pv-axis { grid-template-columns: minmax(0, 1fr); gap: 4px; } .pv-axis span:first-child { display: none; } }
 /* Services. */
-table.pv-sp { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+table.pv-sp { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.pv-sp th, table.pv-sp td { text-align: left; padding: 9px 10px 9px 0; border-top: 1px solid var(--border); vertical-align: top; }
-table.pv-sp thead th { font-size: 13px; color: var(--muted); font-weight: 600; border-top: 0; }
+table.pv-sp thead th { font-size: 14px; color: var(--muted); font-weight: 600; border-top: 0; }
 table.pv-sp td.w { color: var(--muted); }
-.pv-names { margin: 0; font-size: 15px; line-height: 1.6; } .pv-names span { color: var(--muted); }
+.pv-names { margin: 0; font-size: 16px; line-height: 1.6; } .pv-names span { color: var(--muted); }
 .pv-sec details.fold { min-width: 0; overflow-x: auto; }
 @media (max-width: 640px) { table.pv-sp thead { display: none; } table.pv-sp tr { display: grid; padding: 8px 0; border-top: 1px solid var(--border); } table.pv-sp th, table.pv-sp td { border: 0; padding: 2px 0; } }
 .pv-contact { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
-.pv-contact p { margin: 0; font-size: 15.5px; }`;
+.pv-contact p { margin: 0; font-size: 16px; }`;
 
 /**
  * What this site itself collects (30 Nov, the owner): a pilot request from /business, its fields, purpose, basis,
@@ -313,14 +312,14 @@ export function keptRows(): { icon: string; what: string; where: string; how: st
 }
 export const PRIVACY_KIT_CSS = `.pv-pr { list-style: none; margin: 0; padding: 0; }
 .pv-pr .sk-card { gap: 6px; }
-.pv-pr .sk-card h3 { font-size: 17px; }
+.pv-pr .sk-card h3 { font-size: 16px; }
 main.sk .pv-sec { border-radius: 22px; padding: clamp(18px, 2.4vw, 28px); }
-main.sk .pv-sec h2 { font-size: clamp(22px, 2.2vw, 28px); letter-spacing: -.02em; }
-main.sk .pv-sec .ic, main.sk .pv-trust .ic { background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .28), rgba(30, 58, 110, .35)); color: var(--sk-pale); }
-main.sk .pv-zone.eu { border-color: rgba(110, 160, 255, .45); background: rgba(30, 58, 110, .22); }
-main.sk .pv-zone li, main.sk .pv-rights article { background: rgba(2, 8, 20, .45); border-color: var(--sk-line); }
-main.sk .pv-zone h3, main.sk .pv-zone.eu h3 { color: var(--sk-pale); }
-.pv-kept .sk-ic { color: var(--sk-pale); }`;
+main.sk .pv-sec h2 { font-size: 24px; letter-spacing: -.02em; }
+main.sk .pv-sec .ic, main.sk .pv-trust .ic { background: var(--card); color: var(--muted); }
+main.sk .pv-zone.eu { border-color: var(--line); background: var(--raise); }
+main.sk .pv-zone li, main.sk .pv-rights article { background: var(--raise); border-color: var(--line); }
+main.sk .pv-zone h3, main.sk .pv-zone.eu h3 { color: var(--muted); }
+.pv-kept .sk-ic { color: var(--muted); }`;
 
 export function privacyPage(): string {
   const inventory = repoText(INVENTORY_DOC), retention = repoText(RETENTION_DOC), app = repoText("cloud/src/app.ts");
@@ -341,8 +340,8 @@ export function privacyPage(): string {
   // PURSER_LEGAL_ENTITY names that one entity here as on /terms, /dpa and the footer's imprint, never two different ones.
   const principles = PRINCIPLES.map((p, i) => ({ ...p, line: i === 0 ? company : p.line }));
   // 21 Dec 2026: the controller's line and card are regions the site's Worker fills from PURSER_LEGAL_ENTITY (src/lib/legalEntity.ts).
-  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
-<section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("Data flow", "What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
+  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
+<section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
   const zones = residency();
   const zone = (z: Residency["zone"], title: string) => `<div class="pv-zone ${z}"><h3>${esc(title)}</h3><ul>${zones.filter((x) => x.zone === z).map((x) => `<li>${icon(x.icon, 18)}<span>${esc(x.what)}<small>${esc(x.where)}</small></span></li>`).join("")}</ul></div>`;
   const where = sec("where", "globe", "Where the data lives", `<div class="pv-map">${zone("eu", "European Union")}${zone("open", "Not pinned yet")}${zone("out", "Outside the EU, opt-in")}</div>
@@ -394,8 +393,7 @@ export function privacyPage(): string {
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
-    hero: heroHtml({ eyebrow: "Privacy and GDPR", pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
-    flow: { invite: false },
+    hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
     description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
     css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,

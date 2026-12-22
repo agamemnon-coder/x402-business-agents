@@ -77,7 +77,7 @@ Reported, not fixed here (other branches are changing these pages). In order of 
 
 1. **axe, serious, `color-contrast`, `/` at 1440: `.hf-reader > b` ("Claude reader") and `.hf-reader > small`
    ("Payee, amount, account").** The chip of the home page's looping hero animation
-   ([`src/redesign/heroFlow.ts`](../../src/redesign/heroFlow.ts) line 65, its timing `AT["hf-reader"]` line 83, its
+   (`src/redesign/heroFlow.ts`, removed with that picture on 21 December 2026: line 65, its timing `AT["hf-reader"]` line 83, its
    style line 108). axe met it while it was fading in (1.5 s after load; the loop shows it from 12 % and fades every piece
    out at 95 %). A re-check of the same page in the same browser at 1.5 s and again 5.5 s after load found 0
    contrast violations: at rest, the colours pass. So not a defect at rest, but for part of every loop the chip's words

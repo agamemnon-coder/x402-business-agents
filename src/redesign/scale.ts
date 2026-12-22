@@ -161,20 +161,20 @@ export const SCALE_CSS = `
 ul.scale { list-style: none; margin: 12px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 760px) { ul.scale { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 ul.scale a { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; height: 100%; min-height: 44px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; text-decoration: none; }
-ul.scale a:hover, ul.scale a:focus-visible { border-color: var(--accent); }
-ul.scale .sk-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+ul.scale a:hover, ul.scale a:focus-visible { border-color: var(--track); }
+ul.scale .sk-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); }
 ul.scale li.ok .sk-ic { background: var(--ok-soft); color: var(--ok); } ul.scale li.bad .sk-ic { background: var(--bad-soft); color: var(--bad); }
-ul.scale b { font-size: 30px; line-height: 1.05; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-ul.scale small { grid-column: 1 / -1; margin-top: 6px; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
-@media (max-width: 420px) { ul.scale b { font-size: 26px; } ul.scale a { padding: 12px; } }
+ul.scale b { font-size: 28px; line-height: 1.05; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+ul.scale small { grid-column: 1 / -1; margin-top: 6px; font-size: 14px; line-height: 1.35; color: var(--muted); }
+@media (max-width: 420px) { ul.scale b { font-size: 28px; } ul.scale a { padding: 12px; } }
 /* The strip (/proof): one bordered row of six equal columns, divided by hairlines; two columns of three on a phone. */
 ul.scale[data-look="strip"] { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin: 8px 0 28px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
 ul.scale[data-look="strip"] li { border-left: 1px solid var(--border); }
 ul.scale[data-look="strip"] li:first-child { border-left: 0; }
 ul.scale[data-look="strip"] a { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; border: 0; border-radius: 0; background: none; padding: 18px 18px 16px; }
 ul.scale[data-look="strip"] a:hover, ul.scale[data-look="strip"] a:focus-visible { background: var(--sunken); }
-ul.scale[data-look="strip"] b { font-size: 28px; font-weight: 720; letter-spacing: -.02em; }
-ul.scale[data-look="strip"] small { margin: 0; font-size: 13px; line-height: 1.35; }
+ul.scale[data-look="strip"] b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+ul.scale[data-look="strip"] small { margin: 0; font-size: 14px; line-height: 1.35; }
 @media (max-width: 900px) { ul.scale[data-look="strip"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } ul.scale[data-look="strip"] li:nth-child(3n + 1) { border-left: 0; } ul.scale[data-look="strip"] li:nth-child(n + 4) { border-top: 1px solid var(--border); } }
 @media (max-width: 560px) { ul.scale[data-look="strip"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.scale[data-look="strip"] li { border-left: 0; border-top: 1px solid var(--border); } ul.scale[data-look="strip"] li:nth-child(-n + 2) { border-top: 0; } ul.scale[data-look="strip"] li:nth-child(2n) { border-left: 1px solid var(--border); } ul.scale[data-look="strip"] a { padding: 14px 14px 12px; } ul.scale[data-look="strip"] b { font-size: 24px; } }
 `;

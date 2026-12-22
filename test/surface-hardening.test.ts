@@ -82,7 +82,7 @@ function routes(): Route[] {
   const file = (path: string, status = 200) => r.push({ path, kind: "file", status });
   const redirect = (path: string, status: number) => r.push({ path, kind: "redirect", status });
   for (const p of INDEXABLE_PATHS) page(p);
-  for (const p of ["/?dashboard", "/month", "/film", "/try", "/lab", "/alta", "/metal/report", "/visa", "/replay", "/watch", "/books", "/status",
+  for (const p of ["/?dashboard", "/month", "/film", "/lab", "/alta", "/metal/report", "/visa", "/replay", "/watch", "/books", "/status",
     "/approve/P-0001", "/enrol", "/policy", "/inbox", "/tools/admin-key", "/offline", "/app"]) page(p);
   for (const p of Object.keys(CF_ERROR_PAGES)) page(`/cf-errors/${p}`);
   for (const p of ["/.well-known/security.txt", "/robots.txt", "/sitemap.xml", API_CATALOG_PATH, AUTH_MD_PATH, "/.well-known/agent-card.json", "/.well-known/agent.json",
@@ -105,6 +105,8 @@ function routes(): Route[] {
   for (const p of Object.keys(pages.moved as object)) redirect(p, 301);
   redirect("/mcp", 302);
   redirect("/home.", 302);
+  redirect("/try", 302);
+  redirect("/try.md", 302);
   r.push({ path: "/no/such/page", kind: "not-found", status: 404 });
   // The binding legal pages answer only while PURSER_LEGAL_ENTITY parses (unset here): the 404 page.
   for (const p of ["/terms", "/dpa"]) r.push({ path: p, kind: "not-found", status: 404 });

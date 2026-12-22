@@ -2,7 +2,7 @@
 // attribute escaping. The local pages (src/servers/payablesPage.ts) and Purser Cloud's console (cloud/src/console.ts)
 // both use it, so the two look the same.
 
-import { TOKENS } from "../redesign/ui.js";
+import { CONSOLE_TOKENS as TOKENS } from "./premium.js";
 import { ICONS, type Icon } from "./icons.js";
 
 export const MORE: Record<string, Icon> = {

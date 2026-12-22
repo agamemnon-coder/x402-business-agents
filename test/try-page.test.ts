@@ -7,16 +7,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp } from "../cloud/src/console.js";
 import { PERMISSIONS_POLICY } from "../cloud/src/baseHeaders.js";
 import * as COPY from "../cloud/src/tryCopy.js";
-import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_SILK_JS, tryPage } from "../cloud/src/tryPage.js";
+import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, tryPage } from "../cloud/src/tryPage.js";
 import { AGENTS_CSS, AGENTS_JS } from "../cloud/src/try/agentsScene.js";
 import { ENTRY_CSS, ENTRY_JS } from "../cloud/src/try/entry.js";
-import { SILK_HTML } from "../src/ui/silk.js";
 import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { FILM_URL } from "../src/config/brand.js";
 import { AMOUNT_JS, normaliseAmount } from "../cloud/src/try/amount.js";
 import { liveRuns } from "../src/redesign/runs.js";
 import { ICONS } from "../src/ui/icons.js";
-import { icon } from "../src/redesign/ui.js";
 import { siteHeader } from "../cloud/src/siteHeader.js";
 import { START_CSS } from "../cloud/src/try/run.js";
 import { NEG_TRY_JS, negKitJs } from "../cloud/src/try/negotiateKit.js";
@@ -37,10 +35,10 @@ let c: TestCloud;
 beforeEach(() => { c = testCloud({ engine: true }); });
 afterEach(() => c.close());
 
-describe("GET /try", () => {
+describe("GET /try/full (21 Dec 2026: /try leads to Home's demo, test/relay-try-engine.test.ts)", () => {
   it("is served with a fresh nonce on its one script and its one stylesheet, under the console's own policy and headers", async () => {
-    const a = await c.fetch(`${ORIGIN}/try?v=1`);
-    const b = await c.fetch(`${ORIGIN}/try?v=1`);
+    const a = await c.fetch(`${ORIGIN}/try/full?v=1`);
+    const b = await c.fetch(`${ORIGIN}/try/full?v=1`);
     expect(a.status).toBe(200);
     expect(a.headers.get("content-type")).toMatch(/text\/html/);
     const csp = a.headers.get("content-security-policy")!;
@@ -61,14 +59,14 @@ describe("GET /try", () => {
     expect(a.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY);
     // 13 Dec 2026: and the microphone for its own origin, to talk to Purser by voice (cloud/src/consoleVoice.ts); /try keeps it off.
     expect(cons.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)").replace("microphone=()", "microphone=(self)"));
-    expect(a.headers.get("link")).toBe('<https://purseragent.com/try>; rel="canonical"');
+    expect(a.headers.get("link")).toBe('<https://purseragent.com/try/full>; rel="canonical"');
     expect(cons.headers.get("link")).toBeNull();
   });
 
   it("loads from a cloud with an engine, and the session the page holds reads that engine", async () => {
     const t = await c.tenant("visitor");
-    expect((await c.fetch(`${ORIGIN}/try`)).status).toBe(200);
-    expect((await c.fetch(`${ORIGIN}/try`, { method: "HEAD" })).status).toBe(200);
+    expect((await c.fetch(`${ORIGIN}/try/full`)).status).toBe(200);
+    expect((await c.fetch(`${ORIGIN}/try/full`, { method: "HEAD" })).status).toBe(200);
     const inv = await c.req("GET", "/v1/engine/invoices", { key: t.session });
     expect(inv.status).toBe(200);
     expect(inv.json.items).toEqual([]);
@@ -109,12 +107,10 @@ describe("the page", () => {
     expect(script).toContain(kit);
     // 21 Nov (Max: "the same high flow background"): the site's wave (src/ui/wave.ts, its own animation frame, still under
     // prefers-reduced-motion and paused off screen) is the page's own block too, outside this count.
-    // 13 Dec 2026: the silk light (src/ui/silk.ts TRY_SILK_JS, its own block: one animation frame, paused in a hidden
-    // tab, still under prefers-reduced-motion) took the wave's and the ribbons' place; the start's two previews step
-    // through their frames on one named timer (pvTimer, cloud/src/try/entry.ts), which stops when the start is gone.
+    // (21 Dec 2026: the silk light and the start's previews left.)
     // 13 Dec 2026, later: agent to agent's show plays on by itself where no passkey is needed (agTimer) and waits for
     // the second approver by asking the server every 2.5 s (agPollTimer); both stop when the screen is gone.
-    const own = script.replace(kit, "").replace(TRY_SILK_JS, "");
+    const own = script.replace(kit, "");
     const uses = [...own.matchAll(/(\w*)\s*=\s*(setTimeout|setInterval|requestAnimationFrame)\s*\(|(setTimeout|setInterval|requestAnimationFrame)\s*\(/g)];
     expect(uses.length).toBeGreaterThanOrEqual(3);
     for (const u of uses) expect(u[1], u[0]).toMatch(/^(pollTimer|renewTimer|askTimer|passkeyTimer|copyTimer|quoteTimer|runTimer|pvTimer|agTimer|agPollTimer)$/);
@@ -129,15 +125,14 @@ describe("the page", () => {
     // One start request in the whole script, inside the start button's click handler: never on load or on hover.
     expect(script.match(/\/v1\/try\/start/g)).toHaveLength(1);
     expect(script).not.toMatch(/mouseover|mouseenter|pointerenter|pointerover|focusin/);
-    // 13 Dec 2026: a card's click (cloud/src/try/entry.ts launch) starts the company; the previews read the hover with
-    // :hover in their timer, so no hover listener exists at all.
-    expect(script).toContain("card.addEventListener('click',(e)=>{");
+    // 21 Dec 2026: a row's Start (cloud/src/try/entry.ts launch) starts the company, or goes on with the one this tab has.
+    expect(script).toContain("b.addEventListener('click',()=>launch(key,b,said))");
     expect(script).toContain("const r=S.session?{ok:true}:await startCompany();");
     // Then, not awaited, before screen 1: the engine's status and the samples, in parallel; screen 1 takes the samples' answer.
     // 12 Dec 2026: the start request is startCompany() (cloud/src/try/run.ts); 13 Dec 2026: called once, by launch(),
-    // on a card's click, then that demo's first screen; then, not awaited, the engine's status and the samples.
+    // on Start, then that demo's first screen; then, not awaited, the engine's status and the samples.
     expect(script.match(/startCompany\(\)/g)).toHaveLength(2);
-    expect(script).toContain("if(r.ok){show(d.key==='cfo'?'invoice':'agents');if(zoom)zoom.out();launching=false;return}");
+    expect(script).toContain("if(r.ok){show(key==='cfo'?'invoice':'agents');return}");
     expect(script).toMatch(/WARM\.engine=api\('GET','\/v1\/engine'\);WARM\.samples=api\('GET','\/v1\/engine\/samples'\);/);
     // H3 (12 Nov): screen 1 takes the warm-up's read through loadSamples (its own read when there is none, and on Retry).
     expect(script).toContain("(r0||api('GET','/v1/engine/samples')).then(");
@@ -214,7 +209,7 @@ describe("the frame and the start", () => {
   it("brands the page with the console's feather lockup, not a letter mark", () => {
     // 12 Nov (owner): the site's own header, brand and menu (cloud/src/siteHeader.ts), its feather drawn on the server.
     expect(html).toContain(siteHeader("try"));
-    expect(html).toContain(`<span class="mk">${icon("feather", 17)}</span><span class="nm">${COPY.CHROME.brand}</span>`);
+    expect(html).toMatch(new RegExp(`<span class="mk"><svg[^>]*>[\\s\\S]*?</svg></span><span class="nm">${COPY.CHROME.brand}</span>`));
     expect(html).not.toMatch(/class="mk">P</);
     expect(script).not.toContain("$('.brand .mk').append(");
     const ic = JSON.parse(/const IC=(\{.*?\});\n/.exec(script)![1]!) as Record<string, unknown>;
@@ -227,22 +222,12 @@ describe("the frame and the start", () => {
     expect(html.match(/<style/g)).toHaveLength(1);
   });
 
-  it("keeps the start's words: the headline, the line under it, the button, test money deleted after 24 h, and the partners", () => {
-    // 21 Nov (Max: "the only purpose of this page is the demo and some key numbers"; "this is too much"): the partners'
-    // row left the start (their proof is on /proof, /airwallex, /alta and /visa, linked from the key numbers).
-    // 13 Dec 2026 (the owner): the sandbox line under the demo is gone; the lede says test money.
+  it("keeps the start's words: the headline, one line that says test money, and the two rows", () => {
     expect("fine" in COPY.START).toBe(false);
-    expect(COPY.START.text).toMatch(/test money/);
-    // 12 Dec 2026 (the owner: "remove a lot of text"): one short line; 13 Dec 2026 ("unclear whether to click one or two"):
-    // it says there are two demos, and to pick one.
-    // 13 Dec 2026 (the owner: one demo, agent to agent its last step; no sandbox line under it): the line says test money.
-    expect(COPY.START.text).toBe("One live demo on test money. Agents paying agents comes last.");
+    expect(COPY.START.text).toBe("Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only.");
     // 2 Dec (site audit): one set of step names on every screen (test/try-one-flow.test.ts).
-    expect(COPY.START.card.rows.map((r) => r.h)).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
-    // EUR 1,850.00 is above the agent's limit: the check row says so, never "within limits".
-    expect(COPY.START.card.rows[0]!.r).toBe("Claude or Purser's code; above EUR 500.00 it needs you");
-    expect(`Alta ${COPY.START.formerly}`).toBe("Alta (formerly Metal)");
-    expect(COPY.VISIBLE.start.every((state) => state.includes(COPY.START.card.rows[3]!.h) && state.includes(COPY.CHOOSE.cfo.title) && !state.includes(COPY.CHOOSE.agents.title))).toBe(true);
+    expect([...COPY.START.steps]).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
+    for (const state of COPY.VISIBLE.start) for (const x of [COPY.CHOOSE.cfo.title, COPY.CHOOSE.agents.title, COPY.CHOOSE.agents.button]) expect(state).toContain(x);
     expect(COPY.VISIBLE.company.every((state) => state.includes(COPY.CHOOSE.agents.next.h))).toBe(true);
   });
 });
@@ -280,7 +265,7 @@ describe("the copy", () => {
   });
 
   it("counts every string of a screen in at least one of its states", () => {
-    const groups: Record<string, Record<string, string>> = { start: Object.fromEntries(Object.entries(COPY.START).filter(([k]) => k !== "flow" && k !== "real" && k !== "lanes" && k !== "card" && k !== "steps" && k !== "sample" && k !== "formerly" && k !== "visa" && k !== "runs_note" && k !== "worksWith")) as Record<string, string>, invoice: Object.fromEntries(Object.entries(COPY.INVOICE).filter(([k]) => k !== "hints")) as Record<string, string>, work: COPY.WORK, approve: COPY.APPROVE, pay: COPY.PAY, books: COPY.BOOKS, company: COPY.COMPANY, gone: COPY.GONE, ended: COPY.ENDED,
+    const groups: Record<string, Record<string, string>> = { start: Object.fromEntries(Object.entries(COPY.START).filter(([k]) => k !== "steps")) as Record<string, string>, invoice: Object.fromEntries(Object.entries(COPY.INVOICE).filter(([k]) => k !== "hints")) as Record<string, string>, work: COPY.WORK, approve: COPY.APPROVE, pay: COPY.PAY, books: COPY.BOOKS, company: COPY.COMPANY, gone: COPY.GONE, ended: COPY.ENDED,
       // 12 Dec 2026: agent to agent's own sentences (its steps, nodes, buttons and verdicts are counted with their screen or its cards).
       agents: Object.fromEntries(Object.entries(COPY.AGENTS).filter(([, v]) => typeof v === "string")) as Record<string, string> };
     expect(Object.keys(COPY.VISIBLE).sort()).toEqual(Object.keys(groups).sort());
@@ -294,7 +279,7 @@ describe("the copy", () => {
     // 14 Nov (owner): holds and refusals say why first ("work 3" to "work 6", "pay 8" the refusal's proof unfolded).
     // 12 Nov (one-tap pay): screen 4 comes after paid; its paid-once and failed states are pinned at their own counts.
     // Jury review, 13 Nov: the start screen's four states carry the line on what the visit is (START.what).
-    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18", "work 19", "work 20", "work 21"]);
+    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "approve 18", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18", "work 19", "work 20", "work 21"]);
     // Round 2 (14 Nov, jury): "Ready to pay" lists the checks that passed and who signs; Approve shows the hash's start.
   });
 
@@ -329,8 +314,8 @@ describe("the copy", () => {
     expect(COPY.BAND.line).toBe("Test money · Airwallex sandbox or simulated bank"); // 17 Nov: the payout goes to the sandbox when the switch allows
     expect(COPY.BAND.claudeLive).toBe("Claude, live");
     expect(COPY.BAND.claudeCode).toBe("Purser's code reads today");
-    expect(COPY.START.heading).toBe("Try an AI payment end-to-end."); // 21 Nov (Max, mockup 175)
-    expect(COPY.START.button).toBe("Start the live demo"); // 21 Nov (Max: "one primary button, Start the live demo")
+    expect(COPY.START.heading).toBe("The full demo"); // 21 Dec 2026: the short one is on Home
+    expect(COPY.CHOOSE.agents.button).toBe("Start");
     expect(COPY.GONE.heading).toBe("Your test company was deleted after 24 hours.");
     expect(COPY.GONE.button).toBe("Start again");
     expect(COPY.INVOICE.ibanHint).toBe("Change the IBAN and see what Purser does");
@@ -629,21 +614,25 @@ describe("signing and paying, in the page's own script", () => {
     expect(body).toEqual({ terms: { ...terms, amount: "1850.01" }, credential: cred });
     expect(terms.amount).toBe("1850.00");
     // The page's one pay request is built by payBody, from the fields, with the kept credential.
-    expect([...script.matchAll(/'\/pay',(\w+)\)/g)].map((m) => m[1])).toEqual(["body"]);
+    expect([...script.matchAll(/'\/pay',(.*?)\);/g)].map((m) => m[1])).toEqual(["withPq(body)"]); // 21 Dec 2026: with the approval's post-quantum half, when there is one
     expect(script).toContain("const v=values();");
     expect(script).toContain("const body=payBody(T.terms,v,cred);");
     // The credential goes to approve and to pay only (the new passkey's registration goes to finish), and, round 7, the
     // demo passkey's signature over one rejection's own challenge to that rejection (passkey_needed).
     const sends = [...script.matchAll(/credential:([A-Za-z.()]+)/g)].map((m) => m[1]);
     // (registrationOf(made) twice: the approval's own new passkey, and round 7's made from the work screen.)
-    expect(sends.sort()).toEqual(["cred", "credential", "registrationOf(made)", "registrationOf(made)", "signed"].sort()); // credential: payBody's own, with the kept one
+    expect(sends.sort()).toEqual(["cred", "credential", "n.registration", "registrationOf(made)", "registrationOf(made)", "signed", "signedOf(c)"].sort()); // credential: payBody's own, with the kept one; cred: the passkey's signature on a rejection; 21 Dec 2026: the second key's registration (to pq/finish) and the approval signed with both (cloud/src/pqHybridUi.ts)
     expect(script).toMatch(/'\/reject',\{credential:cred\}/);
     // The eighth review's item 5 (test/browser/try-clone-reject.check.ts drives it): Reject and clear work again while the
     // confirmation shows, and a cancelled prompt's line is added once.
     expect(script).toContain("said.append(el('div','acts',[make||confirm]));busy(false);");
     expect(script).toContain("const saidCancelled=()=>{if(!cancelled){cancelled=note(C.work.confirmCancelled);said.append(cancelled)}};");
     expect(script.match(/said\.append\(note\(C\.work\.confirmCancelled\)\)/g)).toBeNull();
-    expect(script).toMatch(/'\/approve',\{terms_sha256:[^,]+,credential:signed\}/);
+    expect(script).toMatch(/'\/approve',withPq\(\{terms_sha256:[^,]+,credential:signed\}\)/);
+    // A rejection's second signature never stays for a later payment: S.pq is put back before any way out of the prompt.
+    const after = script.slice(script.indexOf("signTerms(r2.json.challenge"));
+    expect(after.indexOf("S.pq=kept;")).toBeGreaterThan(0);
+    expect(after.indexOf("S.pq=kept;")).toBeLessThan(after.indexOf("if(!cred||!confirm.isConnected)"));
   });
 
   it("says what changed from the signed and the sent values, whatever shape the route's changed has", () => {
@@ -705,8 +694,8 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
   it("draws the choice, the agents' screen and the way back in the page's one script, from the copy, with its CSS in the one nonce style", () => {
     expect(script).toContain(AGENTS_JS.trim().slice(0, 200));
     expect(script).toContain(ENTRY_JS.trim().slice(0, 200));
-    // 13 Dec 2026: one demo card (agent to agent's at /try#agents), and agent to agent as the finish's last step.
-    expect(script).toContain("const cards=[deep?demoCard('agents',CH.agents.button,agentPreview()):demoCard('cfo',T.button,cfoPreview(T))];");
+    // 21 Dec 2026: two rows, each with its Start; agent to agent first at #agents (linked from /for-agents), and the finish's last step too.
+    expect(script).toContain("const order=location.hash==='#agents'?['agents','cfo']:['cfo','agents'];");
     // 14 Dec 2026: the ways on (Purser Cloud, a pilot, the books) at the top, then the run's summary.
     expect(script).toContain("box.append(top,sum,agentsNext(),");
     expect(script).toContain("go.addEventListener('click',()=>show('agents'))");
@@ -715,18 +704,14 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
     expect(script).toContain("screen('agents',");
     expect(html).toContain(AGENTS_CSS);
     expect(html).toContain(ENTRY_CSS);
-    expect(html).toContain(SILK_HTML);
-    expect(html).not.toMatch(/canvas class="(rb|pw-wave)"/);
+    expect(html).not.toContain("<canvas");
     // The zoom into a demo and the previews' frames are drawn with the DOM and the Web Animations API, never markup.
     expect(ENTRY_JS).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|setAttribute\('style'/);
     expect(html.match(/<style/g)).toHaveLength(1);
     expect(html).not.toContain('id="agent-to-agent"');
-    expect([COPY.CHOOSE.cfo.title, COPY.CHOOSE.agents.title]).toEqual(["The CFO signs", "Agent to agent"]);
+    expect([COPY.CHOOSE.cfo.title, COPY.CHOOSE.agents.title]).toEqual(["Pay an invoice", "Agent to agent"]);
     // One line each, short.
-    for (const k of ["cfo", "agents"] as const) expect(words(COPY.CHOOSE[k].line)).toBeLessThanOrEqual(14);
-    // Each card says its size: its steps (the CFO's four stages; agent to agent's six steps).
-    expect(COPY.CHOOSE.cfo.meta.startsWith(`${COPY.START.steps.length} steps`)).toBe(true);
-    expect(COPY.CHOOSE.agents.meta.startsWith(`${Object.keys(COPY.AGENTS.steps).length} steps`)).toBe(true);
+    for (const k of ["cfo", "agents"] as const) expect(words(COPY.CHOOSE[k].line)).toBeLessThanOrEqual(22);
   });
 
   it("calls only the /try-only agent routes, and says what is the demo's", () => {

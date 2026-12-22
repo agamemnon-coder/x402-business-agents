@@ -47,12 +47,11 @@ export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_P
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
 export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
-  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeStory.ts`],
+  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeStory.ts`],
+  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
   "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
-  "/try": { title: "Try AI accounts payable agents with test money · Purser", name: "Try it", sources: ["cloud/src/tryPage.ts", "src/servers/dashboard.ts"] },
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
   "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },

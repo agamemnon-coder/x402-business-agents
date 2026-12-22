@@ -109,10 +109,11 @@ describe("with a token: the beacon on each counted public page, nowhere else", (
       }
     }
     expect(served).toBeGreaterThanOrEqual(20);
-    // Home's own script and Trusted Types are untouched: its hash still in script-src, the policy still required.
+    // 21 Dec 2026: Home has the signing demo, so it is never counted: no third-party script, its policy as it was built.
     const home = at("/", TOKEN)!.headers.get("content-security-policy")!;
     expect(home).toContain("require-trusted-types-for 'script'");
-    expect(directive(home, "script-src")).toMatch(/^script-src 'sha256-[A-Za-z0-9+/=]+' https:\/\/static\.cloudflareinsights\.com$/);
+    expect(home).not.toContain("cloudflareinsights");
+    expect(home).toBe(at("/")!.headers.get("content-security-policy"));
   }, 60_000);
 
   it("leaves the CFO's dashboard, the phone pages, /inbox, the owner's tools and the pages that send nothing as they were", async () => {

@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import { nameBareRecordLinks, opensSaid, whatItIs } from "../src/redesign/linkNames.js";
 import { buildPages } from "../src/relay/assets.js";
-import { workflowHtml } from "../src/redesign/heroWave.js";
 
 const pages = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv);
 const GENERIC = /^(record|the record|open run|view logs|see code|verify yourself)$/i;
@@ -36,13 +35,6 @@ describe("links with a generic name say what they open", () => {
       }
     });
   }
-
-  it("Home's workflow card: each \"record\" names its step, and the JSON it opens", () => {
-    const wf = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(workflowHtml())![0];
-    const recs = links(wf).filter((l) => l.seen === "record");
-    expect(recs.length).toBeGreaterThan(2);
-    for (const r of recs) expect(r.name).toMatch(/^record: .+ \((JSON, )?GitHub, new tab\)$/);
-  });
 
   it("the helper: visible word first, then which record and where it opens; a link with an aria-label is left alone", () => {
     expect(nameBareRecordLinks('<a class="pf" href="https://github.com/o/r/blob/main/docs/runs/x/summary.json" target="_blank" rel="noopener">record&nbsp;↗</a>'))

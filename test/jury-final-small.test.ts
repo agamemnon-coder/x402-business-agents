@@ -33,12 +33,10 @@ describe("/try's first screen", () => {
     // 15 Nov (Max): the concept in the headline, AI agents and Face ID; the step under it names the other devices' words.
     // 21 Nov (Max, mockup 175: "the only purpose of this page is the demo"): one short headline; the card's rows say any
     // passkey works ("Your passkey signs the exact terms").
-    expect(START.heading).toBe("Try an AI payment end-to-end.");
+    expect(START.heading).toBe("The full demo"); // 21 Dec 2026: Home has the short one
     // 13 Dec 2026, later (the owner: "so much; enterprise grade"): no pill over the headline; the line under it says there are two.
     expect("eyebrow" in START).toBe(false);
-    // 13 Dec 2026, later still (the owner: one demo, agent to agent its last step): the line says one, on test money.
-    expect(START.text).toMatch(/^One live demo on test money/);
+    expect(START.text).toMatch(/Test money only\.$/);
     expect([...START.steps]).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]); // 2 Dec: one set of step names (test/try-one-flow.test.ts)
-    expect(START.card.rows[1]!.r).toBe("With Face ID: your passkey signs the exact terms");
   });
 });

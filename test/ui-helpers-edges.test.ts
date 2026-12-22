@@ -1,13 +1,13 @@
 // The site's shared helpers (src/ui/), the edges the page tests leave: a message key missing from a catalogue, the
 // register's data in English or empty, amounts and days that are not in their form, the language a request reads; the
-// navigation replaced in a page that has none; an icon that does not exist; a page without a <head>; the "More" menu
+// navigation replaced in a page that has none; an icon that does not exist; a page without a <head>; the menu
 // with no page of its own marked; and the payables kit's count-up between 0 and 1.
 import { describe, expect, it } from "vitest";
 import { dataText, fmtAmount, fmtDay, fmtMoney, keysUsedIn, pickLang, t } from "../src/ui/i18n.js";
 import { navHtml, withNav } from "../src/ui/nav.js";
 import { svg } from "../src/ui/payablesKit.js";
 import { withMeta } from "../src/ui/meta.js";
-import { moreHtml } from "../src/ui/more.js";
+import { menuHtml } from "../src/ui/more.js";
 import { formerlyMetal } from "../src/ui/formerly.js";
 
 describe("the language helpers", () => {
@@ -56,8 +56,8 @@ describe("the navigation, the icons and the head", () => {
     expect(out).not.toContain("<meta");
     expect(out).toBe("<main><p>Alta (formerly Metal) pays.</p></main>");
   });
-  it("the More menu with no page of its own marked", () => {
-    const html = moreHtml();
+  it("the menu with no page of its own marked", () => {
+    const html = menuHtml();
     expect(html).toMatch(/^<details class="pmore"><summary>/);
     expect(html).not.toContain('aria-current="page"');
   });

@@ -78,7 +78,7 @@ const browser = await launchBrowser("chromium");
 try {
   // Without the flag: the normal page, nothing of recording mode.
   const plain = await (await browser.newContext()).newPage();
-  await gotoLoaded(plain, `${ORIGIN}/try?v=1`);
+  await gotoLoaded(plain, `${ORIGIN}/try/full?v=1`);
   ok(await plain.locator(".pv-money, .pv-card, .pv-lane").count() === 0 && !(await plain.evaluate(() => document.body.classList.contains("present"))), "/try without ?present=1 is the normal page");
   await plain.context().close();
 
@@ -90,7 +90,7 @@ try {
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 
-  await gotoLoaded(page, `${ORIGIN}/try?present=1`);
+  await gotoLoaded(page, `${ORIGIN}/try/full?present=1`);
   // The opener.
   ok(await page.locator(".pv-card.on").count() === 1 && (await page.locator(".pv-ba .before p").textContent()) === PRESENT_BEFORE && (await page.locator(".pv-ba .after p").textContent()) === PRESENT_AFTER, "the opener: Before and After");
   await frame(page, "01-opener");

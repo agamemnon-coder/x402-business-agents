@@ -79,4 +79,10 @@ describe("the module keeps to itself", () => {
     expect(shine).toMatch(/style\.transform/); expect(shine).toMatch(/style\.opacity/); expect(shine).not.toMatch(/getContext|drawImage|stroke|fill/);
     expect(SEAL_JS).toContain("if (still() || typeof IntersectionObserver");
   });
+  it("says how to check it: the site's own line, or the page's in its place", () => {
+    const own = "Its proof file is on this payment's page";
+    expect(S.noteSvg(NOTE)).toContain(NOTE_CHECK);
+    const other = S.noteSvg({ ...NOTE, check: own });
+    expect(other).toContain(own.replace("'", "&#39;")); expect(other).not.toContain(NOTE_CHECK); expect(other).toContain(NOTE_SANDBOX);
+  });
 });

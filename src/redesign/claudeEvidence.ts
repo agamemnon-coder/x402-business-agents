@@ -127,17 +127,17 @@ export function newestHeldOut(versions: number[] = Array.from({ length: 40 }, (_
 }
 
 export const EVIDENCE_CSS = `.cev { padding: 16px 18px; display: grid; gap: 6px; }
-.cev h2 { font-size: 19px; line-height: 1.25; margin: 0; }
+.cev h2 { font-size: 18px; line-height: 1.25; margin: 0; }
 .cev ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; }
-.cev li { font-size: 15.5px; line-height: 1.45; padding: 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.cev li { font-size: 16px; line-height: 1.45; padding: 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .cev li:first-child { border-top: 0; }
 .cev li b { font-variant-numeric: tabular-nums; }
-.cev .mnote { margin: 4px 0 0; font-size: 14.5px; color: var(--muted); line-height: 1.45; }
+.cev .mnote { margin: 4px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
 .cev a.pf, .cmx a.pf { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }
-table.cmx { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+table.cmx { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; table-layout: fixed; }
 table.cmx th, table.cmx td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-pre.cmcp { margin: 4px 0 8px; padding: 10px 12px; background: var(--sunken); border-radius: 10px; font: 600 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 700px) { table.cmx { font-size: 12.5px; } }`;
+pre.cmcp { margin: 4px 0 8px; padding: 10px 12px; background: var(--sunken); border-radius: 10px; font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 700px) { table.cmx { font-size: 14px; } }`;
 
 const link = (file: string, label = "record") => `<a class="pf" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 const usd = (n: number) => n >= 0.01 ? n.toFixed(3) : n.toFixed(4);

@@ -132,31 +132,31 @@ export const READBACK_CSS = `.awrb { display: grid; gap: 12px; }
 @media (min-width: 900px) { .awrb.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .awrb .card { padding: 16px 20px; display: grid; gap: 10px; align-content: start; min-width: 0; scroll-margin-top: 80px; }
 .awrb h3 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
-.awrb p { margin: 0; font-size: 15.5px; line-height: 1.45; }
+.awrb p { margin: 0; font-size: 16px; line-height: 1.45; }
 .awrb p.src { color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
 .awh { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--sunken); min-width: 0; }
-.awh b { font-size: 14px; color: var(--muted); font-weight: 650; }
+.awh b { font-size: 14px; color: var(--muted); font-weight: 600; }
 .awh code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; word-break: break-all; }
-.awm { display: inline-flex; align-items: center; gap: 6px; font: 700 15px/1.3 Inter, system-ui, sans-serif; padding: 4px 12px; border-radius: 999px; justify-self: start; }
+.awm { display: inline-flex; align-items: center; gap: 6px; font: 600 16px/1.3 var(--font); padding: 4px 12px; border-radius: 999px; justify-self: start; }
 .awm.ok { background: var(--ok-soft); color: var(--ok); } .awm.bad { background: var(--bad-soft); color: var(--bad); }
 ul.awc { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-ul.awc li { font-size: 15px; line-height: 1.45; border-left: 3px solid var(--ok); padding-left: 11px; overflow-wrap: anywhere; }
+ul.awc li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--line); padding-left: 11px; overflow-wrap: anywhere; }
 ul.awc li.no { border-left-color: var(--bad); }
 #awx-cent p.src a { display: inline-flex; align-items: center; min-height: 44px; }
 .awcards { display: grid; gap: 10px; }
 .awrb details.fold > div, .awrb details.fold > p { margin-bottom: 10px; }
 .awcard { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: var(--sunken); min-width: 0; scroll-margin-top: 80px; }
 details#controls { scroll-margin-top: 80px; }
-.awcard h4 { margin: 0; font-size: 16.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.awcard h4 { margin: 0; font-size: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .awcard h4 .awm { font-size: 14px; padding: 2px 10px; }
-.awcard > small { color: var(--faint); font-size: 13.5px; }
+.awcard > small { color: var(--faint); font-size: 14px; }
 .awrow, .awhead { display: grid; grid-template-columns: 12em minmax(0, 1fr) minmax(0, 1fr); gap: 2px 14px; min-width: 0; }
-.awrow { padding: 7px 0 0; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.4; }
-.awhead { font-weight: 700; font-size: 14px; color: var(--muted); }
-.awrow .k { font-weight: 650; color: var(--muted); font-size: 14.5px; display: flex; align-items: center; gap: 6px; }
+.awrow { padding: 7px 0 0; border-top: 1px solid var(--border); font-size: 16px; line-height: 1.4; }
+.awhead { font-weight: 600; font-size: 14px; color: var(--muted); }
+.awrow .k { font-weight: 600; color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .awrow .k.ok { color: var(--ok); } .awrow .k.no { color: var(--bad); }
-.awrow span { min-width: 0; } .awrow small { display: block; color: var(--faint); font-size: 13.5px; }
-.awrow .lbl { display: none; color: var(--faint); font-size: 13.5px; font-weight: 600; margin-right: 6px; }
+.awrow span { min-width: 0; } .awrow small { display: block; color: var(--faint); font-size: 14px; }
+.awrow .lbl { display: none; color: var(--faint); font-size: 14px; font-weight: 600; margin-right: 6px; }
 @media (max-width: 700px) { .awhead { display: none; } .awrow { grid-template-columns: minmax(0, 1fr); } .awrow .lbl { display: inline; } }`;
 
 /** The hash block's anchor, on /airwallex and on /proof: Proof's Airwallex card links its hash claim here. */

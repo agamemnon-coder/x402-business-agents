@@ -1,18 +1,18 @@
 // One set of headline numbers (site audit, 2 Dec: Home, the README, /security and /proof showed 48, 55 and "37 of 39"
 // attacks, 111 and 24 Claude decisions, and "All 60 / 66 / 894"). Each headline figure has one definition, read from
 // its record, and the same words wherever it is shown:
-//   attacks  the zero-trust harness's attacks on the payment path (docs/zero-trust/report.json):
-//            "<N> attacks on the payment path stopped", money moved in <M>
+//   attacks  the red team's newest full run (src/redesign/redTeamRecord.ts; 21 Dec 2026, the owner: one count of attacks
+//            on every page). The zero-trust harness is another test: a page that shows its count names it as such
 //   Claude   the 20 Nov long run (docs/demo/long-run.json): "<N> decisions by Claude in the 20 Nov long run"; the main
 //            run's own count only under that run's name
-//   checks   verify-all's latest report; transfers, /try's PAID transfers (the evidence wall's tiles)
+//   checks   verify-all's latest report (the evidence wall's tile)
 // and no figure reads "All <N>": the number, with the label saying what each counts.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { securityPage } from "../src/redesign/security.js";
-import { heroStats } from "../src/redesign/heroWave.js";
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { longRun } from "../src/redesign/run.js";
 import { builtOnItems } from "../src/redesign/partners.js";
 import { committedWall } from "../src/redesign/evidenceWall.js";
@@ -22,7 +22,7 @@ import { connectionsCatalogue } from "../cloud/src/connections.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const zt = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
-const lr = longRun()!;
+const rt = redTeamRun(), lr = longRun()!;
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")
   .replace(/&nbsp;|\u00a0/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " "); // &amp; last: nothing decoded twice
 // /proof's chart of every red-team run is that suite's history, titled as such; its table cells run into each other here.
@@ -30,22 +30,21 @@ const withoutRedTeamChart = (html: string) => html.replace(/<figure[^>]*id="char
 const PAGES: [string, string][] = [["home", text(homePage())], ["proof", text(withoutRedTeamChart(proofPage()))], ["security", text(securityPage())], ["README", read("README.md").replace(/\s+/g, " ")]];
 
 describe("one set of headline numbers", () => {
-  it("Home's three stats: checks, sandbox transfers and the zero-trust attacks, in the canonical words", () => {
-    const s = heroStats();
-    expect(s.map((x) => x.words)).toEqual(["checks re-run from the records, 0 failed", "Airwallex sandbox transfers PAID from the public /try", "attacks on the payment path stopped, money moved in 0"]);
-    expect(s[2]!.value).toBe(String(zt.attacks_stopped));
-    expect(s[2]!.rec).toBe("docs/zero-trust/report.json");
-    expect(zt.attacks_where_money_moved).toBe(0);
+  it("the attacks are the newest full run's: every one of them named, stopped before money moved", () => {
+    expect(rt.attacks).toHaveLength(rt.run);
+    expect(rt.stopped).toBe(rt.run);
+    expect(PAGES.find(([n]) => n === "home")![1]).toContain(`${rt.run} attacks.`);
+    expect(PAGES.find(([n]) => n === "security")![1]).toContain(`${rt.run} attacks were stopped before money moved`);
+    expect(PAGES.find(([n]) => n === "README")![1]).toContain(`${rt.stopped} of ${rt.run} attacks stopped before money moved`);
   });
 
   for (const [name, t] of PAGES) {
-    it(`${name}: every "attacks on the payment path stopped" is the zero-trust report's figure, and every other count of attacks says which run`, () => {
-      const figs = [...t.matchAll(/(\d[\d,]*) (?:of \d+ )?attacks on the payment path stopped/g)].map((m) => m[1]);
-      if (name !== "README") expect(figs.length, name).toBeGreaterThan(0);
-      expect({ name, figs: [...new Set(figs)] }).toEqual({ name, figs: figs.length ? [String(zt.attacks_stopped)] : [] });
-      // A number of attacks stopped always says which: the payment path (the headline), or a named red-team run.
-      const loose = [...t.matchAll(/\b\d+ attacks stopped\b(?! in the red team's)/g)].map((m) => t.slice(Math.max(0, m.index! - 40), m.index! + 50));
+    it(`${name}: a count of attacks is the newest red-team run's, and the zero-trust harness's only under its name`, () => {
+      const near = (m: RegExpMatchArray) => t.slice(Math.max(0, m.index! - 60), m.index! + 140);
+      // Any count of attacks: the headline run's own, or one whose words say which other test it is.
+      const loose = [...t.matchAll(/\b(\d[\d,]*)(?: of (\d+))?(?: \1)? (?:red-team )?attacks\b/g)].filter((m) => m[1] !== String(rt.run) && !/zero-trust harness|on the (?:public|demo's|\/try) API|Claude invented|in the threat model|against the agent loop|held-out|red team's|October|20 Nov|19 Nov/.test(near(m))).map(near);
       expect({ name, loose }).toEqual({ name, loose: [] });
+      for (const m of t.matchAll(new RegExp(`\\b${zt.attacks_run} (?:of ${zt.attacks_run} )?attacks\\b`, "g"))) expect(near(m)).toMatch(/zero-trust harness/);
     });
 
     it(`${name}: Claude's decisions are the long run's, named the same way; the main run's only under its name`, () => {

@@ -3,7 +3,6 @@
 // Airwallex tab. It holds: only events whose signature verified are kept; only four fields of each (never the body: no
 // amounts, names, card numbers, account details); the last 50; a public read-only feed; the badge's three states,
 // computed only from a comparison that ran; the 5-minute cache. 0 network: the sandbox is a stand-in here.
-import { withoutAccent } from "../src/ui/siteFlow.js";
 import Database from "better-sqlite3";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -224,7 +223,7 @@ describe("the reconciliation badge", () => {
 
 describe("the pages", () => {
   it("/proof carries the block, filled by text only from the site's own JSON", () => {
-    const html = withoutAccent(proofPage()); // its headings' accent words are the site's (src/ui/siteFlow.ts)
+    const html = proofPage();
     expect(html).toContain(awxLiveHtml());
     expect(html).toContain(`id="${AWX_LIVE_ID}"`);
     expect(AWX_LIVE_JS).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write/);
@@ -239,12 +238,13 @@ describe("the pages", () => {
   });
 
   // 21 Nov (Max: "Make it clean, tighter"): the badge left Home with the "On record" part; /proof keeps the live block.
-  it("Home no longer shows the badge, and its script still reaches no network", () => {
-    for (const html of [homePage(), homePage(undefined, { trySign: true })]) expect(html).not.toContain(awxHomeBadgeHtml());
+  it("Home no longer shows the badge, and its script reaches this origin only", () => {
+    expect(homePage()).not.toContain(awxHomeBadgeHtml());
     expect(awxHomeBadgeHtml()).toContain('src="awx-live/books.svg"');
     // Building every page takes a few seconds on a loaded CI runner (5 s, the default, timed out on 20 Nov): once, 30 s.
     const csp = buildPages({} as NodeJS.ProcessEnv).csp.home;
-    expect(csp).toContain("connect-src 'none'");
+    // 21 Dec 2026: the live demo is on Home, so its script reaches this site's own engine and nothing else.
+    expect(csp).toContain("connect-src 'self';");
     expect(csp).toContain("img-src 'self'");
   }, 30_000);
 });

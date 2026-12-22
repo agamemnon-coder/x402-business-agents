@@ -2,8 +2,8 @@
 // https://kit11.max-31b.workers.dev/try. No jump to purser-try."). One deployment of the engine (purser-try,
 // cloud/wrangler.try.jsonc), one database, one spend cap: the site passes /try and the paths its page calls to that
 // Worker through a service binding (TRY_ENGINE, worker/wrangler.jsonc), the request unchanged, so its URL keeps the
-// site's host and purser-try binds the passkey to it (cloud/src/hostOrigin.ts). Nothing else is passed: /try/sign and
-// every path under it, /api/*, /hooks/airwallex, /health, /go, the x402 and Alta paths and the site's /assets/* stay
+// site's host and purser-try binds the passkey to it (cloud/src/hostOrigin.ts). Nothing else is passed: /try itself (a redirect to
+// Home's demo since 21 Dec 2026), /try/sign and every path under it, /api/*, /hooks/airwallex, /health, /go, the x402 and Alta paths and the site's /assets/* stay
 // the site's. /assets/inter.woff2, which the page loads, is the site's own: the same bytes (src/ui/inter.woff2, held
 // equal by test/relay-try-engine.test.ts). Without the binding (local tests, an older deploy) none of this applies and
 // the site answers /try with its own page, as before.
@@ -14,7 +14,8 @@ export interface TryEngine { fetch(req: Request): Promise<Response> }
 const ID = "[^/]+";
 /** The paths, each in full, and the methods the page (cloud/src/tryPage.ts) calls them with. */
 export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], path: RegExp])[] = [
-  [["GET", "HEAD"], /^\/try$/],
+  // 21 Dec 2026: /try is a redirect to Home's demo (src/lib/tryRedirect.ts); the full demo is a page of its own.
+  [["GET", "HEAD"], /^\/try\/full$/],
   [["POST"], /^\/v1\/try\/(start|session)$/],
   // /try/negotiate (15 Nov, cloud/src/try/negotiatePage.ts): the agents' negotiation, its route, and the start's bot
   // check for a visitor who opens it without a /try company in the tab.
@@ -40,6 +41,11 @@ export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], p
   [["GET"], /^\/v1\/engine\/(events|samples|suppliers|invoices|vault|vault\/file|export|export\.pdf)$/],
   [["POST"], new RegExp(`^/v1/engine/samples/${ID}$`)],
   [["POST"], /^\/v1\/engine\/(compose|passkey\/start|passkey\/finish)$/],
+  // The post-quantum leg beside the passkey (21 Dec 2026, cloud/src/pqHybridUi.ts): its binding, its wrapped seed, and the
+  // worker that signs with it. Removing a leg stays Purser Cloud's own.
+  [["POST"], /^\/v1\/engine\/passkey\/pq\/(start|finish)$/],
+  [["GET"], /^\/v1\/engine\/passkey\/pq\/wraps$/],
+  [["GET", "HEAD"], /^\/assets\/pq-approval-worker\.mjs$/],
   [["POST"], new RegExp(`^/v1/engine/invoices/${ID}/(pay|clear|reject)$`)],
   [["GET"], new RegExp(`^/v1/engine/proposals/${ID}(/terms)?$`)],
   [["POST"], new RegExp(`^/v1/engine/proposals/${ID}/(approve|pay|retry)$`)],

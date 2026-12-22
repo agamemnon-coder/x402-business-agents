@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<title>Purser · AI agents spend. You sign off.</title>
+<title>Purser · AI pays your invoices. You hold the pen.</title>
 <style>
 @font-face { font-family: "Inter"; src: url("assets/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
@@ -70,6 +70,7 @@ button { font: inherit; }
 .btn.stop { border-color: var(--bad); color: var(--bad); background: transparent; min-height: 40px; padding: 9px 14px; font-size: 13px; }
 /* In a recording the stop shows where it is but is not armed: gray, not red (design review). */
 .btn.stop:disabled { border-color: var(--border); color: var(--faint); cursor: not-allowed; }
+.tnote { margin: 0 0 16px; }
 .recbanner details { margin-left: auto; font-size: 13px; color: var(--muted); }
 .recbanner details summary { cursor: pointer; }
 .btn.sm { min-height: 36px; padding: 8px 12px; font-size: 13px; }
@@ -577,6 +578,9 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
   table.agents td:not(:first-child)::before { content: attr(data-label); color: var(--muted); font-size: 13px; margin-right: auto; }
   table.agents td .sub { display: inline; margin-left: 4px; }
 }
+/* 21 Dec 2026: the menu stays at the right edge, and what the CFO presses here (sign-in, the emergency stop) takes a line of
+   its own under it, with its words. */
+@media (max-width: 860px) { body header.top { flex-wrap: wrap !important; height: auto !important; padding: 9px 18px !important; } .top .pmore { order: 2; } @media (max-width: 560px) { .top .pmore { margin-left: auto; } } .top .right { order: 3; flex: 1 0 100%; justify-content: flex-end; } .top .right:not(:has(> :not([hidden]))) { display: none; } }
 @media (max-width: 700px) {
   .top { padding: 8px 16px; gap: 4px 12px; height: auto; flex-wrap: wrap; } .top .nav { order: 9; width: 100%; overflow-x: auto; mask-image: linear-gradient(to right, #000 85%, transparent); -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); } .top .nav a { padding: 6px 8px; font-size: 13px; } .live .lbl { display: none; }
   .note { padding: 10px 16px 0; } .frozen { padding: 12px 16px; }
@@ -649,6 +653,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
   <p class="cfolinks" id="cfo-links" hidden><a href="trace">__TRACE_LINK__</a><a href="assets/__PACK_NAME__" download>__PACK_LINK__</a></p>
   <div class="cfoexpo" id="cfo-expo" hidden>__CFO_EXPOSURE__</div>
   <div class="recbanner" id="recbanner" hidden><span data-icon="database"></span><span id="rec-text">Recorded run.</span></div>
+  <p class="hint tnote" role="note" id="testnet-note" data-rec="__TESTNET_READ__" hidden>__TESTNET_NOTE__</p>
   <div id="agents-view" hidden>
     <div class="head"><div><h1>Agents</h1><div class="sub">What each agent does, with which model, within your limits. Card limits come from your CFO policy; mandates change only with your Face ID.</div></div></div>
     <p class="hint agents-how" id="agents-how"></p>
@@ -1804,6 +1809,8 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
   }
 
   // Recordings made before the rename carry no company: they were made with the earlier example company.
+  // A recording that links an Alta transaction says that the testnet no longer returns it (src/ui/testnetNote.ts).
+  function altaNote() { document.getElementById("testnet-note").hidden = ![].some.call(document.querySelectorAll('#dash a[href^="https://testnet.metalntwx.com/"]'), function (a) { return !a.closest("[hidden]"); }); }
   function recCompany() { return RECORDED.company || "Tidemark Data, the earlier example company"; }
   // The red team's latest report (docs/redteam/report.json), on the landing.
   try {
@@ -1828,7 +1835,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
     var arb = document.getElementById("recbanner"); if (!arb.querySelector("details")) arb.appendChild(aMore);
     live("rec", "Recorded run");
     var ast = document.getElementById("stop"); ast.hidden = false; ast.disabled = true; ast.lastChild.textContent = "Emergency stop · live only";
-    showDash(); render(asnap);
+    showDash(); render(asnap); altaNote();
     // The CFO's view (Max's last round, item 4): one line on top, and the view opens at the top, where it is.
     document.getElementById("cfo-line").hidden = false;
     document.getElementById("cfo-links").hidden = false;
@@ -1846,7 +1853,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
     // The emergency stop is the CFO's, live only; in a recording it shows where it is, but does nothing.
     var st = document.getElementById("stop"); st.hidden = false; st.disabled = true; st.lastChild.textContent = "Emergency stop · live only";
     st.title = "The CFO's emergency stop: one Face ID freezes every agent and every card. Live only, not in a recording.";
-    showDash(); render(snap);
+    showDash(); render(snap); altaNote();
   } else if (MODE === "local" || viewKey) {
     markNav("dashboard");
     tabs([["Dashboard", "?dashboard", !wantAgents && !wantBooks && !wantDisputes], ["Agents", "?agents", wantAgents], ["Books", "?books", wantBooks], ["Disputes", "?disputes", wantDisputes]].concat(MODE === "local" ? [] : [["Policy", "policy"]]));

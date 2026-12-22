@@ -5,6 +5,7 @@
 // here from its record (a record that no longer says it is an error, never a guess). What ran where is said on each
 // item: a test world on this computer, CI, an outside programme, or a document.
 
+import { redTeamRun } from "./redTeamRecord.js";
 import { readdirSync } from "node:fs";
 import { committedWall, TAG_WORDS, type EvidenceWall, type WallTag, type WallTile } from "./evidenceWall.js";
 import { outLink, repoHref, repoText } from "./productPage.js";
@@ -234,7 +235,7 @@ export function zeroTrustTotals(r: { attacks_run: number; attacks_stopped: numbe
 
 /** The section's groups and items, in the page's order. */
 export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGroup[] {
-  const zt = zeroTrustTotals(), fm = formalModel(), mu = mutation(), vx = vex(), sc = supplyChain(), mp = mapping(), co = continuity(), ci = wallTile("ci", w);
+  const rt = redTeamRun(), zt = zeroTrustTotals(), fm = formalModel(), mu = mutation(), vx = vex(), sc = supplyChain(), mp = mapping(), co = continuity(), ci = wallTile("ci", w);
   if (!vx.notInProduct) throw new Error(`${VEX_REC}: a statement is not "not affected" (component or code not present); the page would need to say which (only statements about the Rust research builds may be otherwise)`);
   if (!mp.notCertified) throw new Error(`${MAPPING_REC} no longer says it is a map, not a certification`);
   if (co.inPlace + co.nothing !== co.parts) throw new Error(`${GOVERNANCE_REC}: a part of the continuity plan is not in place; the page would need to say which (only statements about the Rust research builds may be otherwise)`);
@@ -242,6 +243,8 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
     { id: "ev-attack", title: "Attacked and checked on purpose", items: [
       // 21 Nov (the owner: "a lot of old things on the new page"): the zero-trust harness and the hostile model, the
       // newest attack tests, here as items; their old charts and the red team's October rounds left the page.
+      // 21 Dec 2026 (the owner: one number for the attacks, everywhere): the newest full run of the red team, first.
+      { id: "e-attacks", fig: countOf(rt.stopped, rt.run), label: "attacks on Purser stopped before money moved", note: `Every attack we know, run again on ${rt.day} in our own test world. No outside firm has tested Purser yet.`, tag: "test", rec: rt.file },
       { id: "e-zerotrust", fig: countOf(zt.stopped, zt.run), label: "attacks on the payment path stopped (zero-trust harness)", note: `${zt.moved === 0 ? "None" : zt.moved} moved money; each one is mapped to the layer that stopped it. Simulated rails, on this computer.`, tag: "test", rec: ZERO_TRUST_REC },
       fromWall("e-hostile", "hostile-model", w),
       fromWall("e-redteam", "redteam-api", w, { label: "attacks on the /try API held (red team v2)" }),
@@ -270,9 +273,9 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
 export const evidenceItems = (groups: EvGroup[] = securityEvidence()): EvItem[] => groups.flatMap((g) => g.items);
 
 export const EVIDENCE_CSS = `.ev { padding: 18px; display: grid; gap: 14px; min-width: 0; }
-.ev h2.ev-h { font-size: 21px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
-.ev .ev-sub { margin: 0; font-size: 15.5px; color: var(--muted); line-height: 1.5; max-width: 48em; }
-.ev h3 { margin: 6px 0 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.ev h2.ev-h { font-size: 18px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
+.ev .ev-sub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.5; max-width: 48em; }
+.ev h3 { margin: 6px 0 0; font-size: 16px; font-weight: 600; color: var(--muted); }
 .ev-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 600px) { .ev-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
 .ev-grid > li { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 14px; background: var(--sunken); border: 1px solid var(--border); min-width: 0; }
@@ -280,16 +283,16 @@ export const EVIDENCE_CSS = `.ev { padding: 18px; display: grid; gap: 14px; min-
    figure, its words and the whole tile around them; the second link stays a link of its own, above it. */
 .ev-grid a.ev-a { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; outline: none; }
 .ev-grid a.ev-a::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
-.ev-grid > li:has(a.ev-a:hover), .ev-grid > li:has(a.ev-a:focus-visible) { border-color: var(--accent); background: var(--surface); }
+.ev-grid > li:has(a.ev-a:hover), .ev-grid > li:has(a.ev-a:focus-visible) { border-color: var(--track); background: var(--surface); }
 .ev-grid > li:has(a.ev-a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ev-grid > li .links a { position: relative; z-index: 1; }
 .ev-grid .ev-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.ev-grid .ev-fig { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ev-grid .ev-tag { flex: none; font-size: 14px; font-weight: 650; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+.ev-grid .ev-fig { font-size: 28px; font-weight: 600; letter-spacing: -.025em; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ev-grid .ev-tag { flex: none; font-size: 14px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
 .ev-grid .ev-tag.t-test, .ev-grid .ev-tag.t-check { color: var(--ok); }
-.ev-grid .ev-tag.t-ci, .ev-grid .ev-tag.t-external { color: var(--accent); }
-.ev-grid .ev-lab { margin: 0; font-size: 15.5px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
-.ev-grid .ev-note { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.ev-grid .ev-tag.t-ci, .ev-grid .ev-tag.t-external { color: var(--text); }
+.ev-grid .ev-lab { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ev-grid .ev-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 .ev-grid .links { margin-top: auto; padding-top: 2px; }`;
 
 /** Where an item's tile leads: its own `go`, else its record. */

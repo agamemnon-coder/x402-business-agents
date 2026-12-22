@@ -3,12 +3,11 @@
 // /?autonomy, as the README and the deck link them); the CFO's viewer link (#view=…, never sent to a server) goes on
 // from Home to the dashboard. The browser side of the same: test/browser/root.check.ts.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startJudge } from "../src/cli/judge.js";
 import { CORE_SENTENCE, DIFFERENTIATORS, HERO, WHAT_IT_IS } from "../src/config/brand.js";
-import { HOME_SUB, HOME_SUB_PHONE, CFO_FORWARD_JS, homeHeadingHtml } from "../src/redesign/home.js";
+import { CFO_FORWARD_JS, HOME_LEAD, homeHeadingHtml } from "../src/redesign/home.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { SEO_PAGES } from "../src/lib/seo.js";
@@ -35,34 +34,16 @@ function forward(pathname: string, hash: string, kept: string | null | "blocked"
 }
 
 describe("/ for a guest", () => {
-  it("says the film's line as its heading (Max, 5 Nov): \"AI agents spend. You sign off.\", the three sentences under it (jury review, 6 Nov)", () => {
-    expect(HERO).toBe("AI agents spend. You sign off.");
-    expect(readFileSync(new URL("../docs/media/social-preview.html", import.meta.url), "utf8")).toContain("<h1>AI agents spend.<br><em>You sign off.</em></h1>");
-    // Section D (6 Nov): what Purser is, the three sentences, Try it in 30 seconds (in a minute since 7 Nov), then the badges and the Kit 11 line.
-    // Max, 7 Nov: the heading, what Purser is, then the way through in three steps and one button (the three sentences
-    // stay in the README, the form and the deck).
-    // Max, 7 Nov (second round): the one button right under the heading, with only that sentence between; since the
-    // jury review of 7 Nov (#2) the three sentences under it too, then the button.
-    // Competitive review, 10 Nov: the one button, to /try/sign, right under what Purser is; the three sentences stay in the
-    // README, the form and the deck.
-    // Home as one story (12 Nov): the heading's two sentences on two lines, what Purser is, then the one button.
-    expect(homeHeadingHtml()).toBe('<h1 class="h-hero"><span>AI agents spend.</span> <span>You sign off.</span></h1>');
-    expect(textOutsideTags(homeHeadingHtml()).replace(/\s+/g, " ").trim()).toBe(HERO);
-    // The enterprise pass (owner, 12 Nov): the heading, Home's one sentence, then the two buttons, the first to the hands-on
-    // demo (again since the product tour went, 13 Nov, evening), the second the proof.
-    // 21 Nov: the idea, then the two buttons, the judge tour first, Try second (to the hands-on demo).
-    // 30 Nov (the owner): on phones one short line under the heading (p.what-m), the desktop sentence hidden there.
-    // 2 Dec (site audit): the phone's clear sentence on every screen, test money said above the fold; one line, no twin.
-    expect(pages.home).toContain(`${homeHeadingHtml()}\n    <p class="what">${esc(HOME_SUB_PHONE)}</p>\n    <ul class="hstats">`);
-    expect(pages.home).not.toContain('class="what-m"');
-    // 11 Dec 2026 (the owner): the line no longer ends "Test money only."; the cent's tile and the fold say it.
-    expect(HOME_SUB_PHONE).not.toMatch(/test money/i);
-    void HOME_SUB;
-    expect(pages.home).toContain('<div class="ctas"><a class="btn primary big start" href="/try">');
+  // 21 Dec 2026 (the owner: "You hold the pen"): the heading, two plain sentences and the trial; the live demo beside them.
+  // The three sentences stay in the README, the form and the deck. (The film keeps its own line, "You sign off.")
+  it("says the owner's line as its heading, then what Purser does, and Home's description for a search result", () => {
+    expect(HERO).toBe("AI pays your invoices. You hold the pen.");
+    expect(homeHeadingHtml()).toBe(`<h1>${HERO}</h1>`);
+    expect(textOutsideTags(homeHeadingHtml()).trim()).toBe(HERO);
+    expect(pages.home).toContain(`${homeHeadingHtml()}\n<p class="l">${esc(HOME_LEAD)}</p>`);
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(DIFFERENTIATORS.length).toBe(3);
-    // 21 Dec 2026 (search): the description says what Purser is, for a search result (src/lib/seo.ts); the heading and
-    // the core sentence stay on the page as they were.
+    // 21 Dec 2026 (search): the description says what Purser is, for a search result (src/lib/seo.ts).
     expect(pages.home).toContain(`<meta name="description" content="${SEO_PAGES["/home"]!.description!}">`);
   });
   it("is Home itself (no query), under Home's own CSP: no redirect, nothing of the CFO dashboard in the HTML", async () => {
@@ -73,7 +54,7 @@ describe("/ for a guest", () => {
       const html = await r.text();
       expect(html).toBe(pages.home);
       expect(html).toContain(homeHeadingHtml());
-      expect(html).toContain('href="/try"');
+      expect(html).toContain('id="demo"');
       expect(html).not.toMatch(/The runner is offline|How the CFO signs in|recorded-data/);
     }
   });

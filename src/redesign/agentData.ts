@@ -4,6 +4,7 @@
 // steps of the check, which follow src/try/receipt.ts. No card digits, no decisions, no payments.
 // test/agent-data.test.ts holds every value to its source.
 
+import { TESTNET_NOTE } from "../ui/testnetNote.js";
 import { readFileSync } from "node:fs";
 import { AGENT_IDS, agentView, type AgentView } from "./agents.js";
 import { GUARANTEES } from "./guarantees.js";
@@ -45,6 +46,7 @@ export function proofData() {
   return {
     schema: "purser.proof/v1",
     note: "Test money only: the customer, the supplier, the settlement and the second approver are simulated, and the runs and limits here are read from the repository's run records and code at build time.",
+    testnet_note: TESTNET_NOTE,
     site: SITE_URL,
     repository: REPOSITORY_URL,
     runs: liveRuns().map((r) => ({

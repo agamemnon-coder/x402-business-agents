@@ -11,7 +11,7 @@
 
 import { ownersRun } from "./metalOnchain.js";
 import { readFileSync } from "node:fs";
-import { INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, METAL_INSPECTOR_PATH, metalRecordedOf, type MetalRecorded } from "../../worker/src/metalInspector.js";
+import { INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, METAL_INSPECTOR_PATH, RESTARTED, metalRecordedOf, type MetalRecorded } from "../../worker/src/metalInspector.js";
 import { EXPLORER, MAIN_RUN_CHECK, REPO_BLOB, metalStory, refusalNote, separateRuns, type MetalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc, icon } from "./ui.js";
@@ -115,27 +115,27 @@ export function replaceSigner(record: RunRecord): { actor: string; count: number
 }
 
 const MT_CSS = `.mt { padding: 16px 18px 6px; display: grid; gap: 8px; }
-.mt h2, .mc h2 { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
-.mtab { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.mt h2, .mc h2 { font-size: 18px; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
+.mtab { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
 .mtab th, .mtab td { text-align: left; padding: 8px 8px 8px 0; border-top: 1px solid var(--border); vertical-align: top; }
-.mtab thead th { border-top: 0; font-size: 13.5px; font-weight: 650; color: var(--muted); }
+.mtab thead th { border-top: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
 .mtab td a.pf, .mcov td a.pf { display: inline-flex; align-items: center; min-height: 44px; }
-.mtab .sub { display: block; font-size: 13.5px; color: var(--muted); }
-.mnote { margin: 0; font-size: 14.5px; color: var(--muted); line-height: 1.45; }
+.mtab .sub { display: block; font-size: 14px; color: var(--muted); }
+.mnote { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
 .mrun { margin: 24px 0 8px; } /* the main run's label, where its part starts (jury, 17 Nov) */
 .mnote b { color: var(--text); }
 .mc { padding: 16px 18px; display: grid; gap: 6px; align-content: start; }
-.mc p { margin: 0; font-size: 15.5px; line-height: 1.5; }
+.mc p { margin: 0; font-size: 16px; line-height: 1.5; }
 .mc .tx2 { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .mc .tx2 a.pf { display: inline-flex; align-items: center; min-height: 44px; }
 .mgrid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 800px) { .mgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.mcov { width: 100%; border-collapse: collapse; font-size: 15px; }
+.mcov { width: 100%; border-collapse: collapse; font-size: 16px; }
 .mcov th, .mcov td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--border); vertical-align: top; }
-.mcov .nf { color: var(--bad); font-weight: 650; }
-pre.mcmd { margin: 4px 0 8px; padding: 10px 12px; background: var(--sunken); border-radius: 10px; font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mcov .nf { color: var(--bad); font-weight: 600; }
+pre.mcmd { margin: 4px 0 8px; padding: 10px 12px; background: var(--sunken); border-radius: 10px; font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 dl.mev { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 4px 0 10px; font-size: 14px; }
-dl.mev dt { color: var(--muted); } dl.mev dd { margin: 0; font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+dl.mev dt { color: var(--muted); } dl.mev dd { margin: 0; font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .mnote, .mc p, .mtab td, .mcov th, .mcov td { overflow-wrap: anywhere; }
 /* Tap targets (jury panel, 12 Nov): on a phone every link and fold header in the page is at least 44 px high. A link
    is a 44 px box in its line, so the line grows with it and no link's area covers the one above or below. */
@@ -145,7 +145,7 @@ dl.mev dt { color: var(--muted); } dl.mev dd { margin: 0; font: 600 13px/1.45 ui
   .mtab tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; border-top: 1px solid var(--border); padding: 8px 0; }
   .mtab th, .mtab td { border-top: 0; padding: 2px 0; }
   .mtab th[scope=row] { grid-column: 1 / -1; font-size: 16px; }
-  .mtab td::before { content: attr(data-l); display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .mtab td::before { content: attr(data-l); display: block; font-size: 14px; color: var(--muted); font-weight: 600; }
   .mcov thead { display: none; }
   .mcov tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid var(--border); padding: 4px 0; }
   .mcov th, .mcov td { border-top: 0; padding: 2px 8px 2px 0; }
@@ -166,22 +166,22 @@ const VIZ_CSS = `.mtp { --c-sourcing: #2a78d6; --c-support: #eb6834; --c-treasur
 .mtp .f-sourcing { fill: var(--c-sourcing); } .mtp .f-support { fill: var(--c-support); } .mtp .f-treasury { fill: var(--c-treasury); } .mtp .f-customer { fill: var(--c-customer); } .mtp .f-track { fill: var(--c-track); }
 .mtp .d-sourcing { background: var(--c-sourcing); } .mtp .d-support { background: var(--c-support); } .mtp .d-treasury { background: var(--c-treasury); } .mtp .d-customer { background: var(--c-customer); }
 .mtp .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.mtp h2.mh { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
-.mtp .msub { margin: 0; font-size: 15px; color: var(--muted); line-height: 1.45; }
+.mtp h2.mh { font-size: 18px; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
+.mtp .msub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.45; }
 /* The hero: the story in one picture. An agent, its mandate on chain, Alta's check, then two paths: paid, and refused. */
 .mhero { padding: 18px; display: grid; gap: 14px; }
 .mflow { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .mflow > li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: start; padding: 12px 14px; border-radius: 16px; background: var(--sunken); }
 .mflow > li .ic { grid-row: span 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--metal-soft); color: var(--metal); }
-.mflow > li b { font-size: 16px; } .mflow > li small { font-size: 14.5px; color: var(--muted); line-height: 1.4; }
+.mflow > li b { font-size: 16px; } .mflow > li small { font-size: 14px; color: var(--muted); line-height: 1.4; }
 .mflow > li:not(:last-child)::after { content: ""; position: absolute; left: 31px; bottom: -9px; width: 2px; height: 10px; background: var(--border); }
 .mpaths { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .mpath { border-radius: 16px; padding: 12px 14px; display: grid; gap: 4px; border: 2px solid transparent; }
 .mpath.ok { background: var(--ok-soft); border-color: var(--ok); } .mpath.bad { background: var(--bad-soft); border-color: var(--bad); }
-.mpath .tag { display: inline-flex; align-items: center; gap: 6px; font-weight: 750; font-size: 15px; }
+.mpath .tag { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 16px; }
 .mpath.ok .tag { color: var(--ok); } .mpath.bad .tag { color: var(--bad); }
-.mpath .big { font-size: 22px; font-weight: 780; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.mpath p { margin: 0; font-size: 15px; line-height: 1.45; }
+.mpath .big { font-size: 24px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.mpath p { margin: 0; font-size: 16px; line-height: 1.45; }
 @media (min-width: 800px) {
   .mflow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mflow > li:not(:last-child)::after { left: auto; right: -9px; top: 50%; bottom: auto; width: 10px; height: 2px; }
@@ -193,33 +193,33 @@ const VIZ_CSS = `.mtp { --c-sourcing: #2a78d6; --c-support: #eb6834; --c-treasur
 .mchart { padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
 .mbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .mbars li { display: grid; gap: 4px; }
-.mbars .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 15px; }
+.mbars .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 16px; }
 .mbars .row b { display: inline-flex; align-items: center; gap: 7px; } .mbars .row span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .mtp svg.bar { display: block; width: 100%; height: 14px; }
 .mtp svg.stack { display: block; width: 100%; height: 30px; }
-.mlegend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 15px; }
+.mlegend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 16px; }
 .mlegend li { display: flex; }
 /* Each count leads to the record that checks those payments one by one (21 Nov, Max: "every figure goes somewhere"). */
 .mlegend a { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; border-radius: 8px; color: inherit; text-decoration: none; }
-.mlegend a:hover, .mlegend a:focus-visible { background: var(--sunken); } .mlegend a:hover span:last-child { text-decoration: underline; } .mlegend b { font-size: 20px; font-variant-numeric: tabular-nums; min-width: 2ch; }
-.mmoment { padding: 16px 18px; display: grid; gap: 10px; border: 2px solid var(--bad); background: linear-gradient(var(--bad-soft), var(--surface)); }
-.mmoment .hd { display: flex; align-items: center; gap: 10px; color: var(--bad); font-weight: 780; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; }
+.mlegend a:hover, .mlegend a:focus-visible { background: var(--sunken); } .mlegend a:hover span:last-child { text-decoration: underline; } .mlegend b { font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2ch; }
+.mmoment { padding: 16px 18px; display: grid; gap: 10px; border: 2px solid var(--bad); background: var(--card); }
+.mmoment .hd { display: flex; align-items: center; gap: 10px; color: var(--bad); font-weight: 600; font-size: 16px; }
 .mmoment .mm { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 800px) { .mmoment .mm { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
 .mmoment .one { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
-.mmoment .one .big { font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.mmoment .one .big s { color: var(--muted); font-weight: 650; text-decoration: none; }
-.mmoment .one p { margin: 0; font-size: 15px; line-height: 1.45; }
+.mmoment .one .big { font-size: 28px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mmoment .one .big s { color: var(--muted); font-weight: 600; text-decoration: none; }
+.mmoment .one p { margin: 0; font-size: 16px; line-height: 1.45; }
 /* The mandate cards. */
 .mmand { padding: 16px 18px; display: grid; gap: 10px; }
 .mcards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 560px) { .mcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .mcards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .mcards > li { border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; }
-.mcards .nm { display: flex; align-items: center; gap: 8px; font-weight: 720; font-size: 16.5px; }
-.mcards .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; margin: 0; font-size: 15px; }
+.mcards .nm { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+.mcards .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; margin: 0; font-size: 16px; }
 .mcards .kv dt { color: var(--muted); } .mcards .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
-.mcards .spent { font-size: 15px; font-variant-numeric: tabular-nums; } .mcards .spent b { font-size: 19px; }
+.mcards .spent { font-size: 16px; font-variant-numeric: tabular-nums; } .mcards .spent b { font-size: 18px; }
 .mcards .spent .sub { color: var(--muted); }
 /* Mandates replaced after Face ID: three steps. */
 .mrep { padding: 16px 18px; display: grid; gap: 10px; }
@@ -227,9 +227,9 @@ const VIZ_CSS = `.mtp { --c-sourcing: #2a78d6; --c-support: #eb6834; --c-treasur
 @media (min-width: 800px) { .msteps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .msteps > li { counter-increment: s; border-radius: 16px; padding: 12px 14px; background: var(--sunken); display: grid; gap: 4px; align-content: start; }
 .msteps > li.no { background: var(--bad-soft); }
-.msteps > li .st { display: flex; align-items: center; gap: 8px; font-weight: 720; font-size: 16px; }
-.msteps > li .st::before { content: counter(s); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); font-size: 13.5px; font-weight: 750; flex: none; }
-.msteps > li p { margin: 0; font-size: 15px; line-height: 1.45; }
+.msteps > li .st { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+.msteps > li .st::before { content: counter(s); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); font-size: 14px; font-weight: 600; flex: none; }
+.msteps > li p { margin: 0; font-size: 16px; line-height: 1.45; }
 .msteps .tx2 { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .mtp .mchart p, .mtp .mrep p, .mtp .mhero p, .mtp .mmand p, .mcards dd { overflow-wrap: anywhere; }`;
 /**
@@ -269,7 +269,7 @@ export const METAL_INSPECT_JS = `(function () {
       var how = document.getElementById("mlive-how"), rec = document.getElementById("mlive-rec");
       if (how) how.hidden = false;
       if (rec) rec.hidden = true;
-    }
+    } else if (a.reason === ${JSON.stringify(RESTARTED)} && why) why.textContent = "The network was restarted, so it no longer holds these mandates.";
   }).catch(function () {});
 })();`;
 
@@ -365,7 +365,7 @@ ${x?.revoked ? `<div class="one"><span class="big">${esc(`#${x.revoked.seq}`)}</
   }).join("")}</ul>
 <p class="mnote">${esc("*USDZ, test money.")}</p>
 <p class="mnote" data-rec="${esc(METAL_INSPECTOR_RECORD)}"><b id="mlive">${esc(live ? `Spent: a recorded snapshot from ${day(live.recorded_on)} (block ${live.block}), not a live read.` : "Spent: as the main run recorded it.")}</b> <span id="mlive-why"></span></p>
-${live ? `<details class="fold" data-rec="${esc(METAL_INSPECTOR_RECORD)}"><summary>${esc("Check it yourself")}</summary><pre class="mcmd">curl -s ${esc(INSPECTOR_URL)}</pre><p class="mnote"><span id="mlive-rec">${esc(`It reads Alta testnet live when the chain answers: one cached read for everyone every ${INSPECTOR_TTL_SECONDS / 60} minutes, at most ${INSPECTOR_DAILY_CEILING} calls a day, read-only. When the chain does not answer, it returns the recorded snapshot from ${day(live.recorded_on)} (block ${live.block}), and its source field says which.`)}</span><span id="mlive-how" hidden>${esc(`Read live: one read for everyone every ${INSPECTOR_TTL_SECONDS / 60} minutes, at most ${INSPECTOR_DAILY_CEILING} calls a day, read-only.`)}</span> ${esc(`With your own Alta testnet RPC: eth_call to ${live.account} with mandates(ref), selector ${insp.abi.mandates_selector}, at the block shown. In a clone: npm run metal-inspect.`)} ${a(`${REPO_BLOB}${METAL_INSPECTOR_LOG}`, "the check of 12 Nov")}</p></details>` : ""}
+${live ? `<details class="fold" data-rec="${esc(METAL_INSPECTOR_RECORD)}"><summary>${esc("Check it yourself")}</summary><pre class="mcmd">curl -s ${esc(INSPECTOR_URL)}</pre><p class="mnote"><span id="mlive-rec">${esc(`It reads Alta testnet live when the chain answers: one cached read for everyone every ${INSPECTOR_TTL_SECONDS / 60} minutes, at most ${INSPECTOR_DAILY_CEILING} calls a day, read-only. When the chain does not answer, or was restarted and no longer holds these mandates, it returns the recorded snapshot from ${day(live.recorded_on)} (block ${live.block}), and its source field says which.`)}</span><span id="mlive-how" hidden>${esc(`Read live: one read for everyone every ${INSPECTOR_TTL_SECONDS / 60} minutes, at most ${INSPECTOR_DAILY_CEILING} calls a day, read-only.`)}</span> ${esc(`With your own Alta testnet RPC: eth_call to ${live.account} with mandates(ref), selector ${insp.abi.mandates_selector}, at the block shown. In a clone: npm run metal-inspect.`)} ${a(`${REPO_BLOB}${METAL_INSPECTOR_LOG}`, "the check of 12 Nov")}</p></details>` : ""}
 <details class="fold" id="mandates"><summary>${esc("Details: every mandate")}</summary><section class="mt" aria-labelledby="mt-h"><h2 id="mt-h">${esc("Each mandate, its cap and its spend")}</h2>
 <table class="mtab"><thead><tr><th scope="col">Agent</th><th scope="col">Cap a payment</th><th scope="col">Budget</th><th scope="col">Spent</th><th scope="col">Payee</th><th scope="col">Expires</th><th scope="col">Revoked</th></tr></thead><tbody>
 ${rows.map((m) => {

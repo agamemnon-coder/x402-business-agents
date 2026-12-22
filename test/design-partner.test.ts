@@ -1,10 +1,9 @@
 // The design-partner call to action (review 9 Nov, founder: no call to action anywhere). One constant, DESIGN_PARTNER_URL;
-// while it is empty nothing shows, once it is set the link shows on Home, on /try/sign's closing card and in the README.
+// while it is empty nothing shows, once it is set the link shows on /try/sign's closing card and in the README.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, designPartnerHtml } from "../src/config/brand.js";
-import { homePage } from "../src/redesign/home.js";
 import { trySignPage } from "../src/try/sign.js";
 
 const README = readFileSync(new URL("../README.md", import.meta.url), "utf8");
@@ -20,10 +19,8 @@ describe("the design-partner link", () => {
     expect(designPartnerHtml("//evil.example")).toBe("");
   });
 
-  it("shows on Home and on /try/sign's closing card once set, and nowhere while empty", () => {
+  it("shows on /try/sign's closing card once set (21 Dec 2026: Home's way in is its header and /business), and nowhere while empty", () => {
     const url = "https://partners.example/purser";
-    expect(homePage(undefined, { trySign: true, partnerUrl: url })).toContain(`<a href="${url}">${DESIGN_PARTNER_LABEL} →</a>`);
-    expect(homePage(undefined, { trySign: true, partnerUrl: "" })).not.toContain(DESIGN_PARTNER_LABEL);
     const end = (html: string) => html.slice(html.indexOf('<nav class="end"'), html.indexOf("</nav>", html.indexOf('<nav class="end"')));
     expect(end(trySignPage(url))).toContain(`<a href="${url}">${DESIGN_PARTNER_LABEL} →</a>`);
     expect(end(trySignPage(""))).not.toContain(DESIGN_PARTNER_LABEL);

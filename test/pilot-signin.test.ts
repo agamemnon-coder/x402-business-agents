@@ -369,7 +369,7 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
   const pop = /<div class="bzr" id="pilot" popover>[\s\S]*?<form/.exec(BUSINESS_PAGE)![0];
 
   it("has a title, one line, and a hidden button per provider, then 'or'; nothing shows until the Worker names a provider", () => {
-    expect(pop).toContain(`<h2 id="bzf-h">${PILOT_TITLE.replace(/ (\w+)$/, ' <em class="sf-acc">$1</em>')}</h2><p class="pr-lead">${PILOT_LEAD}</p>`);
+    expect(pop).toContain(`<h2 id="bzf-h">${PILOT_TITLE}</h2><p class="pr-lead">${PILOT_LEAD}</p>`);
     expect(PILOT_LEAD).toBe("Free 30-day pilot. Test money only.");
     expect(pop).toContain('<div class="pr-sso" id="pilot-sso" hidden>');
     for (const [p, label] of [["github", "GitHub"], ["google", "Google"], ["microsoft", "Microsoft"]] as const) {

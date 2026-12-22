@@ -14,6 +14,8 @@ import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { SITE_HEADER_CSS, siteHeader } from "../siteHeader.js";
 import { SIGN_JS } from "../tryPage.js";
+import { PQ_API_JS, PQ_LEG_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
+import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { VERIFY_YOURSELF } from "../tryCopy.js";
 import { TOKENS } from "../../../src/redesign/ui.js";
 import { NEG_COPY, NEG_CSS, negKitJs } from "./negotiateKit.js";
@@ -30,7 +32,7 @@ export const NEGOTIATE_COPY = {
   title: "Purser · agents negotiate",
   band: "Test money · test passkey · simulated bank · nothing real moves",
   head: "Two agents negotiate. Code holds the limits. You sign the deal.",
-  lede: "Purser's Sourcing agent (Claude) negotiates an early-payment discount with the supplier's agent (a simulated supplier, played by Claude). Every offer is signed and hashed, and passes the CFO's limits in code before it counts. Then you sign the exact terms with your passkey, as on /try.",
+  lede: "Purser's Sourcing agent (Claude) negotiates an early-payment discount with the supplier's agent (a simulated supplier, played by Claude). Every offer is signed and hashed, and passes the CFO's limits in code before it counts. Then you sign the exact terms with your passkey, as in the demo on Home.",
   simTag: "Simulated supplier, played by Claude",
   invoiceHead: "The invoice",
   invoice: [["Supplier", "Bergtex Textil GmbH"], ["Amount", "EUR 1,850.00"], ["Terms", "Net 30"], ["Pay to", "The account on file"]],
@@ -72,7 +74,7 @@ export const NEGOTIATE_COPY = {
   download: VERIFY_YOURSELF.download,
   downloadDeal: "Download the negotiation (JSON)",
   verify: VERIFY_YOURSELF.verify,
-  back: "Back to /try",
+  back: "Back to the full demo",
   noPasskey: "This browser can't make a passkey here. Open this page in Safari or Chrome to sign.",
   cancelled: "The passkey was not used. Nothing was signed or paid.",
   failed: "Something went wrong. Nothing was paid.",
@@ -81,35 +83,33 @@ export const NEGOTIATE_COPY = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-// 26 Nov (Max: "the page looked simple"): Purser's look, dark first: a violet glow behind the head, the agents' hues,
-// the colour system of ./negotiateKit.ts. A card's first heading sits at the card's own padding (15 Nov, Max, 1440 px).
-const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
-*{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%;scroll-padding-top:84px}
-body{margin:0;color:var(--text);font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;background:radial-gradient(70% 560px at 80% -120px,color-mix(in srgb,var(--accent) 26%,transparent),transparent 72%) no-repeat,radial-gradient(45% 420px at 0 300px,color-mix(in srgb,var(--n-p) 12%,transparent),transparent 70%) no-repeat,var(--bg)}
-main{max-width:1200px;margin:0 auto;padding:0 var(--gut,16px) 64px;overflow-x:clip}
-.hero{max-width:820px;padding:30px 0 6px}
-h1{font-size:clamp(31px,4.4vw,50px);line-height:1.05;letter-spacing:-.035em;font-weight:760;margin:16px 0 14px;text-wrap:balance}
-h1 span{background:var(--grad-text,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
-h2{font-size:17px;margin:0 0 10px}h1:focus,h2:focus,h3:focus{outline:none}p{margin:0 0 12px}
-.lede,.note{color:var(--muted)}.lede{font-size:clamp(16px,1.4vw,18px)}.note{font-size:14px}
-.tags{display:flex;flex-wrap:wrap;gap:8px;margin:0}
-.tag{--c:var(--n-wait);display:inline-flex;gap:7px;align-items:center;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:600;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);color:color-mix(in srgb,var(--c) 82%,var(--text))}
-.tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}.tag.s{--c:var(--n-s)}
-.setup{display:grid;gap:12px;margin:18px 0 0}
-.card{border:1px solid var(--border);border-radius:18px;background:linear-gradient(170deg,color-mix(in srgb,var(--accent) 6%,var(--surface)),var(--surface));padding:16px;box-shadow:var(--shadow)}.card>h2:first-child{margin-top:0}
-dl.inv{display:grid;grid-template-columns:max-content 1fr;gap:5px 16px;margin:0 0 10px}dl.inv dt{color:var(--muted)}dl.inv dd{margin:0;font-weight:600}
-.lims{display:grid;gap:12px}.lims h3{margin:0 0 7px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.rails{list-style:none;margin:0;padding:0;display:grid;gap:6px}.rails li{display:flex;gap:9px;align-items:baseline;font-size:14.5px}
-.rails li::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--c,var(--n-bad))}.rails.pol li{--c:var(--accent)}
-@media (min-width:560px){.lims{grid-template-columns:1fr 1fr}}@media (min-width:860px){.setup{grid-template-columns:minmax(0,5fr) minmax(0,8fr)}}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:0 20px;border-radius:99px;font:650 15px/1.2 Inter,system-ui,sans-serif;text-decoration:none;border:1px solid var(--glass-line,var(--border));background:var(--glass,var(--surface));color:var(--text);cursor:pointer}
-.btn.primary{background:var(--btn-bg,var(--accent));color:#fff;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 12px 32px -12px var(--glow)}
-.btn:disabled{opacity:.55;cursor:progress}.btn:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}#talk:not(:empty){margin-top:22px}
-.mono{font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:13px;overflow-wrap:anywhere}
-ol.steps{margin:12px 0 0;padding-left:22px;display:grid;gap:6px}ol.steps li.done::marker{color:var(--n-ok)}ol.steps li.bad::marker,ol.steps li.stop::marker{color:var(--n-bad)}
-ol.steps li.stop{border-left:3px solid var(--n-bad);padding-left:8px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+// 21 Dec 2026: the site's look (src/ui/siteLook.ts): the ground, the heading's face, flat cards, the solid button; what is
+// simulated is said in one plain line above the heading. The talk keeps the colours of ./negotiateKit.ts.
+const CSS = `${TOKENS.replace("url(assets/", "url(/assets/")}
+*{box-sizing: border-box;}[hidden]{display: none!important;}html{-webkit-text-size-adjust: 100%;scroll-padding-top: 84px;}
+body{margin: 0;color: var(--text);font: 400 16px/1.5 var(--font);-webkit-font-smoothing: antialiased;overflow-x: hidden;background: var(--bg);}
+main{max-width: 1200px;margin: 0 auto;padding: 0 var(--gut,16px) 96px;overflow-x: clip;}
+.hero{max-width: 820px;padding: 48px 0 6px;}
+h1{font-size: clamp(38px,5vw,60px);line-height: 1;letter-spacing: -.045em;font-stretch: 112%;font-weight: 720;margin: 14px 0 20px;text-wrap: balance;}
+h2{font-size: 18px;margin: 0 0 12px;}h1:focus,h2:focus,h3:focus{outline: none;}p{margin: 0 0 12px;}
+.lede,.note{color: var(--muted);}.lede{font-size: clamp(16px,1.4vw,18px);}.note{font-size: 14px;}
+.tags{display: flex;flex-wrap: wrap;gap: 0 18px;margin: 0;}
+.tag{font-size: 14px;color: var(--muted);}
+.setup{display: grid;gap: 12px;margin: 18px 0 0;}
+.card{border-radius: 16px;background: var(--card);padding: 20px;}.card>h2:first-child{margin-top: 0;}
+dl.inv{display: grid;grid-template-columns: max-content 1fr;gap: 5px 16px;margin: 0 0 10px;}dl.inv dt{color: var(--muted);}dl.inv dd{margin: 0;font-weight: 600;}
+.lims{display: grid;gap: 12px;}.lims h3{margin: 0 0 7px;font-size: 14px;color: var(--muted);}
+.rails{list-style: none;margin: 0;padding: 0;display: grid;gap: 6px;}.rails li{display: flex;gap: 9px;align-items: baseline;font-size: 14px;}
+.rails li::before{content: "";flex: none;width: 8px;height: 8px;border-radius: 2px;background: var(--c,var(--n-bad));}.rails.pol li{--c: var(--accent);}
+@media (min-width:560px){.lims{grid-template-columns: 1fr 1fr;}}@media (min-width:860px){.setup{grid-template-columns: minmax(0,5fr) minmax(0,8fr);}}
+.btn{display: inline-flex;align-items: center;justify-content: center;gap: 7px;min-height: 54px;padding: 0 26px;border-radius: 12px;font: 640 17px/1.2 var(--font);text-decoration: none;border: 0;box-shadow: inset 0 0 0 1.5px currentColor;background: none;color: var(--text);cursor: pointer;}
+.btn.primary{background: var(--btn-bg);color: var(--btn-ink);box-shadow: none;}
+.btn:disabled{opacity: .55;cursor: progress;}.btn:focus-visible,a:focus-visible,summary:focus-visible{outline: 3px solid var(--accent);outline-offset: 2px;}
+.row{display: flex;flex-wrap: wrap;gap: 10px;align-items: center;margin: 14px 0;}#talk:not(:empty){margin-top: 22px;}
+.mono{font-family: var(--mono,ui-monospace,Menlo,monospace);font-size: 14px;overflow-wrap: anywhere;}
+ol.steps{margin: 12px 0 0;padding-left: 22px;display: grid;gap: 6px;}ol.steps li.done::marker{color: var(--n-ok);}ol.steps li.bad::marker,ol.steps li.stop::marker{color: var(--n-bad);}
+ol.steps li.stop{border-left: 3px solid var(--n-bad);padding-left: 8px;}
+.sr{position: absolute;width: 1px;height: 1px;overflow: hidden;clip: rect(0 0 0 0);white-space: nowrap;}
 ${NEG_CSS}
 `;
 
@@ -118,7 +118,8 @@ const C=__COPY__;const CFG=__CFG__;
 __SIGN__
 __SOLVER__
 __NEG__
-const {fromB64u,registrationOf,signedOf}=signKit;
+const {b64u,fromB64u,registrationOf,signedOf}=signKit;
+__PQ__
 const $=(id)=>document.getElementById(id);const {el,fill,eur}=NEG;
 const say=(s)=>{$('say').textContent=s};
 
@@ -253,9 +254,10 @@ async function sign(go){
       go.textContent=C.sign;go.disabled=false;say(C.sign);return;
     }
     say(C.waiting);
-    const c=await withTimeout((signal)=>navigator.credentials.get({signal,publicKey:{challenge:fromB64u(F.p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(F.eng.passkey.credential_id)}],userVerification:'required',timeout:30000}}));
-    const cred=signedOf(c);
-    const ap=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/approve',{terms_sha256:F.p.terms_sha256,credential:cred});
+    const c=await withTimeout((signal)=>navigator.credentials.get({signal,publicKey:{challenge:fromB64u(F.p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(F.eng.passkey.credential_id)}],userVerification:'required',timeout:30000,extensions:pqExt()}}));
+    // Both signatures from the one confirmation, where a post-quantum key is bound (./pqHybridUi.ts).
+    const signed=await approvalBody(c,F.p),cred=signed.credential,withPq=(b)=>signed.pq?Object.assign(b,{pq:signed.pq}):b;
+    const ap=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/approve',signed);
     if(ap.status!==200||ap.json.status!=='approved'){out.append(el('p','note',words(ap.json,C.failed)));go.disabled=false;return}
     F.cred=cred;step(C.steps.signed,'done');go.hidden=true;
     const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/terms');
@@ -263,10 +265,10 @@ async function sign(go){
     const terms=t.json.terms;
     const m=/^(\d+)\.(\d{2})$/.exec(String(terms.amount));const v=m?Number(m[1])*100+Number(m[2])+1:1;
     const cent=Math.floor(v/100)+'.'+String(v%100).padStart(2,'0');
-    const bad=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/pay',signKit.payBody(terms,Object.assign({},terms,{amount:cent}),cred));
+    const bad=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/pay',withPq(signKit.payBody(terms,Object.assign({},terms,{amount:cent}),cred)));
     const refused=bad.status===200&&bad.json.outcome!=='paid'&&bad.json.outcome!=='paid_once';
     {const li=step([C.steps.tamper+' ('+eur(terms.amount)+' → '+eur(cent)+'): ',el('b','',refused?C.tamperRefused:C.tamperOther)],refused?'stop':'bad');if(refused)NEG.shake(li)}
-    const good=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/pay',signKit.payBody(terms,terms,cred));
+    const good=await api('POST','/v1/engine/proposals/'+encodeURIComponent(F.p.id)+'/pay',withPq(signKit.payBody(terms,terms,cred)));
     if(good.status!==200||(good.json.outcome!=='paid'&&good.json.outcome!=='paid_once')){out.append(el('p','note',words(good.json,C.failed)));return}
     step(C.steps.paid+' ('+eur(terms.amount)+')','done');
     done(good.json.proof||null,terms);
@@ -282,7 +284,7 @@ function done(proof,terms){
   if(proof){const b=el('button','btn primary',C.download);b.type='button';b.addEventListener('click',()=>download(CFG.proofFile,proof));row.append(b)}
   const d=el('button','btn',C.downloadDeal);d.type='button';d.addEventListener('click',()=>download('purser-negotiation.json',{note:'A negotiation on Purser\'s demo: test money, a simulated supplier played by Claude.',mode:N.mode,label:N.label,reason:N.reason,id:N.id,keys:N.keys,policy:N.policy,turns:N.turns,outcome:N.outcome,escalation:N.escalation,agreement:N.agreement,canonical:N.canonical,sha256:N.sha256,transcript_sha256:N.transcript_sha256,saving:N.saving,signed_terms:terms,terms_sha256:F.p&&F.p.terms_sha256}));row.append(d);
   const v=el('a','btn',C.verify);v.href=CFG.verify;v.rel='noopener';row.append(v);
-  const back=el('a','btn',C.back);back.href='/try';row.append(back);
+  const back=el('a','btn',C.back);back.href='/try/full';row.append(back);
   end.replaceChildren(h,row);h.focus();say(C.paidHead);
 }
 
@@ -296,7 +298,7 @@ export function negotiatePage(n: string, cfg: NegotiatePageCfg): string {
   // The rails with the seeded scene's own figures, as the negotiation will check them (today, as the route's today).
   const today = new Date().toISOString().slice(0, 10), sc = sceneOf(today);
   const script =SCRIPT.replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ ...cfg, proofFile: VERIFY_YOURSELF.file }))
-    .replace("__SIGN__", () => SIGN_JS).replace("__SOLVER__", () => BOT_SOLVER_JS).replace("__NEG__", () => negKitJs());
+    .replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`).replace("__SOLVER__", () => BOT_SOLVER_JS).replace("__NEG__", () => negKitJs());
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark">
@@ -319,7 +321,7 @@ ${siteHeader("try")}
 <section id="more"></section>
 </main>
 <p class="sr" id="say" role="status" aria-live="polite"></p>
-<script type="module" nonce="${n}">${script}</script>
+<script type="module" nonce="${n}">${ttDefaultJs([PQ_WORKER_PATH])}${script}</script>
 </body></html>`;
 }
 

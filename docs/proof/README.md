@@ -23,10 +23,11 @@
 
 ## What it holds
 
-On /try it is the "Download the proof (JSON)" button; the format is `purser.proof-bundle/v1`.
+In the live demo on Home it is "Save the proof" (in the full demo, "Download the proof (JSON)"); the format is `purser.proof-bundle/v1`.
 
 - the signed terms, their canonical JSON (RFC 8785) and its SHA-256;
 - the WebAuthn assertion (authenticatorData, clientDataJSON, signature) and the passkey's public key (COSE), with the rpId;
+- for a payment approved with two signatures, the post-quantum one over the same terms (ML-DSA-87) and its public key (`pq_approval`);
 - the engine's decision (both layers' words);
 - the payment's ledger entries and the ledger's head;
 - for a refusal, the terms that were asked, and their hash.
@@ -37,7 +38,7 @@ There are no secrets and no personal data: a test company and test money only.
 
 | Where | How |
 |---|---|
-| In a browser | Drop it on [/verify](https://kit11.max-31b.workers.dev/verify): no server call; WebCrypto on your device |
+| In a browser | Drop it on [/verify](https://kit11.max-31b.workers.dev/verify): no server call; WebCrypto, and the site's own ML-DSA code, on your device |
 | Offline | `npm run verify-bundle -- docs/proof/try-paid.json`: exit 0 when every check passes, 1 when one fails |
 
 Both run the same code. The checks:
@@ -49,6 +50,7 @@ Both run the same code. The checks:
 5. The decision names the signed hash.
 6. A refusal's asked terms hash differently, so the signature cannot cover them.
 7. Every ledger entry balances and hashes as posted.
+8. When the file carries one, the post-quantum signature verifies over the same terms; without one it says the passkey signed alone.
 
 ```mermaid
 flowchart LR

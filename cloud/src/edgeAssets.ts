@@ -32,7 +32,7 @@ export const WORKER_FIRST: readonly string[] = [
   "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai",
   // A company's did:web document (cloud/src/agentPassRoutes.ts): /companies/<address>/did.json.
   "/companies/*",
-  // pdf.js (its own CORS headers) and the console's two fonts: the Worker reads them and answers.
+  // pdf.js (its own CORS headers) and the fonts (the console's and the full demo's, from the Worker's assets or the site Worker): the Worker reads them and answers.
   "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2",
   // The committed sanctions list, for the Worker itself (cloud/src/sanctionsList.ts seedSanctionsList): never served.
   "/assets/sanctions-list.json",

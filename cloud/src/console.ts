@@ -30,6 +30,7 @@ import { AIRWALLEX_LOGO_PATH } from "../../src/ui/builtOn.js";
 import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE, type VersionedAsset } from "../../src/ui/assetVersions.js";
 import { tryPageResponse, VERIFY_URL } from "./tryPage.js";
+import { TRY_FULL_PATH, tryRedirect } from "../../src/lib/tryRedirect.js";
 import { pilotFivePageResponse } from "./try/pilotFivePage.js";
 import { sharedReport } from "./try/pilotFive.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
@@ -2860,7 +2861,10 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     const n = nonce();
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
-  if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // 21 Dec 2026: the demo is on the site's Home (src/redesign/homeDemo.ts); the full demo is a page of its own. The site
+  // answers /try itself; this is Purser Cloud's own host.
+  if (url.pathname === "/try") return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${tryRedirect(url.search)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
+  if (url.pathname === TRY_FULL_PATH) return tryPageResponse(req, url, env);
   // The pilot in 5 minutes (cloud/src/try/pilotFive.ts): /pilot, and a shared report at /pilot/r/<link>.
   const trial = await pilotFivePageResponse(url, env, env.now?.() ?? new Date(), (token) => sharedReport(env.sql, env.tryIt?.pilotShareKey, token, env.now?.() ?? new Date()));
   if (trial) return trial;

@@ -358,8 +358,12 @@ function envOf(b: Bindings): CloudEnv {
   return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
-      // The console's font comes from the site Worker (the same file it serves); everything else from this Worker's assets.
-      if (path === "/assets/inter.woff2" && b.SITE) return b.SITE.fetch(new Request(new URL(path, "https://kit11.site")));
+      // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
+      // serves); when it has none, and for everything else, from this Worker's assets.
+      if (/^\/assets\/(inter|mona-sans)\.woff2$/.test(path) && b.SITE) {
+        const r = await b.SITE.fetch(new Request(new URL(path, "https://kit11.site"))).catch(() => null);
+        if (r?.ok || !assets) return r ?? new Response("not found", { status: 404 });
+      }
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
     ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}), ...(b.PILOT_TICKET_KEY ? { pilotTicketKey: b.PILOT_TICKET_KEY } : {}), ...(b.PILOT_SHARE_KEY ? { pilotShareKey: b.PILOT_SHARE_KEY } : {}) } } : {}) } : {}),

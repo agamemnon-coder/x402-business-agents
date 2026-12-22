@@ -38,7 +38,7 @@ describe("/try/sign after Max's review", () => {
   });
 
   it("a thin band at the top: one line of 16 px, 3 px above and below", () => {
-    expect(css).toMatch(/^\.testband \{[^}]*font: 700 12px\/16px [^}]*padding: 3px 10px;/);
+    expect(css).toMatch(/^\.testband \{[^}]*font: 600 14px\/16px [^}]*padding: 3px 10px;/);
   });
 
   it("no stray \"null\" in sight when the agent gave no advice", () => {

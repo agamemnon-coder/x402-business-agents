@@ -7,7 +7,6 @@
 // ID); what else ran on Alta, each dated with its own record and none of it the main run's, the hold said as not
 // finished; both refusals decoded, with the raw log beside them.
 import { tourJs } from "../src/redesign/tour.js";
-import { COUNT_JS } from "../src/redesign/stats.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -136,7 +135,7 @@ describe("the four mandates, one table", () => {
     expect(text(cards)).toContain(`Spent: a recorded snapshot from 12 Nov (block ${live.block}), not a live read.`);
     // Partner scan, 14 Nov: the API reads Alta testnet live now; the text says what it does, cache and fallback included.
     expect(cards).toContain(`<span id="mlive-rec">It reads Alta testnet live when the chain answers: one cached read for everyone every 15 minutes, at most `);
-    expect(cards).toContain(`When the chain does not answer, it returns the recorded snapshot from 12 Nov (block ${live.block}), and its source field says which.</span><span id="mlive-how" hidden>Read live: one read for everyone every 15 minutes`);
+    expect(cards).toContain(`When the chain does not answer, or was restarted and no longer holds these mandates, it returns the recorded snapshot from 12 Nov (block ${live.block}), and its source field says which.</span><span id="mlive-how" hidden>Read live: one read for everyone every 15 minutes`);
     expect(cards).not.toContain("until a live Alta testnet read is set up");
     expect(METAL_INSPECT_JS).toMatch(/a\.source === "chain"[\s\S]*how\.hidden = false;[\s\S]*rec\.hidden = true;/);
     expect(cards).toContain(`data-rec="${METAL_INSPECTOR_RECORD}"`);
@@ -159,7 +158,7 @@ describe("the four mandates, one table", () => {
   it("says live only what the chain answered: the page's script asks its own origin and writes text, never markup", () => {
     // The page's one script: the live read, then the count-up of its figures (src/redesign/stats.ts, 12 Nov).
     // 21 Nov: and the links into the folds open them (src/redesign/ui.ts OPEN_TARGET_JS).
-    expect(METAL_PAGE).toContain(`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS + COUNT_JS + OPEN_TARGET_JS}\n${tourJs()}</script>`);
+    expect(METAL_PAGE).toContain(`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS + OPEN_TARGET_JS}\n${tourJs()}</script>`);
     expect(METAL_INSPECT_JS).toContain('fetch("api/metal/mandates"');
     expect(METAL_INSPECT_JS).toContain('a.source === "chain"');
     expect(METAL_INSPECT_JS).toContain("Spent: read live from Alta testnet at ");
@@ -215,7 +214,7 @@ describe("the payments, the refusal and the replace", () => {
     expect({ tx: d.tx, mandate: d.event.mandate, amount: d.event.amount, reason: d.event.reason_name }).toEqual({ tx: String(onChain.payload.tx), mandate: String(onChain.payload.mandate), amount: "0.04", reason: "OverPerPaymentCap" });
     // What the explorer shows beside the link (jury review, 7 Nov, #3), in the decoded fold.
     const m = String(onChain.payload.mandate);
-    expect(refusalNote(story.refusal)).toBe(`On the explorer: log #0 is Alta's MandateRefused event (undecoded there); topic 1 is the Sourcing mandate ${m.slice(0, 8)}…${m.slice(-4)} and its data carries ${String(onChain.payload.amount)}.`);
+    expect(refusalNote(story.refusal)).toBe(`As the explorer showed it: log #0 is Alta's MandateRefused event (undecoded there); topic 1 is the Sourcing mandate ${m.slice(0, 8)}…${m.slice(-4)} and its data carries ${String(onChain.payload.amount)}.`);
     expect(text(decoded)).toContain(refusalNote(story.refusal)!);
     expect(refusalNote(null)).toBeNull();
     expect(refusalNote({ ...story.refusal!, mandate: "" })).toBeNull();

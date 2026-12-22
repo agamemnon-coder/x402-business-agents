@@ -8,6 +8,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type express from "express";
+import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { sqlBlobs } from "../../cloud/src/blobsSql.js";
@@ -32,7 +33,7 @@ export const OFFLINE_WORDS: readonly (readonly [hosted: string, offline: string]
   // offline word; its fine line is the one sandbox disclosure (cloud/src/try/presentMode.ts V2_COPY start.fine).
   // 13 Dec 2026 (the owner: no sandbox line under the hosted demo): the offline copy adds its own fine line after the
   // start's line (cloud/src/try/entry.ts draws START.fine only when there is one).
-  ['"text":"One live demo on test money. Agents paying agents comes last."', `"text":"One offline demo on test money. Agents paying agents comes last.","fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`],
+  ['"text":"Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only."', `"text":"Every step of a payment, in a test company on this computer: read, checked, signed, paid and booked. Test money only.","fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`],
   ["Test money only · Airwallex sandbox", "Test money only · simulated bank (offline)"],
   ["Claude reads the PDF; code checks what it read.", "In this offline copy code reads the PDF (no Claude call) and checks what it read."],
   ["'Claude reads the PDF'", "'code reads the PDF (offline: no Claude)'"],
@@ -102,7 +103,7 @@ export async function offlineTry(origin: string): Promise<OfflineTry> {
         r.headers.forEach((v, k) => { if (k !== "set-cookie" && k !== "content-length") res.setHeader(k, v); });
         const cookies = r.headers.getSetCookie();
         if (cookies.length) res.setHeader("set-cookie", cookies);
-        const isPage = req.path === "/try" && /^text\/html/.test(r.headers.get("content-type") ?? "");
+        const isPage = req.path === TRY_FULL_PATH && /^text\/html/.test(r.headers.get("content-type") ?? "");
         res.end(isPage ? offlinePage(await r.text(), r.headers.get("content-security-policy") ?? "") : Buffer.from(await r.arrayBuffer()));
       })().catch((e: unknown) => { if (!res.headersSent) res.status(500).type("text").send(`offline /try: ${e instanceof Error ? e.message : String(e)}`); });
     },

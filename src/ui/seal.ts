@@ -52,7 +52,7 @@ export interface NoteFields {
   /** In words, e.g. "8 January 2027". */ due?: string;
   /** The account's last four digits, no more. */ account?: string;
   /** When the proof file was made, in words. */ at: string;
-  /** Where to check it, when that is not NOTE_CHECK (a payment in Purser Cloud is checked on its own page). */ check?: string;
+  /** How the reader checks the note, where that is not the site's /verify (the portal's payment page); default NOTE_CHECK. */ check?: string;
 }
 
 /** A canvas's longest side, in device pixels. */

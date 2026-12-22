@@ -473,23 +473,28 @@ export class PilotDesk {
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return json(400, { error: "the body is not JSON" }); }
     const parsed = PilotFunnelBody.safeParse(body);
-    if (!parsed.success) return json(400, { error: "event: open or start" });
-    const ip = `funnel:${this.addr(req)}`;
-    if (this.count(ip) >= FUNNEL_MAX) return json(429, { error: "too many" });
+    if (!parsed.success) return json(400, { error: "event: open or start, or view with the page: home or pilot" });
+    // A page view has a count of its own: many reads from one office neither use up the form's own steps nor show as an
+    // error in the reader's browser; past the limit a view is simply not counted.
+    const view = parsed.data.event === "view";
+    const ip = `${view ? "view" : "funnel"}:${this.addr(req)}`;
+    if (this.count(ip) >= FUNNEL_MAX) return view ? new Response(null, { status: 204, headers: COMMON_HEADERS }) : json(429, { error: "too many" });
     const at = this.now().getTime();
     this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
-    this.sql.exec("INSERT INTO pilot_funnel (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1", new Date(at).toISOString().slice(0, 10), parsed.data.event);
+    this.sql.exec("INSERT INTO pilot_funnel (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1", new Date(at).toISOString().slice(0, 10), parsed.data.event === "view" ? `view:${parsed.data.page}` : parsed.data.event);
     return new Response(null, { status: 204, headers: COMMON_HEADERS });
   }
 
-  /** The counter for the owner: per UTC day, the opens, the starts and the stored requests, the newest day first. */
-  private funnelDays(): { day: string; open: number; start: number; sent: number }[] {
+  /** The counter for the owner: per UTC day, the views of Home and /pilot, the opens, the starts and the stored requests, the newest day first. */
+  private funnelDays(): { day: string; home: number; pilot: number; open: number; start: number; sent: number }[] {
     const t = this.now().getTime();
     const days = Array.from({ length: PILOT_FUNNEL_DAYS }, (_, i) => new Date(t - i * DAY_MS).toISOString().slice(0, 10));
     const counts = this.sql.exec("SELECT day, event, n FROM pilot_funnel WHERE day >= ?", days.at(-1)!).toArray() as { day: string; event: string; n: number }[];
     const sent = this.sql.exec("SELECT at FROM pilot_requests WHERE at >= ?", Date.parse(`${days.at(-1)!}T00:00:00Z`)).toArray() as { at: number }[];
     return days.map((day) => ({
       day,
+      home: counts.find((c) => c.day === day && c.event === "view:home")?.n ?? 0,
+      pilot: counts.find((c) => c.day === day && c.event === "view:pilot")?.n ?? 0,
       open: counts.find((c) => c.day === day && c.event === "open")?.n ?? 0,
       start: counts.find((c) => c.day === day && c.event === "start")?.n ?? 0,
       sent: sent.filter((r) => new Date(r.at).toISOString().slice(0, 10) === day).length,

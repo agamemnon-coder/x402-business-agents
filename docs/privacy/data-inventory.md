@@ -217,7 +217,7 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 | `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference. Since 21 December each value is sealed at rest while the Worker secret `PILOT_SEAL_KEY` is set (AES-256-GCM, a key per request and column by HKDF; [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); while it is not set the values are stored as they came, and /inbox says so | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
 | `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI. Since 21 December sealed at rest like `pilot_extra` while `PILOT_SEAL_KEY` is set, bound to its reference and SHA-256: a changed or moved file is refused, never served | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
 | `pilot_signin` | Since 20 December, which provider (GitHub, Google or Microsoft) a person signed in with to fill in the form, by its reference; only when the e-mail sent is the one the provider gave. No token, id or other detail of the account is kept (`worker/src/pilotSignin.ts`) | Personal: about the request | The same as its request | As long as its request | Deleted with its request by `prune` |
-| `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started; counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
+| `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started, and since 21 December 2026 how many times Home and `/pilot` were opened (the page's name and the day); counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
 | `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
 | `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
 
@@ -288,8 +288,10 @@ add Cloudflare Web Analytics to the public pages, so the owner can see how many 
 request counts include crawlers). It is off unless the owner sets the Worker variable `WEB_ANALYTICS_TOKEN`
 ([worker/README.md](../../worker/README.md#cloudflare-web-analytics)); then each public page loads Cloudflare's beacon
 (`static.cloudflareinsights.com`), and the visitor's browser reports the page view to `cloudflareinsights.com`.
-Never on the CFO's dashboard, the approval, enrolment and policy pages, `/inbox`, the owner's tools, `/verify` or
-`/pilot-scope` (the last two promise to send nothing), nor on any JSON or file.
+Never on a page where a person signs with a passkey (since 21 December 2026: Home, `/pilot` and the full demo load no
+script of another host; the Worker refuses to add it to any page that asks for a passkey), on the CFO's dashboard, the
+approval, enrolment and policy pages, `/inbox`, the owner's tools, `/verify` or `/pilot-scope` (the last two promise to
+send nothing), nor on any JSON or file. Home and `/pilot` count their own views instead: `pilot_funnel` above.
 
 | What | Category | Purpose and basis | Who keeps it | Retention |
 |---|---|---|---|---|

@@ -33,10 +33,10 @@ const PATTERNS: [string, RegExp][] = [
   ["a passkey label", /\(passkey [A-Za-z0-9_-]+\)/],
 ];
 // The project's own hosts, Alta's explorer and the SVG namespace. Purser Cloud under More is the project's own
-// deployment (purser-try, 12 Nov), so its host is one of ours; the Try tab is the site's own /try (TRY_URL).
+// deployment (purser-try, 12 Nov; app.purseragent.com, its own domain, 21 Dec 2026), so its host is one of ours; the Try tab is the site's own /try (TRY_URL).
 // schema.org since 30 Nov (the owner: per-page JSON-LD): the vocabulary's @context, a name, never fetched.
 // purseragent.com (15 Dec 2026): the site's own domain, the same Worker as kit11.
-const HOSTS = ["testnet.metalntwx.com", "purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "www.w3.org", "schema.org"];
+const HOSTS = ["testnet.metalntwx.com", "purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "app.purseragent.com", "www.w3.org", "schema.org"];
 
 export function privateFindings(page: string, o: { known64: Set<string>; known40: Set<string>; record?: boolean }): string[] {
   // 21 Dec 2026 (the full site footer and the per-page JSON-LD's sameAs): a page links the project's public repository.

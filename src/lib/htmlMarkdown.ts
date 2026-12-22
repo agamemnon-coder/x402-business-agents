@@ -11,7 +11,7 @@ type Node = El | string;
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
 /** Never content: code, styles, drawings, controls, forms and the site's chrome. */
-const SKIP = new Set(["script", "style", "svg", "canvas", "template", "button", "select", "textarea", "input", "iframe", "nav", "form", "dialog", "img", "picture", "video", "audio", "object", "head", "title", "label"]);
+const SKIP = new Set(["script", "style", "svg", "canvas", "template", "button", "select", "textarea", "input", "iframe", "nav", "form", "dialog", "img", "picture", "video", "audio", "object", "head", "title", "label", "output"]);
 const BLOCK = new Set(["address", "article", "aside", "blockquote", "details", "dialog", "dd", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "li", "main", "noscript", "ol", "p", "pre", "section", "summary", "table", "tbody", "thead", "tfoot", "tr", "td", "th", "ul", "body", "html", "caption"]);
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", rarr: "→", larr: "←", hellip: "…", mdash: "—", ndash: "–", times: "×", euro: "€", copy: "©" };
@@ -87,7 +87,11 @@ function inline(n: Node, ctx: Ctx): string {
     case "br": return " ";
     case "a": {
       const t = squash(inner()), to = href(n.attrs.href ?? "", ctx);
-      return !t ? "" : to ? `[${escMore(t, /[[\]]/g)}](${to.replace(/[()\s]/g, encodeURIComponent)})` : t;
+      if (!t || !to) return t;
+      const link = (label: string) => `[${escMore(label, /[[\]]/g)}](${to.replace(/[()\s]/g, encodeURIComponent)})`;
+      // A whole card that is one link reads as its bold name, linked, then its text: not as one long link.
+      const card = /^\*\*([^*]+)\*\* (.{40,})$/.exec(t);
+      return card ? `${link(card[1]!)}: ${card[2]!}` : link(t);
     }
     case "strong": case "b": { const t = squash(inner()); return t ? `**${t}**` : ""; }
     case "em": case "i": { const t = squash(inner()); return t ? `*${t}*` : ""; }
@@ -98,9 +102,9 @@ function inline(n: Node, ctx: Ctx): string {
 
 /**
  * Two pieces side by side. At an element's edge, a word, a bold figure or a link that touches the next ("**262**checks",
- * "…)[…") gets a space between them, as the page's layout shows them apart; punctuation after an element stays put.
+ * "…)[…", "supplier€484") gets a space between them, as the page's layout shows them apart; punctuation after an element stays put.
  */
-const join = (a: string, b: string, edge = true) => (edge && /[\p{L}\p{N}*)\]`]/u.test(a.slice(-1)) && /[\p{L}\p{N}*[`]/u.test(b.slice(0, 1)) ? `${a} ${b}` : a + b);
+const join = (a: string, b: string, edge = true) => (edge && /[\p{L}\p{N}*)\]`]/u.test(a.slice(-1)) && /[\p{L}\p{N}*[`€$£]/u.test(b.slice(0, 1)) ? `${a} ${b}` : a + b);
 const joinAll = (kids: Node[], f: (k: Node) => string) => kids.reduce<[string, boolean]>(([acc, prevEl], k) => [join(acc, f(k), prevEl || isEl(k)), isEl(k)], ["", false])[0];
 
 /** A block element (or a run of inline content) as Markdown blocks, in order. */
@@ -153,7 +157,7 @@ function block(e: El, ctx: Ctx, depth: number): string[] {
     case "pre": { const t = textOf(e).replace(/^\n+|\s+$/g, ""); return t ? [`\`\`\`\n${t.replace(/```/g, "ˋˋˋ")}\n\`\`\``] : []; }
     case "blockquote": return blocks(e, ctx, depth).map((b) => b.split("\n").map((l) => `> ${l}`).join("\n"));
     case "hr": return ["---"];
-    case "summary": { const t = squash(blocks(e, ctx, depth).join(" ")); return t ? [`**${t.replace(/^\*\*|\*\*$/g, "")}**`] : []; }
+    case "summary": { const t = squash(blocks(e, ctx, depth).join(" ")); return t ? [`**${t.replace(/\*\*/g, "")}**`] : []; }
     case "dl": {
       const out: string[] = [];
       let term = "";

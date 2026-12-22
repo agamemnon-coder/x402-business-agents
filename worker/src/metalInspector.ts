@@ -12,7 +12,7 @@
 // - a switch: the Worker variable METAL_INSPECTOR set to "off" (any case, trimmed) stops every call;
 // - the RPC URL only from the Worker secret METAL_RPC_URL, held by this desk alone and never in an answer, a header,
 //   an error or a log: every failure is told in fixed words.
-// When the switch is off, the ceiling is reached, the secret is missing or the RPC fails, the answer is the record's own
+// When the switch is off, the ceiling is reached, the secret is missing, the network was restarted or the RPC fails, the answer is the record's own
 // read (block 26003049, 12 November), with source "recorded", the reason and the day it was recorded: never "chain".
 
 import { COMMON_HEADERS, type Sql } from "./core.js";
@@ -28,6 +28,11 @@ export const INSPECTOR_SWITCH = "METAL_INSPECTOR";
 export const MANDATES_SELECTOR = "0x01e07972";
 /** The reason a local server gives: it never calls the chain. */
 export const LOCAL_REASON = "a local copy makes no chain calls";
+/**
+ * The reason once the network began again (22 Dec 2026: docs/evidence/alta-testnet-2026-12-22.json): it answers, but it
+ * stands before the record's block, or holds none of its mandates. Zeros from such a chain are not a read of them.
+ */
+export const RESTARTED = "the network was restarted and no longer holds these mandates";
 
 /** One agent's mandate as the chain reports it: bound on the account, revoked or not, its spend and payments. */
 export interface InspectorMandate { agent: string; ref: string; bound: boolean; revoked: boolean; spent: string; payments: number; bound_block: number }
@@ -216,9 +221,14 @@ export class MetalInspector {
     try {
       const blockHex = await this.call("eth_blockNumber", []);
       if (!/^0x[0-9a-fA-F]{1,16}$/.test(blockHex)) throw new InspectorStop("the RPC answered with an error");
+      if (Number(BigInt(blockHex)) < rec.block) throw new InspectorStop(RESTARTED);
       const mandates: InspectorMandate[] = [];
       for (const m of rec.mandates) {
-        const d = decodeMandateState(await this.call("eth_call", [{ to: rec.account, data: mandatesCalldata(m.ref) }, blockHex]));
+        const hex = await this.call("eth_call", [{ to: rec.account, data: mandatesCalldata(m.ref) }, blockHex]);
+        // A mandate keeps the block it was bound at, revoked or not: none, or no contract at all, and it is not there.
+        const d = hex === "0x" ? null : decodeMandateState(hex);
+        if (m.bound && (!d || d.boundBlock === 0n)) throw new InspectorStop(RESTARTED);
+        if (!d) throw new InspectorStop("the RPC answered with an error");
         mandates.push({ agent: m.agent, ref: m.ref, bound: d.principal.toLowerCase() === rec.account.toLowerCase(), revoked: d.revoked, spent: amountOf(d.spent), payments: Number(d.occurrences), bound_block: Number(d.boundBlock) });
       }
       answer = {

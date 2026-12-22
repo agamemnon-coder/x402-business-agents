@@ -129,19 +129,19 @@ screen('did',{heading:DIDC.heading,draw(box){
 
 /** The screen's look: each step slides in after the one before; with reduced motion, it is simply there. */
 export const DID_CSS = `
-.did-label { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.did-label { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
 .did-step { opacity: 0; transform: translateY(8px); margin: 0 0 14px; }
 .did-step.in { opacity: 1; transform: none; transition: opacity .35s ease, transform .35s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i, 0) * 180ms); }
-.did-h { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; font-weight: 650; }
+.did-h { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; font-weight: 600; }
 .did-file { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; overflow-wrap: anywhere; }
-.did-folder, .did-doc { display: inline-flex; gap: 6px; align-items: center; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-size: 13px; }
-.did-step.in .did-doc { animation: did-drop .6s cubic-bezier(.2,.7,.2,1) both; animation-delay: .15s; }
-@keyframes did-drop { from { transform: translate(-14px, -10px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
-.did-step .role { color: var(--muted); font-size: 12.5px; }
+.did-folder, .did-doc { display: inline-flex; gap: 6px; align-items: center; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-size: 14px; }
+.did-step.in .did-doc {   }
+
+.did-step .role { color: var(--muted); font-size: 14px; }
 .did-lines { table-layout: fixed; width: 100%; }
 .did-lines td.r, .did-lines th.r { text-align: right; padding-right: 0; font-weight: 400; }
 .did-lines th:nth-child(2), .did-lines th:nth-child(3) { width: 34%; }
-.did-match .mono { font-size: 13px; }
+.did-match .mono { font-size: 14px; }
 .did-step tr.vatl .role { color: var(--fg); }
 .did-match { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .did-acts { display: grid; gap: 8px; }

@@ -25,11 +25,11 @@ describe("Purser's mark: the header's, in every icon", () => {
     const num = (re: RegExp, s: string) => Number(re.exec(s)![1]);
     const k = 64 / 30, svg = markSvg();
     expect(ref).toContain(`fill="${MARK_INK}"`);
-    // 21 Nov, redesign (Max: "logo back to black and white"): the header's tile is its own black (light theme) or white
-    // (dark theme) token, --mk-bg, with --text as the fallback; the icons keep their near-black ink on the white feather.
-    expect(/:root \{[\s\S]*?--mk-bg:\s*#000000;/.test(TOKENS)).toBe(true);
+    // The header's tile is the site's own ink (light theme) or paper (dark theme): --mk-bg is --text (21 Dec 2026, the
+    // site's new look; black before). The icons keep their near-black ink under the white feather.
+    expect(/:root \{[\s\S]*?--mk-bg:\s*var\(--text\);/.test(TOKENS)).toBe(true);
     expect(parseInt(MARK_INK.slice(1, 3), 16) + parseInt(MARK_INK.slice(3, 5), 16) + parseInt(MARK_INK.slice(5, 7), 16)).toBeLessThan(3 * 0x20);
-    expect(HEADER_CSS).toContain(".brand .mk { width: 30px; height: 30px; border-radius: 9px; background: var(--mk-bg, var(--text)); color: var(--mk-ink, var(--bg));");
+    expect(HEADER_CSS).toContain(".brand .mk { width: 34px; height: 34px; border-radius: 10px; background: var(--mk-bg, var(--text)); color: var(--mk-ink, var(--bg));");
     expect(header("home")).toContain('<span class="mk"><svg class="i" viewBox="0 0 24 24"');
     // The same geometry, scaled: corner radius, the feather's offset and its scale.
     expect(num(/rx="([\d.]+)"/, svg)).toBeCloseTo(num(/rx="([\d.]+)"/, ref) * k, 3);
@@ -97,7 +97,7 @@ describe("Purser's mark: the header's, in every icon", () => {
     expect(adminPageHtml("n")).toContain(ICON_LINKS);
     const c = testCloud({ engine: true, tryIt: { claude: false } as never });
     try {
-      expect((await (await c.fetch(`${ORIGIN}/try`)).text()).includes(ICON_LINKS)).toBe(true);
+      expect((await (await c.fetch(`${ORIGIN}/try/full`)).text()).includes(ICON_LINKS)).toBe(true);
       // The console installs as an app (cloud/src/pwa.ts): the same two icon links, and the app's own home-screen icon.
       expect((await (await c.fetch(`${ORIGIN}/`)).text()).includes(APP_ICON_LINKS)).toBe(true);
       expect(APP_ICON_LINKS.startsWith(ICON_LINKS.replace(/<link rel="apple-touch-icon"[^>]*>/, ""))).toBe(true);

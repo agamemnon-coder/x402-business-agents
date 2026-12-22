@@ -61,9 +61,8 @@ describe("/alta: the price rise, refused on chain", () => {
     expect(text(altaArchHtml())).toBe("Two locks on every payment Agent asks to pay, over x402 Purser policy the CFO's rules, before signing Alta mandate cap, budget, payee, expiry Alta testnet pays, or records MandateRefused");
   });
 
-  it("plays once, and not at all under reduced motion", () => {
-    const motion = /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/.exec(ALTA_SCENE_CSS)![0];
-    expect(ALTA_SCENE_CSS.replace(motion, "")).not.toMatch(/animation:/);
-    expect(ALTA_SCENE_CSS).not.toMatch(/infinite/);
+  // 21 Dec 2026 (the site's new look): a still drawing; only the home page's seal and globe move.
+  it("is still: no animation in its style", () => {
+    expect(ALTA_SCENE_CSS).not.toMatch(/animation|@keyframes|infinite/);
   });
 });

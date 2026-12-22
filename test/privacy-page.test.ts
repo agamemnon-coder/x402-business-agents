@@ -37,10 +37,10 @@ describe("/privacy", () => {
     const pages = buildPages() as unknown as Pages;
     const res = pageResponse(new Request("https://x.test/privacy"), pages);
     expect(res?.status).toBe(200);
-    // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): one hash, never 'unsafe-inline', and
-    // it may ask nothing of the network (no connect-src: default-src 'none' holds).
-    expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
-    expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src/);
+    // 21 Dec 2026: no script at all (the silk light is gone), so no script-src: default-src 'none' refuses every one, and the
+    // page asks nothing of the network.
+    expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
+    expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src|script-src/);
     expect(moreLinks().find((l) => l.key === "privacy")).toEqual({ key: "privacy", label: "Privacy", href: "privacy", group: "product" });
     expect(html).toMatch(/<footer class="foot">[\s\S]*<a class="flink" href="\/?privacy">Privacy<\/a>/);
   }, 120_000); // building every page of the site takes a few seconds

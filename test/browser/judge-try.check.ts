@@ -17,6 +17,7 @@ import { startJudge } from "../../src/cli/judge.js";
 import { OFFLINE_TRY_NOTE } from "../../src/cli/judgeTry.js";
 import { FINISH_LINKS } from "../../cloud/src/tryCopy.js";
 import { gotoLoaded, launchBrowser } from "./support/browser.js";
+import { driveHomeDemo } from "./support/homeDemo.js";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--at");
@@ -33,6 +34,8 @@ const browser = await launchBrowser();
 const errors: string[] = [];
 const outside: string[] = [];
 try {
+  // 21 Dec 2026: the live demo is Home's first screen; the full demo below has its own address, /try/full.
+  await driveHomeDemo(browser, base, ok, shots);
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", acceptDownloads: true });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
@@ -48,13 +51,13 @@ try {
     await b.click();
   };
 
-  await gotoLoaded(page, `${base}/try`);
+  await gotoLoaded(page, `${base}/try/full`);
   if (!live) {
     // 13 Dec 2026: no banner at the top; the start's fine line under the two choices says what this copy is.
     ok(await page.locator(".judge-offline").count() === 0, "no offline banner at the top of the page");
     ok(await page.locator(".screen.start .fine", { hasText: OFFLINE_TRY_NOTE }).isVisible(), "the start's fine line says code reads, the simulated bank pays");
   }
-  await click(/Start the live demo|Launch the live transfer demo/);
+  await click(/Start: Pay an invoice/);
   // 21 Nov 2026 (owner): a new visitor starts on Bergtex Textil GmbH, BTX-2026-21, EUR 1,850.00, picked; the EUR 120.00
   // invoice the agent pays alone is right under it as its own example.
   {
@@ -113,6 +116,8 @@ try {
   await page.waitForFunction(() => (document.querySelector("#p-amt") as HTMLInputElement | null)?.value === "1850.01", null, { timeout: 20_000 });
   await page.waitForTimeout(800);
   // 19 Nov 2026 (live review): "0 extra calls · blocked locally by SHA-256" only once the change was tried, not before.
+  // 21 Dec 2026: the rail is a closed drawer under the step; opened here to be read.
+  if (!(await page.locator(".pv-rail.open").count())) await page.locator(".pv-rail-h").click();
   ok(!/extra calls/.test(await page.locator(".pv-rail").innerText()), "the tamper step, before trying: no \"extra calls\" line yet");
   await click("Try to pay with my earlier approval");
   await page.waitForSelector(".why .head", { timeout: 30_000 });
@@ -184,8 +189,8 @@ try {
     p2.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     p2.on("request", (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && (live ? u.hostname !== home : u.hostname !== "localhost" && u.hostname !== "127.0.0.1")) outside.push(r.url()); });
     const press = async (name: string | RegExp) => { const b = p2.getByRole("button", { name }).first(); await b.waitFor({ timeout: 60_000 }); await b.click(); };
-    await gotoLoaded(p2, `${base}/try`);
-    await press(/Start the live demo|Launch the live transfer demo/);
+    await gotoLoaded(p2, `${base}/try/full`);
+    await press(/Start: Pay an invoice/);
     await press(/Inside the limit — but cash says wait/);
     ok(/480\.00/.test(await p2.locator(".samples button[aria-pressed=true]").first().innerText()), "cash sample: the EUR 480.00 invoice is picked");
     await press(/Give it to the AI agent/);

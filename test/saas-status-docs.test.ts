@@ -19,7 +19,7 @@ import { agentId } from "../src/platform/externalAgents.js";
 import { agentApiServer } from "../src/platform/mcpServer.js";
 import { CLOUD_DEMO_URL, CLOUD_PREVIEW_LINE, CLOUD_OPENAPI_PATH, MCP_COMMAND, MCP_ENV, TOOL_PURPOSE, WORKS_WITH, agentTools, docsPage, readToolCount } from "../src/redesign/docs.js";
 import { COPY_JS } from "../src/redesign/runs.js";
-import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP } from "../src/ui/more.js";
+import { DEMO_CONNECTOR_TOKEN, PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_MCP } from "../src/ui/more.js";
 import { LIVE_RUN_EXPECTED_MS, RUNNER_DOWN_AFTER_MS } from "../src/ops/publicHealth.js";
 import { RUNS_TITLE, liveRuns } from "../src/redesign/runs.js";
 import { STATUS_RUNS, latestRuns, runLabels, statusPage } from "../src/redesign/status.js";
@@ -31,7 +31,6 @@ import { SITE_URL } from "../src/ui/meta.js";
 import { Relay, pageResponse, type Pages } from "../worker/src/core.js";
 import { HEADER_PATHS } from "./security-headers.rules.js";
 import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
-import { withoutAccent } from "../src/ui/siteFlow.js";
 import { BUILD_CARDS } from "../src/redesign/docs.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -80,7 +79,7 @@ describe("/docs: docs and API", () => {
   it("is one page for a developer or integrator, with one heading and an honest label", () => {
     expect((html.match(/<h1\b/g) ?? []).length).toBe(1);
     // 13 Dec 2026: the site's flow sets the heading's last word in its accent (src/ui/siteFlow.ts); the words are the same.
-    expect(withoutAccent(html)).toContain("<h1>Docs and API</h1>");
+    expect(html).toContain("<h1>Docs and API</h1>");
     expect(html).toContain("<title>Purser · Docs and API</title>");
     expect(html).toMatch(/<span class="pill note">(?:<svg[\s\S]*?<\/svg>)?Sandbox and testnet only<\/span>/);
     expect([...html.matchAll(/<article class="pc card[^"]*" id="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["connect-ai", "agent-api", "cloud-api", "payments", "offline"]); // Connect your AI first since 13 Nov (judge run)
@@ -288,9 +287,10 @@ describe("/docs on the site", () => {
     expect(pageResponse(new Request("https://x.test/docs"), older as Pages)).toBeNull();
   });
 
-  it("is in the menu under More, marked as the page the reader is on, and in the footer", () => {
+  // 21 Dec 2026: Docs is one of the header's three pages, and in the phone's menu.
+  it("is in the header, marked as the page the reader is on, and in the footer", () => {
     const n = nav(DOCS_PAGE);
-    expect({ more: /<details class="pmore"><summary class="on">More<\/summary>/.test(n), here: n.includes('<a href="docs" aria-current="page">Docs</a>'), tabs: (n.match(/class="on" aria-current="page"/g) ?? []).length }).toEqual({ more: true, here: true, tabs: 0 });
+    expect((n.match(/<a href="docs" class="on" aria-current="page">Docs<\/a>/g) ?? []).length).toBe(1);
     expect(nav(pages.home!)).toContain('<a href="docs">Docs</a>');
     // 21 Dec 2026: the site footer is the shared column navigation (src/ui/footerNav.ts): Docs is under Developers.
     expect(/<nav class="fnav" aria-label="Footer">[\s\S]*?<\/nav>/.exec(pages.home!)![0]).toMatch(/<a class="flink" href="\/docs">Docs<\/a>/);
@@ -680,7 +680,7 @@ describe("/status on the site", () => {
     expect(pageResponse(new Request("https://x.test/health"), pages)).toBeNull();
   });
 
-  it("keeps both pages under their policies with /try/sign in the bundle: the Try tab is the hands-on demo either way, never a script or a style changes", () => {
+  it("keeps both pages under their policies with /try/sign in the bundle: the header is the same either way, never a script or a style changes", () => {
     const on = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv) as Pages;
     const hash = (html: string, tag: "script" | "style") => `'sha256-${createHash("sha256").update(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)![1]!, "utf8").digest("base64")}'`;
     expect(on.csp.status).toBe(STATUS_CSP);
@@ -689,11 +689,10 @@ describe("/status on the site", () => {
     expect(on.csp.docs).toBe(DOCS_CSP);
     expect(on.csp.docs).toContain(`style-src ${hash(on.docs!, "style")};`);
     for (const [html, built] of [[on.status!, STATUS_PAGE], [on.docs!, DOCS_PAGE]] as const) {
-      // The Try tab opens the hands-on demo (TRY_URL, the owner, 12 Nov) whatever the bundle carries; at most an in-page
-      // "next" link turns to /try/sign.
-      // 2 Dec (site audit): Try is a button of its own after the menu, the hands-on demo either way.
-      expect(html).toContain(`</nav><a class="hdr-try" href="${TRY_URL}">Try it</a>`);
-      expect(html.replace(/href="try\/sign" data-next="try"/g, 'href="try" data-next="try"')).toBe(built);
+      // 2 Dec (site audit): the header's button stands after the menu, the same whatever the bundle carries.
+      // 21 Dec 2026: the button is the pilot's, "Try your invoices", the same either way; the demo is on Home.
+      expect(html).toContain(`href="${PILOT_PATH}">${PILOT_LABEL}</a>`);
+      expect(html).toBe(built);
     }
   });
 
@@ -719,18 +718,17 @@ describe("/status on the site", () => {
     expect(same(card(html, "runs"))).toBe(same(card(STATUS_PAGE, "runs")));
   });
 
-  it("is no longer in the menu or the footer (12 Nov, owner); the page itself still answers", () => {
+  it("is not in the menu (12 Nov, owner), but in the footer; the page itself still answers", () => {
     for (const html of [STATUS_PAGE, STATUS_PAGE_OFFLINE]) expect(nav(html)).not.toContain('href="status"');
-    // 21 Nov, redesign: "For companies" is a tab ("Business"); the phone's sheet (.pm-m) repeats the tabs and is left out here.
-    expect([...nav(pages.home!).replace(/<div class="pm-m">[\s\S]*?<\/div>/g, "").matchAll(/<div class="pmenu">([\s\S]*?)<\/div>/g)].flatMap((m) => [...m[1]!.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((a) => a[1]))).toEqual(["Docs", "Books", "Privacy", "Airwallex", "Alta", "Visa"]); // 2 Dec: Security a tab of its own; 13 Dec 2026: Claude left the menu
     expect(nav(pages.home!)).not.toMatch(/>Status</); // 21 Nov: Purser Cloud is the "Cloud" tab; T:0 lives on /books; "For companies" (/business) leads the list
-    expect(/<footer class="foot">[\s\S]*?<\/footer>/.exec(pages.home!)![0]).not.toMatch(/href="status"/);
+    // 21 Dec 2026: the footer names it again, with a plain link ("Status" beside Privacy and Legal), as a buyer looks for it.
+    expect(/<footer class="foot">[\s\S]*?<\/footer>/.exec(pages.home!)![0]).toMatch(/href="\/status">Status</);
   });
 
   it("carries the site's icon and link-preview image like the other pages, and says what is real in its own words", () => {
     for (const html of [STATUS_PAGE, STATUS_PAGE_OFFLINE, DOCS_PAGE]) {
       expect(html).toMatch(/<link rel="icon" href="assets\/favicon\.svg\?v=1211a"/);
-      expect(html).toMatch(/<meta property="og:image" content="https:\/\/purseragent\.com\/assets\/og-1128\.png">/); // 21 Nov (Max): the new banner
+      expect(html).toMatch(/<meta property="og:image" content="https:\/\/purseragent\.com\/assets\/og-1221\.png">/); // 21 Nov (Max): the new banner
     }
     const real = decode(/<details class="real" id="real">([\s\S]*?)<\/details>/.exec(STATUS_PAGE)?.[1] ?? "");
     expect(real).toContain("Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.");

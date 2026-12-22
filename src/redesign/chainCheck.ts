@@ -19,6 +19,7 @@ import { MANDATE_REFUSED_TOPIC } from "../../worker/src/metalInspector.js";
 import { EXPLORER, explorerLink, metalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc } from "./ui.js";
+import { TESTNET_READ } from "../ui/testnetNote.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -54,7 +55,7 @@ export const chainChecks = (record: RunRecord, file: string, root = ROOT): Chain
 export const altaTxTargets = (checks: ChainCheck[]): AltaTxTarget[] => checks.map(({ hash, label, kind, record }) => ({ hash, label, kind, record }));
 
 export const CHAIN_CHECK_TITLE = "Check it on chain";
-export const CHAIN_CHECK_NOTE = "Alta testnet, test money. Each button asks this site to read the transaction from Alta testnet now (read-only, only these transactions, kept an hour) and compares what the chain returns with the repo. Alta's RPC address carries an access key, so your browser does not call it directly; the explorer link reads the same transaction there.";
+export const CHAIN_CHECK_NOTE = "Alta testnet, test money. When we asked on 22 December 2026, the testnet no longer returned these transactions; our records of them are in the repository. Each button asks the testnet again (read-only, only these transactions, kept an hour) and shows what it answers beside the record. Alta's RPC address carries an access key, so this site asks, not your browser.";
 
 const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
 
@@ -67,22 +68,22 @@ export function chainCheckHtml(checks: ChainCheck[]): string {
       : `Its log should be Alta's MandateRefused event for the mandate ${short(c.expect.mandate ?? "")}, as the main run's record says.`;
     return `<li class="ccx"${data} data-rec="${esc(c.record)}"><div class="ccx-h"><b>${esc(c.label)}</b> <code>${esc(short(c.hash))}</code> <a class="pf" href="${esc(c.explorer)}" target="_blank" rel="noopener">${esc("explorer")}&nbsp;↗</a></div><p class="ccx-s">${esc(says)}</p><button type="button" class="ccx-b">${esc(CHAIN_CHECK_TITLE)}</button><dl class="ccx-r" aria-live="polite" hidden></dl></li>`;
   };
-  return `<article class="ccxa" id="chain-check" data-path="${esc(ALTA_TX_PATH.slice(1))}/"><p class="q">${esc(CHAIN_CHECK_NOTE)}</p><ul class="ccxl">${checks.map(item).join("")}</ul></article>`;
+  return `<article class="ccxa" id="chain-check" data-path="${esc(ALTA_TX_PATH.slice(1))}/"><p class="q" data-rec="${esc(TESTNET_READ)}">${esc(CHAIN_CHECK_NOTE)}</p><ul class="ccxl">${checks.map(item).join("")}</ul></article>`;
 }
 
 export const CHAIN_CHECK_CSS = `
 .ccxl { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; }
 .ccx { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 12px; min-width: 0; font-size: 14px; line-height: 1.45; }
 .ccx-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.ccx-h code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
+.ccx-h code { font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
 .ccx-h a { display: inline-flex; align-items: center; min-height: 44px; }
-.ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
-.ccx-b { font: 650 13px/1 Inter, system-ui, sans-serif; padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.ccx-b:hover { border-color: var(--accent); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
+.ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.ccx-b { font: 600 14px/1 var(--font); padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.ccx-b:hover { border-color: var(--track); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
 .ccx-r { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 0; }
 .ccx-r dt { color: var(--muted); } .ccx-r dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.ccx-r .m { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.ccx-r .ok { color: var(--ok); font-weight: 650; } .ccx-r .bad { color: var(--bad); font-weight: 650; }
+.ccx-r .m { font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ccx-r .ok { color: var(--ok); font-weight: 600; } .ccx-r .bad { color: var(--bad); font-weight: 600; }
 @media (max-width: 640px) { .ccx-r { grid-template-columns: minmax(0, 1fr); } .ccx-r dd { margin-bottom: 4px; } }`;
 
 /**

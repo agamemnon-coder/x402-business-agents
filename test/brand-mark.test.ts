@@ -19,7 +19,7 @@ describe("Purser's mark in the README and docs/assets", () => {
     const size = Number(/width: (\d+)px/.exec(css)![1]), radius = Number(/border-radius: (\d+)px/.exec(css)![1]);
     expect(mark).toContain(`viewBox="0 0 ${size} ${size}"`);
     expect(mark).toContain(`<rect width="${size}" height="${size}" rx="${radius}" fill="#0b1220"/>`);
-    expect(css).toContain("background: var(--text, #0b1220)");
+    expect(css).toContain("background: var(--text, #17181b)");
     const inner = Number(icon[1]), off = (size - inner) / 2;
     expect(mark).toContain(`transform="translate(${off} ${off}) scale(${(inner / 24).toFixed(7)})"`);
     expect(mark).toContain('stroke="#ffffff"');

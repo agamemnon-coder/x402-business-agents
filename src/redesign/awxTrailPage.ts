@@ -9,6 +9,7 @@ import { esc, icon, page } from "./ui.js";
 import { AWX_KIT_CSS, trailVisualHtml } from "./awxKit.js";
 import { CALM_CSS } from "./partnerKit.js";
 import { KIT_CSS } from "./siteKit.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 export const AWX_CALLS_PATH = "airwallex/calls";
 
@@ -44,25 +45,25 @@ export const AWX_CALLS_CSS = `
 .awc .sum b { font-variant-numeric: tabular-nums; }
 .awc .hashes { border: 1px solid var(--border); background: var(--surface); border-radius: 14px; padding: 14px 16px; margin: 18px 0; }
 .awc .hashes h2 { font-size: 18px; margin: 0 0 6px; }
-.awc .big { font-size: 20px; font-weight: 700; margin: 4px 0; }
+.awc .big { font-size: 18px; font-weight: 600; margin: 4px 0; }
 .awc ul.awc-hl { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
 .awc-h { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; overflow-wrap: anywhere; }
-.awc-h.ok svg { color: #5996f9; flex: none; margin-top: 2px; } .awc-h.bad svg { color: #dc2626; flex: none; margin-top: 2px; }
+.awc-h.ok svg { color: var(--muted); flex: none; margin-top: 2px; } .awc-h.bad svg { color: #dc2626; flex: none; margin-top: 2px; }
 .awc .cmd { font-size: 14px; } .awc .cmd code { background: var(--sunken); padding: 2px 6px; border-radius: 6px; }
-.awc-run summary { font-weight: 650; }
-.awc-src { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.awc-run summary { font-weight: 600; }
+.awc-src { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 ol.awc-l { list-style: none; padding: 0; margin: 8px 0 0; }
 .awc-c { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; overflow-wrap: anywhere; }
-.awc-t { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
-.awc-p code { font-size: 13px; }
-.awc-m { display: inline-block; min-width: 3.4em; font-size: 12px; letter-spacing: .02em; }
+.awc-t { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.awc-p code { font-size: 14px; }
+.awc-m { display: inline-block; min-width: 3.4em; font-size: 14px; }
 .awc-get { color: #2563eb; } .awc-post { color: #c2410c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .awc-get { color: #7aa7ff; } :root:not([data-theme="light"]) .awc-post { color: #fb923c; } }
 :root[data-theme="dark"] .awc-get { color: #7aa7ff; } :root[data-theme="dark"] .awc-post { color: #fb923c; }
-.awc-x { font-weight: 700; }
-.awc-n { color: var(--faint); font-size: 13px; }
-.awc-id { font-size: 12.5px; background: var(--sunken); padding: 1px 5px; border-radius: 5px; }
-.awc-r { font-size: 12.5px; }
+.awc-x { font-weight: 600; }
+.awc-n { color: var(--faint); font-size: 14px; }
+.awc-id { font-size: 14px; background: var(--sunken); padding: 1px 5px; border-radius: 5px; }
+.awc-r { font-size: 14px; }
 @media (min-width: 900px) {
   .awc-c { grid-template-columns: 11em minmax(16em, 1.2fr) 1.3fr 1.3fr; column-gap: 14px; }
   .awc-r { grid-column: 2 / -1; }
@@ -96,7 +97,7 @@ ${t.runs.map((r) => runFold(r, false)).join("\n")}
 export function awxCallsPage(t: Trail = apiTrail()): string {
   // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
   // light (its one script), the calls by family and the runs over time drawn (./awxKit.ts).
-  const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: `${AWX_CALLS_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: awxCallsBody(t), flow: { invite: "business#pilot", accent: false },
+  const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: `${AWX_CALLS_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: awxCallsBody(t), invite: PILOT_PATH,
     source: `Source: the run records in docs/runs (*airwallex*, airwallex-*.json, 2026-11-07-awx-1/) and docs/demo/airwallex-run.json, read by src/airwallex/apiTrail.ts.` });
   // Served one level down (/airwallex/calls): the page's own relative links and assets made absolute.
   return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");

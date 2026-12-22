@@ -27,9 +27,7 @@
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
 import { ICON_LINKS } from "./brand.js";
 import { previewTags } from "../../src/ui/meta.js";
-import { seoPage } from "../../src/lib/seo.js";
-import { seoGraph } from "../../src/redesign/seoHead.js";
-import { ldScript } from "./geo.js";
+import { TRY_FULL_PATH } from "../../src/lib/tryRedirect.js";
 import { consoleCsp } from "./console.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
@@ -43,7 +41,7 @@ import { AMOUNT_JS } from "./try/amount.js";
 import { WHY_JS } from "./try/why.js";
 import { DID_CSS, DID_KIT_JS, DID_SCREEN_JS, didGlobals } from "./try/books.js";
 import SUITE from "../../docs/assets/test-summary.json" with { type: "json" };
-import { RUN_JS, RUN_UI_JS, START_CSS, START_JS, START_LOGOS, STEP_PROOF, TOUR_JS } from "./try/run.js";
+import { RUN_JS, RUN_UI_JS, START_CSS, START_JS, STEP_PROOF, TOUR_JS } from "./try/run.js";
 import { PROOF_FIGURES } from "./try/proof.gen.js";
 import { WORST_CASE_DOC, WORST_CASE_HEADLINE, WORST_CASE_LINE } from "../../src/evals/worstCase.js";
 import { TOKENS } from "../../src/redesign/ui.js";
@@ -55,11 +53,11 @@ import { presentExtra, V2_COPY } from "./try/presentMode.js";
 import { VIS_CSS, visScript } from "./try/visuals.js";
 import { NEG_CSS, NEG_TRY_JS, negKitJs } from "./try/negotiateKit.js";
 import { SAMPLES } from "./engine/samples.gen.js";
-import WALL from "../../docs/evidence/evidence-wall.json" with { type: "json" };
 import { AGENTS_CSS, AGENTS_JS } from "./try/agentsScene.js";
 import { ENTRY_CSS, ENTRY_JS } from "./try/entry.js";
+import { PQ_API_JS, PQ_LEG_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
+import { ttDefaultJs } from "../../src/ui/trustedTypes.js";
 import { AGENT_ICON } from "../../src/ui/agentMark.js";
-import { SILK_CSS, SILK_HTML, silkScript } from "../../src/ui/silk.js";
 import { DEMO } from "./try/agentsDemo.js";
 
 /**
@@ -72,10 +70,10 @@ export const PROOF_URL = new URL("/proof", RUNS_URL).href;
 /** "Verify this payment yourself" (15 Nov): the site's /verify, which checks the proof file in the visitor's browser. */
 export const VERIFY_URL = new URL("/verify", RUNS_URL).href;
 
-const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
+const CSS = `${TOKENS.replace("url(assets/", "url(/assets/")}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; } /* 14 Nov: a focus that scrolls keeps its control clear of the sticky nav */
-body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.5 Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 main { max-width: 560px; margin: 0 auto; padding: 0 var(--gut); }
 /* 12 Nov: the page's own brand line gave way to the site's header (cloud/src/siteHeader.ts, its style after this one). */
 main { padding-bottom: 56px; overflow-x: clip; }
@@ -83,42 +81,42 @@ main { padding-bottom: 56px; overflow-x: clip; }
 h1 { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; margin: 20px 0 12px; }
 h1:focus { outline: none; }
 p { margin: 0 0 12px; }
-.lede { color: var(--muted); font-size: 17px; }
+.lede { color: var(--muted); font-size: 16px; }
 .muted { color: var(--muted); }
-.band { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.band { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--muted); font-size: 14px; }
 .band .mode { color: var(--text); font-weight: 600; }
 .band .mode.live { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; } /* 14 Nov, jury: a neutral pill with an accent dot; the warm colour under "test money" read as an error */
-.band .mode.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 650 15px/1.2 Inter, system-ui, sans-serif; text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.btn.primary { background: var(--accent); color: var(--btn-ink, #fff); border-color: var(--accent); } /* 30 Nov audit: dark ink on the light dark-mode accent, as Home's primary button (src/ui/premium.ts --btn-ink); white on #98bfff was 1.86:1 */
+.band .mode.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 600 16px/1.2 var(--font); text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.btn.primary { background: var(--muted); color: var(--btn-ink, var(--text)); border-color: var(--track); } /* 30 Nov audit: dark ink on the light dark-mode accent, as Home's primary button (src/ui/premium.ts --btn-ink); white on #98bfff was 1.86:1 */
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 16px; margin-top: 8px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: progress; }
-.btn.skel { min-height: 46px; border-radius: 14px; border-color: transparent; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.btn.skel { min-height: 46px; border-radius: 14px; border-color: transparent; background: var(--card); }
 .btn:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-a { color: var(--accent); }
+.link { background: none; border: 0; padding: 0; font: inherit; color: var(--text); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+a { color: var(--text); }
 main .tabs { display: flex; gap: 4px; padding: 4px; margin: 4px 0 16px; background: var(--sunken); border-radius: 999px; }
-main .tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 15px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
-main .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+main .tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 16px/1.2 var(--font); cursor: pointer; }
+main .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); }
 .samples { display: grid; gap: 8px; }
 .samples .btn { justify-content: flex-start; text-align: left; border-radius: 14px; padding: 12px 16px; font-weight: 600; }
 .samples .btn { display: grid; gap: 2px; justify-items: start; }
 .samples .btn .st { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.samples .btn .here { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
-.samples .btn .sh { color: var(--muted); font-size: 13px; font-weight: 500; }
+.samples .btn .here { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 14px; font-weight: 600; }
+.samples .btn .sh { color: var(--muted); font-size: 14px; font-weight: 400; }
 .payrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 14px; }
 .payrow .paynote { margin: 0; flex: 1 1 200px; color: var(--muted); font-size: 14px; }
 .payrow .btn.big { margin-left: auto; }
 .payrow .btn.big { margin-top: 0; }
 /* 15 Nov polish: in a column the note's 200px basis became 200px of height (a gap above Pay at 390 px). */
 @media (max-width: 520px) { .payrow { flex-direction: column; align-items: stretch; } .payrow .paynote { flex: none; } .payrow .btn.big { margin-left: 0; } }
-.skip { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 650; text-decoration: none; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 600; text-decoration: none; }
 .skip:focus { top: 12px; }
-.samples .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.samples .btn[aria-pressed="true"] { border-color: var(--track); background: var(--accent-soft); }
 .panel + .panel + .btn.big { margin-top: 16px; }
 form { display: grid; gap: 12px; }
 .f { display: grid; gap: 4px; min-width: 0; align-content: start; }
-.f label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.f label { font-size: 14px; font-weight: 600; color: var(--muted); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .two > .f { min-width: 0; }
 /* The currency beside the amount, one control (15 Nov). */
@@ -127,28 +125,28 @@ form { display: grid; gap: 12px; }
 .amtrow input { flex: 1; }
 .writeh { margin-top: 10px; }
 .trick { font-size: 14px; }
-input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 400 16px/1.2 Inter, system-ui, sans-serif; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
+input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 400 16px/1.2 var(--font); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .hint { font-size: 14px; color: var(--muted); margin: 0; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); padding: 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; }
 .live { list-style: none; margin: 0; padding: 0; }
 .live li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.4; }
 .live li:first-child { border-top: 0; }
 .live:not(.open) li.fold, .live:not(.open) li.past { display: none; }
-.live .who { font-weight: 650; }
+.live .who { font-weight: 600; }
 .live .claude .who { color: var(--claude); }
 .live .money .who { color: var(--ok); }
-.live .sign .who { color: var(--accent); }
+.live .sign .who { color: var(--text); }
 .live .what { grid-column: 1; color: var(--muted); overflow-wrap: anywhere; }
 .live .agent .what { color: var(--text); }
-.live .own { color: var(--muted); font-style: italic; }
-.live .ownw, .live .enf { color: var(--faint); font-size: 12.5px; }
+.live .own { color: var(--muted); }
+.live .ownw, .live .enf { color: var(--faint); font-size: 14px; }
 .live .enf { grid-column: 1; }
-.live .t { grid-column: 2; grid-row: 1 / span 2; color: var(--faint); font-variant-numeric: tabular-nums; font-size: 13px; }
+.live .t { grid-column: 2; grid-row: 1 / span 2; color: var(--faint); font-variant-numeric: tabular-nums; font-size: 14px; }
 .steps { margin-top: 4px; font-size: 14px; }
 .result { margin-top: 20px; }
 .card[hidden]:first-child + .result { margin-top: 0; }
-.result .big { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+.result .big { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
 /* 15 Nov: the Checker's own steps (folded, one line each) and the same invoice through the always-pay script. Tokens only. */
 .agentic { margin-top: 16px; display: grid; gap: 10px; }
 /* 15 Nov (jury, 1440 px): the step bar shown after the answer (cloud/src/try/visuals.ts) kept clear of the script button. */
@@ -156,14 +154,14 @@ input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 
 .agentic details.trace { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0 14px; }
 .agentic details.trace > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
 .agentic ol.trace { list-style: none; margin: 0 0 10px; padding: 0; }
-.agentic ol.trace li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13.5px; line-height: 1.4; }
+.agentic ol.trace li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.4; }
 .agentic ol.trace li.claude .tw { color: var(--claude); }
 .agentic ol.trace li.decision .tw, .agentic ol.trace li.rails .tw { color: var(--text); font-weight: 600; }
 .agentic .tw { overflow-wrap: anywhere; }
-.agentic .tsub { display: block; color: var(--faint); font-size: 12.5px; font-weight: 400; }
-.agentic .own { color: var(--muted); font-style: italic; font-weight: 400; }
-.agentic .rf { margin-left: 6px; color: var(--bad); font-size: 12.5px; }
-.agentic .t { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; }
+.agentic .tsub { display: block; color: var(--faint); font-size: 14px; font-weight: 400; }
+.agentic .own { color: var(--muted); font-weight: 400; }
+.agentic .rf { margin-left: 6px; color: var(--bad); font-size: 14px; }
+.agentic .t { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
 .agentic .cmpb { justify-self: start; }
 .agentic [hidden] { display: none !important; }
 .agentic .cmp { outline: none; }
@@ -171,28 +169,28 @@ input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 
 @media (min-width: 560px) { .agentic .sides { grid-template-columns: 1fr 1fr; } }
 .agentic .side { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--sunken); font-size: 14px; line-height: 1.4; }
 .agentic .side p { margin: 0 0 4px; }
-.agentic .side .sh { font-weight: 650; }
+.agentic .side .sh { font-weight: 600; }
 .agentic .side .rl { font-weight: 600; }
-.agentic .side .rule { color: var(--faint); font-size: 12.5px; margin: 0; }
-.agentic .verdict { margin: 10px 0 4px; font-weight: 600; font-size: 14.5px; }
-.agentic .closing { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.agentic .side .rule { color: var(--faint); font-size: 14px; margin: 0; }
+.agentic .verdict { margin: 10px 0 4px; font-weight: 600; font-size: 14px; }
+.agentic .closing { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
 /* A line aimed at the AI, flagged by the engine (15 Nov): calm, under the answer. */
 .result .flagged { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--sunken); border: 1px solid var(--border); font-size: 14px; line-height: 1.45; }
-.result .flagged .i { flex: none; margin-top: 1px; color: var(--accent); }
+.result .flagged .i { flex: none; margin-top: 1px; color: var(--text); }
 .result .ok { color: var(--ok); }
 .result .bad { color: var(--bad); }
 .result ul { margin: 0 0 12px; padding-left: 20px; }
 /* 14 Nov (owner): why Purser holds or refuses, big and first; the evidence side by side, the changed value marked; the
    rule in one line; the details folded. Existing tokens only. */
 .why { margin: 0 0 14px; }
-.why .head { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; font-size: 22px; line-height: 1.25; font-weight: 750; letter-spacing: -.01em; color: var(--bad); }
+.why .head { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; color: var(--bad); }
 .why .head .i { margin-top: 3px; }
 .why.flag .head { color: var(--text); }
 .why .cmp { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin: 0 0 12px; }
 .why .cmp div { padding: 10px 12px; border-radius: 12px; background: var(--sunken); border: 1px solid var(--border); min-width: 0; }
-.why .cmp dt { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 2px; }
+.why .cmp dt { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 2px; }
 .why .cmp dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.why .cmp mark { background: var(--bad-soft); color: var(--bad); border-radius: 4px; padding: 0 3px; box-shadow: inset 0 0 0 1px var(--bad); }
+.why .cmp mark { background: var(--bad-soft); color: var(--bad); border-radius: 4px; padding: 0 3px; }
 .why .said { margin: 0 0 12px; font-weight: 600; }
 .why .rule { margin: 0; color: var(--muted); }
 /* 17 Nov: the cash check's hold (drawCash): the reason in the text colour, the figures in a calm grid, the one that breaks the floor marked. */
@@ -200,7 +198,7 @@ input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 
 .why.cashctx .head .i { color: var(--bad); }
 .why.cashctx .cmp { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .why.cashctx .cashnext { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
-.why.cashctx .cashnext .nh { margin: 0 0 6px; font-weight: 650; }
+.why.cashctx .cashnext .nh { margin: 0 0 6px; font-weight: 600; }
 .why.cashctx .cashnext ul { margin: 0; padding-left: 20px; }
 .why.cashctx .cashnext li + li { margin-top: 4px; }
 .why.cashctx .cashtest { margin: 10px 0 0; }
@@ -216,58 +214,51 @@ dl.read dd { margin: 0; overflow-wrap: anywhere; }
    filled, the current one lit with a halo and its name beside the rail. */
 .progw { display: flex; align-items: center; gap: 12px; margin: 6px 0 26px; }
 .prog { flex: 1; display: flex; list-style: none; margin: 0; padding: 0; }
-.prog li { flex: 1; display: grid; place-items: center; height: 16px; background: linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat; }
+.prog li { flex: 1; display: grid; place-items: center; height: 16px; background: var(--card); }
 .prog li:first-child { background-size: 50% 2px; background-position: right center; }
 .prog li:last-child { background-size: 50% 2px; background-position: left center; }
 .prog li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border); }
-.prog li.done { background-image: linear-gradient(var(--accent), var(--accent)); }
-.prog li.done::before { background: var(--accent); border-color: var(--accent); }
-.prog li.on::before { width: 13px; height: 13px; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); }
+.prog li.done { background-image: var(--card); }
+.prog li.done::before { background: var(--muted); border-color: var(--track); }
+.prog li.on::before { width: 13px; height: 13px; background: var(--muted); border-color: var(--track); }
 .prog li { position: relative; }
-.prog li .lbl { position: absolute; top: 19px; left: 50%; transform: translateX(-50%); font-size: 10.5px; line-height: 1; color: var(--muted); white-space: nowrap; }
-.prog li.on .lbl { color: var(--accent); font-weight: 700; }
+.prog li .lbl { position: absolute; top: 19px; left: 50%; transform: translateX(-50%); font-size: 14px; line-height: 1; color: var(--muted); white-space: nowrap; }
+.prog li.on .lbl { color: var(--text); font-weight: 600; }
 .openl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 0; }
 .openl .btn { min-height: 44px; }
 .openl[hidden] { display: none; }
 /* Screens 1 to 6 in the start's look: the brand's band behind the top of the page, each screen in a soft card that
    slides in; a card inside it is a quiet panel. */
-body:not(:has(.screen.start)) { background: radial-gradient(70% 300px at 8% 0, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%) no-repeat, linear-gradient(180deg, var(--accent-soft), var(--bg) 360px) no-repeat, var(--bg); }
-.screen:not(.start) { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 20px; }
+body:not(:has(.screen.start)) { background: var(--card); }
+.screen:not(.start) { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
 .screen:not(.start) .card { background: var(--bg); box-shadow: none; border-radius: 14px; }
-main > h1 { animation: slide .34s cubic-bezier(.2,.7,.2,1) both; }
-.screen { animation: slide .34s cubic-bezier(.2,.7,.2,1) .04s both; }
-@keyframes slide { from { opacity: .01; transform: translateX(18px); } }
-@keyframes rise { from { opacity: .01; transform: translateY(6px); } }
-@keyframes litrow { 0% { opacity: .01; background: transparent; } 35% { opacity: 1; background: var(--accent-soft); } 100% { background: transparent; } }
-@keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
-@keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
-@keyframes stampin { 0% { opacity: .01; transform: scale(1.18) rotate(-4deg); } 100% { opacity: 1; transform: none; } }
-@keyframes slidein { from { opacity: .01; transform: translateX(-10px); } }
+main > h1 {  }
+.screen {  }
+
 /* Screen 2: the invoice as the engine's answer has it, its rows lit one by one once the answer is in. */
 .inv { margin: 14px 0 4px; padding: 14px 16px; }
 /* Screen 2 while the request is in flight: who reads (with the open call's running time), and the card's skeleton. */
-.reading { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 15px; }
-.reading .n { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 13px; }
-.reading .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.reading { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 16px; }
+.reading .n { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 14px; }
+.reading .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .inv.skel .rows > div { animation: none; }
 .inv.skel .sk { display: inline-block; width: 7.5em; max-width: 100%; height: .9em; border-radius: 6px; vertical-align: middle;
-  background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+  background: var(--card); }
 .inv.skel .rows > div:nth-child(2) .sk { width: 5em; } .inv.skel .rows > div:nth-child(3) .sk { width: 6em; } .inv.skel .rows > div:nth-child(4) .sk { width: 5.5em; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@keyframes pulse { 50% { opacity: .35; } }
+
 /* A calm word under a field or the form: the danger tone, muted, never a red box. */
 /* The supplier and the IBAN while the suppliers load: a shimmering field, nothing in it. */
-.f.loading input, .f.loading select { color: transparent; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
-.hint.calm { margin: 6px 0 0; color: color-mix(in srgb, var(--bad) 70%, var(--muted)); font-size: 13.5px; }
-.inv .ih { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; font-weight: 650; font-size: 15px; }
-.inv .ih .i { color: var(--accent); }
+.f.loading input, .f.loading select { color: transparent; background: var(--card); }
+.hint.calm { margin: 6px 0 0; color: color-mix(in srgb, var(--bad) 70%, var(--muted)); font-size: 14px; }
+.inv .ih { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; font-weight: 600; font-size: 16px; }
+.inv .ih .i { color: var(--text); }
 .inv .rows { margin: 0; }
-.inv .rows > div { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 7px 8px; margin: 0 -8px; border-radius: 8px; font-size: 14px; animation: litrow .9s ease-out both; }
+.inv .rows > div { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 7px 8px; margin: 0 -8px; border-radius: 8px; font-size: 14px;  }
 .inv .rows dt { color: var(--muted); }
 .inv .rows dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
-.inv .rows > div:nth-child(2) { animation-delay: .18s; } .inv .rows > div:nth-child(3) { animation-delay: .36s; } .inv .rows > div:nth-child(4) { animation-delay: .54s; } .inv .rows > div:nth-child(5) { animation-delay: .72s; }
-.chip { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--claude-soft); color: var(--claude); animation: rise .3s ease-out both; }
-.chip .mono { font-weight: 500; opacity: .85; }
+.inv .rows > div:nth-child(2) {  } .inv .rows > div:nth-child(3) {  } .inv .rows > div:nth-child(4) {  } .inv .rows > div:nth-child(5) {  }
+.chip { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--claude-soft); color: var(--claude);  }
+.chip .mono { font-weight: 400; opacity: .85; }
 /* Screen 3: the terms as a receipt, the hash in a mono pill; a ring round the button while a step runs (the passkey
    prompt, saving it, the approval; screen 4's pay too), a tick as soon as the approval is back. */
 .receipt { margin: 4px 0 12px; padding: 16px; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); }
@@ -277,35 +268,34 @@ main > h1 { animation: slide .34s cubic-bezier(.2,.7,.2,1) both; }
 .receipt dl.read dd { text-align: right; font-weight: 600; }
 /* 14 Nov: the Airwallex card beside the terms: the live sandbox quote they carry, or the recorded rate and why. */
 .awx { margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
-.awx.live { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.awx h3 { margin: 0 0 6px; font-size: 15px; }
+.awx.live { border-color: var(--track); }
+.awx h3 { margin: 0 0 6px; font-size: 16px; }
 .awx dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0 0 6px; font-size: 14px; }
 .awx dt { color: var(--muted); }
 .awx dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
-.awx dd.mono { font-weight: 500; font-size: 13px; user-select: all; -webkit-user-select: all; }
-.awx p { margin: 0; font-size: 13px; color: var(--muted); }
+.awx dd.mono { font-weight: 400; font-size: 14px; user-select: all; -webkit-user-select: all; }
+.awx p { margin: 0; font-size: 14px; color: var(--muted); }
 .awx details.fxmore { margin: 8px 0 0; }
-.awx details.fxmore > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.awx details.fxmore > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text); min-height: 44px; display: flex; align-items: center; }
 .awx details.fxmore dl { margin: 4px 0 6px; }
-.hashpill { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
-.btn.asking { animation: ring 1.3s ease-out infinite; }
-.tick { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 700; }
-.tick .i { animation: pop .5s ease-out both; }
+.hashpill { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 14px; }
+.tick { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 600; }
+.tick .i {  }
 /* Screen 4 (15 Nov, owner: "it glows red when you change something"): a changed field says so in one small word; the
    refusal is a calm, precise diff: what was signed struck through, what was asked marked, one red word "Refused". */
 .f .fh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .f .fh label { margin: 0; }
-.f .chg { font-size: 12px; font-weight: 600; color: var(--muted); }
+.f .chg { font-size: 14px; font-weight: 600; color: var(--muted); }
 .f.changed input { border-color: var(--text); }
-.screen.pay .why.refusal .head, .screen.pay .why.once .head { color: var(--text); font-size: 20px; }
+.screen.pay .why.refusal .head, .screen.pay .why.once .head { color: var(--text); font-size: 18px; }
 .why .head .no { color: var(--bad); }
 .why.once .head .i { color: var(--ok); }
 ul.diff { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 ul.diff li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 9px 12px; border-radius: 12px; background: var(--sunken); border: 1px solid var(--border); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-ul.diff .dk { flex-basis: 100%; font-size: 13px; font-weight: 600; color: var(--muted); }
+ul.diff .dk { flex-basis: 100%; font-size: 14px; font-weight: 600; color: var(--muted); }
 ul.diff s.old { color: var(--muted); }
 ul.diff .arr { color: var(--faint); }
-ul.diff mark.new { background: none; color: var(--text); font-weight: 700; text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+ul.diff mark.new { background: none; color: var(--text); font-weight: 600; text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
 .why .sigl { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .attacks { margin-top: 14px; }
 .attacks .ah { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
@@ -313,82 +303,82 @@ ul.diff mark.new { background: none; color: var(--text); font-weight: 700; text-
 .btn.atk { font-size: 14px; min-height: 40px; padding: 0 14px; }
 .btn.atk .i { color: var(--muted); }
 .acts.end { margin-top: 14px; }
-.proof.xfer { margin: 6px 0 4px; font-size: 26px; line-height: 1.2; font-weight: 750; color: var(--text); font-variant-numeric: tabular-nums; }
+.proof.xfer { margin: 6px 0 4px; font-size: 28px; line-height: 1.2; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 /* Screen 5: a calm stamp, the terms' hash, the books' lines sliding in. */
 .paidstamp { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 6px; }
-.paidstamp .ring { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; border: 2.5px solid var(--ok); background: var(--ok-soft); color: var(--ok); animation: stampin .45s cubic-bezier(.2,.9,.3,1.15) both; }
+.paidstamp .ring { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; border: 2.5px solid var(--ok); background: var(--ok-soft); color: var(--ok);  }
 /* The stamp is the first thing screen 5 shows once the pay answer is in: the screen does not slide, the stamp lands. */
 .screen:has(> .paidstamp) { animation: none; }
 .paidstamp .hashpill { margin: 0; }
-table.lines tbody tr { animation: slidein .4s ease-out both; }
-table.lines tbody tr:nth-child(2) { animation-delay: .08s; } table.lines tbody tr:nth-child(3) { animation-delay: .16s; } table.lines tbody tr:nth-child(4) { animation-delay: .24s; }
-table.lines tbody tr:nth-child(5) { animation-delay: .32s; } table.lines tbody tr:nth-child(6) { animation-delay: .4s; } table.lines tbody tr:nth-child(n+7) { animation-delay: .48s; }
+table.lines tbody tr {  }
+table.lines tbody tr:nth-child(2) {  } table.lines tbody tr:nth-child(3) {  } table.lines tbody tr:nth-child(4) {  }
+table.lines tbody tr:nth-child(5) {  } table.lines tbody tr:nth-child(6) {  } table.lines tbody tr:nth-child(n+7) {  }
 /* Screen 6: what the visit did, three icons; the site's proof page. */
 ul.did { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 14px; padding: 0; }
-ul.did li { display: grid; justify-items: center; gap: 6px; padding: 14px 6px; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); font-weight: 650; font-size: 14px; animation: rise .4s ease-out both; }
-ul.did li:nth-child(2) { animation-delay: .12s; } ul.did li:nth-child(3) { animation-delay: .24s; }
+ul.did li { display: grid; justify-items: center; gap: 6px; padding: 14px 6px; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); font-weight: 600; font-size: 14px;  }
+ul.did li:nth-child(2) {  } ul.did li:nth-child(3) {  }
 ul.did .dic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--ok-soft); color: var(--ok); }
 a.proofl { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; text-decoration: none; }
 .i { flex: none; vertical-align: -3px; }
-.art { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); margin: 4px 0 8px; }
+.art { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--accent-soft); color: var(--text); margin: 4px 0 8px; }
 .art.ok { background: var(--ok-soft); color: var(--ok); }
-.art.pop { animation: pop .5s ease-out; }
-@keyframes pop { 0% { transform: scale(.6); opacity: .01; } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
-.amount { font-size: 40px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 4px 0 12px; overflow-wrap: anywhere; }
-.short { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
-pre.terms { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--sunken); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.f.big input { height: 60px; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.art.pop {  }
+
+.amount { font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 4px 0 12px; overflow-wrap: anywhere; }
+.short { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+pre.terms { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--sunken); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.f.big input { height: 60px; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .outcome { margin-top: 16px; }
-.stamp { display: inline-block; margin: 0 0 10px; padding: 2px 10px; border: 2px solid var(--bad); border-radius: 8px; color: var(--bad); font-weight: 750; font-size: 17px; letter-spacing: .02em; }
-.layer { margin: 0 0 6px; font-size: 15px; }
+.stamp { display: inline-block; margin: 0 0 10px; padding: 2px 10px; border: 2px solid var(--bad); border-radius: 8px; color: var(--bad); font-weight: 600; font-size: 16px; }
+.layer { margin: 0 0 6px; font-size: 16px; }
 .why .hashes { margin: 0 0 12px; display: grid; gap: 2px; }
-.hash { margin: 0; font-size: 12px; line-height: 1.6; color: var(--faint); overflow-wrap: anywhere; }
-.hash .hl { display: inline-block; min-width: 52px; color: var(--muted); font-family: Inter, system-ui, sans-serif; font-weight: 600; }
+.hash { margin: 0; font-size: 14px; line-height: 1.6; color: var(--faint); overflow-wrap: anywhere; }
+.hash .hl { display: inline-block; min-width: 52px; color: var(--muted); font-family: var(--font); font-weight: 600; }
 .hash mark { background: none; color: var(--text); font-weight: 600; }
-.verdict { margin: 12px 0 8px; font-weight: 650; }
+.verdict { margin: 12px 0 8px; font-weight: 600; }
 .proof { margin: 0; font-size: 14px; color: var(--muted); }
-pre.raw { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--sunken); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.raw { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--sunken); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .slot:empty { display: none; }
-.blk { margin: 12px 0 0; animation: rise .24s ease-out; }
-.blk .bh { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 650; font-size: 15px; }
+.blk { margin: 12px 0 0;  }
+.blk .bh { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 600; font-size: 16px; }
 .blk .bh.ok .i { color: var(--ok); }
 .blk .bh.bad .i { color: var(--bad); }
 .blk .amount { margin: 4px 0 6px; }
-.pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 13px; font-weight: 650; letter-spacing: .02em; background: var(--sunken); color: var(--muted); }
+.pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--sunken); color: var(--muted); }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.bad { background: var(--bad-soft); color: var(--bad); }
-.wait { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--muted); font-size: 15px; }
+.wait { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--muted); font-size: 16px; }
 .scroll { overflow-x: auto; }
 table.lines { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-table.lines th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+table.lines th { text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); padding: 4px 0; }
 table.lines td { padding: 4px 0; border-top: 1px solid var(--border); white-space: nowrap; }
-table.lines td.en { padding-top: 10px; color: var(--muted); font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+table.lines td.en { padding-top: 10px; color: var(--muted); font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
 table.lines .r { text-align: right; padding-left: 12px; }
-.bal { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-weight: 650; font-size: 14px; }
+.bal { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-weight: 600; font-size: 14px; }
 .bal.ok { color: var(--ok); }
 .bal.bad { color: var(--bad); }
 ul.files, ul.runs { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
 a.file { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; text-decoration: none; color: var(--text); }
-a.file .i { grid-row: 1 / span 2; color: var(--accent); }
-a.file .fl { font-weight: 650; }
-a.file .fn { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+a.file .i { grid-row: 1 / span 2; color: var(--text); }
+a.file .fl { font-weight: 600; }
+a.file .fn { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
 .acts .btn.big { margin-top: 0; }
 ul.runs a { display: grid; padding: 8px 0; text-decoration: none; }
 ul.runs .rt { color: var(--text); font-weight: 600; }
-ul.runs .rd { font-size: 13px; color: var(--muted); }
+ul.runs .rd { font-size: 14px; color: var(--muted); }
 /* try-fixes, 13 Nov. Screen 5's blocks while they load: a skeleton each, never an empty space. */
 .blk.sk-blk { display: grid; gap: 10px; }
-.blk.sk-blk .sk { display: block; height: .95em; border-radius: 6px; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.blk.sk-blk .sk { display: block; height: .95em; border-radius: 6px; background: var(--card); }
 .blk.sk-blk .w1 { width: 55%; } .blk.sk-blk .w2 { width: 80%; height: 1.8em; } .blk.sk-blk .w3 { width: 40%; }
 .cloudl { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
-.cloudl .hint { margin-top: 6px; font-size: 13px; }
+.cloudl .hint { margin-top: 6px; font-size: 14px; }
 .jsonl { margin: 10px 0 0; font-size: 14px; }
 /* 14 Nov (owner): screen 6 as a finish: the result, the three steps ticking in, the way on, then the records. */
-.done { margin: 0 0 16px; font-size: 19px; line-height: 1.4; font-weight: 650; }
-.done .sk-line { display: block; height: 1.4em; width: 85%; border-radius: 8px; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
-ul.did .dic svg { animation: pop .5s ease-out both; animation-delay: .25s; }
-ul.did li:nth-child(2) .dic svg { animation-delay: .37s; } ul.did li:nth-child(3) .dic svg { animation-delay: .49s; }
+.done { margin: 0 0 16px; font-size: 18px; line-height: 1.4; font-weight: 600; }
+.done .sk-line { display: block; height: 1.4em; width: 85%; border-radius: 8px; background: var(--card); }
+ul.did .dic svg {   }
+ul.did li:nth-child(2) .dic svg {  } ul.did li:nth-child(3) .dic svg {  }
 .acts.next { margin-top: 18px; }
 .btn.proofl { gap: 8px; }
 .acts.more { margin: 12px 0 0; }
@@ -403,7 +393,7 @@ ul.did li:nth-child(2) .dic svg { animation-delay: .37s; } ul.did li:nth-child(3
 .confirm .acts { margin-top: 8px; }
 /* The ledger: amounts right-aligned in tabular figures; the side's word only on a phone, where each line stacks. */
 table.lines td.r { text-align: right; font-variant-numeric: tabular-nums; }
-table.lines .side { display: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+table.lines .side { display: none; color: var(--muted); font-size: 14px; font-weight: 600; }
 @media (max-width: 560px) {
   table.lines, table.lines tbody { display: block; width: 100%; }
   table.lines thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -432,7 +422,7 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
   .screen.approve > .btn, .screen.pay > .btn { justify-self: start; }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 520px) { .btn.big { width: 100%; } h1 { font-size: 26px; } }
+@media (max-width: 520px) { .btn.big { width: 100%; } h1 { font-size: 28px; } }
 /* try-steps, 14 Nov (owner: "tighter, more enterprise"). The step screens on one scale: spacing 4/8/12/16/24, radius 16
    for the screen and 12 inside it, one hairline border, no shadow inside a card; one H1 per step, one sentence under
    it, secondary text small and muted; amounts in tabular figures, right-aligned; colour only for status. */
@@ -441,13 +431,13 @@ body:not(:has(.screen.start)) h1 { font-size: 26px; line-height: 1.2; letter-spa
 .screen:not(.start) .card, .receipt, .why .cmp div, a.file, .confirm, .note { border-radius: 12px; }
 .screen:not(.start) .card { border-color: var(--border); }
 .screen:not(.start) p.muted, .screen:not(.start) .hint { font-size: 14px; line-height: 1.5; }
-.result .big { font-size: 20px; line-height: 1.3; letter-spacing: -.01em; margin: 0 0 4px; }
-.result .sub { margin: 0 0 4px; color: var(--muted); font-size: 15px; }
-.meta { margin: 0 0 16px; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.result .big { font-size: 18px; line-height: 1.3; letter-spacing: -.01em; margin: 0 0 4px; }
+.result .sub { margin: 0 0 4px; color: var(--muted); font-size: 16px; }
+.meta { margin: 0 0 16px; color: var(--faint); font-size: 14px; font-variant-numeric: tabular-nums; }
 .inv .rows dd, .receipt dl.read dd, dl.read dd { font-variant-numeric: tabular-nums; }
 .btn.big { border-radius: 12px; }
 /* The band under the rail: one quiet line, not a box. */
-.band { margin: 0 0 4px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 12.5px; color: var(--faint); }
+.band { margin: 0 0 4px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; color: var(--faint); }
 .band .mode { color: var(--muted); }
 @media (min-width: 521px) { .band .mode:not(.live)::before { content: "· "; color: var(--faint); } }
 /* The rail: done steps ticked, the current one ringed and named in the text colour, the rest quiet; never backward. */
@@ -456,31 +446,31 @@ body:not(:has(.screen.start)) h1 { font-size: 26px; line-height: 1.2; letter-spa
 .prog li::before { width: 10px; height: 10px; box-sizing: border-box; }
 .prog li.done::before { width: 16px; height: 16px; }
 .prog li.done::after { content: ""; position: absolute; top: 50%; left: 50%; width: 6px; height: 3px; margin: -3px 0 0 -3px; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
-.prog li.on::before { width: 16px; height: 16px; background: var(--surface); border: 4px solid var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
-.prog li .lbl { top: 22px; font-size: 11.5px; font-weight: 500; }
+.prog li.on::before { width: 16px; height: 16px; background: var(--surface); border: 1px solid var(--track); }
+.prog li .lbl { top: 22px; font-size: 14px; font-weight: 400; }
 .prog li.done .lbl { color: var(--muted); }
 .prog li:not(.done):not(.on) .lbl { color: var(--faint); }
-.prog li.on .lbl { color: var(--text); font-weight: 650; }
-@media (max-width: 420px) { .prog li .lbl { font-size: 10.5px; } .prog li:not(.on) .lbl { letter-spacing: -.01em; } }
+.prog li.on .lbl { color: var(--text); font-weight: 600; }
+@media (max-width: 420px) { .prog li .lbl { font-size: 14px; } .prog li:not(.on) .lbl { letter-spacing: -.01em; } }
 /* The activity panel: a titled list, a status dot per row by who acted, the time right-aligned in tabular figures. */
 .card.activity { padding: 14px 16px 12px; }
-.activity .ah { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.activity .ah { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .activity .ah .i { color: var(--faint); }
-.activity .live li { grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 10px; padding: 10px 0; border-top: 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.activity .live li { grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 10px; padding: 10px 0; border-top: 0; border-bottom: 1px solid var(--border); font-size: 14px; }
 /* 15 Nov polish: the Activity panel at phone width, a step larger and with air between a line and what code enforced. */
-@media (max-width: 520px) { .activity .live li { font-size: 14.5px; line-height: 1.45; padding: 12px 0; } .live .ownw, .live .enf { font-size: 13px; } .live .enf { margin-top: 4px; } .activity .live .t { font-size: 12.5px; } }
+@media (max-width: 520px) { .activity .live li { font-size: 14px; line-height: 1.45; padding: 12px 0; } .live .ownw, .live .enf { font-size: 14px; } .live .enf { margin-top: 4px; } .activity .live .t { font-size: 14px; } }
 .activity .live li:last-child { border-bottom: 0; }
 .activity .live li::before { content: ""; grid-column: 1; grid-row: 1; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .activity .live li.claude::before { background: var(--claude); }
 .activity .live li.money::before { background: var(--ok); }
-.activity .live li.sign::before { background: var(--accent); }
-.activity .live .who { grid-column: 2; font-size: 13px; }
+.activity .live li.sign::before { background: var(--muted); }
+.activity .live .who { grid-column: 2; font-size: 14px; }
 .activity .live .what, .activity .live .enf { grid-column: 2; }
-.activity .live .t { grid-column: 3; grid-row: 1; font-size: 12px; text-align: right; min-width: 3.5em; }
-.activity .steps { margin-top: 8px; font-size: 13px; }
+.activity .live .t { grid-column: 3; grid-row: 1; font-size: 14px; text-align: right; min-width: 3.5em; }
+.activity .steps { margin-top: 8px; font-size: 14px; }
 /* Approve: the receipt's skeleton while the terms are filed (no jump when they come). */
 .receipt.skel { display: grid; gap: 14px; }
-.receipt.skel .sk { display: block; height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.receipt.skel .sk { display: block; height: 14px; border-radius: 6px; background: var(--card); }
 .receipt.skel .sk.amt { width: 60%; height: 40px; margin: 4px 0 6px; }
 .receipt.skel .skr { display: flex; justify-content: space-between; gap: 24px; }
 .receipt.skel .skr .sk { width: 30%; } .receipt.skel .skr .sk + .sk { width: 40%; }
@@ -498,47 +488,47 @@ body:not(:has(.screen.start)) h1 { font-size: 26px; line-height: 1.2; letter-spa
 .screen:not(.start) details > summary:focus-visible { outline-offset: 0; border-radius: 6px; }
 .receipt.skel .sk.pill { width: 112px; height: 22px; border-radius: 999px; margin-top: 4px; }
 .skl { display: grid; gap: 10px; margin: 16px 0 0; }
-.skl .sk { display: block; height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.skl .sk { display: block; height: 14px; border-radius: 6px; background: var(--card); }
 .skl .sk:nth-child(1) { width: 85%; } .skl .sk:nth-child(2) { width: 40%; height: 20px; } .skl .sk:nth-child(3) { width: 70%; }
 /* Round 2 (14 Nov, jury): the labels of the invoice and the receipt at 4.5:1 or more on their panel (they were 3.5:1); the
    invoice's rows fade in by opacity only, quickly (the highlight dipped the contrast in dark mode mid-animation); the
    checks that passed, in a quiet list; the hash's start in mono. */
 .inv .rows dt, .receipt dl.read dt { color: color-mix(in srgb, var(--muted) 60%, var(--text)); }
-.inv .rows > div { animation: fadein .28s ease-out both; }
-.inv .rows > div:nth-child(2) { animation-delay: .06s; } .inv .rows > div:nth-child(3) { animation-delay: .12s; } .inv .rows > div:nth-child(4) { animation-delay: .18s; } .inv .rows > div:nth-child(5) { animation-delay: .24s; }
-@keyframes fadein { from { opacity: 0; } }
+.inv .rows > div {  }
+.inv .rows > div:nth-child(2) {  } .inv .rows > div:nth-child(3) {  } .inv .rows > div:nth-child(4) {  } .inv .rows > div:nth-child(5) {  }
+
 ul.checks { list-style: none; margin: 4px 0 16px; padding: 0; display: grid; gap: 6px; font-size: 14px; }
 ul.checks li { display: flex; align-items: flex-start; gap: 8px; }
 ul.checks li .i { margin-top: 2px; }
 ul.checks li.ok .i { color: var(--ok); }
 ul.checks li.next { color: var(--muted); }
-ul.checks li.next .i { color: var(--accent); }
-.sha { font-size: 12.5px; color: var(--muted); }
+ul.checks li.next .i { color: var(--text); }
+.sha { font-size: 14px; color: var(--muted); }
 /* 14 Nov (enterprise sheet): screen 1's samples as an inbox table (the row is the button), the approval as a sheet, the
    paid screen as a receipt. One 8 px rhythm, hairline borders, tabular figures right-aligned. */
 .ihead, .samples.inbox .btn.row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.1fr); column-gap: 16px; align-items: center; }
-.ihead { padding: 0 16px 8px; font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.ihead { padding: 0 16px 8px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 .samples.inbox { gap: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.samples.inbox .btn.row { border: 0; border-radius: 0; border-top: 1px solid var(--border); padding: 12px 16px; min-height: 56px; background: var(--surface); text-align: left; font-weight: 500; }
+.samples.inbox .btn.row { border: 0; border-radius: 0; border-top: 1px solid var(--border); padding: 12px 16px; min-height: 56px; background: var(--surface); text-align: left; font-weight: 400; }
 .samples.inbox .btn.row:first-child { border-top: 0; }
-.samples.inbox .btn.row[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); border-color: var(--border); }
+.samples.inbox .btn.row[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--border); }
 .samples.inbox .c { min-width: 0; }
 .samples.inbox .sup { display: grid; gap: 2px; }
-.samples.inbox .vn { font-weight: 650; }
-.samples.inbox .st { font-size: 13px; color: var(--muted); font-weight: 500; }
-.samples.inbox .sh { font-size: 12.5px; color: var(--muted); font-weight: 400; }
-.samples.inbox .no { font-size: 13px; color: var(--muted); }
+.samples.inbox .vn { font-weight: 600; }
+.samples.inbox .st { font-size: 14px; color: var(--muted); font-weight: 400; }
+.samples.inbox .sh { font-size: 14px; color: var(--muted); font-weight: 400; }
+.samples.inbox .no { font-size: 14px; color: var(--muted); }
 .samples.inbox .amt, .ihead .amt { text-align: right; font-variant-numeric: tabular-nums; }
 .samples.inbox .amt { font-weight: 600; }
 .samples.inbox .due { color: var(--muted); font-size: 14px; }
 @media (min-width: 1024px) { body:has(.samples.inbox) main { max-width: 880px; } }
-.rchip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; white-space: nowrap; border: 1px solid transparent; }
+.rchip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
 /* 16 Nov: the samples Purser holds on purpose, under their own heading; "Start here" never breaks. */
-.samples.inbox .igroup { padding: 14px 16px 8px; border-top: 1px solid var(--border); background: var(--sunken); color: var(--muted); font-size: 13px; font-weight: 600; }
+.samples.inbox .igroup { padding: 14px 16px 8px; border-top: 1px solid var(--border); background: var(--sunken); color: var(--muted); font-size: 14px; font-weight: 600; }
 .samples.inbox .vn .here { white-space: nowrap; margin-left: 8px; vertical-align: 1px; }
 /* 30 Nov (buyer review, 390 x 844): after "Start the live demo" the next main button sat about 1,369 px down, under the
    seven sample rows. On a phone it now stays in reach, held at the bottom of the screen while the rows scroll past. */
-@media (max-width: 640px) { .screen.invoice > .btn.primary { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; box-shadow: 0 0 0 6px var(--bg), 0 12px 28px -10px rgba(0, 0, 0, .45); } }
+@media (max-width: 640px) { .screen.invoice > .btn.primary { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; } }
 .rchip.ok { background: var(--ok-soft); color: var(--ok); }
 .rchip.warn { background: var(--sunken); color: var(--text); border-color: var(--border); }
 .rchip.bad { background: var(--bad-soft); color: var(--bad); }
@@ -549,7 +539,7 @@ ul.checks li.next .i { color: var(--accent); }
   .samples.inbox .no { grid-area: meta; } .samples.inbox .due { display: none; }
 }
 .receipt.sheet { padding: 16px; }
-.sheet-h { margin: 0 0 8px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.sheet-h { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .receipt.sheet dl.read.payee { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .receipt.sheet dl.read.payee dt, .receipt.sheet dl.read.payee dd { border-top: 0; padding: 4px 0; }
 .receipt.sheet .amount { margin: 8px 0 8px; }
@@ -558,7 +548,7 @@ ul.checks li.next .i { color: var(--accent); }
 /* Jury, 17 Nov: .btn's display beat the hidden attribute, so "Don't sign" stayed on screen while signing and paying. */
 .acts.sign .btn[hidden] { display: none !important; }
 .btn.quiet { background: none; border-color: var(--border); color: var(--text); }
-p.ids { margin: 8px 0 0; font-size: 13px; }
+p.ids { margin: 8px 0 0; font-size: 14px; }
 /* The receipt's journal: account names wrap, so the debit and credit columns always show (a long name pushed Credit out). */
 body:not(.present) table.lines td.acct { white-space: normal; overflow-wrap: anywhere; }
 /* Recording mode (1080p, no scroll): the receipt's ids and its PDF button stay on the normal page only. */
@@ -575,87 +565,79 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
 }
 /* 11 Dec: the journey from the demo to a pilot or Purser Cloud (cloud/src/tryPage.ts journey). The path lights stop by
    stop, the cards and the new features rise in; all of it still, at once, under prefers-reduced-motion. */
-.jn { margin: 22px 0; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(180deg, var(--accent-soft), transparent 70%); }
-.jn-eb { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.jn h2 { margin: 6px 0 18px; font: 760 24px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.jn { margin: 22px 0; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); }
+.jn-eb { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+.jn h2 { margin: 6px 0 18px; font: 600 24px/1.2 var(--font); letter-spacing: -.02em; }
 .jn-stops { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0 0 20px; padding: 0; }
 .jn-stops::before { content: ""; position: absolute; top: 21px; left: 16%; right: 16%; height: 2px; background: var(--border); }
-.jn-stops::after { content: ""; position: absolute; top: 21px; left: 16%; height: 2px; width: 0; background: var(--accent); transition: width 1.6s cubic-bezier(.4, 0, .2, 1) .2s; }
+.jn-stops::after { content: ""; position: absolute; top: 21px; left: 16%; height: 2px; width: 0; background: var(--muted); transition: width 1.6s cubic-bezier(.4, 0, .2, 1) .2s; }
 .jn.play .jn-stops::after { width: 68%; }
 .jn-stop { position: relative; display: grid; justify-items: center; gap: 4px; text-align: center; opacity: .35; transform: translateY(6px); transition: opacity .5s ease, transform .5s ease; transition-delay: calc(var(--i) * .6s + .2s); }
 .jn.play .jn-stop { opacity: 1; transform: none; }
 .jn-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border); color: var(--muted); transition: border-color .4s ease, color .4s ease, box-shadow .4s ease; transition-delay: calc(var(--i) * .6s + .2s); }
-.jn.play .jn-dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
-.jn-p { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.jn.play .jn-dot { border-color: var(--track); color: var(--text); }
+.jn-p { color: var(--muted); font-size: 14px; line-height: 1.4; }
 .jn-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .jn-card { display: grid; gap: 6px; align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); opacity: 0; transform: translateY(10px); transition: opacity .5s ease 1.8s, transform .5s ease 1.8s, box-shadow .2s ease; }
 .jn-card.jn-cloud { transition-delay: 2s, 2s, 0s; }
 .jn.play .jn-card { opacity: 1; transform: none; }
-.jn-card:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, .08); }
-.jn-pilot { border-color: var(--accent); }
-.jn-cic { color: var(--accent); }
-.jn-card h3 { margin: 0; font-size: 17px; }
+.jn-pilot { border-color: var(--track); }
+.jn-cic { color: var(--text); }
+.jn-card h3 { margin: 0; font-size: 16px; }
 .jn-card p { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .jn-go { justify-self: start; }
-.jn-newh { margin: 22px 0 10px; font-size: 15px; }
+.jn-newh { margin: 22px 0 10px; font-size: 16px; }
 .jn-news { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
 .jn-news li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: var(--sunken); opacity: 0; transform: translateY(8px); transition: opacity .4s ease, transform .4s ease; transition-delay: calc(var(--i) * .08s + 2.3s); }
 .jn.play .jn-news li { opacity: 1; transform: none; }
-.jn-news li > span:last-child { display: grid; gap: 2px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.jn-news li > span:last-child { display: grid; gap: 2px; font-size: 14px; color: var(--muted); line-height: 1.4; }
 .jn-news b { color: var(--text); font-size: 14px; }
-.jn-nic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+.jn-nic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--text); }
 @media (max-width: 620px) { .jn-stops { grid-template-columns: 1fr; } .jn-stops::before, .jn-stops::after { display: none; } .jn-cards { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .jn-stop, .jn-card, .jn-news li { opacity: 1; transform: none; transition: none; } .jn-stops::after { width: 68%; transition: none; } }
 /* 11 Dec (Max: "smoother, more animated, tighter"): a motion layer over every screen. The current step breathes, the
    lines and checks arrive one after the other, cards lift under the pointer, the main button carries a slow sheen and
    the paid ring draws itself. All of it is CSS on the existing elements, and all of it stops under reduced motion. */
-@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 8%, transparent); } }
-@keyframes sheen { 0% { background-position: -160% 0; } 60%, 100% { background-position: 260% 0; } }
-@keyframes glow { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 18px 50px color-mix(in srgb, var(--accent) 16%, transparent); } }
-.prog li.on::before { animation: breathe 2.4s ease-in-out 3; }
-.prog li.done::before { animation: pop .35s cubic-bezier(.2,.7,.2,1) both; }
+
+.prog li.on::before {  }
+.prog li.done::before {  }
 .card, .samples .btn, .inv, .receipt { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
-.samples .btn:hover { transform: translateY(-1px); }
-.screen.start .btn.primary { position: relative; overflow: hidden; background-image: linear-gradient(100deg, transparent 0 40%, color-mix(in srgb, #fff 26%, transparent) 50%, transparent 60% 100%); background-size: 220% 100%; background-repeat: no-repeat; animation: sheen 4.5s ease-in-out 1.2s 2; }
-.btn.primary:hover { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent); }
+.screen.start .btn.primary { position: relative; overflow: hidden; background-image: var(--card); background-size: 220% 100%; background-repeat: no-repeat;  }
 .btn { transition: box-shadow .2s ease, background-color .2s ease; }
-.screen.start .card { animation: rise .5s cubic-bezier(.2,.7,.2,1) .1s both, glow 6s ease-in-out 1s 2; }
+.screen.start .card {  }
 
 /* Screen to screen (11 Dec): the heading sharpens in as the screen slides; the blocks themselves do not move, so what
    a person reads or taps is where it stays. */
-@keyframes headin { from { opacity: .01; filter: blur(4px); } to { opacity: 1; filter: none; } }
-#main > h1 { animation: headin .4s ease-out both; }
+
+#main > h1 {  }
 /* The two locks (11 Dec): open on the approval; on the paid screen each shackle drops in turn, the lock turns green and
    rings once; the second (the post-quantum seal) glows in the accent. */
-@keyframes lkdrop { 0% { transform: translateY(-3px); } 60% { transform: translateY(1.5px); } 100% { transform: none; } }
-@keyframes lkring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
-.locks { margin: 12px 0 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(135deg, var(--surface), var(--sunken)); }
-.lkh { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+.locks { margin: 12px 0 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.lkh { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .locks ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
 .lk { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; gap: 2px 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
 .lki { grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--sunken); color: var(--muted); }
 .lki .shackle { transform: translateY(-3px); transform-box: fill-box; transition: transform .3s ease; }
-.lkt { display: grid; gap: 1px; font-size: 13px; color: var(--muted); line-height: 1.35; } .lkt b { color: var(--text); font-size: 14px; }
-.lks { grid-column: 2; font-size: 12px; font-weight: 700; color: var(--muted); }
-.lk2 .lki { color: var(--accent); background: var(--accent-soft); }
-.locks.shut .lki { color: var(--ok); background: var(--ok-soft); animation: lkring .9s ease-out both; }
-.locks.shut .lki .shackle { animation: lkdrop .5s cubic-bezier(.2,.7,.2,1) both; transform: none; }
+.lkt { display: grid; gap: 1px; font-size: 14px; color: var(--muted); line-height: 1.35; } .lkt b { color: var(--text); font-size: 14px; }
+.lks { grid-column: 2; font-size: 14px; font-weight: 600; color: var(--muted); }
+.lk2 .lki { color: var(--text); background: var(--accent-soft); }
+.locks.shut .lki { color: var(--ok); background: var(--ok-soft);  }
+.locks.shut .lki .shackle {  transform: none; }
 .locks.shut .lks { color: var(--ok); }
-.locks.shut .lk2 .lki, .locks.shut .lk2 .lki .shackle { animation-delay: .7s; }
-.locks.shut .lk1 .lki, .locks.shut .lk1 .lki .shackle { animation-delay: .25s; }
-.locks.shut .lk2 .lki { box-shadow: 0 0 0 0 transparent; }
+.locks.shut .lk2 .lki, .locks.shut .lk2 .lki .shackle {  }
+.locks.shut .lk1 .lki, .locks.shut .lk1 .lki .shackle {  }
 @media (max-width: 520px) { .locks ol { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .locks.shut .lki, .locks.shut .lki .shackle { animation: none; } }
 /* The start's flow strip: four stops on a line, a light running along it, each stop lighting as it passes. */
-@keyframes runlight { 0% { left: 6%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { left: 94%; opacity: 0; } }
-@keyframes stoplit { 0%, 100% { border-color: var(--border); color: var(--muted); box-shadow: none; } 12%, 30% { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); } }
+
 .flowstrip { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; list-style: none; max-width: 560px; margin: 18px auto 22px; padding: 0; }
-.flowstrip::before { content: ""; position: absolute; top: 20px; left: 12%; right: 12%; height: 2px; background: linear-gradient(90deg, var(--border), var(--accent-soft), var(--border)); }
-.flowstrip::after { content: ""; position: absolute; top: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px 4px color-mix(in srgb, var(--accent) 45%, transparent); animation: runlight 4.8s cubic-bezier(.45,.05,.55,.95) infinite; }
+.flowstrip::before { content: ""; position: absolute; top: 20px; left: 12%; right: 12%; height: 2px; background: var(--line); }
+.flowstrip::after { content: ""; position: absolute; top: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .flowstrip li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; }
-.fsi { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--border); color: var(--muted); animation: stoplit 4.8s ease-in-out infinite; animation-delay: calc(var(--i) * 1.2s - .3s); }
-.fsl { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.25; }
-@media (max-width: 420px) { .fsl { font-size: 11px; } .flowstrip { gap: 4px; } }
+.fsi { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--border); color: var(--muted);  }
+.fsl { font-size: 14px; font-weight: 600; color: var(--muted); line-height: 1.25; }
+@media (max-width: 420px) { .fsl { font-size: 14px; } .flowstrip { gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { .flowstrip::after { display: none; } .fsi { animation: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 `;
@@ -681,7 +663,9 @@ export const SIGN_JS = String.raw`
 const signKit=(()=>{
   const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
   const fromB64u=(s)=>{const n=String(s).replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
-  const credOf=(c,response)=>Object.assign({id:c.id,rawId:b64u(c.rawId),type:c.type,response:response,clientExtensionResults:c.getClientExtensionResults()},c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{});
+  // The PRF output that unlocks the post-quantum key (./pqHybridUi.ts) never leaves the page.
+  const noPrf=(r)=>{const o=Object.assign({},r||{});if(o.prf)o.prf=typeof o.prf.enabled==='boolean'?{enabled:o.prf.enabled}:{};return o};
+  const credOf=(c,response)=>Object.assign({id:c.id,rawId:b64u(c.rawId),type:c.type,response:response,clientExtensionResults:noPrf(c.getClientExtensionResults())},c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{});
   const registrationOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),attestationObject:b64u(r.attestationObject),transports:typeof r.getTransports==='function'?r.getTransports():[]})};
   const signedOf=(c)=>{const r=c.response;return credOf(c,Object.assign({clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature)},r.userHandle?{userHandle:b64u(r.userHandle)}:{}))};
   const hashDiff=(a,b)=>{
@@ -854,7 +838,7 @@ const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.has
 
 // The state: one object, kept in this tab (sessionStorage), or in memory only where storage throws.
 const KEY='purser.try';
-const KEEP=['tenant','session','visitor_token','expires_at','pool','mode','screen','after','proposal','cred','settled','t0','t1','passed','awx','cost','ag','proof','refusedProof'];
+const KEEP=['tenant','session','visitor_token','expires_at','pool','mode','screen','after','proposal','cred','pq','settled','t0','t1','passed','awx','cost','ag','proof','refusedProof'];
 const S={tenant:null,session:null,visitor_token:null,expires_at:null,pool:null,mode:null,screen:null,after:0,proposal:null,cred:null,settled:null,t0:null,t1:null,passed:null};
 const save=()=>{const o={};for(const k of KEEP)o[k]=S[k];try{sessionStorage.setItem(KEY,JSON.stringify(o))}catch(e){}};
 const restore=()=>{try{const o=JSON.parse(sessionStorage.getItem(KEY)||'null');if(o&&typeof o==='object')for(const k of KEEP)if(o[k]!==undefined)S[k]=o[k]}catch(e){}};
@@ -1330,7 +1314,8 @@ function drawResult(box,r,ms){
           // Only one of the two is shown: the passkey to make, then (it made) the confirmation in its place.
           if(make){said.append(note(C.work.noPasskeyYet));make.addEventListener('click',async()=>{make.disabled=true;busy(true);try{pk=await makeDemoPasskey()}catch(e){pk=null}busy(false);if(!make.isConnected)return;if(pk){make.replaceWith(confirm);confirm.focus()}else{make.disabled=false;saidCancelled()}});}
           confirm.addEventListener('click',async()=>{
-            confirm.disabled=true;busy(true);let cred=null;try{cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}
+            confirm.disabled=true;busy(true);let cred=null;const kept=S.pq;try{cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}
+            S.pq=kept; // first of all: a payment's own second signature stays the payment's, whatever became of this prompt
             if(!cred||!confirm.isConnected){busy(false);confirm.disabled=false;if(confirm.isConnected)saidCancelled();return}
             const r3=await api('POST','/v1/engine/invoices/'+id+'/reject',{credential:cred});
             if(S.screen!=='work')return;
@@ -1508,24 +1493,30 @@ const cap1=(s)=>s?s[0].toUpperCase()+s.slice(1):s;
 // An answer drawn below the fold is scrolled into view (the sticky nav kept clear by scroll-padding-top), gently unless reduced.
 const inView=(n)=>{const r=n.getBoundingClientRect();if(r.top>=0&&r.top<innerHeight*0.6)return;let calm=false;try{calm=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}n.scrollIntoView({block:'start',behavior:calm?'auto':'smooth'})};
 // The engine's approval passkey signs the proposal's challenge (the SHA-256 of its exact terms).
+// With a post-quantum key bound to it (./pqHybridUi.ts), the same confirmation signs with both; the second is kept in S.pq.
 async function signTerms(challenge,credentialId,signal){
-  const c=await navigator.credentials.get({signal,publicKey:{challenge:fromB64u(challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(credentialId)}],userVerification:'required',timeout:120000}});
-  return signedOf(c);
+  const c=await navigator.credentials.get({signal,publicKey:{challenge:fromB64u(challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(credentialId)}],userVerification:'required',timeout:120000,extensions:pqExt()}});
+  const b=await approvalBody(c,{challenge});S.pq=b.pq||null;
+  return b.credential;
 }
+__PQ__
 // Round 7: the demo company's passkey made from the work screen (a Reject that sets another invoice free asks for it),
 // as the approval's own makes it; answers its credential id, or null.
 async function makeDemoPasskey(){
   const s=await api('POST','/v1/engine/passkey/start');if(s.status!==200||!s.json.user)return null;
   const made=await withTimeout((signal)=>navigator.credentials.create({signal,publicKey:{rp:{id:s.json.rp.id,name:s.json.rp.name},user:{id:new TextEncoder().encode(s.json.user.id),name:s.json.user.name,displayName:s.json.user.displayName},
     challenge:fromB64u(s.json.challenge),pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
-    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}}));
+    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()}}));
   const f=await api('POST','/v1/engine/passkey/finish',{code:s.json.code,credential:registrationOf(made)});
   if(f.status!==200)return null;
+  // 22 Dec 2026: and its second key where the passkey can hold one, as the approval's own; else the passkey signs alone.
+  if(prfReported(made))try{await pqEnrol()}catch(e){}
   if(typeof f.json.credential_id==='string'&&f.json.credential_id)return f.json.credential_id;
   const st=await api('GET','/v1/engine');return (st.json&&st.json.passkey&&st.json.passkey.credential_id)||null;
 }
 // The one pay request (screen 3's pay as signed, screen 4's fields): POST .../pay with payBody's {terms, credential}.
-const payCall=(pid,body)=>api('POST','/v1/engine/proposals/'+encodeURIComponent(pid)+'/pay',body);
+const payCall=(pid,body)=>api('POST','/v1/engine/proposals/'+encodeURIComponent(pid)+'/pay',withPq(body));
+const withPq=(b)=>S.pq?Object.assign({},b,{pq:S.pq}):b;
 // The engine's retry route, on the visitor's button only (screens 3 and 4).
 const retryCall=(pid)=>api('POST','/v1/engine/proposals/'+encodeURIComponent(pid)+'/retry');
 const cancelled=(e)=>e&&typeof e.name==='string'&&/^(NotAllowedError|AbortError|InvalidStateError|SecurityError|NotSupportedError)$/.test(e.name);
@@ -1774,7 +1765,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     let made;busy(A.waiting);const t0=performance.now();
     try{made=await withTimeout((signal)=>navigator.credentials.create({signal,publicKey:{rp:{id:s.json.rp.id,name:s.json.rp.name},user:{id:new TextEncoder().encode(s.json.user.id),name:s.json.user.name,displayName:s.json.user.displayName},
       challenge:fromB64u(s.json.challenge),pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
-      authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}}))}
+      authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()}}))}
     catch(e){failedPasskey(e,t0);return}
     busy(A.saving);saves.hidden=true;
     const f=await track(api('POST','/v1/engine/passkey/finish',{code:s.json.code,credential:registrationOf(made)}));
@@ -1785,6 +1776,9 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
       // The answer names the passkey: drawn at once. The status is read again in the background, and a later answer
       // never takes the passkey away.
       const pk={credential_id:f.json.credential_id};
+      // Where the passkey can hold it, the second key is bound at once (one more confirmation); refused or cancelled, the
+      // passkey signs alone, as it does on a device without it.
+      if(prfReported(made)){busy(A.second);try{await pqEnrol()}catch(e){}idle();if(S.screen!=='approve')return}
       eng=Object.assign({},eng,{passkey:pk});stage();
       api('GET','/v1/engine').then((st)=>{if(st.status===200&&st.json&&typeof st.json==='object')eng=Object.assign({},st.json,{passkey:st.json.passkey||(eng&&eng.passkey)||pk})});
       return;
@@ -1799,7 +1793,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     try{signed=await withTimeout((signal)=>signTerms(p.challenge,eng.passkey.credential_id,signal))}catch(e){failedPasskey(e,t0);return}
     // The ring stays while the approval is sent; the tick shows as soon as its answer is in.
     busy(A.approving);
-    const r=await track(api('POST','/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{terms_sha256:p.terms_sha256,credential:signed}));
+    const r=await track(api('POST','/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',withPq({terms_sha256:p.terms_sha256,credential:signed})));
     idle();
     if(S.screen!=='approve')return;
     if(r.status===200&&r.json.status==='approved'&&r.json.held===true){
@@ -2363,10 +2357,7 @@ const escAttr = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<":
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** /try's search title (src/lib/seo.ts, 21 Dec 2026: the category first, the brand last). */
-export const TRY_TITLE = seoPage("/try")!.title;
-/** /try's JSON-LD: the site's shared nodes and this page (src/redesign/seoHead.ts); a data block, never run, with the
- * page's nonce all the same, as every script element on Purser Cloud's pages (as /ask's, ./geo.ts). */
-const TRY_LD = (n: string) => ldScript(seoGraph("/try", [], { title: TRY_TITLE, description: TRY_DESCRIPTION, lang: "en" }, SITE_ORIGIN), n);
+export const TRY_TITLE = "The full demo: a test company's payables, with AI agents · Purser";
 /** What /try is, for a search engine or a link preview (final jury, 13 Nov: the page had no meta description). */
 export const TRY_DESCRIPTION = "Run a test company's payables: AI agents read and check each invoice, and you approve what is above their limit with your passkey. Test money: paid through the Airwallex sandbox when this deployment allows it, else on a simulated bank; deleted after 24 hours.";
 
@@ -2383,20 +2374,6 @@ const TESTS_HREF = "https://github.com/agamemnon-coder/x402-business-agents/blob
 /** The page: one document, its config in a meta tag (the origin and the passkey RP id, for the screens that sign). */
 /** extra: the app shell and "How Purser works" (cloud/src/try/presentMode.ts); recording mode's too with /try?present=1. */
 /** over: the v2 preview's words (cloud/src/try/presentMode.ts V2_COPY), merged over the copy key by key; none on plain /try. */
-/**
- * The start's key numbers (21 Nov, Max: "some key numbers"): three tiles of the evidence wall
- * (docs/evidence/evidence-wall.json), each its figure as the wall has it, a few words, and a link to its proof.
- */
-const KEY_TILES: [string, string, string][] = [
-  ["verify-all", "checks re-run from the records, 0 failed", "/proof#pf-verify"],
-  ["try-transfers", "Airwallex sandbox payouts PAID from /try", "/airwallex"],
-  ["red-team", "scripted attacks stopped before money moved", "/proof#pf-checks"],
-];
-export function keyNumbers(): { key: string; fig: string; label: string; href: string }[] {
-  const tiles = new Map((WALL as { groups: { tiles: { key: string; fig: string }[] }[] }).groups.flatMap((g) => g.tiles.map((t) => [t.key, t] as const)));
-  return KEY_TILES.flatMap(([key, label, path]) => { const t = tiles.get(key); return t ? [{ key, fig: t.fig, label, href: `${SITE_ORIGIN}${path}` }] : []; });
-}
-
 /** The start's card: the first sample the engine offers, its supplier, number, amount and due day as the page writes them. */
 function startSample(): { vendor: string; invoice_no: string; money: string; due: string } | null {
   const r = SAMPLES.find((x) => x.key === "clean")?.row;
@@ -2420,27 +2397,34 @@ export function noscriptHtml(sample = startSample()): string {
 <p>${e(`Above the ${TRY_ALONE_LIMIT.currency} ${TRY_ALONE_LIMIT.amount} an agent may pay alone, so it waits for your passkey; change one cent after you sign and it is refused.`)}</p>` : "";
   return `<noscript><section class="nojs"><h1>${e("Try Purser")}</h1><p>${e(NOSCRIPT_LEAD)}</p><p><a href="${e(FILM_URL)}" target="_blank" rel="noopener">${e("Watch the demo video")}</a></p>${rows}</section></noscript>`;
 }
-const NOSCRIPT_CSS = `.nojs { max-width: 640px; margin: 32px auto; padding: 0 16px; display: grid; gap: 12px; } .nojs h1 { margin: 0; font-size: 32px; } .nojs h2 { margin: 8px 0 0; font-size: 18px; }
-.nojs p { margin: 0; line-height: 1.5; } .nojs a { color: var(--accent); font-weight: 650; }
+const NOSCRIPT_CSS = `.nojs { max-width: 640px; margin: 32px auto; padding: 0 16px; display: grid; gap: 12px; } .nojs h1 { margin: 0; font-size: 28px; } .nojs h2 { margin: 8px 0 0; font-size: 18px; }
+.nojs p { margin: 0; line-height: 1.5; } .nojs a { color: var(--text); font-weight: 600; }
 .nojs-inv { margin: 0; display: grid; gap: 6px; } .nojs-inv div { display: flex; gap: 12px; } .nojs-inv dt { min-width: 7em; color: var(--muted); } .nojs-inv dd { margin: 0; font-weight: 600; }`;
 
 /**
- * The silk light behind /try (13 Dec 2026, the owner: the thin ribbons "look like a weird ripple"; his reference's soft
- * strands of light; src/ui/silk.ts), in place of the network globe (Home keeps it in its hero): one canvas, pinned behind
- * the page, still under prefers-reduced-motion. After the start, the run's screens sit in one centred glass card on it.
+ * The last word on the full demo's look (21 Dec 2026): the site's tokens, one quiet column, the solid button for the way
+ * on. The engine's rail (who decided, the live calls and their cost) is a closed drawer under the step, at every width;
+ * beside the step in recording mode only (?present=1), which keeps its own sizes, so that a step fits 1080p.
  */
-const TRY_WAVE_CSS = `${SILK_CSS}
-/* 21 Nov (Max: "the run inside the same card"): after the start, the run's steps (the stage bar, the guide line and each
-   screen) sit in one centred glass card, as the start's cards do; the engine's rail stays beside it. */
-body:has(#main .screen):not(:has(.screen.start)) main#main { max-width: 780px; margin-top: 18px; margin-bottom: 40px; padding: clamp(16px, 2.4vw, 26px) clamp(14px, 2.4vw, 26px) !important; border-radius: 24px;
-  border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
-  box-shadow: var(--hi, none), 0 40px 90px -40px var(--glow, rgba(0,0,0,.35)), var(--shadow); }
-body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.refusal), body:has(#main .screen):not(:has(.screen.start)) main#main .pv-stages { background: color-mix(in srgb, var(--surface) 72%, transparent); }
-@media (max-width: 560px) { body:has(#main .screen):not(:has(.screen.start)) main#main { margin: 10px 8px 28px; border-radius: 20px; } }
-@media (min-width: 1280px) { body:has(#main .screen):not(:has(.screen.start)) main#main { padding-left: 12px !important; padding-right: 12px !important; } }`;
-/** The silk's script (its own block in the page's one script: one animation loop, paused in a hidden tab; it moves on the
- * start, and holds its frame on the run's screens, whose glass card would otherwise be blurred again every frame). */
-export const TRY_SILK_JS = silkScript({ selector: "canvas.silk", moveWhile: ".screen.start", lean: [".dm-cfo:hover, .dm-cfo:focus-within", ".dm-agents:hover, .dm-agents:focus-within"] });
+const TRY_RUN_CSS = `
+:root body { background: var(--bg) !important; }
+:root body:not(.present) main#main { max-width: 760px !important; margin: 0 auto !important; padding: 24px 18px 64px !important; text-align: left; background: none; border: 0; }
+:root body:has(.screen.ag2s) main#main { max-width: 1120px !important; }
+:root body:not(.present) main#main > h1 { margin: 24px 0 16px !important; max-width: none; font-size: 28px; line-height: 1.2; letter-spacing: -.02em; }
+:root body:has(.screen.start) main#main > h1 { margin: 0 !important; font-size: 40px; line-height: 1.06; letter-spacing: -.03em; }
+@media (min-width: 760px) { :root body:not(.present) main#main { padding-top: 40px !important; } :root body:has(.screen.start) main#main > h1 { font-size: 60px; } }
+body:not(.present) .pv-rail { margin: 0 0 16px; }
+:root .btn { border-radius: 12px; border: 0; background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px currentColor; }
+:root .btn.primary { background: var(--text); color: var(--bg); box-shadow: none; }
+:root .btn.primary:disabled { opacity: .6; }
+:root :is(.card, .receipt, .panel) { border-radius: 18px; }
+/* The step's chip and the rail's dots: text on the ground's colour, or the ground on the text's. */
+:root .pv-cap { border-color: var(--line); background: var(--card); } :root .pv-cap .k { background: var(--raise) !important; color: var(--text) !important; }
+:root .pv-stages :is(li.on, li.done) > :first-child { background: var(--text); color: var(--bg); border-color: var(--text); }
+/* The site's headline, and "Your passkey" whole on a phone. Amounts keep their tabular figures here: they stand in columns. */
+:root body:not(.present) main#main > h1 { font-stretch: 112%; font-weight: 720; letter-spacing: -.045em; text-wrap: balance; }
+@media (max-width: 480px) { ol.vflow .vl { letter-spacing: -.02em; overflow-wrap: normal; } }
+`;
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
   const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, floorHold: FLOOR_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
@@ -2450,26 +2434,22 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
     "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"], wallet: ICONS.wallet };
-  const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}`).replace("__BOOKS__", () => BOOKS_JS)
+  const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}`).replace("__BOOKS__", () => BOOKS_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`)
     .replace("__DID__", () => `${didGlobals(json)}\n${DID_KIT_JS}\n${DID_SCREEN_JS}`)
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
-    .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}\n${ENTRY_JS}`).replace("__TOUR__", () => TOUR_JS);
+    .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}\n${ENTRY_JS}`).replace("__TOUR__", () => TOUR_JS);
   return `<!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
-<meta name="color-scheme" content="dark">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
-<link rel="canonical" href="${SITE_ORIGIN}/try">
-<link rel="alternate" type="text/markdown" href="${SITE_ORIGIN}/try.md" title="This page in Markdown">
-${TRY_LD(n)}
+<meta name="robots" content="noindex, follow">
+<link rel="canonical" href="${SITE_ORIGIN}${TRY_FULL_PATH}">
 <title>${escAttr(TRY_TITLE)}</title>
-<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>
-${SILK_HTML}
+<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}${TRY_RUN_CSS}</style></head><body>
 ${siteHeader("try")}
 <main id="main">${noscriptHtml()}</main>
 <p class="sr" id="say" role="status" aria-live="polite"></p>
-${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${script}
-${TRY_SILK_JS}
+${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${ttDefaultJs([PQ_WORKER_PATH])}${script}
 ${visScript(json)}</script>
 </body></html>`;
 }
@@ -2483,7 +2463,7 @@ const PAGE_HEADERS = {
  * /try is one page wherever it is served (the site passes it on; purser-try serves it too) and whatever its query (?v=1,
  * ?present=1): its canonical address is the site's /try (the owner, 20 Nov: the public pages are indexable).
  */
-export const TRY_CANONICAL_LINK = `<${SITE_ORIGIN}/try>; rel="canonical"`;
+export const TRY_CANONICAL_LINK = `<${SITE_ORIGIN}${TRY_FULL_PATH}>; rel="canonical"`;
 
 
 /** GET /try: the page under the console's policy, with a fresh nonce. */
@@ -2498,4 +2478,4 @@ export function tryPageResponse(_req: Request, url: URL, env: CloudEnv): Respons
 }
 
 /** /try's own link preview (30 Nov, the owner): its title and description, its canonical address on the site. */
-export const TRY_PREVIEW_TAGS = previewTags({ title: "Purser · Try it: a test company's payables, hands-on", description: TRY_DESCRIPTION, url: `${SITE_ORIGIN}/try` }).join("");
+export const TRY_PREVIEW_TAGS = previewTags({ title: "Purser · Try it: a test company's payables, hands-on", description: TRY_DESCRIPTION, url: `${SITE_ORIGIN}${TRY_FULL_PATH}` }).join("");

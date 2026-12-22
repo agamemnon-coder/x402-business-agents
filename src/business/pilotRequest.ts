@@ -39,6 +39,14 @@ export const PILOT_FUNNEL_PATH = "/api/pilot-funnel";
 export const PILOT_CHALLENGE_PATH = "/api/pilot-challenge";
 export const PILOT_FUNNEL_EVENTS = ["open", "start"] as const;
 /**
+ * The pages whose views the site counts itself (21 Dec 2026): the ones where a person signs with a passkey, which carry
+ * no analytics script of another host (worker/src/webAnalytics.ts NOT_COUNTED). The page's name and the UTC day, nothing
+ * else: no cookie, no id, no address kept past the ten-minute rate limit.
+ */
+export const PILOT_VIEW_PAGES = ["home", "pilot"] as const;
+/** The line a page adds to its own script to be counted once per load; a failure is nothing to the visitor. */
+export const pageViewJs = (page: (typeof PILOT_VIEW_PAGES)[number]): string => `try { fetch(${JSON.stringify("/api/pilot-funnel")}, { method: "POST", credentials: "omit", keepalive: true, headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ event: "view", page }))} }).catch(function () {}); } catch (e) {}`;
+/**
  * Sign-in to fill in the form (20 Dec 2026, the owner: "let people sign in with GitHub, Google and Microsoft so we have
  * their details right away"): worker/src/pilotSignin.ts. Only to prefill the name and the work e-mail; the provider's
  * name is kept with the request when the e-mail sent is the one it gave. No token of the provider is stored or logged.
@@ -51,7 +59,7 @@ export const SIGNIN_LABEL: Record<SigninProvider, string> = { github: "GitHub", 
 /** Where a provider's sign-in starts, and where the provider sends the person back (the redirect URI to register). */
 export const signinStartPath = (p: SigninProvider): string => `/auth/pilot/${p}/start`;
 export const signinCallbackPath = (p: SigninProvider): string => `/auth/pilot/${p}/callback`;
-export const PilotFunnelBody = z.object({ event: z.enum(PILOT_FUNNEL_EVENTS) }).strict();
+export const PilotFunnelBody = z.union([z.object({ event: z.enum(PILOT_FUNNEL_EVENTS) }).strict(), z.object({ event: z.literal("view"), page: z.enum(PILOT_VIEW_PAGES) }).strict()]);
 /** The days the owner's read of the counter covers. */
 export const PILOT_FUNNEL_DAYS = 14;
 /** Where the owner keeps a request in /inbox: new until handled; spam hides it from the default view. */

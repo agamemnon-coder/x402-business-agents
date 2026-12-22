@@ -1,0 +1,94 @@
+/**
+ * The look of the public pages (21 Dec 2026, the owner: "make it different, impressive"): banknote security printing.
+ * Paper, ink and four printing inks; Mona Sans, wide and heavy, for the headlines; the seal (./seal.ts) where a payment's
+ * terms are meant; one full-bleed night band. Purser Cloud's console keeps its own calm look (./premium.ts).
+ *
+ * The rules, so a page does not drift:
+ * - Two grounds, paper and night. Solid ink buttons with 12 px corners, 54 px high. No pill, glow, gradient, blur or
+ *   shadow; no card but the product window on Home.
+ * - The inks (teal, cobalt, violet, rose) are the seal's. In text they carry one meaning each: teal is paid by itself,
+ *   cobalt is yours to decide, --bad is refused or held, always with the word.
+ *   --ok is teal for small words on the ground and on the raised grey, a shade darker in light (AA; teal itself is 4.0:1 there).
+ * - Nothing under 14 px. No tabular figures: in Mona Sans they bring slashed zeros.
+ * Light is the design; the dark theme is the night ground with paper text and brighter inks. The older rules' names
+ * (surface, sunken, accent, a partner's colour) are kept as the same few colours.
+ */
+import { versioned } from "./assetVersions.js";
+
+const DARK = String.raw`
+  --bg:#07121d; --card:#0b1826; --raise:#132536; --line:#24394d; --text:#eef4f6; --muted:#a5b8c5;
+  --surface:#0b1826; --sunken:#132536; --border:#24394d; --faint:#a5b8c5;
+  --teal:#3fd0bf; --ok:#3fd0bf; --cyan:#4cc4ee; --cobalt:#8ea2ff; --violet:#b184ff; --rose:#ff6fb0; --bad:#ff7a52; --bad-2:#ff9152; --bad-3:#ff5c86;
+  --night:#0e1d2b; --end:#0e1d2b; --on-night:#eef4f6; --night-soft:#a5b8c5;
+  --on-accent:#07121d; --on-bad:#07121d; --track:#2b4157;
+  color-scheme:dark;`;
+
+export const SITE_TOKENS = String.raw`:root {
+  --bg:#eef3f4; --card:#ffffff; --raise:#e2eaec; --line:#c5d1d6; --text:#0b1c2c; --muted:#46596a;
+  --surface:#ffffff; --sunken:#e2eaec; --border:#c5d1d6; --faint:#46596a; --glass:var(--card); --glass-line:var(--line);
+  --teal:#007f78; --cyan:#0e8fb3; --cobalt:#1f3fd6; --violet:#7429cf; --rose:#cc1f73; --bad:#c42f08; --bad-2:#e8590c; --bad-3:#b0184a;
+  --night:#0a1826; --end:#0b1c2c; --on-night:#ffffff; --night-soft:#a9bccb;
+  --accent:var(--cobalt); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
+  --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:#00706a; --ok-soft:var(--raise); --bad-soft:var(--raise);
+  --metal:var(--text); --metal-soft:var(--raise); --awx:var(--text); --awx-soft:var(--raise); --claude:var(--text); --claude-soft:var(--raise);
+  --a-sourcing:var(--raise); --a-support:var(--raise); --a-treasury:var(--raise);
+  --btn-bg:var(--text); --btn-ink:var(--bg); --btn-line:transparent; --shadow:none; --hi:none; --glow:transparent;
+  --mk-bg:var(--text); --mk-ink:var(--bg); --mk-wm:var(--text);
+  --font:"Mona Sans",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
+  --r-sm:12px; --r:16px; --r-lg:20px; --gut:20px;
+  --s1:8px; --s2:16px; --s3:24px; --s4:40px; --s5:64px; --s6:96px;
+  --ease:ease-out; --dur:.16s;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {${DARK}
+} }
+:root[data-theme="dark"] {${DARK}
+}
+`;
+
+/** The typeface, self-hosted: weight 200 to 900, width 75 to 125 percent. `base` is "/" on a page below the root. */
+export const siteFontFace = (base: "" | "/" = ""): string =>
+  `@font-face { font-family: "Mona Sans"; src: url(${base}assets/${versioned("mona-sans.woff2")}) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }`;
+
+/** The components, at the base of every public page's style (src/redesign/ui.ts CSS). */
+export const SITE_BASE_CSS = String.raw`
+body { margin: 0; background: var(--bg); color: var(--text); font: 450 18px/1.5 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: clip; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1, h2, .h-hero, .h-sec { font-stretch: 112%; font-weight: 720; letter-spacing: -.045em; line-height: .98; }
+h1, .h-hero { font-size: 50px; }
+h2, .h-sec { font-size: 36px; }
+h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.02em; }
+@media (min-width: 821px) { h1, .h-hero { font-size: 76px; } h2, .h-sec { font-size: 50px; } }
+.lead { font-size: 21px; color: var(--muted); line-height: 1.45; margin: 0; }
+.eyebrow { font-size: 15px; line-height: 1.5; color: var(--muted); margin: 0 0 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 54px; padding: 0 26px; border-radius: 12px; font: 640 17px/1 var(--font); text-decoration: none; border: 0; background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px currentColor; cursor: pointer; white-space: nowrap; }
+.btn.primary, .btn.accent { background: var(--btn-bg); color: var(--btn-ink); box-shadow: none; }
+.btn.sm { height: 46px; padding: 0 20px; font-size: 16px; }
+.btn:disabled { opacity: .55; cursor: default; }
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--muted); border-radius: var(--r-sm); }
+.card { background: none; border: 1px solid var(--line); border-radius: var(--r); }
+.rows > .row { display: flex; align-items: center; gap: 20px; min-height: 76px; padding: 20px 0; }
+.rows > * + * { border-top: 1px solid var(--line); }
+.row > .t { flex: 1; min-width: 0; }
+.row .t b { display: block; }
+.row .t span { display: block; font-size: 17px; color: var(--muted); }
+.row .amt { font-weight: 680; font-size: 19px; white-space: nowrap; }
+@media (max-width: 820px) { .lead { font-size: 18px; } .rows > .row { gap: 8px 12px; flex-wrap: wrap; } }
+/* Very wide screens (the owner: "razor-sharp in 4K"): the whole page scales up as vectors. */
+@media (min-width: 2200px) { body { zoom: 1.25; } }
+@media (min-width: 2800px) { body { zoom: 1.5; } }
+@media (min-width: 3600px) { body { zoom: 2; } }
+`;
+
+/** The last word on every public page: the type, the focus ring, the figures. */
+export const SITE_LAST_CSS = String.raw`
+:where(.card,.pc,details.fold,a,button,input,textarea,select,summary):focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+:root :is(h1, h2, .h-hero, .h-sec) { font-weight: 720 !important; font-stretch: 112%; letter-spacing: -.045em; }
+:root :is(h3, h4) { font-weight: 700 !important; }
+:root :is(b, strong, th, summary, .btn) { font-weight: 640 !important; }
+:root body, :root body * { font-variant-numeric: normal !important; }
+/* A link inside a sentence says so with a line. */
+:root main :is(p, dd, td, figcaption, blockquote) > a:not([class]), :root main a.pf { text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+:root :is(.eyebrow, .pill, .tag) { font-family: var(--font); font-weight: 450; letter-spacing: 0; text-transform: none; }
+`;

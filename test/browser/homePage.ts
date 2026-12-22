@@ -1,0 +1,101 @@
+// Home in a browser: used by pages.check.ts (360, 390, 768 and 1440 px, light and dark, with and without /try/sign) and
+// redesign.check.ts. Rewritten for the Home of 21 Dec 2026 (the owner's banknote design, src/redesign/home.ts): the
+// headline beside the live demo, then the page's sections in their order.
+//
+// Checked: the heading is HERO, one primary button to the trial and "See how it works", the demo in its first state with a
+// button that names what it does; nothing is asked of the engine by the page alone, scrolled to its end and back; every
+// section in its order; the red team's record as the page says it; the limit's slider moves the decision by the keyboard;
+// every link and button in <main> is at least 44 px high (links inside a sentence apart, WCAG 2.5.8); the judge tour
+// starts by its address, walks and ends. With reduced motion nothing runs by itself. The demo driven to a signed, paid and
+// refused payment: test/browser/support/homeDemo.ts (judge-try.check.ts).
+import type { Page } from "playwright";
+import { HERO } from "../../src/config/brand.js";
+import { AWARD_WORDS, HOME_CTA } from "../../src/redesign/home.js";
+import { redTeamRun } from "../../src/redesign/redTeamRecord.js";
+import { TOUR_START_HREF, TOUR_STOPS } from "../../src/redesign/tour.js";
+import { PILOT_PATH } from "../../src/ui/more.js";
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+/** The page's sections under the hero, in their order (src/redesign/home.ts homePage). */
+export const HOME_SECTIONS = ["how", "signatures", "note", "security", "countries", "built", "data", "who"];
+
+export async function checkHome(page: Page, o: { url: string; name: string; width: number; height: number; touch: boolean; fail: (what: string) => void; shot?: (name: string) => Promise<void>; quick?: boolean }): Promise<void> {
+  const fail = (what: string) => o.fail(`${o.name}: ${what}`);
+  // Whatever the page asks beyond its own document and assets: the first-party page view apart (src/business/pilotRequest.ts
+  // pageViewJs: the page's name and the day), nothing goes out before the visitor presses the demo's button.
+  const asked: string[] = [];
+  const onRequest = (r: { url(): string; method(): string }) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && !/^\/(assets\/|favicon|icon|manifest)/.test(u.pathname) && u.pathname !== new URL(o.url).pathname) asked.push(`${r.method()} ${u.host === new URL(o.url).host ? "" : u.host}${u.pathname}`); };
+  page.on("request", onRequest);
+  await page.goto(o.url, { waitUntil: "load" });
+
+  if (squash(await page.locator("main h1").innerText()) !== HERO) fail(`the heading is not "${HERO}"`);
+  const acts = await page.locator("main .hero .acts a.btn").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), text: (a.textContent ?? "").trim(), primary: a.classList.contains("primary") })));
+  if (JSON.stringify(acts) !== JSON.stringify([{ href: PILOT_PATH, text: HOME_CTA, primary: true }, { href: "#how", text: "See how it works", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
+  const first = await page.locator("main .hero .acts a.btn.primary").boundingBox();
+  if (!first || first.y + first.height > o.height) fail("the first button is not in the first screen");
+  if (!squash(await page.locator("main .award").innerText()).startsWith(AWARD_WORDS)) fail(`the award's line does not say "${AWARD_WORDS}"`);
+  // The demo: its first state, its button named for what it does, the money said to be test money.
+  if ((await page.locator("#demo").getAttribute("data-state")) !== "idle") fail(`the demo starts in "${await page.locator("#demo").getAttribute("data-state")}"`);
+  if (!/^Sign with /.test(squash(await page.locator("#d-go").innerText()))) fail(`the demo's button says "${squash(await page.locator("#d-go").innerText())}"`);
+  if (o.width >= 1100) { const b = await page.locator("#d-go").boundingBox(); if (!b || b.y + b.height > o.height) fail("the demo's button is not in the first screen"); }
+  await o.shot?.("card");
+
+  const order = await page.locator("main section[id]").evaluateAll((ss) => ss.map((s) => s.id));
+  if (JSON.stringify(order) !== JSON.stringify(HOME_SECTIONS)) fail(`the sections are ${JSON.stringify(order)}`);
+  const r = redTeamRun(), att = squash(await page.locator("#security h2").innerText());
+  if (!att.startsWith(`${r.all ? r.run : r.stopped}`) || (await page.locator("#h-att-list li").count()) !== r.run) fail(`the attacks are not the newest record's (${att})`);
+  // The limit, by the keyboard alone: at either end the page says another decision.
+  const slider = page.locator("#how input[type=range]").first();
+  await slider.scrollIntoViewIfNeeded();
+  await slider.focus();
+  await page.keyboard.press("Home");
+  const low = squash(await page.locator("#how").innerText());
+  await page.keyboard.press("End");
+  if (squash(await page.locator("#how").innerText()) === low) fail("moving the limit changes nothing");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(900);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  page.off("request", onRequest);
+  const more = asked.filter((a) => !/\/api\/funnel|\/api\/pilot-(view|funnel)/.test(a));
+  if (more.length) fail(`Home asked for ${more.slice(0, 3).join(", ")} before anyone pressed the demo's button`);
+
+  // Every link and button of Home's main part is a thumb's size; a link inside a running sentence is as high as its line.
+  const small = await page.evaluate(`[...document.querySelectorAll("main a, main button, main summary, main input")].filter((e) => e.checkVisibility() && e.getClientRects().length && !(e.tagName === "A" && getComputedStyle(e).display === "inline" && e.closest("p, dd, li")))
+    .map((e) => ({ what: (e.textContent || e.getAttribute("aria-label") || e.id || "").trim().slice(0, 30), h: Math.round(e.getBoundingClientRect().height * 10) / 10 })).filter((x) => x.h < 43.9)`) as { what: string; h: number }[];
+  for (const s of small) fail(`"${s.what}" is ${s.h}px high, under 44`);
+
+  // The judge tour (/judge lands on it): its address starts it at stop 1, with the bar.
+  const origin = new URL(o.url).origin;
+  await page.goto(`${origin}/${TOUR_START_HREF}`, { waitUntil: "load" });
+  await page.waitForTimeout(500);
+  const bar = async () => page.evaluate(() => { const b = document.querySelector("aside.tbar") as HTMLElement | null; return b && !b.hidden ? { key: (b.querySelector(".tb-k span")?.textContent ?? "").trim(), title: (b.querySelector(".tb-t")?.textContent ?? "").trim(), offscreen: b.getBoundingClientRect().left < -1 || b.getBoundingClientRect().right > innerWidth + 1 } : null; });
+  const b1 = await bar();
+  if (!b1 || b1.key !== `1 of ${TOUR_STOPS.length}` || b1.title !== TOUR_STOPS[0]!.title) fail(`the tour's address does not start the tour at stop 1 (${JSON.stringify(b1)})`);
+  if (b1?.offscreen) fail("the tour's bar runs off the screen");
+  await o.shot?.("tour");
+  // Next to the first stop on the site, whose page carries the bar.
+  const onSite = TOUR_STOPS.findIndex((s) => !s.external) + 1;
+  await page.goto(`${origin}/${TOUR_STOPS[onSite - 2]!.external ? "home" : TOUR_STOPS[onSite - 2]!.href}?tour=${onSite - 1}`, { waitUntil: "load" });
+  await page.locator("aside.tbar a.tb-next, aside.tbar a:has-text('Next')").first().click();
+  await page.waitForLoadState("load");
+  await page.waitForTimeout(400);
+  const b2 = await bar();
+  if (!b2 || b2.key !== `${onSite} of ${TOUR_STOPS.length}` || b2.title !== TOUR_STOPS[onSite - 1]!.title || !page.url().includes(`/${TOUR_STOPS[onSite - 1]!.href}?tour=${onSite}`)) fail(`Next does not reach stop ${onSite} on its page (${page.url()}, ${JSON.stringify(b2)})`);
+  await page.locator("aside.tbar button.tb-x").click();
+  if (await bar()) fail("the tour's close button does not end it");
+  await page.goto(o.url, { waitUntil: "load" });
+  if (await bar()) fail("the tour is still running after it was ended");
+  if (o.quick) return;
+
+  // Reduced motion: no CSS animation runs, and the hero's seal and the note are the same picture a second and a half apart.
+  const still = await page.context().browser()!.newPage({ viewport: { width: o.width, height: o.height }, reducedMotion: "reduce" });
+  try {
+    await still.goto(o.url, { waitUntil: "load" });
+    await still.waitForTimeout(1200);
+    const running = await still.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+    if (running) fail(`with reduced motion ${running} animation(s) still run`);
+    const hero = still.locator("main .hero"), a = await hero.screenshot();
+    await still.waitForTimeout(1500);
+    if (!a.equals(await hero.screenshot())) fail("with reduced motion the hero still moves");
+  } finally { await still.close(); }
+}

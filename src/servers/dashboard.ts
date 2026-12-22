@@ -2,6 +2,9 @@
 // so it holds no key and cannot approve or move money. "Review: approve or reject" hands over to the approval page.
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
+import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
+import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
+import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -36,6 +39,7 @@ import { EXPOSURE_HOW, exposureOf, exposureWords } from "../policy/exposure.js";
 import { exposurePolicyFromRecord, recordedRate, type RecordForExposure } from "../policy/exposureSources.js";
 import { loadRecord, replayRecord, runLabel } from "../redesign/run.js";
 import { homePage } from "../redesign/home.js";
+import { tryRedirect } from "../lib/tryRedirect.js";
 import { a2aTryHtml } from "../redesign/agentToAgent.js";
 import { bandLogoFiles } from "../redesign/integrations.js";
 import { trySignPage } from "../try/sign.js";
@@ -117,6 +121,12 @@ export const DOWNLOADS: Record<string, { type: string; body: Buffer }> = (() => 
 export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   // The public pages' typeface (21 Dec 2026): Mona Sans, weight and width axes, latin (OFL, src/ui/mona-sans-LICENSE.txt).
   "mona-sans.woff2": { type: "font/woff2", body: readFileSync(new URL("../ui/mona-sans.woff2", import.meta.url)) },
+  // Home's globe (21 Dec 2026, src/ui/engravedGlobe.ts): the world's land (Natural Earth, public domain) as run lengths,
+  // and one still picture per theme for a browser that cannot draw it (npx tsx scripts/engraved-globe-still.ts).
+  [LAND_FILE]: { type: "text/plain; charset=utf-8", body: Buffer.from((JSON.parse(readFileSync(new URL("../../scripts/security-visuals/land-mask.json", import.meta.url), "utf8")) as { rle: string }).rle) },
+  ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
+  // Home's motion (21 Dec 2026, src/ui/sealMotion.ts): the page loads it by its hash.
+  [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
   // Site audit, 19 Nov: the official wordmark scaled to 306 x 42 (3x the badge), resized only; the original stays in src/ui/logos/.
   "logo-airwallex.png": { type: "image/png", body: readFileSync(new URL("../ui/logos/airwallex-306x42.png", import.meta.url)) },
   "logo-metal.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/logos/metal.svg", import.meta.url)) },
@@ -196,6 +206,8 @@ export function dashboardPage(recorded: Recorded = JSON.parse(readFileSync(RECOR
     .replace("__REDTEAM_JSON__", () => REDTEAM_JSON)
     // The Overview's line: the core sentence, word for word (who holds which limit; never "every limit").
     .replace("__CORE_SENTENCE__", () => CORE_SENTENCE.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"))
+    // A recording's Alta links are to a testnet that began again (src/ui/testnetNote.ts); shown on the recordings only.
+    .replace("__TESTNET_READ__", () => TESTNET_READ).replace("__TESTNET_NOTE__", () => TESTNET_NOTE)
     // The CFO's view (/?autonomy) opens with this line (Max's last round, item 4); the page shows it on that view only.
     .replace("__CFO_VIEW_LINE__", () => CFO_VIEW_LINE.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"))
     // Under it, on that view only: "Trace any payment" (Max's last round, 1.2), to /trace.
@@ -292,9 +304,9 @@ function tryPage(mode: "hosted" | "offline"): string {
   return withMeta(html.replace("__TRY_PROOF_RUN__", () => text(`the run recorded on ${dayLong(rec.recorded_at)}`)).replace("__TRY_JSON__", () => JSON.stringify(data).replace(/</g, "\\u003c")), { description: "Give an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves." });
 }
 /** The hosted page (the relay): Claude reads each request. */
-export const TRY_PAGE = withSeo(tryPage("hosted"), "/try");
+export const TRY_PAGE = tryPage("hosted");
 /** The offline copy (npm run judge, the local dashboard server): no model is asked, and the page says so. */
-export const TRY_PAGE_OFFLINE = withSeo(tryPage("offline"), "/try");
+export const TRY_PAGE_OFFLINE = tryPage("offline");
 // Both copies carry the same script and style, so one CSP answers for both.
 export const TRY_CSP = cspFor(TRY_PAGE);
 
@@ -433,7 +445,11 @@ export const HOME_PAGE = withSeo(homePage(), "/home");
 export const WATCH_PAGE = watchPage();
 export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 /** Home's hero checks a signature in the browser and Home calls no server: its CSP allows no connection at all. */
-const homeCsp = (html: string) => cspFor(html).replace("connect-src 'self'", "connect-src 'none'");
+// 21 Dec 2026: the live demo is on Home (src/redesign/homeDemo.ts), so Home may call this site (connect-src 'self'),
+// and nothing else; no request leaves the page before the visitor presses Sign.
+// worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
+// Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
+const homeCsp = (html: string) => { const csp = cspFor(html).replace(/script-src [^;]+/, (s) => `${s} '${MOTION_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();
@@ -445,7 +461,8 @@ export const TRY_VERIFY_CSP = cspFor(TRY_VERIFY_PAGE).replace("connect-src 'self
 /** The samples' own text, byte for byte: in the page, and served as downloads at /verify/samples/<file> (one source). */
 export const PROOF_SAMPLE_TEXT: Record<string, string> = Object.fromEntries(Object.values(PROOF_SAMPLES).map((f) => [f, readFileSync(new URL(`../../docs/proof/${f}`, import.meta.url), "utf8")]));
 export const VERIFY_BUNDLE_PAGE = withSeo(verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) }), "/verify");
-export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'");
+// worker-src 'self': the ML-DSA check runs in the site's own worker (src/proof/verifyPage.ts VERIFY_PQ_JS).
+export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'").replace(/(; worker-src [^;]+)?$/, "; worker-src 'self'");
 // /tools/admin-key: a Purser Cloud platform admin key made in the owner's browser (src/ops/adminKeyPage.ts), with the
 // code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
 export const ADMIN_KEY_PAGE = adminKeyPage();
@@ -453,11 +470,6 @@ export const ADMIN_KEY_CSP = cspFor(ADMIN_KEY_PAGE).replace("connect-src 'self'"
 // /inbox: the owner's pilot inbox (src/ops/inboxPage.ts); it reads /api/pilot-requests on this origin only.
 export const INBOX_PAGE = inboxPage();
 export const INBOX_CSP = cspFor(INBOX_PAGE);
-/** Home with its "Sign with your own Face ID" button: only in a bundle that also carries /try/sign. */
-export function homeWithTrySign(): { page: string; csp: string } {
-  const page = withSeo(homePage(undefined, { trySign: true }), "/home");
-  return { page, csp: homeCsp(page) };
-}
 export const WATCH_CSP = cspFor(WATCH_PAGE);
 /**
  * /watch: the published demo (src/redesign/filmWatch.ts WATCH_VIDEO, 30 Nov): its few lines of script and
@@ -476,7 +488,8 @@ export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": 
 // 14 Nov: Metal is now Alta; /metal answers 301 to /alta (old links, the README, the form and the walkthrough point there).
 // 21 Nov (the owner: "merge them: the books page, with T:0 in it"): /t0 answers 301 to /books, where T:0 now lives.
 // Review, 21 Nov: /judge opens the judge tour on Home (src/redesign/tour.ts TOUR_START_HREF), not Home's top.
-// /pilot (15 Dec 2026, results day): the short address for a post or a slide, to the pilot form on /business.
+// /pilot is the trial (22 Dec 2026, cloud/src/try/pilotFivePage.ts): the Worker passes it to purser-try before this list is
+// read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
 export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";
@@ -487,7 +500,7 @@ export const METAL_REPORT = (() => {
   // receives is built by disputeReportHtml alone).
   // Its CSP allows Purser's own icon (img-src 'self'): with none, Firefox fetched /favicon.ico by itself and logged a
   // CSP error (QA). withMeta adds the tags and the favicon link.
-  return c ? withMeta(disputeReportHtml(c).replace(/(<\/h1>)/, `$1\n<p><strong>${SIMULATED_CUSTOMER}</strong></p>`)) : null;
+  return c ? withMeta(disputeReportHtml(c).replace(/(<\/h1>)/, `$1\n<p><strong>${SIMULATED_CUSTOMER}</strong></p>\n<p>${TESTNET_NOTE}</p>`)) : null;
 })();
 export const METAL_REPORT_CSP = METAL_REPORT ? [
   "default-src 'none'", `style-src ${inlineHash(METAL_REPORT, "style")}`, "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
@@ -552,7 +565,8 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.type("html").send(demoPage());
   });
 
-  app.get("/try", (_req, res) => {
+  app.get("/try", (req, res) => { res.redirect(302, tryRedirect(new URL(req.originalUrl, "http://dashboard.local").search)); });
+  app.get("/tasks", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRY_CSP);
     res.type("html").send(TRY_PAGE_OFFLINE);
   });

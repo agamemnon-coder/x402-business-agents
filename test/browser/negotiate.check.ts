@@ -24,7 +24,7 @@ import { NEGOTIATE_COPY as C } from "../../cloud/src/try/negotiatePage.js";
 import { FINISH_LINKS } from "../../cloud/src/tryCopy.js";
 import { CHANGED_IBAN, type AgentAnswer } from "../../src/negotiate/negotiate.js";
 import { RULES } from "../../src/negotiate/rails.js";
-import { verifyProofBundle } from "../../src/proof/bundle.js";
+import { verifyProofBundleNode } from "../../src/proof/bundleNode.js"; // Node's own: a newer Chromium's virtual passkey signs with ML-DSA
 import { VERIFY_BUNDLE_VERDICT } from "../../src/proof/verifyPage.js";
 // The site's own /verify page and its policy (src/servers/dashboard.ts), served here as the site serves it.
 const { VERIFY_BUNDLE_PAGE, VERIFY_BUNDLE_CSP } = await import("../../src/servers/dashboard.js");
@@ -186,14 +186,14 @@ async function sane(page: Page, what: string): Promise<void> {
     `the proof file says what was negotiated, beside the signed terms (${JSON.stringify(proof.negotiation)})`);
   ok(terms.amount === "1813.00" && terms.currency === "EUR" && terms.reference === `BTX-2026-25-${agreedSha.slice(0, 8)}`,
     `the signed terms carry the agreed amount, EUR 1813.00, and the agreement's hash in their reference (${String(terms.amount)}, ${String(terms.reference)})`);
-  const node = await verifyProofBundle(proof);
+  const node = await verifyProofBundleNode(proof);
   const failedChecks = node.checks.filter((x) => !x.ok).map((x) => x.check);
   const challenge = node.checks.find((x) => x.check === "challenge");
   ok(node.ok && failedChecks.length === 0 && !!challenge?.ok && createHash("sha256").update(proof.canonical as string).digest("hex") === proof.terms_sha256,
     `the proof file verifies (Node, the /verify code): the terms' canonical JSON hashes to the passkey's challenge (${node.checks.length} checks${failedChecks.length ? `; failed: ${failedChecks.join(", ")}` : ""})`);
   const edited = JSON.parse(JSON.stringify(proof)) as { terms: Record<string, unknown> };
   edited.terms.amount = "1813.01";
-  const bad = await verifyProofBundle(edited);
+  const bad = await verifyProofBundleNode(edited);
   ok(!bad.ok && bad.checks.some((x) => x.check === "terms hash" && !x.ok), "the same file with one cent more: NOT VALID (the terms hash no longer matches)");
   // /verify in the browser: paste the file; then the edited one.
   const vp = await ctx.newPage();

@@ -1,148 +1,106 @@
-// The site kit (13 Dec 2026, the owner: "also upgrade the docs, books, privacy and partners page! on the web it's still
-// simple, no visuals, architecture, thick, all of it"). One set of parts for those four pages, in the style of the new
-// Home and /try: thin type (300 to 400), Purser's own blues (navy, #6ea0ff, #a8c6ff, #5996f9) and white, glass cards over
-// the silk light (src/ui/silk.ts, through the page's flow: src/ui/siteFlow.ts), and drawings in inline SVG.
+// The site kit: one set of parts for the documentation-like pages (/docs, /security, /proof, /trust, /privacy, /press, the
+// partner pages). Since 21 Dec 2026 in the site's one calm look (src/ui/premium.ts): flat cards, one accent, no label above
+// a heading.
 //
-// What is here:
-//   - KIT_CSS, scoped to <main class="... sk">: the hero, section heads, glass cards, figures, code blocks, tables and the
-//     drawings' strokes; inside it no text is heavier than 400, and the green "ok" of the design system is Purser's blue.
+//   - KIT_CSS, scoped to <main class="... sk">: the hero, section heads, cards, figures, code blocks, tables and the
+//     drawings' strokes.
 //   - heroHtml, headHtml, codeHtml: the markup of a hero, a section head and a code block with its copy button (the
 //     button shows only where the page's script finds a clipboard: src/redesign/runs.ts COPY_JS).
-//   - diagramHtml: a node-and-link drawing, one wide layout and one narrow one for phones (CSS shows one), with a light
-//     that travels each link (CSS only, played once per few seconds; under prefers-reduced-motion nothing moves).
+//   - diagramHtml: a node-and-link drawing, one wide layout and one narrow one for phones (CSS shows one). It stands still.
 // No inline style attribute and no script of its own: every rule is in the page's one hashed <style>, every shape an
-// SVG element with attributes, every word escaped. Content is visible without script and in a full-page screenshot.
+// SVG element with attributes, every word escaped.
 
 import { esc, icon } from "./ui.js";
 
 /** The kit's style; the pages add it after their own. */
 export const KIT_CSS = `
-/* The site kit (src/redesign/siteKit.ts): thin type, Purser's blues, glass over the silk light. */
-main.sk { --ok: #6ea0ff; --ok-soft: rgba(110, 160, 255, .14); --sk-navy: #1e3a6e; --sk-blue: #6ea0ff; --sk-pale: #a8c6ff; --sk-deep: #5996f9;
-  --sk-glass: color-mix(in srgb, var(--surface) 62%, transparent); --sk-line: color-mix(in srgb, #6ea0ff 22%, transparent); }
-main.sk, main.sk :is(p, li, td, th, b, strong, small, span, a, summary, h3, h4, label, code, button, .btn, figcaption) { font-weight: 400 !important; }
-main.sk :is(h1, h2) { font-weight: 300 !important; }
-main.sk .wrap { max-width: 1160px; }
-main.sk .card, main.sk .sk-card { background: var(--sk-glass); border: 1px solid var(--sk-line); box-shadow: var(--hi), 0 24px 60px -40px rgba(30, 58, 110, .9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-.sk-hero { position: relative; display: grid; gap: 18px; padding: clamp(28px, 6vw, 72px) 0 clamp(18px, 3vw, 34px); min-width: 0; }
-.sk-hero.two { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: center; gap: 28px 40px; }
-.sk-hero-t { display: grid; gap: 18px; justify-items: start; min-width: 0; }
-.sk-eye { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; color: var(--muted); font-size: 15px; letter-spacing: .01em; }
-.sk-eye .sk-dash { width: 40px; height: 1px; background: linear-gradient(90deg, transparent, var(--sk-blue)); flex: none; }
-.sk-hero h1 { margin: 0; font-size: clamp(42px, 6.6vw, 86px); line-height: 1.02; letter-spacing: -.045em; color: var(--text); overflow-wrap: anywhere; }
-.sk-hero .sk-lead { margin: 0; max-width: 34em; font-size: clamp(18px, 1.7vw, 22px); line-height: 1.5; color: var(--muted); font-weight: 300 !important; }
-.sk-acts { display: flex; flex-wrap: wrap; gap: 10px 12px; }
-.sk-acts .btn { height: 46px; }
-@media (max-width: 900px) { .sk-hero.two { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 560px) { .sk-acts { width: 100%; } .sk-acts .btn { flex: 1 1 auto; justify-content: center; } }
-.sk-sec { display: grid; gap: 18px; padding: clamp(26px, 4vw, 48px) 0 8px; min-width: 0; scroll-margin-top: 80px; }
-.sk-head { display: grid; gap: 8px; max-width: 46em; }
-.sk-kick { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--sk-pale); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
-.sk-kick::before { content: ""; width: 24px; height: 1px; background: var(--sk-blue); }
-.sk-head h2 { margin: 0; font-size: clamp(28px, 3.4vw, 44px); line-height: 1.1; letter-spacing: -.035em; }
-.sk-head .sk-sub { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.5; }
-.sk-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+/* The site kit (src/redesign/siteKit.ts). */
+main.sk .wrap { max-width: 1200px; }
+.sk-hero { display: grid; gap: 20px; padding: clamp(32px, 6vw, 88px) 0 clamp(24px, 4vw, 56px); min-width: 0; }
+.sk-hero.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr); align-items: start; gap: 32px 56px; padding-bottom: clamp(24px, 4vw, 56px); }
+.sk-hero-t { display: grid; gap: 20px; justify-items: start; min-width: 0; }
+.sk-hero h1 { max-width: 15em; overflow-wrap: anywhere; }
+.sk-hero .sk-lead { margin: 0; max-width: 34em; font-size: 18px; line-height: 1.5; color: var(--muted); }
+.sk-hero .sk-note { margin: 0; font-size: 14px; color: var(--muted); }
+.sk-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+@media (max-width: 1080px) { .sk-hero.two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .sk-acts { width: 100%; } .sk-acts .btn { flex: 1 1 auto; } }
+.sk-sec { display: grid; gap: 24px; padding: clamp(32px, 4vw, 56px) 0 8px; min-width: 0; scroll-margin-top: 24px; }
+.sk-head { display: grid; gap: 8px; max-width: 44em; }
+.sk-head h2 { margin: 0; }
+.sk-head .sk-sub { margin: 0; color: var(--muted); }
+.sk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .sk-grid.g2 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
-.sk-card { position: relative; display: grid; gap: 10px; align-content: start; padding: 20px; border-radius: 20px; min-width: 0; color: var(--text); text-decoration: none; }
-.sk-card h3 { margin: 0; font-size: 19px; line-height: 1.3; letter-spacing: -.01em; }
-.sk-card p { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
-.sk-card .sk-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: auto; }
-.sk-card a.pf { font-size: 14.5px; color: var(--sk-pale); }
-.sk-ic { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--sk-pale); flex: none;
-  background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .28), rgba(30, 58, 110, .35)); border: 1px solid rgba(168, 198, 255, .18); }
+.sk-card { position: relative; display: grid; gap: 8px; align-content: start; padding: 22px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); min-width: 0; color: var(--text); text-decoration: none; }
+.sk-card h3 { margin: 0; }
+.sk-card p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); overflow-wrap: anywhere; }
+.sk-card .sk-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: auto; }
+.sk-card a.pf { font-size: 14px; }
+a.sk-card:hover { border-color: var(--track); }
+.sk-ic { width: 24px; height: 24px; display: grid; place-items: center; color: var(--muted); flex: none; }
 .sk-card .sk-top { display: flex; align-items: center; gap: 12px; }
-.sk-card .sk-tag { margin-left: auto; font-size: 12.5px; color: var(--sk-pale); border: 1px solid var(--sk-line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { a.sk-card, .sk-card.lift { transition: transform .25s ease-out, border-color .25s ease-out; } a.sk-card:hover, .sk-card.lift:hover { transform: translateY(-3px); border-color: rgba(110, 160, 255, .5); } }
-.sk-stats { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
-.sk-stats li { display: grid; gap: 4px; align-content: start; padding: 18px 20px; border-radius: 18px; min-width: 0; }
-.sk-num { font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -.04em; font-weight: 300 !important; color: var(--text); font-variant-numeric: tabular-nums; }
-.sk-stats small { color: var(--muted); font-size: 14.5px; line-height: 1.4; }
+.sk-card .sk-tag { margin-left: auto; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.sk-stats { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.sk-stats li { display: grid; gap: 4px; align-content: start; padding: 20px 22px; border-radius: var(--r); min-width: 0; }
+.sk-num { font-size: 28px; line-height: 1.2; letter-spacing: -.02em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sk-stats small { color: var(--muted); font-size: 14px; line-height: 1.5; }
 /* A code block, its label and copy button above it. */
-.sk-code { display: grid; border-radius: 16px; overflow: hidden; border: 1px solid var(--sk-line); background: rgba(2, 8, 20, .72); min-width: 0; }
-.sk-code-h { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--sk-line); color: var(--muted); font-size: 14px; }
-.sk-code-h .sk-dots { display: inline-flex; gap: 5px; } .sk-code-h .sk-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(168, 198, 255, .25); }
+.sk-code { display: grid; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); min-width: 0; }
+.sk-code-h { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px; min-height: 44px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 .sk-code-h span.l { flex: 1; min-width: 0; }
 .sk-code .cp { flex: none; width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 10px; display: inline-grid; place-items: center; }
-.sk-code .cp:hover { color: var(--text); } .sk-code .cp.ok { color: var(--sk-pale); } .sk-code .cp[hidden] { display: none; }
-.sk-code pre { margin: 0; padding: 14px 16px 16px; overflow-x: auto; font: 400 14px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #dbe7ff; }
+.sk-code .cp:hover, .sk-code .cp.ok { color: var(--text); } .sk-code .cp[hidden] { display: none; }
+.sk-code pre { margin: 0; padding: 14px 16px 16px; overflow-x: auto; font: 400 14px/1.65 var(--mono); color: var(--text); }
 .sk-code pre code { font: inherit; white-space: pre; }
-.sk-code .p { color: var(--sk-blue); user-select: none; }
+.sk-code .p { color: var(--muted); user-select: none; }
 /* A table in the kit's style. */
-.sk-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-.sk-table th, .sk-table td { text-align: left; padding: 12px 12px 12px 0; border-top: 1px solid var(--sk-line); vertical-align: top; overflow-wrap: anywhere; }
-.sk-table thead th { border-top: 0; color: var(--sk-pale); font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; }
+.sk-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.55; }
+.sk-table th, .sk-table td { text-align: left; padding: 14px 16px 14px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.sk-table thead th { border-top: 0; color: var(--muted); }
+:root .sk-table thead th { font-weight: 400; }
 .sk-table td.m { color: var(--muted); }
-.sk-table .sk-ic { width: 34px; height: 34px; border-radius: 10px; display: inline-grid; vertical-align: middle; margin-right: 10px; }
-@media (max-width: 640px) { .sk-table thead { display: none; } .sk-table tr { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--sk-line); } .sk-table th, .sk-table td { border: 0; padding: 2px 0; } }
+.sk-table .sk-ic { display: inline-grid; vertical-align: middle; margin-right: 10px; }
+@media (max-width: 640px) { .sk-table thead { display: none; } .sk-table tr { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); } .sk-table th, .sk-table td { border: 0; padding: 2px 0; } }
 /* A drawing: one wide layout, one narrow for phones. */
-.sk-dg { margin: 0; padding: clamp(14px, 2.4vw, 28px); border-radius: 24px; min-width: 0; }
+.sk-dg { margin: 0; padding: clamp(16px, 2.4vw, 28px); min-width: 0; }
 .sk-dg svg.sk-d { display: block; width: 100%; height: auto; overflow: visible; font-family: inherit; }
 .sk-dg svg.sk-d.n { display: none; max-width: 440px; margin: 0 auto; }
 @media (max-width: 720px) { .sk-dg svg.sk-d.w { display: none; } .sk-dg svg.sk-d.n { display: block; } }
-.sk-dg figcaption { margin: 14px 0 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; text-align: center; }
-.sk-d .nb { fill: rgba(9, 22, 46, .78); stroke: rgba(110, 160, 255, .3); stroke-width: 1; }
-.sk-d .ni { fill: rgba(110, 160, 255, .14); stroke: rgba(168, 198, 255, .16); }
-.sk-d .nd g.i { color: var(--sk-pale); }
-.sk-d .nt { fill: #fff; font-size: 15px; font-weight: 400; letter-spacing: -.005em; }
-.sk-d .ns { fill: #a8b7d4; font-size: 12.5px; font-weight: 300; }
-.sk-d .t-key .nb, .sk-d .t-guard .nb { fill: rgba(30, 58, 110, .62); stroke: #6ea0ff; stroke-width: 1.4; }
-.sk-d .t-key .ni, .sk-d .t-guard .ni { fill: rgba(110, 160, 255, .3); }
-.sk-d .t-rail .nb { fill: rgba(12, 30, 62, .8); stroke: rgba(168, 198, 255, .45); }
-.sk-d .t-quiet .nb { fill: rgba(9, 22, 46, .5); stroke-dasharray: 4 5; }
-.sk-d .t-never .nb { fill: rgba(2, 8, 20, .7); stroke: rgba(168, 198, 255, .4); stroke-dasharray: 3 5; }
-.sk-d .t-never .nt { fill: #a8c6ff; }
-.sk-d .zone { fill: rgba(30, 58, 110, .16); stroke: rgba(110, 160, 255, .22); stroke-dasharray: 2 6; }
-.sk-d .zt { fill: var(--sk-pale); font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; }
-.sk-d .lk { fill: none; stroke: rgba(110, 160, 255, .38); stroke-width: 1.5; }
-.sk-d .lk.dash { stroke-dasharray: 4 6; }
-.sk-d .lk.cut { stroke: rgba(168, 198, 255, .35); stroke-dasharray: 2 6; }
-.sk-d .ah { fill: rgba(110, 160, 255, .7); }
-.sk-d .ll { fill: #a8b7d4; font-size: 11.5px; }
-.sk-d .lt { fill: none; stroke: #cfe0ff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 9 191; stroke-dashoffset: 9; opacity: .95; }
-.sk-d .x { stroke: #a8c6ff; stroke-width: 2; stroke-linecap: round; }
-@media (prefers-reduced-motion: no-preference) {
-  .sk-d .lt { animation: sk-run 4.8s cubic-bezier(.45, .05, .55, .95) infinite; }
-  .sk-d .lt.d1 { animation-delay: .55s; } .sk-d .lt.d2 { animation-delay: 1.1s; } .sk-d .lt.d3 { animation-delay: 1.65s; } .sk-d .lt.d4 { animation-delay: 2.2s; } .sk-d .lt.d5 { animation-delay: 2.75s; } .sk-d .lt.d6 { animation-delay: 3.3s; } .sk-d .lt.d7 { animation-delay: 3.85s; }
-  .sk-d .t-key .nb, .sk-d .t-guard .nb { animation: sk-breathe 4.8s ease-in-out infinite; }
-}
-@media (prefers-reduced-motion: reduce) { .sk-d .lt { display: none; } }
-@keyframes sk-run { 0% { stroke-dashoffset: 9; } 55% { stroke-dashoffset: -109; } 100% { stroke-dashoffset: -191; } }
-@keyframes sk-breathe { 0%, 100% { stroke-opacity: .7; } 50% { stroke-opacity: 1; } }
-@media print { main.sk .card, main.sk .sk-card { backdrop-filter: none; } .sk-d .lt { display: none; } }
-/* 13 Dec 2026 (the owner: "very colourless; it needs to be enterprise grade"): colour and light inside Purser's palette,
-   saturated electric blues on deep navy; a glow on each section's focal element; never green, no loud banners. */
-.sk-kick { color: #6ea0ff; } .sk-kick::before { background: linear-gradient(90deg, #5996f9, #a8c6ff); box-shadow: 0 0 10px rgba(89, 150, 249, .8); }
-.sk-sec { gap: 22px; padding-top: clamp(40px, 6vw, 80px); }
-.sk-ic { color: #fff; background: linear-gradient(135deg, #5996f9 0%, #6ea0ff 55%, #a8c6ff 120%); border: 0; box-shadow: 0 10px 28px -10px rgba(89, 150, 249, .9), inset 0 1px 0 rgba(255, 255, 255, .35); }
-main.sk .sk-card { overflow: hidden; }
-main.sk .sk-card::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(110, 160, 255, .85), transparent); pointer-events: none; }
-main.sk .sk-card::after { content: ""; position: absolute; left: -20%; right: -20%; top: -120px; height: 240px; background: radial-gradient(50% 50% at 50% 50%, rgba(89, 150, 249, .2), transparent 100%); pointer-events: none; z-index: -1; }
-main.sk .sk-card { isolation: isolate; }
-.sk-num { background: linear-gradient(180deg, #ffffff 20%, #a8c6ff 110%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-main.sk .sk-dg { background: radial-gradient(70% 90% at 50% 0%, rgba(89, 150, 249, .2), transparent 62%), var(--sk-glass); border-color: rgba(110, 160, 255, .32); }
-.sk-d .t-key .nb, .sk-d .t-guard .nb { filter: drop-shadow(0 0 14px rgba(89, 150, 249, .55)); }
-.sk-d .t-key .ni { fill: rgba(89, 150, 249, .55); }
-.sk-acts .btn.primary, main.sk a.btn.primary { box-shadow: 0 12px 40px -12px rgba(89, 150, 249, .95), inset 0 1px 0 rgba(255, 255, 255, .4); }
-.sk-hero::before { content: ""; position: absolute; z-index: -1; left: -10%; top: -20%; width: min(720px, 90vw); height: 480px; background: radial-gradient(closest-side, rgba(89, 150, 249, .22), transparent); pointer-events: none; }
-@media (max-width: 560px) { .sk-hero::before { left: -30%; } }
-
+.sk-dg figcaption { margin: 14px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.sk-d .nb { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
+.sk-d .ni { fill: none; stroke: none; }
+.sk-d .nd g.i { color: var(--muted); }
+.sk-d .nt { fill: var(--text); font-size: 15px; font-weight: 600; }
+.sk-d .ns { fill: var(--muted); font-size: 13px; }
+.sk-d .t-key .nb { fill: var(--raise); stroke: var(--accent); stroke-width: 1.5; }
+.sk-d .t-key .nd g.i, .sk-d .nd.t-key g.i { color: var(--accent); }
+.sk-d .t-guard .nb { fill: var(--raise); stroke: var(--track); }
+.sk-d .t-quiet .nb, .sk-d .t-never .nb { fill: none; stroke: var(--track); stroke-dasharray: 4 4; }
+.sk-d .t-never .nt { fill: var(--muted); }
+.sk-d .zone { fill: none; stroke: var(--line); stroke-dasharray: 4 4; }
+.sk-d .zt { fill: var(--muted); font-size: 13px; }
+.sk-d .lk { fill: none; stroke: var(--track); stroke-width: 1.5; }
+.sk-d .lk.dash, .sk-d .lk.cut { stroke-dasharray: 4 5; }
+.sk-d .ah { fill: var(--track); }
+.sk-d .ll { fill: var(--muted); font-size: 12.5px; }
+.sk-d .x { stroke: var(--warn); stroke-width: 2; stroke-linecap: round; }
 `;
 
-/** A hero: an eyebrow line, the page's one <h1> (plain text, so the flow sets its last word in the accent), a lead and actions. */
-export function heroHtml(o: { eyebrow: string; h1: string; lead: string; pill?: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; side?: string }): string {
+/** A hero: the page's one <h1>, a lead, the actions, and one quiet note (what is test, what is live). */
+export function heroHtml(o: { h1: string; lead: string; pill?: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; side?: string }): string {
   const acts = o.actions?.length ? `<div class="sk-acts">${o.actions.map((a) => `<a class="btn${a.primary ? " primary" : ""}" href="${esc(a.href)}">${a.icon ? icon(a.icon, 18) : ""}${esc(a.label)}</a>`).join("")}</div>` : "";
-  return `<header class="sk-hero${o.side ? " two" : ""}"><div class="sk-hero-t"><p class="sk-eye"><span class="sk-dash" aria-hidden="true"></span>${esc(o.eyebrow)}${o.pill ?? ""}</p><h1>${esc(o.h1)}</h1><p class="sk-lead">${esc(o.lead)}</p>${acts}</div>${o.side ?? ""}</header>`;
+  return `<header class="sk-hero${o.side ? " two" : ""}"><div class="sk-hero-t"><h1>${esc(o.h1)}</h1><p class="sk-lead">${esc(o.lead)}</p>${acts}${o.pill ? `<p class="sk-note">${o.pill}</p>` : ""}</div>${o.side ?? ""}</header>`;
 }
 
-/** A section's head: a small kicker, its <h2> (plain text) and an optional line. */
-export const headHtml = (kicker: string, title: string, sub = "", id = "") => `<div class="sk-head"><p class="sk-kick">${esc(kicker)}</p><h2${id ? ` id="${esc(id)}"` : ""}>${esc(title)}</h2>${sub ? `<p class="sk-sub">${esc(sub)}</p>` : ""}</div>`;
+/** A section's head: its <h2> and an optional line. */
+export const headHtml = (title: string, sub = "", id = "") => `<div class="sk-head"><h2${id ? ` id="${esc(id)}"` : ""}>${esc(title)}</h2>${sub ? `<p class="sk-sub">${esc(sub)}</p>` : ""}</div>`;
 
 /** A code block with its label and a copy button (hidden until the page's script finds a clipboard). Lines starting "$ " get a prompt mark that is not copied. */
 export function codeHtml(label: string, code: string): string {
   const lines = code.split("\n");
   const copy = lines.map((l) => l.replace(/^\$ /, "")).join("\n");
   const shown = lines.map((l) => (l.startsWith("$ ") ? `<span class="p" aria-hidden="true">$ </span>${esc(l.slice(2))}` : esc(l))).join("\n");
-  return `<div class="sk-code"><div class="sk-code-h"><span class="sk-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="l">${esc(label)}</span><button type="button" class="cp" data-copy="${esc(copy)}" aria-label="${esc(`Copy: ${label}`)}" hidden>${icon("copy", 16)}</button></div><pre tabindex="0" aria-label="${esc(label)}"><code>${shown}</code></pre></div>`;
+  return `<div class="sk-code"><div class="sk-code-h"><span class="l">${esc(label)}</span><button type="button" class="cp" data-copy="${esc(copy)}" aria-label="${esc(`Copy: ${label}`)}" hidden>${icon("copy", 16)}</button></div><pre tabindex="0" aria-label="${esc(label)}"><code>${shown}</code></pre></div>`;
 }
 
 // Drawings.
@@ -150,7 +108,7 @@ export function codeHtml(label: string, code: string): string {
 export type Tone = "plain" | "key" | "guard" | "rail" | "quiet" | "never";
 export interface DNode { id: string; x: number; y: number; w: number; h: number; icon: string; title: string; sub?: string | string[]; tone?: Tone }
 type Side = "l" | "r" | "t" | "b";
-export interface DLink { a: string; b: string; from?: Side; to?: Side; dash?: boolean; cut?: boolean; light?: boolean; label?: string; /** Where the label sits, as a share of the way (default .5). */ at?: number }
+export interface DLink { a: string; b: string; from?: Side; to?: Side; dash?: boolean; cut?: boolean; label?: string; /** Where the label sits, as a share of the way (default .5). */ at?: number }
 export interface DZone { x: number; y: number; w: number; h: number; label: string }
 export interface Layout { w: number; h: number; nodes: DNode[]; links: DLink[]; zones?: DZone[] }
 
@@ -209,14 +167,12 @@ function nodeSvg(n: DNode): string {
 function layoutSvg(L: Layout, cls: "w" | "n", label: string): string {
   const byId = new Map(L.nodes.map((n) => [n.id, n]));
   const zones = (L.zones ?? []).map((z) => `<rect class="zone" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="20"/><text class="zt" x="${z.x + 16}" y="${z.y + 22}">${esc(z.label)}</text>`).join("");
-  let k = 0;
   const links = L.links.map((l) => {
     const a = byId.get(l.a), b = byId.get(l.b);
     if (!a || !b) throw new Error(`siteKit: a link names a node that is not in the drawing: ${l.a} → ${l.b}`);
     const p = linkPath(a, b, l);
-    const lit = l.light === false || l.cut ? "" : `<path class="lt d${k++ % 8}" d="${p.d}" pathLength="100"/>`;
     const lab = l.label ? `<text class="ll" x="${r1(p.mid[0])}" y="${r1(p.mid[1] - 7)}" text-anchor="middle">${esc(l.label)}</text>` : "";
-    return `<path class="lk${l.dash ? " dash" : ""}${l.cut ? " cut" : ""}" d="${p.d}"/>${l.cut ? "" : arrowHead(p.end, p.into)}${lit}${lab}`;
+    return `<path class="lk${l.dash ? " dash" : ""}${l.cut ? " cut" : ""}" d="${p.d}"/>${l.cut ? "" : arrowHead(p.end, p.into)}${lab}`;
   }).join("");
   return `<svg class="sk-d ${cls}" viewBox="0 0 ${L.w} ${L.h}" role="img" aria-label="${esc(label)}">${zones}${links}${L.nodes.map(nodeSvg).join("")}</svg>`;
 }

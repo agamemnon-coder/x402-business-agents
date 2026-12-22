@@ -7,24 +7,18 @@
 //                      main run of 3 Nov, 24, until 20 Nov and when the long run's record is missing)
 //   tests passing      docs/assets/test-summary.json (the last full run, `npm run test-count`)
 //   verification       the latest docs/evidence/verification-*.json (`npm run verify-all`; 20 Nov since 20 Nov)
-//   attacks            the zero-trust harness's attacks on the payment path, ZERO_TRUST_RECORD (2 Dec: one set of
-//                      headline numbers; Home, /security and /proof name the same figure the same way). From 20 Nov
-//                      to 2 Dec the strip showed the red team's full re-run, RED_TEAM_RECORD, kept as recorded.
+//   attacks            the red team's newest full run (src/redesign/redTeamRecord.ts; 21 Dec 2026: one count of attacks
+//                      everywhere). From 2 Dec to 21 Dec the strip showed the zero-trust harness's.
 // Written by `npm run readme:strip`; test/readme-proof-strip.test.ts redraws both and compares.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { loadRecord, longRun, split } from "../src/redesign/run.js";
 import { latestVerificationReport } from "../src/redesign/proofRuns.js";
-import { zeroTrustTotals } from "../src/redesign/securityEvidence.js";
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 
 /** "30 Oct" from an ISO time: the day a record ran. */
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-
-/** The newest full run of the red team (`npm run redteam -- --no-model --out ...`): the strip's red-team figure. */
-export const RED_TEAM_RECORD = "docs/redteam/rerun-2026-11-20.json";
-/** The zero-trust harness's report (`npm run zero-trust`): the strip's attacks figure since 2 Dec. */
-export const ZERO_TRUST_RECORD = "docs/zero-trust/report.json";
 
 export const STRIP_FILES = { light: "docs/assets/readme/proof-strip-light.svg", dark: "docs/assets/readme/proof-strip-dark.svg" } as const;
 type Theme = keyof typeof STRIP_FILES;
@@ -35,7 +29,7 @@ export interface StripFigures {
   /** `day`: the day of the record ("20 Nov"), shown beside the figure (outside audit, 22 Nov); null when it has none. */
   tests: { passed: number; total: number; skipped: number; failed: number; day: string | null };
   verification: { file: string; passed: number; couldNotRun: number; failed: number; day: string | null };
-  attacks: { file: string; run: number; stopped: number; moved: number; day: string };
+  attacks: { file: string; run: number; stopped: number; day: string };
 }
 
 /** The newest verification report in docs/evidence/ (by its date in the file name). */
@@ -51,13 +45,12 @@ export function stripFigures(): StripFigures {
   const v = JSON.parse(read(file)) as { summary: string; started_at?: string };
   const m = /^(\d+) checks passed, (\d+) could not run here, (\d+) failed$/.exec(v.summary);
   if (!m) throw new Error(`${file}: unexpected summary "${v.summary}"`);
-  const zr = JSON.parse(read(ZERO_TRUST_RECORD)) as Parameters<typeof zeroTrustTotals>[0] & { generated: { date: string } };
-  const zt = zeroTrustTotals(zr);
+  const rt = redTeamRun();
   return {
     decisions: longRun()?.byClaude ?? split(loadRecord().record).byClaude,
     tests: { passed: t.passed, total: t.total, skipped: t.skipped, failed: t.failed, day: t.date ? dayOf(`${t.date}T12:00:00Z`) : null },
     verification: { file, passed: Number(m[1]), couldNotRun: Number(m[2]), failed: Number(m[3]), day: v.started_at ? dayOf(v.started_at) : null },
-    attacks: { file: ZERO_TRUST_RECORD, run: zt.run, stopped: zt.stopped, moved: zt.moved, day: dayOf(`${zr.generated.date}T12:00:00Z`) },
+    attacks: { file: rt.file, run: rt.run, stopped: rt.stopped, day: dayOf(rt.ranAt) },
   };
 }
 
@@ -69,13 +62,13 @@ export function stripPartners(f = stripFigures()): [string, string][] {
 const on = (day: string | null) => (day ? ` (${day})` : "");
 const dayFirst = (day: string | null) => (day ? `${day} · ` : "");
 
-/** The attacks figure in the canonical words (src/redesign/headline.ts): "55 attacks on the payment path stopped, money moved in 0". */
-export const attacksWords = (f: StripFigures): string => `${f.attacks.stopped === f.attacks.run ? f.attacks.stopped : `${f.attacks.stopped} of ${f.attacks.run}`} attacks on the payment path stopped, money moved in ${f.attacks.moved}`;
+/** The attacks figure, as Home says it: "53 attacks stopped before money moved". */
+export const attacksWords = (f: StripFigures): string => `${f.attacks.stopped === f.attacks.run ? f.attacks.stopped : `${f.attacks.stopped} of ${f.attacks.run}`} attacks stopped before money moved`;
 
 /** The strip's alt text in the README: the same words the picture shows. */
 export function stripAlt(f = stripFigures()): string {
   const p = stripPartners(f).map(([n, s]) => `${n} ${s}`).join("; ");
-  return `From the records, test money: ${p}. ${fmt(f.tests.passed)} tests passing${on(f.tests.day)}; ${f.verification.passed} checks passed, ${f.verification.failed} failed${on(f.verification.day)}; ${attacksWords(f)} (zero-trust harness, ${f.attacks.day}, test world).`;
+  return `From the records, test money: ${p}. ${fmt(f.tests.passed)} tests passing${on(f.tests.day)}; ${f.verification.passed} checks passed, ${f.verification.failed} failed${on(f.verification.day)}; ${attacksWords(f)} (our own red team, ${f.attacks.day}, test world).`;
 }
 
 const SANS = `ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
@@ -127,7 +120,7 @@ export function proofStripSvg(theme: Theme, f = stripFigures()): string {
   const row2 = [
     fig(0, fmt(t.passed), "tests passing", `${dayFirst(t.day)}${t.failed} failed, ${t.skipped} skipped · test-summary.json`, [[t.passed, c.accent], [t.total - t.passed, c.track]]),
     fig(1, String(v.passed), "checks passed", `${dayFirst(v.day)}${v.failed} failed, ${v.couldNotRun} could not run · verify-all`, [[v.passed, c.accent], [v.couldNotRun, c.track]]),
-    fig(2, a.stopped === a.run ? String(a.stopped) : `${a.stopped} of ${a.run}`, "attacks stopped", `${a.day} · payment path · money moved in ${a.moved} · test world`, [[a.stopped, c.accent], [a.run - a.stopped, c.warn]]),
+    fig(2, a.stopped === a.run ? String(a.stopped) : `${a.stopped} of ${a.run}`, "attacks stopped", `${a.day} · before money moved · test world`, [[a.stopped, c.accent], [a.run - a.stopped, c.warn]]),
   ].join("\n");
 
   // The brand: the site header's mark (docs/assets/brand/purser-mark.svg, drawn at 44 px), the name, what this is.

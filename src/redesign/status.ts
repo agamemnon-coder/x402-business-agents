@@ -141,37 +141,36 @@ export const STATUS_JS = `(function () {
 /** The page's own few rules: the status lines (label left, value right) and the runs' days; the design system's tokens only. */
 const STATUS_CSS = `${KIT_CSS}
 /* 13 Dec 2026 (the owner: an enterprise status page): up is Purser's blue, down red, not known grey; thin type. */
-main.sp.sk { --st-up: #6ea0ff; --st-down: #ff5d6c; --st-unknown: #8494b8; }
+main.sp.sk { --st-up: var(--muted); --st-down: #ff5d6c; --st-unknown: #8494b8; }
 #now { padding: clamp(20px, 3vw, 32px); border-radius: 24px; }
-#now h2 { font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; align-items: center; }
+#now h2 {  letter-spacing: -.02em; align-items: center; }
 #now h2 .ic { width: 46px; height: 46px; border-radius: 50%; position: relative; color: var(--st-unknown); background: rgba(132, 148, 184, .14); }
-#now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { color: var(--st-up) !important; background: rgba(110, 160, 255, .16); box-shadow: 0 0 0 6px rgba(110, 160, 255, .08), 0 0 30px rgba(110, 160, 255, .35); }
-#now[data-tone="alarm"] h2 .ic { color: var(--st-down) !important; background: rgba(255, 93, 108, .14); box-shadow: 0 0 0 6px rgba(255, 93, 108, .08); }
-@media (prefers-reduced-motion: no-preference) { #now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { animation: st-pulse 3.2s ease-in-out infinite; } }
-@keyframes st-pulse { 50% { box-shadow: 0 0 0 12px rgba(110, 160, 255, 0), 0 0 40px rgba(110, 160, 255, .45); } }
+#now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { color: var(--st-up) !important; background: var(--raise); }
+#now[data-tone="alarm"] h2 .ic { color: var(--st-down) !important; background: rgba(255, 93, 108, .14); }
+
 .kv dd.good { color: var(--st-up) !important; } .kv dd.bad { color: var(--st-down) !important; }
 .st-comps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 .st-comps > li { display: grid; gap: 6px; align-content: start; padding: 16px 18px; border-radius: 18px; min-width: 0; }
 .st-comps .st-top { display: flex; align-items: center; gap: 10px; }
 .st-comps .sk-ic { width: 36px; height: 36px; border-radius: 11px; }
 .st-comps b { font-size: 16px; color: var(--text); }
-.st-comps small { color: var(--muted); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
-.st-comps small a { color: var(--sk-pale); }
-.st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid rgba(132, 148, 184, .35); color: #b9c3d9; }
+.st-comps small { color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.st-comps small a { color: var(--muted); }
+.st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid rgba(132, 148, 184, .35); color: #b9c3d9; }
 .st-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st-unknown); }
-.st-chip.up { border-color: rgba(110, 160, 255, .45); color: #cfe0ff; } .st-chip.up::before { background: var(--st-up); box-shadow: 0 0 10px var(--st-up); }
+.st-chip.up { border-color: var(--line); color: var(--muted); } .st-chip.up::before { background: var(--st-up); }
 .st-chip.down { border-color: rgba(255, 93, 108, .45); color: #ffc2c8; } .st-chip.down::before { background: var(--st-down); }
 .st-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; color: var(--muted); font-size: 14px; }
 ul.ck-groups { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 li.ck-g { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--sk-line, var(--border)); }
 li.ck-g .ck-dot { width: 10px; height: 10px; border-radius: 50%; background: #8494b8; grid-row: span 3; align-self: start; margin-top: 6px; }
-li.ck-g.up .ck-dot { background: #6ea0ff; box-shadow: 0 0 10px #6ea0ff; } li.ck-g.down .ck-dot { background: #ff5d6c; }
-li.ck-g b { font-size: 15px; } li.ck-g span { font-size: 14px; color: var(--muted); } li.ck-g.down span { color: #ff8f9a; } li.ck-g small { font-size: 13px; color: var(--muted); }
+li.ck-g.up .ck-dot { background: var(--muted); } li.ck-g.down .ck-dot { background: #ff5d6c; }
+li.ck-g b { font-size: 16px; } li.ck-g span { font-size: 14px; color: var(--muted); } li.ck-g.down span { color: #ff8f9a; } li.ck-g small { font-size: 14px; color: var(--muted); }
 /* The latest runs as a timeline: a dot per run on one line. */
 #runs ul.pl { position: relative; list-style: none; padding-left: 20px; }
-#runs ul.pl::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(180deg, rgba(110, 160, 255, .6), rgba(110, 160, 255, .1)); }
+#runs ul.pl::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 #runs ul.pl li:not(.grp) { position: relative; border-left: 0; }
-#runs ul.pl li:not(.grp)::before { content: ""; position: absolute; left: -19px; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: #0b1730; border: 1.5px solid #6ea0ff; }
+#runs ul.pl li:not(.grp)::before { content: ""; position: absolute; left: -19px; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: var(--raise); border: 1.5px solid var(--muted); }
 .kv { margin: 0; }
 .kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 16px; line-height: 1.4; }
 .kv > div[hidden] { display: none; }
@@ -195,7 +194,7 @@ table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }
   table.ck, table.ck tbody, table.ck tr, table.ck th, table.ck td { display: block; width: auto; }
   table.ck tr { border-top: 1px solid var(--border); padding: 8px 0; }
   table.ck th, table.ck td { border-top: 0; padding: 3px 0; }
-  table.ck th[scope="row"] { font-size: 15px; }
+  table.ck th[scope="row"] { font-size: 16px; }
   table.ck td { position: relative; padding-left: 8.5em; }
   table.ck td::before { content: attr(data-label); position: absolute; left: 0; top: 3px; width: 8em; color: var(--muted); font-weight: 600; }
   table.ck td br { display: none; }
@@ -254,7 +253,7 @@ function componentsHtml(): string {
     { key: "a2a", icon: "users", name: "A2A", from: "Agent to agent on Purser Cloud; described in the agent card", chip: notLive },
   ];
   const li = (c: Comp) => `<li class="card" data-comp="${esc(c.key)}"><span class="st-top"><span class="sk-ic">${icon(c.icon, 18)}</span><b>${esc(c.name)}</b></span><span${c.chip.id ? ` id="${c.chip.id}"` : ""} class="st-chip unknown">${esc(c.chip.text)}</span><small>${esc(c.from)}${c.run ? ` <a href="${esc(recordHref(c.run))}" target="_blank" rel="noopener">${esc(c.run.date.replace(/ \d{4}$/, ""))}, ${esc(c.run.title.split(/: | \(/)[0]!)}</a>` : c.key === "cloud" || c.key === "mcp" ? ` <a href="#checks">See the checks</a>` : c.key === "a2a" ? ` <a href="/.well-known/agent-card.json">The agent card</a>` : ""}</small></li>`;
-  return `<section class="sk-sec" id="components" aria-labelledby="components-h">${headHtml("Components", "What runs, and what checks it", "", "components-h")}
+  return `<section class="sk-sec" id="components" aria-labelledby="components-h">${headHtml("What runs, and what checks it", "", "components-h")}
 <p class="st-legend"><span class="st-chip up">Answering</span><span class="st-chip down">Failing</span><span class="st-chip unknown">Not known</span></p>
 <ul class="st-comps">${comps.map(li).join("")}</ul></section>`;
 }
@@ -282,7 +281,7 @@ ${checksCard(mode)}
   return productPage({
     key: "status", title: "Status", h1: "Status", label: "Sandbox and testnet only", lead,
     // The offline copy (npm run judge) keeps the plain head and no script: no silk light there.
-    ...(mode === "hosted" ? { hero: heroHtml({ eyebrow: "Live, and from the records", pill: labelPill("Sandbox and testnet only"), h1: "Status", lead }), flow: { invite: false } } : {}),
+    ...(mode === "hosted" ? { hero: heroHtml({ pill: labelPill("Sandbox and testnet only"), h1: "Status", lead }) } : {}),
     description: "Purser's status in plain words: whether the site is up and a live run is in progress, the runner's last sync and alarms, and the five latest live runs. Sandbox and testnet only.",
     body, css: STATUS_CSS, ...(mode === "hosted" ? { js: STATUS_JS } : {}),
     source: "Source: this site's own /health (worker/src/core.ts) and each run's record, as /runs lists them (src/redesign/runs.ts).",

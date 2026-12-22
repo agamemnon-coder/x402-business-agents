@@ -99,7 +99,7 @@ describe("what the picture says: the records' words, and a refusal when they cha
   it("reads each layer from post-quantum.md and the CBOM, the same as the code and the post-quantum picture", () => {
     const f = pqFacts();
     // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table), so only the passkeys are still classical.
-    expect(f).toEqual({ passkey: "ES256", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
+    expect(f).toEqual({ passkey: "ES256", leg: "ML-DSA-87", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
     expect(intentHybrid(f)).toBe(true);
     expect(classicalLine(f)).toBe("Still classical: passkeys (ES256); a money row's intent is now hybrid.");
     expect(securityLayers(f).map((l) => [l.title, l.line])).toEqual([
@@ -198,8 +198,7 @@ describe("where the picture is shown", () => {
     expect(text).toContain(`${vectors[0]!.toLocaleString("en-GB")} of ${vectors[1]!.toLocaleString("en-GB")} post-quantum test vectors pass`);
     expect(text).toContain(`a CBOM of ${(JSON.parse(read(CBOM)) as { components: unknown[] }).components.length} assets`);
     const a = stripFigures().attacks;
-    expect(text).toContain(`${a.stopped} of ${a.run} attacks on the payment path stopped`);
-    expect(a.moved).toBe(0);
+    expect(text).toContain(`${a.stopped} of ${a.run} attacks stopped before money moved`); // 21 Dec 2026: one count of attacks everywhere
   });
 
   // 5 Dec 2026 (owner, on PR #574: "Purser Security is about security, not how to report a bug. The globe and the

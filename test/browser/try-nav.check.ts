@@ -29,8 +29,8 @@ try {
   const click = async (name: string | RegExp, timeout = 60_000) => { const b = page.getByRole("button", { name }).first(); await b.waitFor({ timeout }); await b.click(); };
   const settle = async (ms = 1500) => { await page.waitForLoadState("networkidle").catch(() => undefined); await page.waitForTimeout(ms); };
 
-  await gotoLoaded(page, `${judge.url}/try`);
-  await click(/Start the live demo|Launch the live transfer demo/);
+  await gotoLoaded(page, `${judge.url}/try/full`);
+  await click(/Start: Pay an invoice/);
   await click(/A small invoice inside the agent's limit/);
   await click(/Give it to the AI agent/);
   await page.getByRole("button", { name: "See the agent pay it" }).waitFor({ timeout: 60_000 });

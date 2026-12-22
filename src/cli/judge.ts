@@ -28,6 +28,8 @@ import { localTryAnswer } from "../try/local.js";
 import { METAL_INSPECTOR_PATH } from "../../worker/src/metalInspector.js";
 import { AGENT_CARDS_PATH } from "../../worker/src/agentCardsLive.js";
 import { offlineAwxLive } from "../relay/awxLiveOffline.js";
+import { TRY_FULL_PATH, tryRedirect } from "../lib/tryRedirect.js";
+import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { offlineTry, type OfflineTry } from "./judgeTry.js";
 import { rateLimit } from "express-rate-limit";
 
@@ -51,7 +53,10 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   // "/" as the relay answers it (worker/src/core.ts): Home itself, and with a query (?recorded, ?autonomy, ?signin…) the
   // CFO dashboard's page.
   const dashboard = page(CSP, () => PAGE);
-  const home = page(HOME_CSP, () => HOME_PAGE);
+  // Home holds the live demo (21 Dec 2026), and its passkey belongs to localhost: opened as 127.0.0.1, Home goes to the
+  // same address under localhost, as the full demo does (./judgeTry.ts).
+  const homeHere = page(HOME_CSP, () => HOME_PAGE);
+  const home = (req: express.Request, res: express.Response) => { if (/^127\.0\.0\.1(:\d{1,5})?$/.test(req.headers.host ?? "")) res.redirect(302, `http://localhost:${req.socket.localPort}${req.path === "/home" ? "/home" : "/"}`); else homeHere(req, res); };
   app.get("/", (req, res) => (new URL(req.originalUrl, "http://judge.local").search ? dashboard : home)(req, res));
   app.get("/home", home);
   app.get("/watch", page(FILM_WATCH_CSP, () => FILM_WATCH_PAGE));
@@ -74,7 +79,9 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   // pages and files it asks for. Made once the port is known, since its passkeys belong to http://localhost:<port>.
   let tryCloud: OfflineTry | null = null;
   const cloud = (req: express.Request, res: express.Response, next: express.NextFunction) => { if (tryCloud) tryCloud.express(req, res); else next(); };
-  app.get(["/try", "/try/negotiate", "/pdfview"], cloud);
+  app.get("/try", (req, res) => { res.redirect(302, tryRedirect(new URL(req.originalUrl, "http://judge.local").search)); });
+  // The full demo, the negotiation, and the worker that makes the post-quantum signature (cloud/src/pqHybridUi.ts).
+  app.get([TRY_FULL_PATH, "/try/negotiate", "/pdfview", PQ_WORKER_PATH], cloud);
   app.all(/^\/v1\//, cloud);
   // The earlier offline task demo (give an agent a task; code reads it), at its own address: one level down from the
   // root, as /try was, since its links are relative (href="proof").

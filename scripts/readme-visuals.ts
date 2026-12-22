@@ -1,7 +1,7 @@
 // The README's pictures (13 Dec 2026, Max on the two-minute README: "it still feels so simple and ugly, we have so many
 // impressive things ... really upgrade it"). One script draws them all, dark and light, in Purser's colours only: navy,
 // #6ea0ff, #a8c6ff, #5996f9 and white; never green; red only where a refusal is drawn.
-//   - hero: the banner at the top: silk strands of light, the mark, "AI agents spend. You sign off." and the pitch;
+//   - hero: the banner at the top: silk strands of light, the mark, the site's headline (HERO) and the pitch;
 //   - buttons: Try it live, Watch the demo, Start a pilot;
 //   - cards: "What's inside", one card per thing Purser does, each linking the document that shows it;
 //   - proof: four big numbers, each read here from its committed record;
@@ -10,6 +10,8 @@
 // `npm run readme:visuals` writes docs/assets/readme/v2/; test/readme-visuals.test.ts holds the files to what it draws,
 // every figure to its record and every card's link to a document that is there.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { HERO } from "../src/config/brand.js";
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { liveRunCount } from "../src/redesign/runs.js";
 import { tw } from "./readme-demo-svg.js";
 
@@ -66,7 +68,7 @@ const grad = (c: Pal, id = "pg") => `<linearGradient id="${id}" x1="0" y1="0" x2
 // ---------------------------------------------------------------- the hero
 
 /** The pitch under the title, word for word src/config/brand.ts's IDEA (the README's first sentence on every surface). */
-export const HERO_TITLE = "AI agents spend. You sign off.";
+export const HERO_TITLE = HERO;
 export const HERO_PITCH = ["AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey:", "one changed cent and the approval no longer matches the terms."];
 
 /** One silk strand: a soft glow and fine fibres along a long curve that drifts. */
@@ -104,7 +106,7 @@ ${[0, 1, 2, 3].map((i) => strand(i, c, W, H)).join("\n")}
 <path class="shine" d="M-80 ${(H * 0.69).toFixed(0)} C ${W * 0.25} ${(H * 0.69 - 150).toFixed(0)}, ${W * 0.55} ${(H * 0.42 + 150).toFixed(0)}, ${W + 80} ${(H * 0.42).toFixed(0)}" transform="translate(0 6)" stroke="#ffffff" stroke-width="1.6" stroke-opacity=".55" fill="none"/>
 <ellipse cx="${W / 2}" cy="205" rx="470" ry="120" fill="${c.bg0}" opacity="${theme === "dark" ? ".4" : ".55"}" filter="url(#blur)"/>
 <g class="in">${mark(W / 2 - 34, 62, 68, theme === "dark" ? "#ffffff" : "#0b1020", theme === "dark" ? "#0b1220" : "#ffffff")}</g>
-<text class="in d1" x="${W / 2}" y="192" text-anchor="middle" font-size="60" font-weight="800" letter-spacing="-1.5" fill="${titleFill}">${esc(HERO_TITLE)}</text>
+<text class="in d1" x="${W / 2}" y="192" text-anchor="middle" font-size="54" font-weight="800" letter-spacing="-1.4" fill="${titleFill}">${esc(HERO_TITLE)}</text>
 <text class="in d2" x="${W / 2}" y="242" text-anchor="middle" font-size="21" fill="${c.sub}">${esc(HERO_PITCH[0]!)}</text>
 <text class="in d2" x="${W / 2}" y="272" text-anchor="middle" font-size="21" fill="${c.sub}">${esc(HERO_PITCH[1]!)}</text>
 <g class="in d3"><rect x="${W / 2 - 205}" y="306" width="410" height="34" rx="17" fill="${c.chip}" stroke="${c.line}"/><circle cx="${W / 2 - 184}" cy="323" r="4" fill="${c.a}"/><text x="${W / 2 + 10}" y="328" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" letter-spacing=".8" fill="${c.a}">PURSER · TEST MONEY · SANDBOX AND TESTNET</text></g>
@@ -204,14 +206,14 @@ export interface Tile { slug: string; big: string; label: string; sub: string; h
 /** The four headline figures, each read from its committed record. */
 export function tiles(): Tile[] {
   const t = json<{ passed: number; commit: string; date?: string }>("docs/assets/test-summary.json");
-  const z = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number }>("docs/zero-trust/report.json");
+  const r = redTeamRun();
   const m = json<{ totals: { tried: number; refused: number; accepted: number } }>("docs/evidence/tamper-matrix.json").totals;
   if (m.accepted !== 0) throw new Error("the tamper matrix accepted a forged copy: the tile would not be true");
   const day = t.date ? new Date(`${t.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : t.commit;
   return [
     { slug: "tests", big: fmt(t.passed), label: "tests passing", sub: `last full run, ${day}`, href: "docs/assets/test-summary.json", alt: `${fmt(t.passed)} tests passing in the last full run, ${day}` },
     { slug: "runs", big: String(liveRunCount()), label: "live runs", sub: "sandbox and testnet, each with its ids", href: "docs/runs/README.md", alt: `${liveRunCount()} live runs on the Airwallex sandbox, Alta testnet, Visa via Airi and the T:0 sandbox ledger, each with its ids` },
-    { slug: "attacks", big: `${z.attacks_stopped}/${z.attacks_run}`, label: "payment-path attacks stopped", sub: `money moved in ${z.attacks_where_money_moved}; our own harness`, href: "docs/zero-trust.md", alt: `${z.attacks_stopped} of ${z.attacks_run} attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, a test world; not an independent penetration test)` },
+    { slug: "attacks", big: `${r.stopped}/${r.run}`, label: "attacks stopped", sub: "before money moved; our own red team", href: r.page, alt: `${r.stopped} of ${r.run} attacks stopped before money moved (our own red team, ${r.day}, a test world; not an independent penetration test)` },
     { slug: "tamper", big: `${m.refused}/${m.tried}`, label: "forged copies refused", sub: "each signed value changed, offline", href: "docs/evidence/tamper-matrix.md", alt: `${m.refused} of ${m.tried} forged copies of signed approvals refused (each value of the signed terms changed by the smallest step, offline)` },
   ];
 }

@@ -47,6 +47,6 @@ export const TRUST_AI_POINTS: readonly TrustAiPoint[] = [
 /** The section's markup: a head and one card per point, with the trust page's own classes. */
 export function trustAiHtml(): string {
   const cards = TRUST_AI_POINTS.map((x) => `<li class="sk-card" id="${esc(x.id)}"><h3><span class="i">${icon(x.icon, 18)}</span>${esc(x.h)}</h3><p>${esc(x.p)}</p><p class="l">${x.links.map(([href, label]) => `<a href="${esc(href)}">${esc(label)}</a>`).join("")}</p></li>`).join("");
-  return `<section class="tr-sec" id="${TRUST_AI_ID}" aria-labelledby="tr-ai">${headHtml("AI", TRUST_AI_TITLE, "What the AI does, what it may never do, and how you are told it is AI.", "tr-ai")}
+  return `<section class="tr-sec" id="${TRUST_AI_ID}" aria-labelledby="tr-ai">${headHtml(TRUST_AI_TITLE, "What the AI does, what it may never do, and how you are told it is AI.", "tr-ai")}
 <ul class="tr-qs">${cards}</ul></section>`;
 }

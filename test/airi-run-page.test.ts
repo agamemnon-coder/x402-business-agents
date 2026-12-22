@@ -135,9 +135,10 @@ describe("the Airi run on the site", () => {
       expect(b).not.toMatch(/\b[0-9a-f]{64}\b/);
       expect(text(b)).not.toMatch(/vic-1|emulat|\bMax\b|\b(he|him|his|she|her|hers)\b|Visa Award|code decides/i);
     }
-    // Home names no award since it became one story (home-story, 12 Nov: no Kit line, no awards strip; it had said both
-    // "entered for the Visa Award" and "not an award entry"). /visa names the entry, below.
-    expect(text(pages.home!)).not.toMatch(/Visa Award|Metal Award/);
+    // Home names each award once, beside the partner it came from (21 Dec 2026, the owner; /press has the source), and
+    // never says it entered for one. /visa names the entry, below.
+    expect(text(pages.home!)).not.toMatch(/entered for|Metal Award/);
+    expect(text(pages.home!).match(/Visa Award/g)).toHaveLength(1);
     // Since 10 Nov (Max: we compete for the Visa Award, keep it visible) /visa opens with one plain sentence naming the
     // entry, the Kit line's words, then the run; nowhere else on these pages.
     expect(text(pages.visa!)).toContain(VISA_ENTRY_LINE);

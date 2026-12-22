@@ -43,7 +43,7 @@ const bundles: { paid?: ProofBundle; refused?: ProofBundle } = {};
 const inlineHash = (page: string, tag: "script" | "style") => `'sha256-${createHash("sha256").update(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i").exec(page)![1]!, "utf8").digest("base64")}'`;
 const verifyPage = () => {
   const html = verifyBundlePage({ paid: bundles.paid, refused: bundles.refused });
-  const csp = ["default-src 'none'", `script-src ${inlineHash(html, "script")}`, `style-src ${inlineHash(html, "style")}`, "connect-src 'none'", "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
+  const csp = ["default-src 'none'", `script-src ${inlineHash(html, "script")}`, `style-src ${inlineHash(html, "style")}`, "connect-src 'none'", "worker-src 'self'", "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
   return { html, csp };
 };
 
@@ -95,8 +95,8 @@ const take = async (page: Page, click: () => Promise<void>): Promise<{ name: str
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  await page.goto(`${TRY_ORIGIN}/try?v=1`);
-  await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+  await page.goto(`${TRY_ORIGIN}/try/full?v=1`);
+  await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
   await page.locator(".samples .btn:not(.skel)").first().waitFor();
   await page.getByRole("button", { name: "A supplier's invoice", exact: true }).click();
@@ -192,6 +192,29 @@ for (const width of [1440, 390]) {
   ok(v.ok === "false" && (v.failed ?? "").split(",").includes("terms hash") && (await page.textContent("#v-verdict"))!.startsWith(VERIFY_BUNDLE_VERDICT.invalid), `${tag}: one cent changed in the pasted file fails (${v.failed})`);
   await shot(page, `${tag}-changed`);
   await fits(page, width, `${tag} changed`);
+  // 22 Dec 2026: a verdict is about the file on the page. While another is checked, or one that cannot be read is given,
+  // the old one is gone; and a slow check that ends after a newer one does not overwrite it.
+  const shown = () => page.evaluate(() => (document.getElementById("v-verdict") as HTMLElement).hidden ? null : document.getElementById("v-verdict")!.getAttribute("data-ok"));
+  await page.click("#v-sample");
+  await page.waitForFunction(() => document.getElementById("v-verdict")?.getAttribute("data-ok") === "true");
+  await page.fill("#v-paste", "not a proof");
+  await page.click("#v-check");
+  ok((await shown()) === null && (await page.locator("#v-checks li").count()) === 0 && (await page.textContent("#v-status"))!.includes("not JSON"), `${tag}: a pasted text that is not JSON leaves no earlier verdict on the page (${await shown()})`);
+  await page.click("#v-sample");
+  await page.waitForFunction(() => !document.getElementById("v-verdict")?.hidden && document.getElementById("v-verdict")?.getAttribute("data-ok") === "true");
+  await page.evaluate(() => {
+    const w = window as unknown as { letGo: () => void }, digest = crypto.subtle.digest.bind(crypto.subtle), wait = new Promise<void>((r) => { w.letGo = r; });
+    crypto.subtle.digest = async (a, d) => { await wait; return digest(a, d); };
+    document.getElementById("v-check")!.addEventListener("click", () => { crypto.subtle.digest = digest; }, { capture: true, once: true });
+  });
+  await page.click("#v-sample"); // this check waits
+  ok((await shown()) === null, `${tag}: while a file is being checked, no earlier verdict stands (${await shown()})`);
+  await page.fill("#v-paste", JSON.stringify(changed));
+  await page.click("#v-check"); // this one does not
+  await page.waitForFunction(() => document.getElementById("v-verdict")?.getAttribute("data-ok") === "false");
+  await page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+  await page.waitForTimeout(1_500);
+  ok((await shown()) === "false", `${tag}: the slower check of the earlier file does not overwrite the later one's NOT VALID (${await shown()})`);
   ok(requests === 0, `${tag}: the page asked no server for anything (${requests})`);
   ok(missing.every((p) => p.startsWith("/assets/") || /^\/(favicon\.(ico|svg)|apple-touch-icon\.png|icon\.png)$/.test(p)), `${tag}: only the site's own assets are missing here (${[...new Set(missing)].join(", ") || "none"})`);
   await ctx.close();

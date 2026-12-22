@@ -68,13 +68,13 @@ async function main(): Promise<void> {
   const hold = (s: number) => page.waitForTimeout(s * 1000);
   const bodyText = async () => (await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
   try {
-    await page.goto(`${ORIGIN}/try`, { waitUntil: "networkidle" });
+    await page.goto(`${ORIGIN}/try/full`, { waitUntil: "networkidle" });
     await page.addStyleTag({ content: "html{scrollbar-width:none}::-webkit-scrollbar{display:none}*{caret-color:transparent!important}" }).catch(() => undefined);
     await cdp.send("Page.startScreencast", { format: "jpeg", quality: 90, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
     await hold(0.5);
     await mark(page, "start");
     await hold(1.5);
-    await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+    await page.getByRole("button", { name: /Start: Pay an invoice|Start the live demo/ }).click();
     await page.locator(".samples .btn:not(.skel)").first().waitFor({ timeout: 60_000 });
     await mark(page, "inbox");
     await hold(2);

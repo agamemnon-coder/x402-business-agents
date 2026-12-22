@@ -96,8 +96,8 @@ for (const width of [360, 390, 1440]) for (const scheme of ["light", "dark"] as 
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   const shot = async (name: string) => { if (shots) { await page.waitForTimeout(600); await page.screenshot({ path: join(shots, `${tag}-${name}.png`), fullPage: true }); } };
 
-  await page.goto(`${ORIGIN}/try?v=1`);
-  await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+  await page.goto(`${ORIGIN}/try/full?v=1`);
+  await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
   const tenant = await page.evaluate(() => JSON.parse(sessionStorage.getItem("purser.try") ?? "{}").tenant);
 
@@ -193,7 +193,7 @@ for (const width of [360, 390, 1440]) for (const scheme of ["light", "dark"] as 
   if (width >= 1024) {
     const box = await pay.boundingBox();
     ok(box !== null && box.y + box.height <= 900, `${tag}: "${WORK.pay}" is above the fold`);
-    ok((await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)) > 900, `${tag}: the page uses the width`);
+    ok((await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)) >= 720, `${tag}: the step stands in one column of at least 720 px (21 Dec 2026: one quiet column, wider before)`);
   }
   await shot("3-work-timeline");
   await fits(page, width, `${tag} work`);
@@ -207,7 +207,7 @@ for (const width of [360, 390, 1440]) for (const scheme of ["light", "dark"] as 
   ok(/Conversion\s+EUR [\d,]+\.\d{2} of it funded from the USD balance \(USD [\d,]+\.\d{2}; 1 EUR = \d\.\d{4,6} USD\)/.test(text), `${tag}: the approval shows the conversion`);
   ok(/Bank fee\s+at most EUR 20\.00/.test(text), `${tag}: the approval shows the fee's cap`);
   ok(/Sign before\s+\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}/.test(text), `${tag}: the approval shows its deadline`);
-  ok(/Due\s+30 Nov 2026/.test(text), `${tag}: dates as 30 Nov 2026`);
+  ok(/Due\s+\d{1,2} [A-Z][a-z]{2} \d{4}(?!\d)/.test(text), `${tag}: dates as "30 Nov 2026" (the sample's own due date follows the day)`);
   await page.getByText(APPROVE.terms).click();
   ok(/\n {2}"amount": "1850\.00",\n/.test(await page.locator("pre.terms").innerText()), `${tag}: the full terms, pretty-printed`);
   ok(!text.includes("Filing the payment"), `${tag}: no "Filing the payment…"`);
@@ -272,8 +272,8 @@ for (const width of [360, 390, 1440]) for (const scheme of ["light", "dark"] as 
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   let page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`${tag}: ${String(e)}`));
-  await page.goto(`${ORIGIN}/try?v=1`);
-  await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+  await page.goto(`${ORIGIN}/try/full?v=1`);
+  await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
   await pick(page, "A supplier's invoice");
   ok((await page.locator("main").innerText()).includes(WORK.ready), `${tag}: the clean sample is ready to pay`);
@@ -297,8 +297,8 @@ for (const width of [360, 390, 1440]) for (const scheme of ["light", "dark"] as 
   await page.close();
   page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`${tag}: ${String(e)}`));
-  await page.goto(`${ORIGIN}/try?v=1`);
-  await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+  await page.goto(`${ORIGIN}/try/full?v=1`);
+  await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
   await pick(page, "An invoice with new bank details");
   ok(await page.getByRole("button", { name: WORK.override }).count() === 0 && await page.getByRole("button", { name: WORK.reject }).isVisible(), `${tag}: new bank details: no override, only Reject`);

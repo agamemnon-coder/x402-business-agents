@@ -21,6 +21,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { HOME_PAGE } from "../src/servers/dashboard.js";
 import { TRY_SIGN_LABEL } from "../src/try/sign.js";
 import { REPO_URL } from "../src/ui/footerNav.js";
+import { LOGIN_URL } from "../src/ui/more.js";
 import { notFoundResponse, pageResponse, Relay } from "../worker/src/core.js";
 import { TrySignDesk } from "../worker/src/trySign.js";
 import { call, challengeOf, desk, signBody, sqlOver, TEST_RATE, withPasskey } from "./support/trySign.js";
@@ -169,10 +170,10 @@ describe("/try/sign in the bundle (TRY_SIGN_ENABLED)", () => {
     // under More, and since 21 Dec 2026 the full site footer links the project's public repository (REPO_URL), that one
     // address exactly. Navigations, not resources.
     expect(html).not.toMatch(/src="https?:/);
-    expect(TRY_URL).toBe("/try");
-    expect(html).toContain(`href="${TRY_URL}"`);
+    expect(TRY_URL).toBe("/home#demo"); // 21 Dec 2026: the live demo is Home's first screen
+    expect(html).toContain(`href="${TRY_URL.replace(/#.*$/, "")}"`);
     const abs = [...html.matchAll(/href="(https?:[^"]*)"/g)].map((m) => m[1]!);
-    expect(abs.filter((u) => new URL(u).origin !== "https://purser-try.max-31b.workers.dev" && u !== REPO_URL)).toEqual([]);
+    expect(abs.filter((u) => new URL(u).origin !== "https://purser-try.max-31b.workers.dev" && u !== REPO_URL && u !== LOGIN_URL)).toEqual([]); // LOGIN_URL: the header's "Log in"
     expect(res.headers.get("permissions-policy")).toContain("publickey-credentials-create=(self)");
     // The label, first thing in the body.
     expect(html).toMatch(new RegExp(`<body>\\n<div class="testband" role="note"><div class="row"><span class="tl">.*${TRY_SIGN_LABEL}</span>`));
@@ -180,12 +181,10 @@ describe("/try/sign in the bundle (TRY_SIGN_ENABLED)", () => {
     // Links and assets absolute, so they work one level down.
     expect(html).not.toMatch(/(?:src|href)="(?!\/|#|https?:|mailto:)/);
     // The font's address carries its content version since the site audit of 19 Nov (src/ui/assetVersions.ts).
-    expect(html).toMatch(/url\(\/assets\/inter\.woff2\?v=[0-9a-f]{12}\)/);
-    // The landing's button, only in this bundle.
-    // Since 12 Nov (the owner) every Try call to action opens the hands-on demo (TRY_URL); /try/sign keeps its own page.
-    expect(on.home).toContain('href="/try"');
-    // 21 Nov: Home's first button starts the judge tour; its second, "Try it", opens the hands-on demo.
-    expect(on.home).toMatch(/<a class="btn primary big start" href="\/try">Try it[\s\S]*?<\/a>/);
+    expect(html).toMatch(/url\(\/assets\/mona-sans\.woff2\?v=[0-9a-f]{12}\)/);
+    // 21 Dec 2026: Home's first screen is the hands-on demo itself; its button starts it there.
+    expect(on.home).toContain('id="demo"');
+    expect(on.home).toMatch(/<button[^>]* id="d-go"/);
   });
 
   it("the local relay: off, /try/sign answers 301 to /try and its API is 404; on, the whole visit works", async () => {

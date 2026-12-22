@@ -14,7 +14,6 @@
 
 import { repoText } from "./productPage.js";
 import { countOf } from "./ui.js";
-import { backdropSvg } from "./securityBackdrop.js";
 import { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, featherGroup, securityMarkSvg, tr } from "../ui/brand/securityMark.js";
 
 export { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, securityMarkSvg };
@@ -113,6 +112,8 @@ const flat = (text: string) => text.replace(/\*\*|`/g, "").replace(/\s+/g, " ");
 export interface PqFacts {
   /** The passkey algorithm every approval is signed with (classical). */
   passkey: string;
+  /** The second signature of an approval where the passkey can hold its key (the hybrid approval's default leg). */
+  leg: string;
   /** The hybrid signature scheme of the audit checkpoints and manifests, as the records write it. */
   scheme: string;
   /** The same, as people write it (each half capitalised, joined by " + "). */
@@ -136,6 +137,8 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const f = flat(text);
   const passkey = /Every approval is a WebAuthn passkey signature over the hash of the exact terms\. Today that signature is (ES\d+) \(ECDSA P-256\)/.exec(f)?.[1];
   if (!passkey) throw new Error(`${PQ_DOC} no longer says which algorithm every approval's passkey signs with`);
+  const leg = /^\| Hybrid post-quantum approval[^|\n]*\| The passkey's (?:ES\d+) \*\*and\*\* an (ML-DSA-\d+) leg \(FIPS 204/m.exec(text)?.[1];
+  if (!leg) throw new Error(`${PQ_DOC} no longer says which key signs an approval beside the passkey`);
   const scheme = /sig_scheme: "([a-z0-9-]+\+[a-z0-9-]+)"/.exec(f)?.[1];
   if (!scheme) throw new Error(`${PQ_DOC} no longer names the hybrid sig_scheme`);
   if (!f.includes("A hybrid record verifies only when both do")) throw new Error(`${PQ_DOC} no longer says a hybrid record needs both signatures`);
@@ -152,7 +155,7 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const intent = im[2] ? `${im[1]} + ${im[2]}` : im[1]!;
   const bom = JSON.parse(cbom) as { bomFormat?: string; specVersion?: string };
   if (bom.bomFormat !== "CycloneDX" || !bom.specVersion) throw new Error(`${CBOM} is not a CycloneDX file`);
-  return { passkey, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
+  return { passkey, leg, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
 }
 
 /** The four layers the picture names, top to bottom, each a short title and one line of what holds it. */
@@ -166,49 +169,3 @@ export function securityLayers(f: PqFacts = pqFacts()): Layer[] {
   ];
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The hero of /security: the animated mark beside the heading, the lockup under it, the four layers as a list that
-// comes in one by one (real text, so a screen reader and a phone read it as text). Colours that change with the theme
-// are the site's tokens, or MARK_ART_VARS under the site's own theme selectors.
-
-export const LAYER_ICON: Record<string, string> = { passkey: "scan-face", hybrid: "shield-check", tls: "lock", cbom: "file-check" };
-const SITE_ICON = LAYER_ICON;
-
-/**
- * The figure: the mark (an image with its own words), the lockup, the layers. `icon` draws a site icon by name. Behind
- * the mark, centred on it, the hero's own background (./securityBackdrop.ts: the lattice, the hash chain, the glow).
- */
-export function siteFigureHtml(icon: (name: string, size: number) => string, esc: (s: string) => string, layers: Layer[] = securityLayers()): string {
-  return `<figure class="sxm" aria-label="${esc("Purser Security: the layers around the record")}">
-<div class="sxm-art"><span class="sxm-sv">${backdropSvg("sxb")}<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></span>
-<p class="sxm-lock" aria-hidden="true"><b>Purser</b><span>Security</span></p></div>
-<ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(SITE_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
-</figure>`;
-}
-
-const DARK_SEL = (rule: string) => `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) ${rule} }\n:root[data-theme="dark"] ${rule}`;
-/** The hero figure's style: the mark's animation, its colours for each theme (the site's selectors), the layers' list. */
-export const SITE_HERO_CSS = `${MARK_ART_CSS}
-.sxm { ${MARK_ART_VARS.light} --sxm-copper: ${COPPER.light}; margin: 0; display: grid; gap: 14px; min-width: 0; }
-${DARK_SEL(`.sxm { ${MARK_ART_VARS.dark} --sxm-copper: ${COPPER.dark}; }`)}
-.sxm-art { display: grid; justify-items: center; gap: 4px; }
-.sxm-art svg:not(.sxb) { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
-.sxm-lock { margin: 0; display: flex; align-items: center; gap: 12px; animation: sxm-in .7s 1.9s cubic-bezier(.2,.7,.2,1) both; }
-.sxm-lock b { font-size: 22px; font-weight: 400; letter-spacing: -.02em; }
-.sxm-lock span { padding-left: 12px; border-left: 1.5px solid var(--border); font-size: 14px; font-weight: 750; letter-spacing: .3em; text-transform: uppercase; color: var(--accent); }
-ul.sxm-ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-li.sxm-l { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--glass-line, var(--border)); border-radius: 16px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--surface) 72%, transparent)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--hi, none);
-  animation: sxm-in .7s cubic-bezier(.2,.7,.2,1) both; }
-li.sxm-l.l1 { animation-delay: 2.5s; } li.sxm-l.l2 { animation-delay: 2.8s; } li.sxm-l.l3 { animation-delay: 3.1s; } li.sxm-l.l4 { animation-delay: 3.4s; }
-.sxm-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
-li.t-pq .sxm-ic { background: rgba(110, 160, 255, .16); color: #a8c6ff; }
-li.t-classical { border-color: color-mix(in srgb, var(--sxm-copper) 55%, var(--border)); }
-li.t-classical .sxm-ic { background: color-mix(in srgb, var(--sxm-copper) 16%, var(--surface)); color: var(--sxm-copper); }
-.sxm-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sxm-tx b { font-size: 15.5px; font-weight: 400; line-height: 1.3; }
-.sxm-tx code { font: 400 14px/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); overflow-wrap: anywhere; }
-li.t-classical .sxm-tx code { color: var(--sxm-copper); }
-li.t-pq .sxm-tx code { color: #a8c6ff; }
-@keyframes sxm-in { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }`;

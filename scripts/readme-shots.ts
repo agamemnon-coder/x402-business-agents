@@ -43,13 +43,13 @@ export const CLOUD_SHOT = { file: "cloud-guest.webp", label: "Purser Cloud as a 
 /** The README's banner (13 Nov, owner), drawn from scripts/readme-banner.html; dark and light, by prefers-color-scheme. */
 export const BANNERS = [{ file: "banner-dark.png", theme: "dark" as const }, { file: "banner-light.png", theme: "light" as const }];
 /** /try on a phone at the approval, from the recorded live walk (docs/video/recording-try-v10.json has its marks). */
-export const TRY_PHONE = { file: "try-phone.webp", recording: "out/video/v10/recordings/try-walk.mp4", mark: "approve-held", label: "/try on a phone: the approval with the exact terms" };
+export const TRY_PHONE = { file: "try-phone.webp", recording: "out/video/v10/recordings/try-walk.mp4", mark: "approve-held", label: "The live demo on a phone, before signing" };
 /** The README's 2x2 gallery, larger than the rest. */
 export const GALLERY = ["try-phone.webp", "proof.webp", "cloud-guest.webp", "security.webp"];
 /** The README's screenshot strip (13 Dec 2026, Max: "really upgrade it"): /try's start, Purser Cloud's overview as a
  * guest, and an approval on a phone; at DPR 2 from a local build, WebP. `npm run readme:shots -- --strip`. */
 export const STRIP = [
-  { file: "shot-try.webp", label: "/try: your own test company" },
+  { file: "shot-try.webp", label: "The live demo: your own test company" },
   { file: "shot-cloud.webp", label: "Purser Cloud: the overview" },
   { file: "shot-phone.webp", label: "The approval, on a phone" },
 ] as const;
@@ -163,7 +163,7 @@ async function strip(browser: import("playwright").Browser, guest: (p: import("p
   const judge = await startJudge(0);
   const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-GB" });
   const t = await wide.newPage();
-  await t.goto(`${judge.url}/try`, { waitUntil: "networkidle" });
+  await t.goto(`${judge.url}/home`, { waitUntil: "networkidle" });
   await save(t, STRIP[0].file, 1280);
   judge.server.close();
   const { origin, server } = await startCloud();

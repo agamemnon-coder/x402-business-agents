@@ -2,11 +2,12 @@
 // linked to the README, the title, one sentence, then "At a glance", a table of two to four facts each with its record.
 // 26 Nov 2026 (Max: "lets do also more with the MD's"): the family moves to the README's centred header (CENTRED below).
 // The figures docs/README.md states are read here from their records, so they cannot go stale.
+import { newestRerun } from "../src/redesign/redTeamRecord.js";
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { liveRunCount } from "../src/redesign/runs.js";
-import { RED_TEAM_RECORD, stripFigures } from "../scripts/readme-proof-strip.js";
+import { stripFigures } from "../scripts/readme-proof-strip.js";
 
 /** Repository paths, written with "/" on every platform (node:path's own join gives "\\" on Windows). */
 const { dirname, join } = posix;
@@ -91,10 +92,10 @@ describe("the judge-facing READMEs' shared header", () => {
     // Jury pass, 20 Nov: "Where the numbers come from" names the same reports as the table (it named 15 Nov's and 30 Oct's).
     const where = read("docs/README.md").split("**Where the numbers come from.**")[1]!.split("\n\n")[0]!;
     expect(where).toContain(`(${s.verification.file.replace("docs/", "").replace(".json", ".md")})`);
-    expect(glance).toContain("(redteam/rerun-2026-11-20.md)");
-    expect(where).toContain("(redteam/rerun-2026-11-20.md)");
-    // docs/README.md's glance keeps the red team's re-run (the strip's attacks are the zero-trust harness's since 2 Dec).
-    const rt = JSON.parse(read(RED_TEAM_RECORD)) as { attempts: number; blocked: number; caught_after: number };
+    expect(glance).toContain(`(${newestRerun().replace("docs/", "").replace(".json", ".md")})`);
+    expect(where).toContain(`(${newestRerun().replace("docs/", "").replace(".json", ".md")})`);
+    // docs/README.md's glance keeps the red team's re-run (since 21 Dec 2026 the strip shows the same run).
+    const rt = JSON.parse(read(newestRerun())) as { attempts: number; blocked: number; caught_after: number };
     expect(glance).toContain(`**${rt.blocked - rt.caught_after} of ${rt.attempts}** red-team attacks stopped, ${rt.caught_after} caught afterwards`);
     expect(read("docs/runs/README.md")).toContain(`**${liveRunCount()} live runs**`);
     const last = /\*\*Last live run:\*\* ([^.]+)\./.exec(read("docs/runs/README.md"))![1]!;

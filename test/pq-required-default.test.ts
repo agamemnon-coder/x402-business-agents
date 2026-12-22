@@ -117,9 +117,9 @@ async function signedChange(c: Co, key: string, to: string, leg?: SoftLeg) {
 }
 
 describe("the default, by kind of company (companyDefaultsFor, the one place)", () => {
-  it("a real company starts with approval.pq_required on, labelled as Purser Cloud's default; the demo with it off, labelled as the demo's", () => {
+  it("a real company starts with approval.pq_required on, labelled as Purser Cloud's default; the demo with it on too (21 Dec 2026), labelled as the demo's", () => {
     expect(CLOUD_COMPANY_DEFAULTS.values[PQ_REQUIRED_KEY]).toBe("on");
-    expect(TRY_DEMO_DEFAULTS.values[PQ_REQUIRED_KEY]).toBe("off");
+    expect(TRY_DEMO_DEFAULTS.values[PQ_REQUIRED_KEY]).toBe("on");
     // A test run's own values do not decide it: their companies keep the ledger's own rule (on from the first passkey).
     expect(TEST_RUN_DEFAULTS.values[PQ_REQUIRED_KEY]).toBeUndefined();
     expect(TEST_CLOUD_DEFAULTS.values[PQ_REQUIRED_KEY]).toBeUndefined();
@@ -134,8 +134,8 @@ describe("the default, by kind of company (companyDefaultsFor, the one place)", 
     expect(pqPolicyOn(real)).toBe(true);
     const demo = openDb(":memory:");
     applyCompanyDefaults(demo, companyDefaultsFor(DEMO), t0);
-    expect(policyValue(demo, PQ_REQUIRED_KEY)).toBe("off");
-    expect(pqPolicyOn(demo)).toBe(false);
+    expect(policyValue(demo, PQ_REQUIRED_KEY)).toBe("on");
+    expect(pqPolicyOn(demo)).toBe(true);
   });
 
   it("a real company with no post-quantum key at all is not locked out: its passkey alone approves and the guard runs it", async () => {
@@ -147,11 +147,23 @@ describe("the default, by kind of company (companyDefaultsFor, the one place)", 
     expect(status(c.db, "P-0001")).toBe("EXECUTING");
   });
 
-  it("a /try demo company is not required, even with a leg bound: ES256 alone approves and runs", async () => {
+  // 21 Dec 2026 (the owner: "face id combined with pqc was the thing"): the demo asks both signatures from the moment a
+  // visitor's browser has made the second key; a browser that cannot make one approves with its passkey alone, and the
+  // page says so (test/home-demo.test.ts).
+  it("a /try demo company with a leg bound needs it: ES256 alone is refused, nothing runs", async () => {
     const c = await company(DEMO);
     await bind(c, new SoftLeg());
-    expect([pqPolicyOn(c.db), pqRequired(c.db)]).toEqual([false, false]);
-    expect(hybridPolicyOf(c.db)).toMatchObject({ on: false, enforced: false });
+    expect([pqPolicyOn(c.db), pqRequired(c.db)]).toEqual([true, true]);
+    expect(hybridPolicyOf(c.db)).toMatchObject({ on: true, enforced: true });
+    const hash = propose(c.db, "P-0001");
+    expect(await approve(c, "P-0001", hash, { hw: c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter }) })).toMatchObject({ status: "refused" });
+    expect(() => beginExecution(c.db, "P-0001", undefined, RUN_AT)).toThrow();
+    expect(status(c.db, "P-0001")).not.toBe("EXECUTING");
+  });
+
+  it("a /try demo company without a leg (a browser that cannot make one): its passkey alone approves and runs", async () => {
+    const c = await company(DEMO);
+    expect([pqPolicyOn(c.db), pqRequired(c.db)]).toEqual([true, false]);
     const hash = propose(c.db, "P-0001");
     expect(await approve(c, "P-0001", hash, { hw: c.hw.sign({ challenge: challengeFor(hash), ...C, counter: ++c.counter }) })).toMatchObject({ status: "approved" });
     beginExecution(c.db, "P-0001", undefined, RUN_AT);
@@ -343,15 +355,15 @@ describe("through Purser Cloud's own engine factory (cloud/src/engine/node.ts, P
     expect(await firstPasskey(A.session)).toMatchObject({ on: true, enforced: false });
   });
 
-  it("a /try visitor's test company starts with it off, and its first passkey does not switch it on", async () => {
+  it("a /try visitor's test company starts with it on, in force only once the visitor's second key is made", async () => {
     expect((await c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "starts", value: "on" } })).status).toBe(200);
     const st = await c.req("POST", "/v1/try/start", { body: {}, headers: { "cf-connecting-ip": "198.51.100.29" } });
     expect(st.status, JSON.stringify(st.json)).toBe(201);
     const tenant = st.json.tenant as string;
     expect(isDemoCompany(tenant)).toBe(true);
     expect((await c.req("GET", "/v1/engine", { key: st.json.session as string })).status).toBe(200);
-    expect(policyValue(ledgers.get(tenant)!, PQ_REQUIRED_KEY)).toBe("off");
-    expect(await firstPasskey(st.json.session as string)).toMatchObject({ on: false, enforced: false });
-    expect(pqPolicyOn(ledgers.get(tenant)!)).toBe(false);
+    expect(policyValue(ledgers.get(tenant)!, PQ_REQUIRED_KEY)).toBe("on");
+    expect(await firstPasskey(st.json.session as string)).toMatchObject({ on: true, enforced: false });
+    expect(pqRequired(ledgers.get(tenant)!)).toBe(false);
   });
 });

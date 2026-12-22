@@ -18,6 +18,7 @@ import { buildPages } from "../../src/relay/assets.js";
 import { sqlOver } from "../../src/relay/local.js";
 import { notFoundResponse, pageResponse } from "../../worker/src/core.js";
 import { AwxReadDesk } from "../../worker/src/awxRead.js";
+import { PILOT_FUNNEL_PATH } from "../../src/business/pilotRequest.js";
 import { awxBooksResponse, booksCache, isAwxBooksPath } from "../../worker/src/awxBooks.js";
 import { AWX_EVENTS_PATH } from "../../worker/src/awxEvents.js";
 import { replayedRelay } from "./awxReplay.js";
@@ -46,6 +47,8 @@ const server = createServer((req, res) => {
   void (async () => {
     const request = new Request(`${base}${req.url}`, { method: req.method });
     const path = new URL(request.url).pathname;
+    // 21 Dec 2026: the site's own page counter, a POST, answered by the Worker in production (worker/src/pilotDesk.ts).
+    if (path === PILOT_FUNNEL_PATH) { res.writeHead(204).end(); return; }
     const r = pageResponse(request, pages) ?? (isAwxBooksPath(path) ? await awxBooksResponse(request, books) : path === AWX_EVENTS_PATH ? await relay.fetch(request) : notFoundResponse(pages));
     res.writeHead(r.status, Object.fromEntries(r.headers));
     res.end(Buffer.from(await r.arrayBuffer()));
@@ -80,7 +83,7 @@ try {
       if (shots) await page.locator("#awx-live").screenshot({ path: join(shots, `proof-awx-live-${state}-${name}.png`) });
       // 21 Nov: Home is one short story; the live Airwallex badge lives on /proof (checked above). Home leads there.
       await page.goto(`${base}/home`);
-      ok((await page.locator('main a[href="proof"]').count()) >= 1, `${name}: Home links to /proof, where the live badge is`);
+      ok((await page.locator('a[href="proof"], a[href="/proof"]').count()) >= 1, `${name}: Home links to /proof, where the live badge is`);
       const hw = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       ok(hw <= 0, `${name}: Home is no wider than the screen (${hw}px over)`);
       ok(errors.length === 0, `${name}: no console or CSP errors${errors.length ? ": " + errors.join(" | ") : ""}`);

@@ -5,8 +5,8 @@
 // only what a record or a doc says: the red team's figure is read from its record; the ASVS line is the doc's own words.
 
 import { outLink, repoHref, repoText } from "./productPage.js";
-import { esc, icon } from "./ui.js";
-import { ZERO_TRUST_REC, zeroTrustTotals } from "./securityEvidence.js";
+import { esc } from "./ui.js";
+import { redTeamRun } from "./redTeamRecord.js";
 
 /** The anchor on /security that /proof links to: security#not-finished. */
 export const NOT_FINISHED_ID = "not-finished";
@@ -28,29 +28,23 @@ export const NOT_FINISHED: readonly { id: string; line: string; doc?: string }[]
 /** The judges' security questions, each answered in a few sentences from what is built and recorded. */
 export function judgeQuestions(): { id: string; q: string; a: string; links: [string, string][] }[] {
   if (!repoText(ASVS_DOC).includes(ASVS_SAYS)) throw new Error(`${ASVS_DOC} no longer says: ${ASVS_SAYS}`);
-  // 2 Dec (one set of headline numbers): the attacks figure Home, /proof and the README show, from its report.
-  const zr = JSON.parse(repoText(ZERO_TRUST_REC)) as Parameters<typeof zeroTrustTotals>[0] & { generated: { date: string } };
-  const zt = zeroTrustTotals(zr);
-  const ztDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${zr.generated.date}T12:00:00Z`));
+  // 21 Dec 2026: the attacks figure every page shows, from its record (./redTeamRecord.ts).
+  const rt = redTeamRun();
   return [
     { id: "bypass", q: "Can an agent bypass Purser?", a: "Only routes connected to Purser are protected. An agent pays through the routes Purser governs (the company's Airwallex account, through Purser, and the agents' Alta mandates); a wallet, card or key it can reach outside Purser is not governed by it.", links: [[repoHref("docs/security.md"), "The threat model"]] },
     { id: "asvs", q: "Are you ASVS Level 2 certified?", a: `No: the document is ${ASVS_SAYS.charAt(0).toLowerCase()}${ASVS_SAYS.slice(1)} Claude wrote it for the maintainer from the code, and nobody independent has verified it.`, links: [[repoHref(ASVS_DOC), ASVS_DOC]] },
-    { id: "attacks", q: `What does "${zt.stopped} attacks on the payment path stopped" mean?`, a: `The zero-trust harness, ${ztDay}: our own attacks on Purser's real code, each with part of the system in the attacker's hands; rails, model and phones simulated. ${zt.stopped === zt.run ? `Each of the ${zt.run} was stopped` : `${zt.stopped} of ${zt.run} were stopped`}; money moved in ${zt.moved}. An internal test, not an independent penetration test.`, links: [[repoHref(ZERO_TRUST_REC), "The record"]] },
+    { id: "attacks", q: `What does "${rt.run} attacks${rt.all ? ". All stopped." : `, ${rt.stopped} stopped`}" mean?`, a: `Our own red team, ${rt.day}: every attack we know, run again on Purser's real code in a test world, with the banks, the model and the phones simulated. ${rt.all ? "Each was stopped before money moved" : `${rt.stopped} of ${rt.run} were stopped before money moved`}. An internal test, not an independent penetration test: no outside firm has tested Purser yet.`, links: [[repoHref(rt.page), "Every attack, by name"]] },
     { id: "cent", q: "What does the one-cent test prove, and what not?", a: "It proves that an approval signed over one set of terms is refused for any other: the amount changed by one cent after the CFO signed, refused on the signed hash before any transfer was made (test money, on /try). It does not prove who holds the passkey, that it was Face ID, or anything about a route outside Purser.", links: [["verify", "Check a proof file"]] },
   ];
 }
-
-export const NOT_FINISHED_CSS = `.nf { padding: 18px 20px; margin-top: 16px; border-left: 4px solid var(--warn, #b54708); } .nf h2 { margin: 0; display: flex; gap: 8px; align-items: center; } .nf ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-.jq { display: grid; gap: 8px; } .jq details { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; } .jq summary { font-weight: 650; cursor: pointer; }
-.jq p { margin: 6px 0 0; }`;
 
 /** /security's section: the five lines, then the judges' questions. */
 export function notFinishedHtml(): string {
   const line = (x: (typeof NOT_FINISHED)[number]) => `<li id="nf-${x.id}">${esc(x.line)}${x.doc ? ` ${outLink(repoHref(x.doc), x.doc)}` : ""}</li>`;
   const qs = judgeQuestions().map((f) => `<details id="jq-${f.id}"><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p><div class="links">${f.links.map(([h, l]) => (/^https:/.test(h) ? outLink(h, l) : `<a href="${esc(h)}">${esc(l)} →</a>`)).join("")}</div></details>`).join("");
   // The five lines in sight (the limits are the point); the judges' questions in one fold (CI, 21 Nov: the words in sight).
-  return `<section class="card nf" id="${NOT_FINISHED_ID}" aria-labelledby="nf-h"><h2 id="nf-h"><span class="ic">${icon("clock", 19)}</span>${esc(NOT_FINISHED_TITLE)}</h2><ul>${NOT_FINISHED.map(line).join("")}</ul>
-<details class="fold jq" id="judge-questions"><summary>${esc("Questions judges ask")}</summary>${qs}</details></section>`;
+  return `<section class="nf" id="${NOT_FINISHED_ID}" aria-labelledby="nf-h"><h2 id="nf-h">${esc(NOT_FINISHED_TITLE)}</h2><ul>${NOT_FINISHED.map(line).join("")}</ul>
+<details class="fold jq" id="judge-questions"><summary>${esc("Questions people ask")}</summary>${qs}</details></section>`;
 }
 
 /** The README's and JUDGES.md's block: the title in bold and the five lines, the docs linked relative to `base`. */

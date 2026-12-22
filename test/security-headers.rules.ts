@@ -5,7 +5,7 @@ export type AnswerKind = "page" | "not-found" | "json" | "asset" | "redirect";
 
 /** The answers to check on a running relay (no key needed), each with its kind and status. */
 export const HEADER_PATHS: { path: string; kind: AnswerKind; status: number }[] = [
-  ...["/", "/home", "/watch", "/proof", "/month", "/film", "/try", "/lab", "/alta", "/metal/report", "/visa", "/airwallex", "/claude", "/security", "/docs", "/business", "/one-pager", "/status", "/tools/admin-key", "/approve/P-0001", "/enrol", "/policy"]
+  ...["/", "/home", "/watch", "/proof", "/month", "/film", "/lab", "/alta", "/metal/report", "/visa", "/airwallex", "/claude", "/security", "/docs", "/business", "/one-pager", "/status", "/tools/admin-key", "/approve/P-0001", "/enrol", "/policy"]
     .map((path) => ({ path, kind: "page" as const, status: 200 })),
   { path: "/no/such/page", kind: "not-found", status: 404 },
   { path: "/health", kind: "json", status: 200 },
@@ -14,6 +14,8 @@ export const HEADER_PATHS: { path: string; kind: AnswerKind; status: number }[] 
   // 13 Nov, evening (owner): the product tour and Pricing are gone; their addresses land on Home.
   { path: "/tour", kind: "redirect", status: 302 },
   { path: "/pricing", kind: "redirect", status: 302 },
+  // 21 Dec 2026: the demo is on Home; /try leads there.
+  { path: "/try", kind: "redirect", status: 302 },
   ...["/assets/approve.js", "/assets/approve.css", "/assets/inter.woff2", "/assets/logo-metal.svg", "/assets/favicon.svg", "/favicon.ico"]
     .map((path) => ({ path, kind: "asset" as const, status: 200 })),
 ];

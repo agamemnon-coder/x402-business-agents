@@ -18,7 +18,18 @@ export const PQ_WORKER_PATH = "/assets/pq-approval-worker.mjs";
 /** SHA-256("purser/pq-approval-key/v1"), the PRF input (src/passkey/pqShared.ts PQ_PRF_SALT_HEX). */
 export const PQ_PRF_SALT_HEX_UI = "654b77c5e034280f93b443c62255cd7f6b02bfc26424c82693cc27cc24c2e25c";
 
-export const PQ_HYBRID_JS = String.raw`
+/**
+ * The leg itself, shared (21 Dec 2026): the console, Home's live demo (src/redesign/homeDemo.ts) and the full demo
+ * (./tryPage.ts) carry this same text, so there is one copy of the ceremonies. It adds no cryptography: the worker signs,
+ * the engine verifies. The page around it gives it: CFG.rpId; b64u, fromB64u and signedOf (a signature as the engine
+ * reads it, without the PRF output: noPrfResults); engineCall(path, { method, body }), which answers the JSON or throws;
+ * engineStale(), when the engine's state changed; t(key), its words; and Expired, the error of an ended session.
+ *   pqExt()                   the extension every ceremony of the passkey asks for
+ *   prfReported(made)         whether a created passkey can hold a leg
+ *   pqEnrol()                 makes and binds the leg: one more prompt of the passkey
+ *   approvalBody(c, proposal) one ceremony's approval: the passkey's signature and, for a key with a leg, the leg's (pq)
+ */
+export const PQ_LEG_JS = String.raw`
 // --- Hybrid post-quantum approval (passkey + ML-DSA-87): the console's worker leg ------------------------------------
 const PQ_SALT=Uint8Array.from('${PQ_PRF_SALT_HEX_UI}'.match(/../g),(h)=>parseInt(h,16));
 const pqExt=()=>({prf:{eval:{first:PQ_SALT}}});
@@ -54,6 +65,22 @@ async function pqEnrol(){const s=await engineCall('/v1/engine/passkey/pq/start',
   const b=await w.call('bind',Object.assign({handle:n.handle,prf,company_id:k.company_id},previous?{previous}:{}),[prf]);
   const r=await engineCall('/v1/engine/passkey/pq/finish',{method:'POST',body:Object.assign({credential:n.registration,partner_binding:signedOf(c),pq_binding:b.pq_binding,wrap:b.wrap},b.vouch?{vouch:b.vouch}:{})});
   pqOfferFor=null;await pqWraps(true);engineStale();return r}finally{w.end()}}
+// An approval's body: the passkey's signature as ever and, for a key with a worker leg, the leg's signature over the
+// same challenge with this ceremony's PRF output (pq). A classical key whose ceremony gave a PRF output is offered the upgrade.
+async function approvalBody(c,p){const id=b64u(c.rawId);await pqWraps();const rec=pqLegOf(id);const prf=pqPrfOut(c);const body={terms_sha256:p.terms_sha256,credential:signedOf(c)};
+  if(!rec){if(prf){new Uint8Array(prf).fill(0);pqOfferFor=id}return body}
+  if(!prf)throw new Error(t('cs.pq.no_prf_here'));
+  const w=pqWorker();try{body.pq=await w.call('assert',{record:rec,prf,challenge:p.challenge,rp:pqRp()},[prf])}finally{w.end()}return body}
+`;
+
+/** What PQ_LEG_JS asks of a page that has its own api(method, path, body), answering { status, json } (the full demo, the negotiation). */
+export const PQ_API_JS = String.raw`
+class Expired extends Error{}
+const engineStale=()=>{},t=(k)=>k;
+const engineCall=async(path,o)=>{const r=await api(o&&o.method||'GET',path,o&&o.body);if(r.status<200||r.status>299)throw new Error(r.json.message||r.json.error||'refused');return r.json};
+`;
+
+export const PQ_HYBRID_JS = String.raw`${PQ_LEG_JS}
 // A key just created (./console.ts approvalPasskey): hybrid at once when its passkey reported a PRF; else classical, labelled.
 async function pqAfterCreate(credId,made){if(!prfReported(made))return {kind:'classical'};
   try{await pqEnrol();return {kind:'hybrid'}}catch(e){if(e instanceof Expired)throw e;pqOfferFor=credId;return {kind:'classical',why:e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message}}}
@@ -64,12 +91,6 @@ async function pqRemove(partner){if(!pqLegOf(partner))await pqWraps(true);const 
   const prf=pqPrfOut(c);if(!prf)throw new Error(t('cs.pq.no_prf_here'));
   const leg=await w.call('assert',{record:rec,prf,challenge:ch,rp:pqRp()},[prf]);
   const r=await engineCall('/v1/engine/passkey/pq/'+encodeURIComponent(rec.credential_id)+'/revoke',{method:'POST',body:{assertion:leg}});await pqWraps(true);engineStale();return r}finally{w.end()}}
-// An approval's body: the passkey's signature as ever and, for a key with a worker leg, the leg's signature over the
-// same challenge with this ceremony's PRF output (pq). A classical key whose ceremony gave a PRF output is offered the upgrade.
-async function approvalBody(c,p){const id=b64u(c.rawId);await pqWraps();const rec=pqLegOf(id);const prf=pqPrfOut(c);const body={terms_sha256:p.terms_sha256,credential:signedOf(c)};
-  if(!rec){if(prf){new Uint8Array(prf).fill(0);pqOfferFor=id}return body}
-  if(!prf)throw new Error(t('cs.pq.no_prf_here'));
-  const w=pqWorker();try{body.pq=await w.call('assert',{record:rec,prf,challenge:p.challenge,rp:pqRp()},[prf])}finally{w.end()}return body}
 // The upgrade prompt, once a classical key showed it can hold a post-quantum leg (its ceremony gave a PRF output).
 function pqOffer(){if(!pqOfferFor)return null;const said=el('div','');said.setAttribute('role','status');const b=btn(t('cs.pq.add'),'primary','key-round');b.id='pq-upgrade';
   b.onclick=async()=>{b.disabled=true;try{await pqEnrol();said.replaceChildren(note(t('cs.pq.added'),'ok'));b.remove()}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{b.disabled=false}};

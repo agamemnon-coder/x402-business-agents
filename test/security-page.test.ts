@@ -8,19 +8,19 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { committedWall } from "../src/redesign/evidenceWall.js";
 import { evidenceWall } from "../src/redesign/evidenceWallData.js";
-import { ARCH_BOUNDARIES, ARCH_CSS, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
-import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, PRODUCT_LOCKFILES, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
-import { CALM_CSS, securityPage } from "../src/redesign/security.js";
-import { COPPER, MARK_ART_CSS, SITE_HERO_CSS, markArt, pqFacts, securityLayers, siteFigureHtml } from "../src/redesign/securityHero.js";
+import { ARCH_BOUNDARIES, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
+import { evidenceItems, formalModel, itemHref, mutation, PRODUCT_LOCKFILES, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
+import { securityPage } from "../src/redesign/security.js";
+import { SECURITY_LOOK_CSS } from "../src/redesign/securityLook.js";
+import { COPPER, pqFacts } from "../src/redesign/securityHero.js";
 import { INVARIANTS, checkInvariants, hybridLayouts } from "../src/redesign/securityInvariants.js";
-import { ADVISORY_NEW, DEFENCES_CSS, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
-import { countOf, esc, icon } from "../src/redesign/ui.js";
+import { ADVISORY_NEW, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
+import { countOf, esc } from "../src/redesign/ui.js";
 import { FACTS as ROOT_FACTS } from "../scripts/page-heroes/root.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
 import { cardsData, globeAlt, GLOBE, SECURITY_VISUALS } from "../src/redesign/securityVisuals.js";
-import { BACKDROP_CSS, BASIS, CHAIN, backdropSvg } from "../src/redesign/securityBackdrop.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
@@ -104,17 +104,13 @@ describe("How a payment is guarded: the layers, the trust boundaries and where e
     expect(read("worker/src/core.ts")).toContain("underRateLimit");
   });
 
-  it("moves with CSS only, and stands still for a reader who asks for reduced motion", () => {
+  // 21 Dec 2026 (the owner's banknote design): the drawing stands still, and the page's one style holds its look.
+  it("stands still, with no script or style of its own, only the theme's colours and no text under 15 px", () => {
     expect(scriptBlocks(html)).toEqual([]);
     expect(html).not.toMatch(/\sstyle="/);
-    expect(ARCH_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\n {2}\.ar-card \{ animation: none !important; \}\n {2}\.ar-dot \{ animation: none !important; display: none; \}\n\}$/);
-    expect(ARCH_CSS).toContain("@keyframes ar-run-l");
-    expect(ARCH_CSS).toContain("@keyframes ar-stop");
-    // Only the theme's tokens: no colour of its own, so light and dark both follow the site.
-    expect(ARCH_CSS.match(/#[0-9a-f]{3,6}\b/gi) ?? []).toEqual([]);
-    expect(EVIDENCE_CSS.match(/#[0-9a-f]{3,6}\b/gi) ?? []).toEqual([]);
-    // No text under 14 px.
-    for (const css of [ARCH_CSS, EVIDENCE_CSS]) for (const m of css.matchAll(/font-size: ([\d.]+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(14);
+    expect(SECURITY_LOOK_CSS).not.toMatch(/@keyframes|animation:/);
+    expect(SECURITY_LOOK_CSS.match(/#[0-9a-f]{3,8}\b/gi) ?? []).toEqual([]);
+    for (const m of SECURITY_LOOK_CSS.matchAll(/font-size: ([\d.]+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(14);
   });
 });
 
@@ -123,8 +119,8 @@ describe("What we did, with evidence: every figure from the wall or its own reco
   const items = evidenceItems();
   const byId = Object.fromEntries(items.map((i) => [i.id, i]));
 
-  it("lists the sixteen measures, each with a figure, where it ran and its record", () => {
-    expect(items.map((i) => i.id)).toEqual(["e-zerotrust", "e-hostile", "e-redteam", "e-chaos", "e-fuzz", "e-tamper", "e-formal", "e-mutation", "e-scan", "e-pinned", "e-stride", "e-mapping", "e-requirements", "e-openssf", "e-continuity", "e-report"]);
+  it("lists the seventeen measures, each with a figure, where it ran and its record", () => {
+    expect(items.map((i) => i.id)).toEqual(["e-attacks", "e-zerotrust", "e-hostile", "e-redteam", "e-chaos", "e-fuzz", "e-tamper", "e-formal", "e-mutation", "e-scan", "e-pinned", "e-stride", "e-mapping", "e-requirements", "e-openssf", "e-continuity", "e-report"]);
     // 21 Nov (Max: "security page is still not upgraded"): each measure is a tile of one of the six categories, the
     // whole tile one link to its record, once on the page; the categories come after the architecture.
     const page = securityPage();
@@ -256,35 +252,26 @@ describe("What we did, with evidence: every figure from the wall or its own reco
   });
 });
 
-// 4 Dec 2026 (owner: "put the security page on our site, where the Purser logo turns into a shield, animated, with
-// visuals"): the hero's animated mark beside the heading with the four layers it names (src/redesign/securityHero.ts),
-// then four layers of defence, what is still classical, and at the end how to report a vulnerability
-// (src/redesign/securityDefences.ts). Every quote is the doc's, word for word; every figure is its record's.
-describe("the mark turns into a shield; four layers of defence; what is still classical; how to report", () => {
+// What a visitor needs first is open; the drawing, the layers, the scores and the six subjects are a list that opens in
+// place (21 Dec 2026, the owner's banknote design; the shield that stood in the heading since 4 Dec stays in the README's
+// picture, scripts/page-heroes/security.ts). Every quote is the doc's, word for word; every figure is its record's.
+describe("one example seal; the seven rules; what is still classical; the detail that opens in place; how to report", () => {
   const page = securityPage(), main = /<main[\s\S]*<\/main>/.exec(page)![0], text = textOf(main);
 
-  it("shows the animated mark in the hero, as an image with its own words, with no style or script of its own", () => {
-    // 13 Dec 2026 (the owner on the live page: "make it much cleaner and better"): the shield alone beside the heading;
-    // the four layers it names sit on the grid under the hero, with the four figures.
-    const hero = main.slice(main.indexOf('<section class="sxh"'), main.indexOf('<ul class="sxstats"'));
-    expect(hero).toContain(markArt("sxa"));
-    expect(siteFigureHtml(icon, esc)).toContain(markArt("sxa"));
-    expect(hero).toMatch(/<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Purser's mark turns into a shield[^"]+\(animated\)">/);
-    expect(hero).not.toMatch(/<style|<script|\sstyle="/);
-    for (const l of securityLayers()) expect(text).toContain(`${l.title} ${l.line}`);
-    expect(page).toContain(MARK_ART_CSS);
-    expect(SITE_HERO_CSS).toContain("@media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }");
-    // The mark's colours follow the site's theme selectors, both ways.
-    expect(SITE_HERO_CSS).toContain('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sxm {');
-    expect(SITE_HERO_CSS).toContain(':root[data-theme="dark"] .sxm {');
-    for (const css of [SITE_HERO_CSS, DEFENCES_CSS]) for (const m of css.matchAll(/font-size: ([\d.]+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(14);
+  it("shows one seal, and says it is an example", () => {
+    expect(main.match(/data-purser-seal/g)).toHaveLength(1);
+    expect(text).toContain("Example. The lines are drawn from one payment's exact terms");
+    expect(main).not.toMatch(/<style|<script|\sstyle="/);
   });
 
-  it("runs: the hero, the four layers, what is still classical, the architecture, the categories, the limits, then how to report", () => {
-    const order = ['class="sxm sxm-solo"', 'class="sxstats"', 'id="invariants"', 'id="defences"', 'id="hybrid"', 'id="classical"', 'id="arch"', 'id="c-approval"', 'id="s-notyet"', 'id="not-finished"', 'id="report"'].map((s) => page.indexOf(s));
+  it("runs: the figures, the rules, the two signatures, what is still classical, the detail, the limits, then how to report", () => {
+    const order = ["data-purser-seal", 'class="sxstats"', 'id="invariants"', 'id="hybrid"', 'id="classical"', 'id="detail"', 'id="arch"', 'id="defences"', 'id="sentinel-layers"', 'id="c-approval"', 'id="s-notyet"', 'id="not-finished"', 'id="report"'].map((s) => page.indexOf(s));
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const id of ["defences", "classical", "report", "invariants"]) expect(main).toMatch(new RegExp(`<a (?:class="[^"]*" )?href="#${id}">`));
+    // The limits and the way to report are one press from the heading, and never folded.
+    for (const id of ["not-finished", "report"]) expect(main).toMatch(new RegExp(`<a class="btn[^"]*" href="#${id}">`));
+    const detail = main.slice(main.indexOf('id="detail"'), main.indexOf('id="limits"'));
+    for (const id of ["s-notyet", "not-finished", "classical", "invariants", "report"]) expect({ id, folded: detail.includes(`id="${id}"`) }).toEqual({ id, folded: false });
   });
 
   it("gives each layer in its doc's words, one figure from its record, and the evidence it rests on", () => {
@@ -311,7 +298,11 @@ describe("the mark turns into a shield; four layers of defence; what is still cl
     expect(c.rows.map((r) => [r.what, r.alg])).toEqual([["Passkeys, on every approval", f.passkey], ["Web Push, partners' tokens, the testnet chain", "ECDH P-256 · RSA · secp256k1"]]);
     expect([f.passkey, f.intent]).toEqual(["ES256", "Ed25519 + ML-DSA-65"]);
     expect(() => stillClassical({ ...f, intent: "Ed25519" })).toThrow(/money row's intent is Ed25519 alone/);
-    for (const q of [c.intro, c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
+    // 22 Dec 2026: the opening in our own words; the document it stands on still says the same.
+    expect(text).toContain(c.intro.says);
+    expect(c.intro.says).toContain("nothing here quantum-proof");
+    expect(read(c.intro.doc)).toMatch(/nothing here is\s+"quantum-proof"/);
+    for (const q of [c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
     expect(read("docs/security/cbom.cdx.json")).toMatch(/secp256k1/);
     expect(() => otherClassical(read("docs/security/post-quantum.md").replace("ECDH P-256, RSA, secp256k1 | Classical", "ECDH P-256 | Hybrid"))).toThrow(/other classical/);
   });
@@ -357,8 +348,12 @@ describe("/security's visuals: the files still served; the money path as seven l
 
   it("draws the hybrid with the scheme's names from post-quantum.md, and keeps the passkeys said as classical", () => {
     const f = pqFacts(), h = hybridLayouts(f);
-    expect(h.wide.nodes.map((n) => n.title)).toEqual(["A record", ...f.schemeWords.split(" + "), "Both verify"]);
-    expect(h.label).toContain(`still classical (${f.passkey})`);
+    // 21 Dec 2026: the approval's own two signatures; the records' scheme and the connections are rows under the drawing.
+    expect(h.wide.nodes.map((n) => n.title)).toEqual(["The exact terms", "Your passkey", "A post-quantum key", "Both verify"]);
+    expect(h.label).toContain(`(${f.passkey}, a classical signature)`);
+    expect(h.label).toContain(f.leg);
+    const hybrid = textOf(main.slice(main.indexOf('id="hybrid"'), main.indexOf('id="classical"')));
+    for (const w of [f.schemeWords, f.tlsGroup, f.cbom, "Your passkey signs alone, and Purser says so"]) expect(hybrid).toContain(w);
     expect(main).toContain('id="hybrid"');
   });
 
@@ -375,9 +370,8 @@ describe("/security's visuals: the files still served; the money path as seven l
     expect(globeAlt()).toMatch(/integrated, not live/);
   });
 
-  it("uses Purser's colours: no orange, and the green of the design system set to Purser's blue on the page", () => {
+  it("uses the site's own colours: no orange and no green of its own", () => {
     expect(COPPER).toEqual({ light: "#57627a", dark: "#8494b8" });
-    expect(CALM_CSS).toContain("main.secp { --ok: #6ea0ff;");
     expect(html).not.toMatch(/#e3a06a|#a0581f|52,211,153|14,159,110|#f5b544/);
   });
 });
@@ -391,36 +385,8 @@ function webpSize(b: Buffer): [number, number] {
   throw new Error(`not a WebP (${kind})`);
 }
 
-// 4 Dec 2026, later (owner: the hero "should get its own background that clearly fits the theme of security,
-// post-quantum and passkeys"; the trust globe "looks low quality, blurry or soft on a large screen").
-describe("/security's own hero background and a sharp globe", () => {
-  const pages = buildPages() as Pages;
-  const main = /<main[\s\S]*<\/main>/.exec(pages.security!)?.[0] ?? "";
-  const hero = main.slice(main.indexOf('class="sxh"'), main.indexOf("</section>", main.indexOf('class="sxh"')));
-
-  // 13 Dec 2026 (the owner: "make it much cleaner"): the shield stands alone; the lattice and hash chain stay in the
-  // README's picture (src/redesign/securityHero.ts siteFigureHtml), not in the page's hero.
-  it("draws the lattice, the hash chain and the glow as one inline SVG, hidden from readers, no words, no script; the hero shows the shield alone", () => {
-    const svg = backdropSvg("sxb");
-    expect(siteFigureHtml(icon, esc)).toContain(`<span class="sxm-sv">${svg}<svg viewBox="0 0 200 200"`);
-    expect(hero).not.toContain(svg);
-    expect(svg).toMatch(/^<svg class="sxb" width="1" height="1" overflow="visible" aria-hidden="true" focusable="false">/);
-    expect(svg).not.toMatch(/<text|<image|<foreignObject|href=|<script/);
-    expect(svg).toContain(`patternTransform="matrix(${BASIS.b1[0]} ${BASIS.b1[1]} ${BASIS.b2[0]} ${BASIS.b2[1]} `);
-    expect((svg.match(/class="sxb-blk/g) ?? []).length).toBe(CHAIN.length);
-    // 13 Dec 2026: no network behind the hero; the site's silk light, outside <main>, is the page's one canvas.
-    expect(main.match(/<canvas\b[^>]*>/g)).toBeNull();
-    expect(pages.security!.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="silk" aria-hidden="true">']);
-    expect(main).not.toMatch(/sx-wave/);
-  });
-
-  it("stands still for a reader who asks for reduced motion, and has its colours for light and dark", () => {
-    expect(BACKDROP_CSS).toContain("@media (prefers-reduced-motion: reduce) { .sxm-sv > svg.sxb, .sxb-glow, .sxb-run { animation: none; } }");
-    expect(BACKDROP_CSS).toContain('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sxm-sv > svg.sxb {');
-    expect(BACKDROP_CSS).toContain(':root[data-theme="dark"] .sxm-sv > svg.sxb {');
-    expect(pages.security).toContain(BACKDROP_CSS);
-  });
-
+// 4 Dec 2026, later (owner: the trust globe "looks low quality, blurry or soft on a large screen").
+describe("the served globe is sharp", () => {
   it("serves the globe at 1x and 2x of each shape, each file the size its srcset says, from the same render", () => {
     for (const [name, w] of [...GLOBE.wide, ...GLOBE.phone]) {
       const v = SECURITY_VISUALS[name]!;

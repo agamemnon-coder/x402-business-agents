@@ -5,12 +5,6 @@ import { PRICING_LABEL, PRICING_LINE } from "./pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /**
- * The footer's line before its Contact link (the pilot's form, src/redesign/ui.ts footer). 30 Nov, the owner: the
- * controller's contact only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT; a role address since 21 Dec 2026); no other page,
- * README, llms.txt or generated pack carries it, so there is no contact address here any more.
- */
-export const CONTACT_LINE = "Pilot or partnership?";
-/**
  * Where a company that wants to use Purser goes (review 9 Nov: no call to action anywhere). Once set (an https: or
  * mailto: URL), the link shows on /try/sign's closing card and, by hand, in the README (its Links;
  * test/design-partner.test.ts keeps the README in step). Set on 20 Nov to a mailto; 30 Nov, the owner: the pilot's form
@@ -19,8 +13,6 @@ export const CONTACT_LINE = "Pilot or partnership?";
 export const DESIGN_PARTNER_URL = `${SITE_URL}/business#pilot`;
 // 21 Nov (Max): the 30-Day Founding Partner Pilot; its CTA says so everywhere (/business, Home's pilot step, /try/sign, README).
 export const DESIGN_PARTNER_LABEL = "Become a Founding Partner";
-/** Home's Founding Partner link (30 Nov, buyer review): the pilot's form on /business, like Home's other calls to action. */
-export const HOME_PARTNER_HREF = "business#pilot";
 /** /try/sign's (30 Nov): the same form by its path from the site's root (the page is at /try/sign; nothing off-site). */
 export const SIGN_PARTNER_HREF = "/business#pilot";
 /** The design-partner link as HTML (an https: or mailto: URL, or a page of this site), or "" while there is none. */
@@ -80,10 +72,12 @@ export const HOME_BADGE = "Kit 11 · Metal Award and Visa Award · built on Airw
 /** D3, in one sentence: who decides what. */
 export const SPLIT_LINE = "Claude decides the exceptions; routine buying and selling per query is code.";
 /**
- * Home's heading (Max, 5 Nov: as the film and the social preview say it). No absolute claim: the core sentence under it
- * says who holds which limit, and that the CFO approves anything beyond them.
+ * Home's heading, in this one constant (the owner, 21 Dec 2026; before it "AI agents spend. You sign off.", which the
+ * film and the submission's records keep). No absolute claim: the lead under it says what waits for the signature.
  */
-export const HERO = "AI agents spend. You sign off.";
+export const HERO = "AI pays your invoices. You hold the pen.";
+/** The title Purser was handed in under (November 2026): the submission's texts, its deck and the film keep it. */
+export const SUBMITTED_TITLE = "AI agents spend. You sign off.";
 /**
  * The core sentence (jury review, 4 Nov), word for word, wherever the story is told in one line: who holds which
  * limit. Never "enforce every limit": the refund, FX and other thresholds are held by Purser's own code.
