@@ -210,13 +210,23 @@ const JS = `
     if (k === "fx.client_rate") c.fx.client_rate = w; else c[k] = w;
     return c;
   }
+  // 22 Dec 2026: a verdict is about the file on the page. A new file takes the old one's verdict away at once (also a file
+  // that cannot be read), and only the newest check writes.
+  var newest = 0;
+  function clear() {
+    newest++; S.receipt = null; S.name = "";
+    ["v-verdict", "v-checks", "v-terms", "v-flipbox"].forEach(function (id) { $(id).hidden = true; }); $("v-why").textContent = "";
+    ["ok", "failed"].forEach(function (k) { delete $("v-verdict").dataset[k]; });
+  }
   function show() {
     var r = S.receipt;
     if (!r) return;
+    var turn = ++newest;
     var flip = $("v-flip").getAttribute("aria-pressed") === "true", field = $("v-field").value;
     var terms = isObj(r.terms) ? r.terms : null;
     var mine = flip && terms && get(terms, field) !== undefined && get(terms, field) !== null ? Object.assign({}, r, { terms: changed(terms, field) }) : r;
     return verifyReceiptWeb(mine).then(function (v) {
+      if (turn !== newest) return;
       var bad = v.checks.filter(function (c) { return !c.ok; })[0];
       var box = $("v-verdict");
       box.className = "vv " + (v.ok ? "ok" : "bad");
@@ -243,7 +253,7 @@ const JS = `
     });
   }
   function load(text, name) {
-    var r;
+    var r; clear();
     try { r = JSON.parse(text); } catch (e) { status("That file is not JSON: pick the receipt.json /try/sign gave you.", true); return; }
     S.receipt = r; S.name = name;
     $("v-flip").setAttribute("aria-pressed", "false");
@@ -253,7 +263,7 @@ const JS = `
   $("v-file").addEventListener("change", function () {
     var f = $("v-file").files[0];
     if (!f) return;
-    if (f.size > 65536) { status("That file is too large to be a receipt.", true); return; }
+    if (f.size > 65536) { clear(); status("That file is too large to be a receipt.", true); return; }
     f.text().then(function (t) { load(t, f.name); });
   });
   $("v-flip").addEventListener("click", function () { var on = $("v-flip").getAttribute("aria-pressed") !== "true"; $("v-flip").setAttribute("aria-pressed", String(on)); show(); });

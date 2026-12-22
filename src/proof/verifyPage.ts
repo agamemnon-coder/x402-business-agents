@@ -121,8 +121,18 @@ const JS = `
   // Money as people read it: EUR 1,794.50.
   function eur(cur, a) { var n = Number(a); if (a === undefined || a === null || a === "" || !isFinite(n)) return null; return (cur || "") + " " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function row(label, val) { return val === undefined || val === null || val === "" ? [] : [el("dt", "", [label]), el("dd", "", [String(val)])]; }
+  // 22 Dec 2026: a verdict is about the file on the page. A new file takes the old one's verdict away at once (also a file
+  // that cannot be read), and only the newest check writes: a slower one of an earlier file says nothing.
+  var newest = 0;
+  function clear() {
+    $("v-verdict").hidden = true; ["ok", "failed", "unchecked"].forEach(function (k) { delete $("v-verdict").dataset[k]; });
+    $("v-checks").replaceChildren(); $("v-purser").textContent = ""; $("v-terms").hidden = true; $("v-means-refusal").hidden = true; $("v-means-signed").hidden = true;
+    return ++newest;
+  }
   function show(b, name) {
+    var mine = clear(); status("Checking " + (name || "the file") + "…");
     return verifyProofBundle(b).then(function (v) {
+      if (mine !== newest) return;
       var box = $("v-verdict"), bad = v.checks.filter(function (c) { return !c.ok && !c.unchecked; }), unk = v.checks.filter(function (c) { return c.unchecked; });
       var passed = v.checks.length - bad.length - unk.length;
       box.className = "vv " + (v.ok ? "ok" : "bad");
@@ -150,17 +160,17 @@ const JS = `
       $("v-means-refusal").hidden = !(b && b.asked);
       $("v-means-signed").hidden = !(b && b.purser_signature);
       status(name ? "Checked " + name + " in this browser; nothing was sent anywhere." : "");
-    });
+    }, function () { if (mine === newest) status("This file could not be checked, so there is no verdict on it.", true); });
   }
   function load(text, name) {
-    var b;
+    var b; clear();
     if (text.length > D.max) { status("That is too large to be a proof bundle.", true); return; }
     try { b = JSON.parse(text); } catch (e) { status("That is not JSON: drop the " + D.file + " file the demo gave you, or paste its text.", true); return; }
     show(b, name);
   }
   if (!window.crypto || !crypto.subtle) { status("This browser offers no WebCrypto here (it needs HTTPS), so it cannot check the signature.", true); $("v-file").disabled = true; return; }
   $("v-file").addEventListener("change", function () { var f = $("v-file").files[0]; if (f) f.text().then(function (t) { load(t, f.name); }); });
-  $("v-check").addEventListener("click", function () { var t = $("v-paste").value.trim(); if (t) load(t, "the pasted text"); else status("Paste the bundle's text first.", true); });
+  $("v-check").addEventListener("click", function () { var t = $("v-paste").value.trim(); if (t) load(t, "the pasted text"); else { clear(); status("Paste the bundle's text first.", true); } });
   $("v-sample").addEventListener("click", function () { $("v-paste").value = JSON.stringify(D.samples.paid, null, 2); show(D.samples.paid, "the sample paid bundle"); });
   $("v-sample-refused").addEventListener("click", function () { $("v-paste").value = JSON.stringify(D.samples.refused, null, 2); show(D.samples.refused, "the sample refused bundle"); });
   var drop = $("v-drop");

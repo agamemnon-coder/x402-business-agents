@@ -653,6 +653,10 @@ for (const [width, scheme] of RUNS.filter(([w, s]) => !ONLY || ONLY === `${w}-${
     await p2.setInputFiles("#v-file", saved);
     await p2.waitForFunction(() => document.getElementById("v-verdict")?.dataset.ok === "true");
     check((await vv()).ok === "true", `${tag}: /try/verify: the downloaded receipt.json, uploaded: valid`);
+    // 22 Dec 2026: a file that cannot be read leaves no earlier file's "Valid" above its line.
+    await p2.setInputFiles("#v-file", { name: "notes.json", mimeType: "application/json", buffer: Buffer.from("not a receipt") });
+    await p2.waitForFunction(() => (document.getElementById("v-status")?.textContent ?? "").includes("not JSON"));
+    check(await p2.locator("#v-verdict").isHidden() && await p2.locator("#v-checks").isHidden(), `${tag}: /try/verify: a file that is not JSON: no earlier verdict stays`);
     check(calls.length === 0, `${tag}: /try/verify made no request while checking (${calls.length}${calls.length ? `: ${calls.slice(0, 3).join(", ")}` : ""})`);
     await p2.close();
   }
