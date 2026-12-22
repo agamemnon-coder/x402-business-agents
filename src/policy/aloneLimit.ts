@@ -12,7 +12,7 @@
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { ALONE_KEY, aloneFrom, DEFAULT_LABELS, SYSTEM_DEFAULT, SYSTEM_DEFAULT_LABEL, validLimit, type AloneRecord, type AloneRow, type AloneSource } from "../lib/aloneRule.js";
-export { ALONE_EVENTS, ALONE_KEY, aloneFrom, SYSTEM_DEFAULT, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL, type AloneRecord, type AloneRow, type AloneSource } from "../lib/aloneRule.js";
+export { ALONE_KEY, SYSTEM_DEFAULT, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL, type AloneRecord, type AloneSource } from "../lib/aloneRule.js";
 
 /**
  * The limit to pay alone the record puts in force just before audit row `beforeSeq` (now, when omitted), with where it
