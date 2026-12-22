@@ -90,8 +90,9 @@ export const COPY = {
   dataHead: "Your data",
   deleteNow: "Delete now",
   deleted: "Your trial is deleted. Thank you for trying Purser.",
-  // Re-review, 22 Dec 2026: "Delete now" under a legal hold (./pilotFive.ts KEPT_BY_HOLD_WORDS, the same words).
-  keptHead: { legal_hold: "Your trial is closed. Its data is kept because of a legal hold.", hold_unreadable: "Your trial is closed. Its data is kept for now." },
+  // Re-review, 22 Dec 2026: "Delete now" when its data is kept (./pilotFive.ts KEPT_WORDS, the same keys): a legal hold, a
+  // hold that could not be checked, or either landing after the engine's part was already erased.
+  keptHead: { legal_hold: "Your trial is closed. Its data is kept because of a legal hold.", hold_unreadable: "Your trial is closed. Its data is kept for now.", legal_hold_after_wipe: "Your trial is closed. Part of its data is kept because of a legal hold.", hold_unreadable_after_wipe: "Your trial is closed. Part of its data is kept for now." },
   kept: KEPT_WORDS,
   deleteSure: "Delete everything now? Your PDFs, the results and the report link.",
   sandbox: "Purser. Sandbox and test money only.",
