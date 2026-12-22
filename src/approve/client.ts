@@ -361,7 +361,8 @@ const CORRECTED: Record<string, string> = {
 function correctedRows(t: Obj, lang?: PhoneLang): [string, string][] {
   return arr(t.document_corrected).filter(isObj).map((x): [string, string] => {
     const f = str(x.field), known = Object.prototype.hasOwnProperty.call(CORRECTED, f);
-    const v = (s: unknown) => (str(s) ? `\u201c${str(s).slice(0, 140)}\u201d` : lang ? ph(lang, "ph.corrected_none") : "nothing");
+    const words = (s: string) => (lang && f === "iban" ? s.replace("differs earlier in the number", ph(lang, "ph.corrected_earlier")) : s);
+    const v = (s: unknown) => (str(s) ? `\u201c${words(str(s)).slice(0, 140)}\u201d` : lang ? ph(lang, "ph.corrected_none") : "nothing");
     const field = !known ? f.slice(0, 40) : lang ? ph(lang, `ph.corrected.${f}`) : CORRECTED[f]!;
     return lang ? [ph(lang, "ph.corrected", { field }), ph(lang, "ph.corrected_value", { now: v(x.now), read: v(x.read) })] : [`Changed by a person: ${field}`, `${v(x.now)}; Purser read ${v(x.read)}`];
   });

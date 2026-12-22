@@ -18,7 +18,7 @@ export const FIX_WORDS = {
     f_vendor: "Supplier", f_invoice_no: "Invoice number", f_credits_invoice_no: "Invoice it credits", f_issue_date: "Invoice date", f_due_date: "Due date", f_currency: "Currency", f_subtotal: "Amount before VAT", f_tax: "VAT", f_total: "Total", f_iban: "Bank account (IBAN)", f_bic: "BIC", f_reference: "Payment reference", f_credit_note: "Credit note",
     is_credit: "This is a credit note: the supplier owes you this", now: "Ending {n} now. Leave empty to keep it.", none_now: "None was read.", minus: "Type the amounts without a minus. Purser counts them as money you get back.",
     after: "Purser checks everything again and holds the invoice until an owner has compared it with the document. Another bank account also needs a call to the supplier, on a number you already had.",
-    save: "Save and check again", cancel: "Cancel", saving: "Checking again", same: "You have not changed anything yet.", nothing: "nothing", yes: "yes",
+    save: "Save and check again", cancel: "Cancel", saving: "Checking again", same: "You have not changed anything yet.", nothing: "nothing", yes: "yes", earlier: "differs earlier in the number",
     was: "Read as {v}", by: "{who}, {at}", saved: "Saved and checked again. It is held until an owner has compared it with the document.",
     unread_still: "Purser still could not read it. Nothing was changed.", read_now: "Purser read it this time. Check it below.",
     lost: "The answer did not arrive. The page shows what Purser has now. Look before you type it again.", lost_unread: "The answer did not arrive, so it is not known whether this was saved. Reload this page before you try again.",
@@ -32,7 +32,7 @@ export const FIX_WORDS = {
     f_vendor: "Leverancier", f_invoice_no: "Factuurnummer", f_credits_invoice_no: "Crediteert factuur", f_issue_date: "Factuurdatum", f_due_date: "Vervaldatum", f_currency: "Valuta", f_subtotal: "Bedrag zonder btw", f_tax: "Btw", f_total: "Totaal", f_iban: "Bankrekening (IBAN)", f_bic: "BIC", f_reference: "Betalingskenmerk", f_credit_note: "Creditnota",
     is_credit: "Dit is een creditnota: je krijgt dit van de leverancier terug", now: "Eindigt nu op {n}. Laat leeg om hem te houden.", none_now: "Er is er geen gelezen.", minus: "Typ de bedragen zonder minteken. Purser telt ze als geld dat je terugkrijgt.",
     after: "Purser controleert alles opnieuw en houdt de factuur aan tot een eigenaar hem met het document heeft vergeleken. Bij een andere bankrekening moet je ook de leverancier bellen, op een nummer dat je al had.",
-    save: "Bewaar en controleer opnieuw", cancel: "Annuleren", saving: "Purser controleert opnieuw", same: "Je hebt nog niets aangepast.", nothing: "niets", yes: "ja",
+    save: "Bewaar en controleer opnieuw", cancel: "Annuleren", saving: "Purser controleert opnieuw", same: "Je hebt nog niets aangepast.", nothing: "niets", yes: "ja", earlier: "verschilt eerder in het nummer",
     was: "Gelezen als {v}", by: "{who}, {at}", saved: "Bewaard en opnieuw gecontroleerd. Hij wordt aangehouden tot een eigenaar hem met het document heeft vergeleken.",
     unread_still: "Purser kon hem nog steeds niet lezen. Er is niets veranderd.", read_now: "Purser kon hem nu wel lezen. Controleer hem hieronder.",
     lost: "Het antwoord kwam niet aan. De pagina toont wat Purser nu heeft. Kijk eerst voordat je het opnieuw typt.", lost_unread: "Het antwoord kwam niet aan, dus het is niet bekend of dit bewaard is. Laad deze pagina opnieuw voordat je het nog eens probeert.",
@@ -61,7 +61,7 @@ const fxChanged=(was,typed)=>{const out={};for(const k of Object.keys(typed)){co
 const fixSaid=(f)=>{const ks=String((f&&f.fields)||'').split(',').filter((k)=>FX_W.en['f_'+k]);return [fxw(f&&f.typed?'ev_typed':'ev'),ks.length?fxw('ev_s',{f:ks.map((k)=>{const w=fxw('f_'+k);return /^(BIC|IBAN)/.test(w)?w:w.charAt(0).toLowerCase()+w.slice(1)}).join(', ')}):'']};
 // What a correction said, kept over the page's own redraw: shown once, on the page and in the session it belongs to.
 let FX_SAID=null;
-const fxVal=(f,v)=>!v?fxw('nothing'):f==='credit_note'?fxw('yes'):f==='iban'?String(v):/_date$/.test(f)?day(v):['subtotal','tax','total'].includes(f)?amount(v):String(v);
+const fxVal=(f,v)=>!v?fxw('nothing'):f==='credit_note'?fxw('yes'):f==='iban'?String(v).replace('differs earlier in the number',fxw('earlier')):/_date$/.test(f)?day(v):['subtotal','tax','total'].includes(f)?amount(v):String(v);
 /** One line for each field a person changed: what it is now, and what was read. typed: nothing was read. */
 const fxList=(fields,typed)=>el('ul','fx-was',fields.map((f)=>el('li','',[el('b','',fxw('f_'+f.field)+': '),el('span','',fxVal(f.field,f.now)),typed&&!f.read?null:el('span','sub',fxw('was',{v:fxVal(f.field,f.read)}))].filter(Boolean))));
 const FX_SIGNED={'supplier':'vendor','invoice number':'invoice_no','invoice date':'issue_date','due date':'due_date','currency':'currency','amount before VAT':'subtotal','VAT':'tax','total':'total','bank account':'iban','BIC':'bic','payment reference':'reference','credit note':'credit_note','invoice it credits':'credits_invoice_no'};

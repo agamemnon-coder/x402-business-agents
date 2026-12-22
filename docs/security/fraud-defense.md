@@ -521,9 +521,12 @@ the confirmation and again when it is used; the page works the hash out from the
   clearing, also one that puts the same value back, and so does one character changed after the reasons were shown. The
   payment then always takes the CFO's signature: its terms name the corrected fields (`document_corrected`), and code
   refuses to approve or pay such terms alone, whichever agent, task mandate or batch brings them (`correctedStop`).
-- A typed account that was blocked stays blocked while it is the one to be paid, whatever supplier's name is typed above
-  it, also on a photo nobody could read or where no account was read. Typing the account on file ends it. The first
-  account a document asked for keeps its own hold whatever is typed.
+- A typed account that was blocked stays blocked while it is the one to be paid, whatever supplier's name, currency or
+  other field is typed around it, also on a photo nobody could read or where no account was read: every earlier version
+  with that account is checked again. Typing the account on file ends it. The first account a document asked for keeps
+  its own hold whatever is typed. A hold for another account than the one on file that arises on that first account only
+  after a correction stays too, until the supplier is again the one first read.
+- A corrected document whose text no longer opens is not checked on an empty text: it stays held as it was.
 - Whether an invoice can be corrected, and what makes it so again, is one answer of the server (`correctionState`): a signed
   payment that has not left is cancelled first, a new supplier before the CFO is rejected first. A payment that still
   waits for its signature has no such step: rejecting it closes the invoice.

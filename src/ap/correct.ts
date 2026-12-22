@@ -43,6 +43,9 @@ const value = (k: Kept, f: CorrectedField): string =>
   f === "credit_note" ? (k.kind === "credit_note" ? "yes" : "") : f === "credits_invoice_no" ? k.credits_no ?? "" : k.reading[f];
 /** An account as the log and the pages show it: its last four characters. */
 const shown = (f: CorrectedField, v: string) => (f === "iban" && v ? `…${v.slice(-4)}` : v);
+/** Two accounts that end in the same four characters are told apart in words; the pages have them in Dutch (finding.corrected_earlier, ph.corrected_earlier, consoleFix.ts). */
+export const DIFFERS_EARLIER = " (differs earlier in the number)";
+const endsAlike = (read: string, now: string): boolean => !!read && !!now && read !== now && read.slice(-4) === now.slice(-4);
 
 /** An amount as a person types it ("1.234,56", "€ 120", "99,5") as two decimals; null when it is none, or could be two. */
 export function typedAmount(typed: string): string | null {
@@ -262,7 +265,10 @@ export function corrections(db: DB): Map<string, Correction> {
 /** What the page and the CFO's approval show: each field a person changed, as it was read and as it is now, and who corrected it when. */
 export const correctionView = (c: Correction): { fields: { field: CorrectedField; read: string; now: string }[]; times: { by: string; at: string }[] } => ({
   // An account with no IBAN was read as its number: that is what the typed one stands in for.
-  fields: c.changed.map((k) => ({ field: k, read: shown(k, value(c.first, k) || (k === "iban" ? c.first.reading.account_number : "")), now: shown(k, value(c.now, k)) })), times: c.times,
+  fields: c.changed.map((k) => {
+    const read = value(c.first, k) || (k === "iban" ? c.first.reading.account_number : ""), now = value(c.now, k);
+    return { field: k, read: shown(k, read), now: `${shown(k, now)}${k === "iban" && endsAlike(read, now) ? DIFFERS_EARLIER : ""}` };
+  }), times: c.times,
 });
 
 /**
@@ -290,18 +296,36 @@ const STAYS = new Set(["duplicate", "possible_duplicate", "rejected_before", "ne
 const ACCOUNT_SIGNALS = new Set(["bank_details_changed", "account_name_mismatch"]);
 const aboutAccount = (f: Finding) => (f.code === "possible_fraud" && !!f.signals?.some((s) => ACCOUNT_SIGNALS.has(s.code))) || (f.code === "bank_details_changed" && f.level === "review");
 
-/** The account a payment on this reading would go to. */
-const paidTo = (r: ApReading): string => payableAccount(r) || r.iban || r.account_number;
+/** The account a reading asks for, whatever its currency: how it is paid depends on the currency, whose it is does not. */
+const accountIn = (r: ApReading): string => (r.iban || r.account_number).replace(/\s+/g, "").toUpperCase();
+/** Whether it asks for the very account the document was read to ask for: a person changed what stands around it, not the account. */
+const asksAsRead = (c: Correction): boolean => !!accountIn(c.now.reading) && accountIn(c.now.reading) === accountIn(c.first.reading);
 
 /**
- * The earlier versions a person made of it that asked for the very account it asks for now, where that account was typed
- * and not read from the document: what the checks said of the account then is not over because the name above it, or
- * another field, was typed again (withCorrection, `typed`). Each supplier and account once.
+ * A reading as its account can be checked: in a currency nothing can be paid in, or with none, the checks say nothing of
+ * the account, and what is not checked is not cleared. Then the currency the invoice has now is taken.
+ */
+const checkable = (c: Correction, r: ApReading): ApReading => (payableAccount(r) ? r : { ...r, currency: c.now.reading.currency });
+
+/** What was first read, for the checks: as it was read, and once more where its account could not be checked then. */
+export function firstRead(c: Correction): ApReading[] {
+  if (c.unread) return [];
+  const r = checkable(c, c.first.reading);
+  return r.currency === c.first.reading.currency ? [c.first.reading] : [c.first.reading, r];
+}
+
+/**
+ * Every earlier version a person made of it that asked for the very account it asks for now: what the checks said of the
+ * account then is not over because the name above it, the currency or any other field was typed again (withCorrection,
+ * `typed`). Each version is checked, none left out for looking like another: a field that seems not to matter here may
+ * decide a check. Only under the supplier the document itself gave with that account does what was typed in between not
+ * count: it stands as it was read, and is checked as such.
  */
 export function typedWithThisAccount(c: Correction): ApReading[] {
-  const account = paidTo(c.now.reading);
-  if (!account || account === paidTo(c.first.reading)) return [];
-  return [...new Map(c.between.map((k) => k.reading).filter((r) => paidTo(r) === account).map((r) => [JSON.stringify([r.vendor, r.bic]), r])).values()];
+  const account = accountIn(c.now.reading);
+  if (!account || (asksAsRead(c) && c.now.reading.vendor === c.first.reading.vendor)) return [];
+  const versions = c.between.map((k) => k.reading).filter((r) => accountIn(r) === account).flatMap((r) => [r, checkable(c, r)]);
+  return [...new Map(versions.map((r) => [JSON.stringify(r), r])).values()];
 }
 
 /**
@@ -311,8 +335,9 @@ export function typedWithThisAccount(c: Correction): ApReading[] {
  * that supplier has it on file, by the supplier's own approval and call-back. And an account that was wrong for the
  * supplier first read stays wrong whichever field was corrected: another supplier's name over it is what a fraud would
  * type. Only a name that was wrong may end, since its account is then compared with the file under the right name.
- * `typed`: code's checks on what people made of it earlier with the account it has now (typedWithThisAccount): a typed
- * account that was blocked stays blocked while it is the one to be paid; typing the account on file ends it.
+ * `typed`: code's checks on what people made of it earlier with the account it has now (typedWithThisAccount): an account
+ * that was blocked stays blocked while it is the one to be paid; typing the account on file ends it. For the account the
+ * document itself asks for that is the block for being another than the supplier's on file; a name alone may be typed right.
  *
  * Not done yet: a first-read copy names the invoice it is of (`of`), not always the pair a person can clear (`twin_of`);
  * the words an agent held it for before the correction are in the audit log only.
@@ -332,7 +357,9 @@ export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, finding
   for (const f of before) if (aboutAccount(f) && !out.some((x) => x.code === f.code && x.detail === f.detail)) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
   const account = payableAccount(inv.reading), sha = account ? ibanSha(account) : null;
   const onFile = !!sha && suppliersOnFile(db).some((s) => s.iban_sha256 === sha && sameName(s.name, inv.vendor));
+  const read = asksAsRead(c);
   for (const f of typed) {
+    if (read && !f.signals?.some((x) => x.code === "bank_details_changed") && f.code !== "bank_details_changed") continue;
     // A name typed wrong over the supplier's own account on file was only a wrong name.
     if (!aboutAccount(f) && (onFile || (f.code !== "possible_fraud" && f.code !== "payee_blocked"))) continue;
     if (!out.some((x) => x.code === f.code && x.level === f.level)) out.push({ ...f, detail: `as a person typed it before, with this account: ${f.detail}` });
@@ -341,7 +368,7 @@ export function withCorrection(db: DB, inv: ApInvoiceRow, c: Correction, finding
     // The account the document itself asks for is still in the document: what was wrong with it is not over because another was typed.
     for (const f of before) if (f.code === "possible_fraud" && !out.some((x) => x.code === "possible_fraud")) out.push({ ...f, detail: `as it was first read: ${f.detail}` });
     const had = c.first.reading.iban || c.first.reading.account_number;
-    out.push({ code: "bank_details_changed", level: onFile ? "warn" : "wait", detail: `a person typed the account ending ${inv.reading.iban.slice(-4)}${had ? ` over the one read, ending ${had.slice(-4)}` : ", where none was read"}${onFile ? "; it is this supplier's account on file" : ": a changed account. A person calls the supplier back on a number already on file, and the CFO approves the account, before anything is paid"}` });
+    out.push({ code: "bank_details_changed", level: onFile ? "warn" : "wait", detail: `a person typed the account ending ${inv.reading.iban.slice(-4)}${had ? ` over the one read, ending ${had.slice(-4)}${endsAlike(had, inv.reading.iban) ? DIFFERS_EARLIER : ""}` : ", where none was read"}${onFile ? "; it is this supplier's account on file" : ": a changed account. A person calls the supplier back on a number already on file, and the CFO approves the account, before anything is paid"}` });
   }
   if (inv.doc_kind === "credit_note" && !out.some((x) => x.code === "credit_note")) out.push({ code: "credit_note", level: "review", detail: "a credit note: nothing is paid; a person sets it against this supplier's next invoice" });
   out.push(correctedFinding(c));

@@ -40,7 +40,7 @@ import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { keepNotRead, nextRead, notReadYet } from "./notRead.js";
-import { correctionOf, storeCorrection, typedWithThisAccount, withCorrection } from "./correct.js";
+import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, withCorrection } from "./correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { creditedInvoiceNo } from "./creditNo.js";
 import { isPdf, pdfText, type PdfRead, PdfNotRead } from "./pdfText.js";
@@ -583,6 +583,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Kept encrypted and it does not open (22 Dec 2026): not checked on an empty text; it stays as it was, and paying it is refused (src/ap/pay.ts).
       if (e instanceof DocUnopenable) { out.push(inv); continue; }
       text = "";
+      // Nor is a corrected one whose text was read before and is not now: what only its own words say would be over.
+      if (correctionOf(db, inv.id)) { out.push(inv); continue; }
     }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; doc_sha256: string; transcription: string | null } | undefined);
@@ -599,7 +601,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id };
       const c = invoiceCase(db, inv.reading, on, about);
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
-      const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), fixed.unread ? [] : codeFindings(invoiceCase(db, fixed.first.reading, on, { ...about, asFirstRead: true })), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
+      const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
         findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
