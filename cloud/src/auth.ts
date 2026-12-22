@@ -731,7 +731,7 @@ export async function startEnrolment(db: TenantDb, caller: Caller, userId: strin
 }
 
 /** Finishes an enrolment: the secret matches, it is unused and unexpired, and the new passkey signed the secret. */
-export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId: string; token: string; credentialId: string; x: string; y: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<{ user_id: string; credential_id: string; recovery?: true }> {
+export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId: string; token: string; credentialId: string; x: string; y: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<{ user_id: string; credential_id: string; recovery?: true; accounts_unlinked?: string[] }> {
   const db = new TenantDb(sql, a.tenantId);
   const e = await db.one<{ user_id: string; token_sha256: string; created_by: string; created_by_kind: "key" | "session"; by_owner: number; recovery: number }>("enrolments", { id: a.enrolmentId });
   if (!e || !sameString(e.token_sha256, await sha256Hex(a.token))) throw new AuthError(401, "the enrolment is unknown, used or expired");

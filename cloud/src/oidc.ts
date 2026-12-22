@@ -91,7 +91,7 @@ export interface OidcEnv {
  *   invite_spent     the invite was used, replaced or expired meanwhile
  *   busy             too many starts are open
  */
-export type OidcCode = "provider_off" | "start_lost" | "provider_refused" | "provider_down" | "bad_token" | "not_linked" | "no_access" | "linked_elsewhere" | "wrong_person" | "choose_company" | "invite_spent" | "busy";
+export type OidcCode = "provider_off" | "start_lost" | "provider_refused" | "provider_down" | "bad_token" | "not_linked" | "no_access" | "linked_elsewhere" | "wrong_person" | "choose_company" | "invite_spent" | "busy" | "replaces_link";
 export class OidcRefused extends Error {
   constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 502, message: string, readonly code: OidcCode = status === 401 ? "bad_token" : status === 404 ? "provider_off" : "provider_refused",
     /** choose_company only: the companies this proven identity is linked in. */
