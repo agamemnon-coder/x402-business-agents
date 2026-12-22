@@ -27,7 +27,7 @@ async function written(s: S): Promise<string> {
   return id;
 }
 /** What no log line, and nothing readable in the store, may hold. */
-const WORDS = /molenaar|tilburg|info@|sanne|bakker|visser/i;
+const WORDS = /molenaar|tilburg|info@|sanne|bakker|visser|voorbeeld/i;
 
 describe("who may read the records", () => {
   const env = { PILOT_INBOX_KEY: INBOX, PILOT_OWNER_EMAILS: OWNER };
@@ -130,7 +130,7 @@ describe("a contact who asked to stop", () => {
   });
 
   it("said on another part of the desk counts here too, and a pilot request they sent themselves stays, closed", async () => {
-    const s = setup(), c = await add(s), ref = await s.request("Sanne Visser", `sanne@${SITE}`);
+    const s = setup(), c = await add(s), ref = await s.request("Sanne Voorbeeld", `sanne@${SITE}`);
     expect((await s.list()).companies).toHaveLength(1);
     await s.send(GROWTH_PATH, { action: "block", contact: SITE });
     const still = (await s.list()).companies;
@@ -149,14 +149,14 @@ describe("a contact who asked to stop", () => {
 describe("sealed", () => {
   it("holds no readable word of a company, a person, a note, a file or a search anywhere, and no log line does", async () => {
     const s = setup(), c = await add(s); await written(s);
-    await s.crm({ action: "person", id: c.id, person: null, name: "Sanne Visser", role: "Finance", channel: "email", address: `sanne@${SITE}`, found: "invited", found_where: "asked by phone on 20 December", legal_form: "company" });
+    await s.crm({ action: "person", id: c.id, person: null, name: "Sanne Voorbeeld", role: "Finance", channel: "email", address: `sanne@${SITE}`, found: "invited", found_where: "asked by phone on 20 December", legal_form: "company" });
     await s.crm({ action: "note", id: c.id, kind: "call", text: "Sanne wants to see it with her bookkeeper" });
     await s.crm({ action: "next", id: c.id, text: "Call Sanne", at: "2026-12-29" });
     await s.crm({ action: "file", id: c.id, name: "Molenaar offer.txt", data: Buffer.from("An offer for Molenaar").toString("base64") });
     await s.crm({ action: "find", words: "sanne" });
     expect(s.dump()).not.toMatch(WORDS);
     expect(s.dump()).not.toMatch(/bookkeeper|offer/i);
-    expect(JSON.stringify(s.logs)).not.toMatch(/molenaar|sanne|visser|CO-|PE-/i);
+    expect(JSON.stringify(s.logs)).not.toMatch(/molenaar|sanne|visser|voorbeeld|CO-|PE-/i);
   });
 
   it("with a wrong key shows nothing, says how many rows, writes nothing over them, and opens again with the right one", async () => {
@@ -176,11 +176,25 @@ describe("sealed", () => {
 
   it("without PILOT_SEAL_KEY stores nothing and says so; everything else works as before", async () => {
     const s = setup({ sealKey: null });
-    await s.request("Sanne Visser", `sanne@${SITE}`);
+    await s.request("Sanne Voorbeeld", `sanne@${SITE}`);
     expect(await s.list()).toMatchObject({ seal_key_missing: true, companies: [] });
     expect((await s.crm({ action: "add", name: "Molenaar", website: "", address: "" })).j.code).toBe("seal_key_missing");
     expect((await s.get<{ requests: unknown[] }>(PILOT_REQUESTS_ADMIN_PATH)).requests).toHaveLength(1);
     for (const t of ["crm_companies", "crm_links", "crm_index"]) expect(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get()).toEqual({ n: 0 });
+  });
+
+  it("keeps the old key while one row of Growth, or one record, still needs it", async () => {
+    for (const [table, count] of [["growth_leads", "growth"], ["crm_companies", "records"]] as const) {
+      const s = setup(); await written(s); await s.list();
+      const was = s.db.prepare(`SELECT id, sealed FROM ${table}`).get() as { id: string; sealed: string }, next = setup({ db: s.db, sealKey: SEAL2, previous: SEAL });
+      const status = async () => (await next.get<{ sealing: { previous_key: { may_go: boolean; rows: number }; under_previous_key: Record<string, number> } }>(PILOT_REQUESTS_ADMIN_PATH)).sealing;
+      await next.desk.sealPending();
+      expect((await status()).previous_key, table).toMatchObject({ may_go: true, rows: 0 });
+      s.db.prepare(`UPDATE ${table} SET sealed = ? WHERE id = ?`).run(was.sealed, was.id);
+      const one = await status();
+      expect(one.previous_key, table).toMatchObject({ may_go: false, rows: 1, says: { en: "Not yet: 1 row still needs it." } });
+      expect(one.under_previous_key[count]).toBe(1);
+    }
   });
 
   it("goes along when the key is changed: rows, files and search, a few a run", async () => {
@@ -206,7 +220,7 @@ describe("one record per company, from what exists", () => {
   it("links the lead and the request of one company, keeps no copy of either, and shows one timeline", async () => {
     const s = setup(); await written(s);
     s.at(1);
-    const ref = await s.request("Sanne Visser", `sanne@${SITE}`), l = await s.list();
+    const ref = await s.request("Sanne Voorbeeld", `sanne@${SITE}`), l = await s.list();
     expect(l.companies).toHaveLength(1);
     expect(l.companies[0]).toMatchObject({ name: "Molenaar Techniek", stage: "pilot_asked", next: { text: { en: "Answer the pilot request" }, by: "agent", group: "person" } });
     const r = (await s.crm({ action: "open", id: l.companies[0]!.id })).j.record!;
@@ -220,10 +234,10 @@ describe("one record per company, from what exists", () => {
   });
 
   it("never joins two people of a free mailbox, and leaves spam out", async () => {
-    const s = setup(); await s.request("Sanne Visser", "sanne.visser@gmail.com"); const spam = await s.request("Jan Bakker", "jan.bakker@gmail.com");
-    expect((await s.list()).companies.map((c) => c.name).sort()).toEqual(["Jan Bakker", "Sanne Visser"]);
+    const s = setup(); await s.request("Sanne Voorbeeld", "not-a-person-1@gmail.com"); const spam = await s.request("Jan Voorbeeld", "not-a-person-2@gmail.com");
+    expect((await s.list()).companies.map((c) => c.name).sort()).toEqual(["Jan Voorbeeld", "Sanne Voorbeeld"]);
     await s.send(PILOT_REQUESTS_ADMIN_PATH, { reference: spam, status: "spam" });
-    expect((await s.list()).companies.map((c) => c.name)).toEqual(["Sanne Visser"]);
+    expect((await s.list()).companies.map((c) => c.name)).toEqual(["Sanne Voorbeeld"]);
   });
 
   it("moves the stage by what happened, and the owner can set it", async () => {
@@ -270,7 +284,7 @@ describe("what Today says of a company", () => {
   const today = (s: S) => s.get<CompanyState>(COMPANY_PATH);
   it("puts a person who waits before other work, opens their record, and keeps quiet about the rest", async () => {
     const s = setup(); await add(s); await s.send(GROWTH_PATH, { action: "check", company: "Bakker Boten", website: "bakker-boten.example", lang: "en" });
-    const ref = await s.request("Sanne Visser", "sanne@visser-hout.example"), t = await today(s);
+    const ref = await s.request("Sanne Voorbeeld", "sanne@visser-hout.example"), t = await today(s);
     expect(t.today.map((i) => [i.from, i.group])).toEqual([["pilots", "person"], ["growth", "other"]]);
     expect(t.today[0]).toMatchObject({ title: { en: "Answer the pilot request: visser-hout.example" }, act: { do: "go", to: "record" }, due: new Date(workingDays(T0, 3)).toISOString() });
     await s.send(PILOT_REQUESTS_ADMIN_PATH, { reference: ref, status: "replied" });
@@ -293,11 +307,11 @@ describe("what Today says of a company", () => {
 describe("one person's rights, and the end of what is held", () => {
   it("says why and until when for each person, exports one and erases one, and writes that down without a name", async () => {
     const s = setup(), c = await add(s);
-    const p = (await s.crm({ action: "person", id: c.id, person: null, name: "Sanne Visser", role: "", channel: "email", address: `sanne@${SITE}`, found: "website", found_where: `https://${SITE}`, legal_form: "company" })).j.record!.people;
+    const p = (await s.crm({ action: "person", id: c.id, person: null, name: "Sanne Voorbeeld", role: "", channel: "email", address: `sanne@${SITE}`, found: "website", found_where: `https://${SITE}`, legal_form: "company" })).j.record!.people;
     expect(p).toHaveLength(2);
     expect(p[1]).toMatchObject({ may_write: { ok: false, why: { nl: expect.stringContaining("iemands eigen adres") } }, held: { why: { en: expect.stringContaining("Art. 6(1)(f)") }, until: new Date(T0 + KEEP.not_written * DAY).toISOString() } });
     const out = (await s.crm({ action: "person_export", id: c.id, person: p[1]!.id })).j.out!;
-    expect(JSON.parse(out.text)).toMatchObject({ format: "purser-person/v1", person: { name: "Sanne Visser" }, read_first: expect.any(String) });
+    expect(JSON.parse(out.text)).toMatchObject({ format: "purser-person/v1", person: { name: "Sanne Voorbeeld" }, read_first: expect.any(String) });
     const left = (await s.crm({ action: "person_erase", id: c.id, person: p[1]!.id })).j;
     expect(left.record!.people).toHaveLength(1);
     expect(left.list.audit.map((a) => a.what)).toEqual(["person_erase", "person_export"]);
@@ -321,14 +335,14 @@ describe("one person's rights, and the end of what is held", () => {
   const subject = async (s: S, body: Record<string, unknown>) => (await s.send(PILOT_SUBJECT_PATH, body)).j as unknown as Record<string, unknown>;
   /** A person with a free mailbox and no company, whose pilot started: the record took their name over. */
   const alone = async (s: S) => {
-    const ref = await s.request("Testpersoon Eenmans", "testadres-1@gmail.com"), id = (await s.list()).companies[0]!.id;
+    const ref = await s.request("Testpersoon Eenmans", "not-a-person-1@gmail.com"), id = (await s.list()).companies[0]!.id;
     await s.crm({ action: "pilot", id, state: "start", day: "2026-12-22" });
     await s.crm({ action: "next", id, text: "Call Testpersoon Eenmans", at: null });
     await s.crm({ action: "firm", id, bookkeeping: "Moneybird", direct_debit: "", g_account: "", second_person: "Tweede Tester" });
     expect(await opened(s)).toContain("Testpersoon");
     return { ref, id };
   };
-  const other = { action: "person", person: null, name: "Collega Tester", role: "", channel: "email", address: "testadres-2@gmail.com", found: "invited", found_where: "asked by phone", legal_form: "company" };
+  const other = { action: "person", person: null, name: "Collega Tester", role: "", channel: "email", address: "not-a-person-2@gmail.com", found: "invited", found_where: "asked by phone", legal_form: "company" };
 
   it("takes the whole record along when its name was that person's own, by the page and by address", async () => {
     for (const way of ["page", "address"]) {
@@ -336,7 +350,7 @@ describe("one person's rights, and the end of what is held", () => {
       if (way === "page") {
         const p = (await s.crm({ action: "open", id })).j.record!.people[0]!, r = await s.crm({ action: "person_erase", id, person: p.id });
         expect(r.j).toMatchObject({ erased: { en: "Erased, with the whole record." }, list: { companies: [] } });
-      } else expect(await subject(s, { action: "erase", email: "testadres-1@gmail.com" })).toMatchObject({ records: 1, erased: [expect.any(String)] });
+      } else expect(await subject(s, { action: "erase", email: "not-a-person-1@gmail.com" })).toMatchObject({ records: 1, erased: [expect.any(String)] });
       expect(await opened(s), way).not.toContain("Testpersoon");
       for (const t of ["crm_companies", "crm_people", "crm_events", "crm_index", "crm_links", "pilot_requests"]) expect(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get(), t).toEqual({ n: 0 });
     }
@@ -348,7 +362,7 @@ describe("one person's rights, and the end of what is held", () => {
     await s.crm({ action: "note", id, kind: "answer", text: "They wrote", message: "Regards, Testpersoon", keep: true });
     await s.crm({ action: "note", id, kind: "answer", text: "", message: "Collega here", keep: true });
     await s.crm({ action: "file", id, name: "terms.txt", data: btoa("x") });
-    const p = (await s.crm({ action: "open", id })).j.record!.people.find((x) => x.address === "testadres-1@gmail.com")!, before = (s.db.prepare("SELECT last_at FROM crm_companies").get() as { last_at: number }).last_at;
+    const p = (await s.crm({ action: "open", id })).j.record!.people.find((x) => x.address === "not-a-person-1@gmail.com")!, before = (s.db.prepare("SELECT last_at FROM crm_companies").get() as { last_at: number }).last_at;
     s.at(3);
     const r = (await s.crm({ action: "person_erase", id, person: p.id })).j as unknown as { erased: { en: string; nl: string }; record: { name: string; next: unknown } };
     // The next step named them, so it went; the two kept messages are for a person to read.
@@ -376,7 +390,7 @@ describe("one person's rights, and the end of what is held", () => {
 
   it("finds a second person by address or whole name, and says which answers a person must read", async () => {
     const s = setup(), c = await add(s), d = await add(s, { name: "Bakker Boten", website: "bakker-boten.example", address: "" }), firm = (id: string, second_person: string) => s.crm({ action: "firm", id, bookkeeping: "Exact", direct_debit: "", g_account: "", second_person });
-    await firm(c.id, "Collega Tester, Testadres-2@gmail.com"); await firm(d.id, "The owner's brother");
+    await firm(c.id, "Collega Tester, Not-a-Person-2@gmail.com"); await firm(d.id, "The owner's brother");
     expect(await subject(s, { action: "export", email: other.address })).toMatchObject({ records: [], second_person: [{ company: "Molenaar Techniek", answer: expect.stringContaining("Collega") }], second_person_look: { records: [d.id], says: expect.stringContaining("1 record names") } });
     const r = await subject(s, { action: "erase", email: other.address });
     expect(r).toMatchObject({ records: 0, second_person: 1, second_person_look: { records: [d.id] } });
@@ -390,16 +404,16 @@ describe("one person's rights, and the end of what is held", () => {
     expect(await subject(s, { action: "export", reference: ref })).toMatchObject({ records_stay: [id] });
     expect(await subject(s, { action: "erase", reference: ref })).toMatchObject({ erased: [ref], records_stay: [id], records_stay_says: expect.stringContaining("by e-mail address") });
     expect(await opened(s)).toContain("Testpersoon");
-    expect(await subject(s, { action: "erase", email: "testadres-1@gmail.com" })).toMatchObject({ records: 1 });
+    expect(await subject(s, { action: "erase", email: "not-a-person-1@gmail.com" })).toMatchObject({ records: 1 });
     expect(await opened(s)).toBe("[]");
     // Without a pilot the record goes with its request, so there is nothing to say.
-    const t = setup(), loose = await t.request("Testpersoon Eenmans", "testadres-1@gmail.com"); await t.list();
+    const t = setup(), loose = await t.request("Testpersoon Eenmans", "not-a-person-1@gmail.com"); await t.list();
     expect(await subject(t, { action: "erase", reference: loose })).not.toHaveProperty("records_stay");
     expect((await t.list()).companies).toEqual([]);
   });
 
   it("is part of a person's request by e-mail address, export and erase", async () => {
-    const s = setup(), c = await add(s); const ref = await s.request("Sanne Visser", `sanne@${SITE}`); await s.list();
+    const s = setup(), c = await add(s); const ref = await s.request("Sanne Voorbeeld", `sanne@${SITE}`); await s.list();
     await s.crm({ action: "person", id: c.id, person: null, name: "Jan", role: "", channel: "email", address: "jan@bakker-boten.example", found: "invited", found_where: "asked by phone", legal_form: "company" });
     const ask = (action: string, email: string) => s.send(PILOT_SUBJECT_PATH, { action, email }) as unknown as Promise<{ j: { records: unknown; requests?: unknown[]; erased?: string[] } }>;
     expect((await ask("export", "JAN@bakker-boten.example")).j.records).toMatchObject([{ person: { name: "Jan" } }]);
@@ -409,7 +423,7 @@ describe("one person's rights, and the end of what is held", () => {
   });
 
   it("goes by itself after the term, and stays while a pilot or a contract runs, on its own name when the request is gone", async () => {
-    const s = setup(); await add(s); await s.request("Sanne Visser", "sanne@visser-hout.example");
+    const s = setup(); await add(s); await s.request("Sanne Voorbeeld", "sanne@visser-hout.example");
     const v = (await s.list()).companies.find((c) => c.name === "visser-hout.example")!.id;
     await s.crm({ action: "pilot", id: v, state: "start", day: "2026-12-22" });
     await s.crm({ action: "stage", id: v, stage: "customer" });

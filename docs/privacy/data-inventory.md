@@ -226,7 +226,9 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
 request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.
 
-Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). Cloudflare
+Who reads them: the owner only, at `/inbox` or `GET /api/pilot-requests`, with the inbox key (`PILOT_INBOX_KEY`) or after
+signing in at Cloudflare Access with an address on `PILOT_OWNER_EMAILS`; never public. Only a deployment without an inbox
+key takes the relay's token here, and then opens nothing of the two desks below. Cloudflare
 stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
 at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice goes there,
 and to the owner's Telegram, WhatsApp or Discord when set. Since 22 December 2026 it says that there is a new request, its
@@ -291,18 +293,30 @@ erasure by e-mail address above cover this desk too.
 Since 22 December 2026, in the same store and behind the same sign-in: the owner's start page
 ([docs/growth/company-desk.md](../growth/company-desk.md), [worker/src/companyDesk.ts](../../worker/src/companyDesk.ts)).
 Today itself holds nothing of a person. *Companies* does: the owner's records of who Purser talks to
-([worker/src/crmDesk.ts](../../worker/src/crmDesk.ts)). A record links the lead and the pilot requests of one company and
-copies neither; when a pilot or a contract starts it takes over the name and the address, because it then outlives them.
+([worker/src/crmDesk.ts](../../worker/src/crmDesk.ts)). A record links the lead and the pilot requests of one company. It
+copies nothing of them until a pilot or a contract starts: then it takes over the company's name and website and each
+person's name and address, because it outlives them. Somebody with a free mailbox and no company gives the record their own
+name.
 Every word that names a company or a person is sealed, and search goes by keyed fingerprints. Without `PILOT_SEAL_KEY`
-none of it is stored. No model reads it, and it goes to no other company: the only way out is a file the owner takes, within
-five minutes of a new sign-in. What a person writes back is read once, for a request to stop and for a question one of Purser's own pages answers, and not kept, unless the owner
+none of it is stored. No model reads it, and it goes to no other company. Two ways out, both a file the owner takes: one
+person's copy, and everything at once, only within five minutes of a new sign-in. What a person writes back is read once, for a request to stop and for a question one of Purser's own pages answers, and not kept, unless the owner
 ticks *Keep the whole message*: then it is sealed and goes with the record. Log lines hold the action and whether it worked.
+
+When one person is erased, by *Erase* beside them or by e-mail address:
+
+- **Nobody else is on the record**: the conversation, the files, the next step and the answer about the second person go
+  too, and the whole record when its name was that person's. A company's own name stays.
+- **Others are on it**: their conversation stays, and it may name the person. The answer and the page count what stays
+  (lines, files, kept messages, answers), for the owner to read. A record that had the person's name gets another.
+- **The second person** is the owner's own words. Export and erasure by address reach an answer that holds the address or
+  the person's whole name, and say how many other records name somebody there.
+- **By reference alone** only the request goes. The answer says when the company's record still holds the person's copy.
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `company_watch` | What the last look read: the health of Purser's own Workers, alarm names, failed scheduled checks, dates of the domain and certificate, names of missing settings (never a value) | Technical | Seeing what is wrong | One row, replaced every hour | By the next look |
 | `company_later` | The id of an item the owner put off, and when it comes back | Technical | *Not now* | Until it comes back, a week at most | `prune` |
-| `crm_companies` | A company: its name and website where no lead or request says them, and the next step the owner planned; sealed | Business; personal where the company is a person's | Keeping up a conversation between businesses (f), a pilot they asked for (b) | [How long](../compliance/marketing-outreach.md#how-long): 90 days never written to, 12 months after the last contact, and while a pilot or contract runs | At each look and hourly; at once with *They said stop* or *Erase* |
+| `crm_companies` | A company: its name and website where no lead or request says them, the next step the owner planned, the four answers from the first talk (the bookkeeping package, the direct debits, a G-account, and who the second person is: a name), where the agreement stands (sent or signed, version, day), and the agreed price with its first day; sealed | Business; personal where the company is a person's, and in the answer about the second person | Keeping up a conversation between businesses (f), a pilot they asked for (b) | [How long](../compliance/marketing-outreach.md#how-long): 90 days never written to, 12 months after the last contact, and while a pilot or contract runs | At each look and hourly; at once with *They said stop* or *Erase* |
 | `crm_people` | A person at that company: name, role, address, where it was found; sealed | Personal: identity, contact | The same | As its company | With it, or alone with *Erase* beside the person |
 | `crm_events` | What happened: the owner's one-line notes of answers and calls, a message only when the owner ticked that, the stage and the pilot's days; sealed | Personal: what was said | The same | As its company | With it, or one line at a time |
 | `crm_files` | A file the owner adds: at most 1.5 MB, its name and bytes sealed | Business, personal: what the file shows | The same | As its company | With it, or alone |
