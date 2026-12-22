@@ -83,19 +83,26 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok((await p.getAttribute("#own-bank-pay a", "href")) === "#/settings?at=own-bank" && (await p.locator("#own-bank-pay .btn").count()) === 0, `${at}: with no account set there is a way to set it and nothing to press`);
     await shot("not-set", "#own-bank-pay");
   }
-  await open("settings?at=own-bank", "#own-bank");
+  // Two steps: the account typed, then read back in full, and only then the passkey over exactly that account.
+  const save = async (iban: string, bic: string) => { await p.fill("#own-iban", iban); await p.fill("#own-bic", bic); await p.click("#own-next"); await p.waitForSelector("#own-save"); };
+  if (first) { // From Connections, Your bank: its own row leads to the same form.
+    await open("connections", ".cx-own");
+    ok(/Not set up yet/.test(await text(".cx-own")), `${at}: Connections has the company's own bank, not set up yet`);
+    await p.click(".cx-own .btn"); await p.waitForSelector("#own-bank");
+    ok(/#\/connections\/own-bank$/.test(p.url()), `${at}: "Set it up" opens the account's form`);
+  } else await open("settings?at=own-bank", "#own-bank");
   if (first) {
-    await p.click("#own-bank-change"); await p.fill("#own-iban", REAL); await p.fill("#own-bic", "ABNANL2A"); await p.click("#own-save");
+    await p.click("#own-bank-change"); await save(REAL, "ABNANL2A"); await p.click("#own-save");
     await p.waitForSelector("#own-bank [role=status] > *");
     ok(/test IBANs only/.test(await text("#own-bank [role=status]")), `${at}: a real-shaped account is refused and said so (${(await text("#own-bank [role=status]")).slice(0, 60)})`);
     await shot("settings-form", "#own-bank");
-    await p.fill("#own-iban", "BE68 5390 0754 7034"); await p.fill("#own-bic", "GKCCBEBB"); await p.click("#own-save");
+    await save("BE68 5390 0754 7034", "GKCCBEBB"); await shot("settings-sure", "#own-bank"); await p.click("#own-save");
     await p.waitForSelector("#own-bank-change");
   }
   const set = await text("#own-bank");
   ok(set.includes("account ending 7034") && !/BE68/.test(set.replace("BE68 5390 0754 7034", "")) && !(await p.evaluate((x) => document.documentElement.outerHTML.includes(x), OWN)), `${at}: Settings shows the account by its last four digits only`);
   await narrow("Settings"); await shot("settings", "#own-bank");
-  if (!first) { await p.click("#own-bank-change"); await p.waitForSelector("#own-save"); await narrow("the account's form"); await shot("settings-form", "#own-bank"); }
+  if (!first) { await p.click("#own-bank-change"); await p.waitForSelector("#own-next"); await narrow("the account's form"); await shot("settings-form", "#own-bank"); }
   first = false;
 
   await open(`invoices/${id}`, "#own-bank-pay .btn");
@@ -152,6 +159,13 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   else ok(state === "booked" && /^Your bank booked it on /.test(say) && /books do not follow your bank statement yet/.test(say) && /^Your bank booked it on /.test(await text(".dhead .dst")) && !/Paid on/.test(await text("#view")), `${at}: the statement says the bank booked it, and the page says the books do not follow yet (${say.slice(0, 40)})`);
   await shot(state === "check" ? "check" : "booked"); if (shots) await shot("statement-card", "#own-bank-file");
   await narrow("the page after the statement");
+  ok((await p.locator("#own-bank-file [data-act=file]").count()) === 0, `${at}: after the bank's answer the file is not offered again`);
+  if (state === "check") { // One mistaken statement does not leave the bill there for ever.
+    await p.click("#own-bank-file [data-act=clear_check]"); await p.fill("#ho-text", "The bank corrected this line; I saw it in the account."); await p.locator("#own-bank-file .ho-form .btn.primary").click();
+    await p.waitForSelector("#own-bank-file .ho-form .btn.sign"); await shot("clear", "#own-bank-file"); await p.locator("#own-bank-file .ho-form .btn.sign").click();
+    await p.waitForSelector('#own-bank-file:not([data-state="check"])');
+    ok((await p.getAttribute("#own-bank-file", "data-state")) === "filed", `${at}: an owner's reason and passkey clear the check; the file is still not paid`);
+  }
   ok(errors.length === 0, `${at}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(" | ")})` : ""}`);
   await ctx.close();
 }

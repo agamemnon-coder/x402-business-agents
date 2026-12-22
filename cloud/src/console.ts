@@ -1418,8 +1418,9 @@ function payCard(o){
     const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
     sealOf(p).to('signed',null,noteSigs(nt));
     if(r.cooldown_until){draw([note(own(p)?obw('waits',{when:stamp(r.cooldown_until)}):t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
+    // The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold.
     const s=r.settled||{};
-    draw([sealOf(p),note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
+    draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
     await o.moved()}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable){
@@ -2157,7 +2158,7 @@ async function settingsView(q){
         for(const r of ['owner','cfo','accountant','clerk','viewer']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;o.selected=r===p.role;rs.append(o)}
         rs.onchange=async()=>{const to=rs.value;if(!confirm(t('cs.role_q',{name:p.display_name,role:tk('cs.role.'+to,to)}))){rs.value=p.role;return}await personAct(rs,'/v1/users/'+encodeURIComponent(p.id)+'/role',{role:to})};roleCell=rs}
       tb.append(el('tr','',[el('td','pn',[p.erased_at?null:av(p.display_name),el('b','',p.erased_at?t('cs.erased'):p.display_name),p.email?el('span','sub',' '+p.email):null]),el('td','',[roleCell]),
-        el('td','num',p.erased_at?'':p.last_sign_in_at?stamp(p.last_sign_in_at):t('cs.never')),el('td','',st?[el('span','pill'+(st==='deactivated'?' bad':st==='invited'?' warn':''),t('cs.pstatus.'+st))]:''),acts]))}
+        el('td','num',p.erased_at?'':p.last_sign_in_at?stamp(p.last_sign_in_at):t('cs.never')),el('td','',st?[el('span','pill'+(st==='deactivated'||st==='invited'?' warn':''),t('cs.pstatus.'+st))]:''),acts]))}
     tbl.append(tb);
     // The access review (GET /v1/access-review.csv): a download, so the passkey is asked first (a raw answer is not retried).
     const review=btn(t('cs.access_review'),'','download');review.onclick=async()=>{review.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const r=await api('/v1/access-review.csv',{raw:true});saveFile(await r.blob(),'purser-access-review.csv')}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{review.disabled=false}};
@@ -2195,7 +2196,7 @@ async function settingsView(q){
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
 // 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
 // (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it.
-const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx'];
+const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx','own-bank'];
 async function connectionsView(q,one){
   const at0=q&&q.get&&q.get('at');
   if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}
@@ -2213,6 +2214,8 @@ async function connectionsView(q,one){
   const hook=one==='webhook'&&may?await webhookCard():null;
   const alerts=one==='alerts'&&may?await alertsCard():null;
   const chat=one==='chat'&&may?await chatCard():null;
+  // The company's own bank account: the same card as Settings, for its own row under Your bank.
+  const ownCard=one==='own-bank'?await ownAccountCard(m):null;
   // A card's button: only where this console really does it, for someone who may.
   const go=(label,icon,fn,cls)=>{const b=btn(label,cls||'',icon);b.onclick=fn;return b};
   const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id});
@@ -2238,7 +2241,7 @@ async function connectionsView(q,one){
   // One form, in its own view.
   if(one){
     const back=el('a','cx-back',[ic('arrow-left'),' ',t('cs.cx.back')]);back.href='#/connections';
-    const card={claude,webhook:hook,chat,alerts,connect:conn,integrations:owner?ints:null,awx:owner?awx:null}[one];
+    const card={claude,webhook:hook,chat,alerts,connect:conn,integrations:owner?ints:null,awx:owner?awx:null,'own-bank':ownCard}[one];
     if(!card){view().replaceChildren(back,note(t('cs.cxp.setup_sub_reader',{name:m.tenant.name})));return}
     view().replaceChildren(back,card);
     try{if(one==='connect')await drawConn();if(one==='integrations')await drawInts();if(one==='awx')await drawAwx()}catch(e){if(e instanceof Expired)throw e;card.hidden=false;card.replaceChildren(note(e.message,'bad'))}
@@ -2249,8 +2252,9 @@ async function connectionsView(q,one){
   // Which bank this company's payments really run on (the footer says the same): the engine's own test bank, the
   // Airwallex sandbox beside it while its Airwallex actions are on, or, without the engine, the Airwallex sandbox.
   let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}
+  let own=null;if(CFG.engine&&!m.demo){try{const a=(await api('/v1/engine/own-account')).account;own={set:a.set,last4:a.iban_last4,action:may?to('own-bank',t(a.set?'cs.cx.own_change':'cs.cx.own_do')):null}}catch(e){if(e instanceof Expired)throw e}}
   const grid=el('div','card panel connections');grid.id='connections';
-  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
+  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,own,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
   view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);
   scrollToAt(q);
   // Accounts the company already has, connected by OAuth (docs/real-customers.md): only when the cloud offers it. The
@@ -2299,7 +2303,7 @@ async function connectionsView(q,one){
     const msg=el('div','');
     const a=r.account;
     if(a){
-      const tone={active:'ok',refused:'bad',closed:'bad',action_required:'warn',dormant:'warn'}[a.status]||'';
+      const tone={active:'ok',refused:'bad',closed:'warn',action_required:'warn',dormant:'warn'}[a.status]||'';
       const kids=[el('h2','',t('cs.awx.title')),dl([[t('cs.awx.business'),a.business_name],[t('cs.awx.account'),a.account_id||'…','mono'],[t('cs.awx.status'),el('span','pill'+(tone?' '+tone:''),tk('cs.awx.status.'+a.status,a.status))],[t('cs.awx.since'),stamp(a.updated_at)]])];
       if(a.account_id&&!['active','refused','closed'].includes(a.status)){
         const go=btn(t('cs.awx.verify'),'primary','shield-check');
@@ -2400,7 +2404,7 @@ function platformView(){
       const tbl=el('table','table pft',[el('thead','',[el('tr','',[el('th','',t('cs.pf.company')),el('th','',t('cs.pf.account')),el('th','',t('cs.pf.payouts')),el('th','r',t('cs.pf.fees')),el('th','',t('cs.pf.last_push'))])])]);const tb=el('tbody','');
       for(const c of cs){const aw=c.airwallex;const pc=mainCur?toCents((c.payouts.totals||{})[mainCur[0]]):0;
         tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?pilotCell(c):null])]),
-          el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':['refused','closed'].includes(aw.status)?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
+          el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':aw.status==='refused'?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
           lab(el('td','pay',[el('span','pv',[el('b','num',sum(c.payouts.totals)||'–'),el('span','sub',[t('cs.pf.paid',{n:c.payouts.count}),c.waiting?' · '+t('cs.pf.waiting',{n:c.waiting}):''])]),mainCur?meter(pc,maxP):null]),t('cs.pf.payouts')),
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]))}
       // Ended pilots nobody could be told about: they stay open, and the operator has to reach their owners.

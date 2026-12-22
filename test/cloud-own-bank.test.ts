@@ -51,7 +51,7 @@ const statement = (xml: string, t: TestTenant = A) => c.fetch(`${ORIGIN}/v1/engi
 /** One setting of the company's policy, or its default again. */
 const policy = (key: string, value: string | null) => { db().prepare("DELETE FROM settings WHERE key = ?").run(key); if (value !== null) db().prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, '')").run(key, value); };
 /** The bank's own line for this file, as it would come back: its end-to-end id, amount and the supplier's account. */
-const lineOf = (pid: string, over: { AMOUNT?: string; STATUS?: string; MSG_ID?: string; ACCOUNT?: string } = {}) => {
+const lineOf = (pid: string, over: { AMOUNT?: string; STATUS?: string; MSG_ID?: string; ACCOUNT?: string; REF?: string } = {}) => {
   const f = db().prepare("SELECT terms_sha256, request_id FROM bank_files WHERE proposal_id = ?").get(pid) as { terms_sha256: string; request_id: string };
   const inv = JSON.parse((db().prepare("SELECT i.extracted_json AS j FROM invoices i JOIN proposals p ON json_extract(p.terms_json, '$.invoice_no') = i.invoice_no WHERE p.proposal_id = ?").get(pid) as { j: string }).j) as { iban: string; amount: string };
   return fill(DEBIT, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN_IBAN, AMOUNT: inv.amount, CREDITOR_IBAN: inv.iban, MSG_ID: `STMT-${pid}`, REF: `REF-${pid}`, ...over });

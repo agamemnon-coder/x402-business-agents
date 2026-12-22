@@ -24,7 +24,7 @@ import type { EvidenceAnswer } from "../../../src/evidence/disputePack.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { PasskeyProof } from "../../../src/guard/undo.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
-import type { OwnAccountView } from "../../../src/payouts/ownBank.js";
+import type { OwnAccountView, OwnBankState } from "../../../src/payouts/ownBank.js";
 import type { KeyLogAnswer } from "../../../src/keylog/log.js";
 import type { ConfirmationMessage } from "../alerts.js";
 

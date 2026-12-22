@@ -111,13 +111,18 @@ function connectionsViewOf(cat,t,tk,el,o){
         el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
   kids.push(connSec);
   // Your bank says the bank this company's payments really run on (o.bank, the footer's own choice).
-  const groupNote={ai:t('cs.cx.ai_line'),bank:t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line')};
+  const own=o.own||null;
+  const groupNote={ai:t('cs.cx.ai_line'),bank:t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line')+(own&&own.set?' '+t('cs.cx.bank_line_own',{last4:own.last4}):'')};
+  // The company's own bank (o.own, its own row and not the catalogue's): the account its test files are made from, by its last four digits.
+  const ownRow=()=>{const short=own.set?t('cs.cx.own_set',{last4:own.last4}):t('cs.cx.own_none'),st=own.set?'file':'not_set';
+    return keep(el('li','cx-row cx-own',[tile('own-bank',null,'landmark','B'),el('div','cx-tx',[el('b','',t('cs.cx.own')),el('span','cx-short',short)]),el('span','cx-sts',[said(st)]),el('div','cx-act',[own.action||null])]),[t('cs.cx.own'),short,t('cs.cx.st.'+st),'iban sepa'])};
   const sections=[],folds=[];
   const group=(k,sub)=>{
     const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
     const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
     // Products and single rows, in one order: what works first, then the catalogue's.
     const all=[...prods.map((p)=>({li:p.li,rank:p.rank,i:p.i})),...here.map((it)=>({it,rank:CX_RANK[statusOf(it)],i:it.i}))].sort((a,b)=>a.rank-b.rank||a.i-b.i);
+    if(k==='bank'&&own)all.unshift({li:ownRow()});
     if(!all.length)return null;
     let list=all,later=[];
     if(k==='ai'){list=all.filter((e)=>e.it&&CX_AI_FIRST.includes(e.it.x.id)).sort((a,b)=>CX_AI_FIRST.indexOf(a.it.x.id)-CX_AI_FIRST.indexOf(b.it.x.id));later=all.filter((e)=>!list.includes(e))}

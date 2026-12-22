@@ -59,7 +59,7 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
   const boxes = await page.$$eval(".connections :is(.cx-stat, .cx-sum, .cx-jump, .pill)", (xs) => xs.map((x) => `${x.tagName}.${x.className}`));
   ok(boxes.length === 0, `${tag}: no counter boxes, no pills${boxes.length ? `: ${boxes.join(", ")}` : ""}`);
   // One row per product (Xero, Exact Online, QuickBooks Online hold their ways in); the company's own connected rows on top.
-  const n = await page.locator(".connections .cx-add li.cx-row").count() + await page.locator(".connections li.cx-way").count() - CONNECTION_PRODUCTS.length;
+  const n = await page.locator(".connections .cx-add li.cx-row:not(.cx-own)").count() + await page.locator(".connections li.cx-way").count() - CONNECTION_PRODUCTS.length;
   ok(n === total, `${tag}: every connection in the catalogue is on the page, as a row or a product's way in (${n} of ${total})`);
   const noStatus = await page.$$eval(".connections li.cx-row", (ls) => ls.filter((li) => !li.querySelector(".cx-st")).length);
   ok(noStatus === 0, `${tag}: every row says its status on the row itself`);

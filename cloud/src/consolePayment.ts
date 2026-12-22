@@ -80,7 +80,7 @@ function detailTop(i,p,twin,bank){
   return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin,bank)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
 function happenedOf(i,evs,x){
-  const p=x&&x.proposal,why=i.rationale,out=[],add=(at,b,s,bad)=>out.push({at,b,s:s||'',bad:!!bad});
+  const p=x&&x.proposal,why=i.rationale,out=[],add=(at,b,s,bad)=>out.push({at,b,s:s||'',bad:!!bad,no:bad==='no'});
   const read=pmw(readIsAi(i.read_by)?'by_claude':'by_code'),fs=(i.findings||[]).filter((f)=>f.level!=='info'&&f.level!=='warn');
   const pass=((x&&x.checks_passed)||[]).map((k)=>PP_W.en['c_'+k]?pmw('c_'+k):'').filter(Boolean);
   const passed=(at)=>add(at,pmw('pass'),pass.length?cap(pass.join(', '))+'.':'');
@@ -96,12 +96,12 @@ function happenedOf(i,evs,x){
   let paid=false;
   for(const e of evs){const f=e.fields||{},at=e.ts;
     if(e.subject===i.id){
-      if(e.event==='ap.received'){add(at,pmw(f.source==='email'?'got_mail':'got'),read);if(['ready','waiting_cfo','paid'].includes(f.status))passed(at);else add(at,pmw('found'),heldWhy({...i,status:f.status})+'.',true)}
+      if(e.event==='ap.received'){add(at,pmw(f.source==='email'?'got_mail':'got'),read);if(['ready','waiting_cfo','paid'].includes(f.status))passed(at);else add(at,pmw('found'),heldWhy({...i,status:f.status})+'.',f.status==='blocked'?'no':true)}
       else if(e.event==='ap.status'&&f.status!=='waiting_cfo'){
         if(f.status==='paid'){if(!paid)add(at,pmw('p',{where:ppWhere(x&&x.bank)}));paid=true}
         else if(f.status==='needs_review'&&(f.from==='waiting_cfo'||f.from==='paid')){paid=false;add(at,pmw('fail'),'',true)}
         // Rejected on the invoice itself (./consoleHolds.ts); a rejected payment has its own event, below.
-        else if(f.status==='rejected'){if(!evs.some((y)=>pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),true)}
+        else if(f.status==='rejected'){if(!evs.some((y)=>pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),'no')}
         else add(at,pmw('st',{status:statusWords(f.status,'')}))}
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
     // The company's own bank (src/payouts/ownBank.ts): the file, and what the bank's statement said of it.
@@ -109,14 +109,14 @@ function happenedOf(i,evs,x){
       if(k==='filed')add(at,obw('h_made'),obw('h_made_s'));else if(e.event.startsWith('bank_statement.'))add(at,['booked','pending','returned'].includes(k)?obState({state:k,on:f.booking_date}):obw('h_check'),OB_W.en['f_'+k]?obw('f_'+k):'',!['booked','pending'].includes(k))}
     else if(pid.has(e.subject)){const k=String(e.event).replace('proposal.','');
       if(k==='created')asked(at);else if(k==='within_limit')add(at,pmw('alone'));else if(k==='approved'&&f.method==='passkey')signed(at);
-      else if(k==='rejected')add(at,pmw('no'),pmw('no_s'),true);else if(k==='cancelled')add(at,pmw('cancel'));else if(k==='expired')add(at,pmw('expired'));else if(k==='needs_reapproval')add(at,pmw('again'));
+      else if(k==='rejected')add(at,pmw('no'),pmw('no_s'),'no');else if(k==='cancelled')add(at,pmw('cancel'));else if(k==='expired')add(at,pmw('expired'));else if(k==='needs_reapproval')add(at,pmw('again'));
       else if(k==='executed'&&f.status!=='FILED'){if(f.status==='PAID'){paid=true;add(at,pmw('p',{where:ppWhere(x&&x.bank)}))}else if(['FAILED','CANCELLED'].includes(f.status))add(at,pmw('fail'),'',true);else add(at,pmw('p_sent'))}}}
   return out}
 function happenedCard(rows){
   const D=(r)=>day(String(r.at||'').slice(0,10)),days=new Set(rows.map(D)),timed=rows.some((r)=>String(r.at).length>10);let was='';
   const ol=el('ol','ev-list',rows.map((r)=>{const d=new Date(r.at),hm=String(r.at).length>10&&!isNaN(d)?String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'):'';
     const show=days.size>1&&D(r)!==was?dday(String(r.at).slice(0,10)):'';was=D(r);const tm=el('time','',[show?el('span','',show):null,hm&&show?' ':null,hm||null]);tm.dateTime=String(r.at||'');tm.title=stamp(r.at);
-    return el('li',r.bad?'bad':'',[tm,el('div','',[el('b','',r.b),r.s?el('span','m',r.s):null])])}));
+    return el('li',r.no?'bad no':r.bad?'bad':'',[tm,el('div','',[el('b','',r.b),r.s?el('span','m',r.s):null])])}));
   const lab=el('div','lab',[el('h2','',pmw('h')),el('span','m',[days.size===1&&rows.length?D(rows[0]):'',timed?pmw('utc'):''].filter(Boolean).join('. '))]);
   const c=el('section','happened',[lab,el('div','card rows',rows.length?ol:el('p','m ev-none',pmw('none')))]);c.id='happened';return c}
 /** The amounts in a stored sentence as the page writes them: "EUR 35000.00" becomes €35,000.00. */

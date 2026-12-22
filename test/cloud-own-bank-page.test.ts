@@ -13,12 +13,13 @@ import { UI_JS } from "../cloud/src/consoleUi.js";
 import { publicEvent } from "../src/engine/events.js";
 import { RECON_FLAGS, RECON_OUTCOMES } from "../src/payouts/statementRecon.js";
 import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/ownBankWords.js";
+import { consolePage } from "../cloud/src/console.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
 interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null }
 interface Page {
   obState(o: Own): string; obSays(o: Own): [string, boolean?][]; payState(i: object, p: object | null): string;
-  happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
+  happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean; no?: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
 }
 const load = (nl: boolean): Page => runInNewContext(
   `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';
@@ -62,6 +63,24 @@ describe("where a bank file stands, in one sentence", () => {
     }
     expect(EN.obSays({ state: "check", flag: "amount_mismatch" })[0]![0]).toBe("The amount on the statement is not the amount that was signed.");
   });
+  it("the trail's last step says since when the bill is in the books, or nothing: never an entry's own words or a count", () => {
+    const acc = { source_key: "ap-accrual|AP-0001", posting_date: "2026-12-01" }, pay = { source_key: "pay|P-1", posting_date: "2026-12-05" };
+    const last = (P: Page, i: object, es: object[] | null) => { const s = P.trailOf(inv(i), es); return [s.at(-1)![3], s.at(-1)![2]]; };
+    expect(last(EN, {}, null)).toEqual(["", "todo"]);
+    expect(last(EN, {}, [])).toEqual(["", "todo"]);
+    expect(last(EN, {}, [acc])[0]).toMatch(/^In your books since 1 Dec/);
+    expect(last(NL, {}, [acc])[0]).toMatch(/^In je boeken sinds 1 dec/);
+    expect(last(EN, {}, [acc])[1]).toBe("todo"); // in the books is not paid
+    expect(last(EN, { status: "paid", paid_at: "2026-12-05" }, [acc, pay])).toEqual([expect.stringMatching(/^In your books since 5 Dec/), "done"]);
+    expect(last(EN, { status: "rejected" }, [acc])[0]).toBe("");
+  });
+  it("after a person's own passkey the card says they signed it; the key's id and the engine's words are in the fold", () => {
+    const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
+    expect(html).toContain("note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok')");
+    expect(html).toContain("...terms(p),print(p),el('p','fine',r.message)])");
+    expect(html).not.toContain("note(r.message,'ok')");
+    expect(MESSAGES.en["cs.eng.you_signed"]).toBe("You signed this payment, {when}.");
+  });
   it("signed and still in the cancel window: no file yet, and nothing says it was sent", () => {
     const s = EN.payState(inv(), { kind: "bank_file_payment", status: "APPROVED" });
     expect(s).toBe("Signed. Its file is made when the cancel window ends.");
@@ -92,7 +111,7 @@ describe("what happened, from the engine's own events", () => {
   });
   it("a line with another amount stands out, and says what differs", () => {
     const rows = EN.happenedOf(inv({ own_bank: { state: "check", on: null, flag: "amount_mismatch" } }), [ev("bank_file.filed"), ev("bank_statement.amount_mismatch")], null);
-    expect(rows.at(-1)).toMatchObject({ bad: true, b: "Your bank statement shows something else than was signed", s: "The amount on the statement is not the amount that was signed." });
+    expect(rows.at(-1)).toMatchObject({ bad: true, no: false, b: "Your bank statement shows something else than was signed", s: "The amount on the statement is not the amount that was signed." });
   });
 });
 

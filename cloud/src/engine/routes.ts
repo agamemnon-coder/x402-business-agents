@@ -47,8 +47,6 @@ export interface EngineKit<C extends EngineCtx> {
   json(status: number, body: unknown): Response;
   err(status: number, error: string): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
-  /** A body the route can do without: null when none was sent; anything sent that is not JSON of this shape is a 400. */
-  optionalBody<T>(c: C, schema: z.ZodType<T>, maxBytes: number): Promise<T | null>;
   /** A body of one of `types` (text/csv), read with a running byte count up to maxBytes; any other type is refused (415) unread. */
   text?(c: C, types: readonly string[], maxBytes: number): Promise<string>;
   /** Told of each approval's answer (stage mode's wall, cloud/src/try/stage.ts); never fails the request. */
@@ -358,7 +356,10 @@ async function recoveryOwner(c: EngineCtx): Promise<string> {
   return who.user;
 }
 
-export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
+  /** A body the route can do without: null when none was sent; anything sent that is not JSON of this shape is a 400. */
+  optionalBody<T>(c: C, schema: z.ZodType<T>, maxBytes: number): Promise<T | null>;
+}): EngineRoute<C>[] {
   const { json, err } = kit;
   /** A held invoice of the caller's engine (the clerk's work is on those only): 404 when unknown, 409 when not held. */
   const held = async (c: C, e: EngineApi): Promise<InvoiceView | Response> => {

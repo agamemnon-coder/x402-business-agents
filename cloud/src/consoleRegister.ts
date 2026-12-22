@@ -46,7 +46,7 @@ const RG_PAGES=` + String(REGISTER_CSV_PAGES) + String.raw`;
 // One CSV cell: quoted, quotes doubled, and a leading = + - @ tab or CR made inert with an apostrophe.
 const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
 const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>rgCell(r[k])).join(','))].join('\r\n')+'\r\n';
-const rgTone={approved:'ok',within_limit:'ok',rejected:'warn',too_late:'warn'};
+const rgTone={approved:'ok',within_limit:'ok',rejected:'bad',too_late:'warn'};
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';
 async function registerView(){
   title(rgw('h'));
