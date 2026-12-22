@@ -5,6 +5,7 @@
 // all stay, so the same bill after a reset is the same bill and is never paid twice.
 import { describe, expect, it } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
+import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import { RoutedRail, type ActGuard, type Rails3 } from "../src/airwallex/routedRail.js";
 import { openDb } from "../src/db/open.js";
@@ -92,6 +93,34 @@ describe("the sandbox reset", () => {
     const out = await w.host.sandboxReset("u_owner");
     expect(out.ok).toBe(false);
     expect((out as { reason: string }).reason).toMatch(/waiting|approved/i);
+  }, 60_000);
+
+  it("a payment that failed before anything was sent is closed, and the reset works; one whose answer was lost still refuses it", async () => {
+    // Joined review of 22 Dec 2026 (finding 18): the closed payment counted as money still moving, for good.
+    for (const lost of [false, true]) {
+      const w = await sandbox();
+      const up = await w.host.uploadSample("clean"), id = up!.invoice!.id;
+      const p = await w.acts.propose(id);
+      if (!p.ok) throw new Error(p.reason);
+      const down = (): never => { throw new AirwallexAmbiguous("/transfers", new Error("socket hang up")); };
+      let asked = !lost;
+      const loose = w.sim.findTransferByRequestId.bind(w.sim), strict = w.sim.findTransferByRequestIdStrict.bind(w.sim);
+      w.sim.createTransfer = async () => { asked = true; return down(); };
+      w.sim.findTransferByRequestId = async (r) => (asked ? down() : loose(r));
+      w.sim.findTransferByRequestIdStrict = async (r) => (asked ? down() : strict(r));
+      await w.acts.approve(w.sign(p.proposal));
+      expect(w.sim.transfers).toHaveLength(0);
+      const status = (w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.proposal.id) as { status: string }).status;
+      const out = await w.host.sandboxReset("u_owner");
+      if (lost) {
+        expect(w.transfers().map((t) => t.status)).toEqual(["SUBMITTING"]);
+        expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/not settled/) as string });
+      } else {
+        expect(status).toBe("NEEDS_REAPPROVAL");
+        expect(w.transfers()).toEqual([]);
+        expect(out).toEqual({ ok: true, archived: [id] });
+      }
+    }
   }, 60_000);
 
   it("archives the invoices not yet paid and keeps the paid bill: the same PDF again is the same bill, never a second transfer", async () => {

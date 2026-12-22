@@ -1,15 +1,17 @@
 // A good PDF that a busy isolate did not get to (src/ap/pdfText.ts: no place, or its time ran out) is read again by the
 // company's own alarm (cloud/src/engine/object.ts, src/engine/host.ts readAgain): three times at most when it got no place,
 // once when its time ran out, never one that failed to open, and through every check a new invoice goes through. And a document read by its SHA-256 is that one.
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { timeline } from "../src/ap/detail.js";
 import { READ_AGAIN_MS } from "../src/ap/notRead.js";
-import { payApInvoice } from "../src/ap/pay.js";
+import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import { PDF_READS_AT_ONCE, PdfNotRead, pdfText, usePdfReader } from "../src/ap/pdfText.js";
 import { publicInvoice } from "../src/ap/public.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
+import { recheck } from "../src/ap/inbox.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
 import { openDb } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
@@ -24,7 +26,10 @@ import { clientI18n } from "../src/ui/i18n.js";
 import { eventLine } from "../src/ui/engineEvents.js";
 import { feedLine } from "../cloud/src/dashboard.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
-import type { EngineApi } from "../cloud/src/engine/api.js";
+import { ENGINE_METHODS, type EngineApi } from "../cloud/src/engine/api.js";
+import { claimRead, claudeReadsUsed, PILOT_CLAUDE_READS, withPilotAllowance } from "../cloud/src/pilotReads.js";
+import { ensureSchema } from "../cloud/src/app.js";
+import { sqliteSql } from "../cloud/src/node.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
@@ -279,6 +284,256 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     expect(apInvoice(c.db, c.first)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: c.other, detail: expect.stringContaining("not our order") })]) });
   });
 
+  /** Bergtex's invoice again in Bergtex's own name, with another account: a forgery, blocked. */
+  const FORGED = EN.replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001");
+
+  it("a forged copy that came in while it waited, and is blocked: it does not block the genuine one (joined review, finding 49)", async () => {
+    const c = await company();
+    noPlace();
+    const genuine = await c.upload(await pdfOf(EN));
+    works();
+    c.after(60_000);
+    const forged = await c.upload(await pdfOf(FORGED));
+    expect(forged.status).toBe("blocked");
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(facts(c, genuine.id)).toMatchObject({ kind: "invoice", status: "ready" });
+    expect(apInvoice(c.db, forged.id)!.status).toBe("blocked");
+    // Checked again later, for whatever reason: the same, and never both to pay.
+    await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, [genuine.id, forged.id]);
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+    expect(apInvoice(c.db, forged.id)!.status).toBe("blocked");
+  });
+
+  it("the forgery's account becomes the supplier's own later: still one of the two is to pay, never both", async () => {
+    const c = await company();
+    noPlace();
+    const genuine = await c.upload(await pdfOf(EN));
+    works();
+    c.after(60_000);
+    const forged = await c.upload(await pdfOf(FORGED));
+    c.after(READ_AGAIN_MS[0]);
+    await c.host.readAgain();
+    // The second one reads clean by itself now; the first is there, so it is its copy.
+    const reading = { ...apInvoice(c.db, forged.id)!.reading, iban: apInvoice(c.db, genuine.id)!.reading.iban, bic: apInvoice(c.db, genuine.id)!.reading.bic };
+    c.db.prepare("UPDATE ap_invoices SET reading_json = ? WHERE id = ?").run(JSON.stringify(reading), forged.id);
+    await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, [forged.id]);
+    expect(apInvoice(c.db, forged.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: genuine.id })]) });
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+  });
+
+  it("a person rejects the forgery an invoice was blocked as a copy of: that invoice goes to a person, with why; it is not payable by itself", async () => {
+    const c = await company();
+    works();
+    const forged = await c.upload(await pdfOf(FORGED));
+    c.after(60_000);
+    const genuine = await c.upload(await pdfOf(EN));
+    expect(apInvoice(c.db, genuine.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: forged.id })]) });
+    await rejectApInvoice(c.db, forged.id, "a forged account", {}, c.clock.now);
+    const now = apInvoice(c.db, genuine.id)!;
+    expect(now.status).toBe("needs_review");
+    expect(now.findings.map((f) => f.code)).not.toContain("duplicate");
+    expect(now.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: forged.id, detail: expect.stringContaining("a forged account") })]));
+  });
+
+  it("the first copy is read last, blocked and rejected: the copy that was ready stays payable, once (joined review, finding 49, the mirror case)", async () => {
+    for (const waits of [false, true]) {
+      const c = await company();
+      noPlace();
+      const first = await c.upload(await pdfOf(EN));
+      works();
+      c.after(60_000);
+      // `waits`: its supplier is not on file yet, so it is checked again when the supplier is added.
+      if (waits) c.db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE name LIKE 'Bergtex%'").run();
+      const second = await c.upload(Buffer.concat([await pdfOf(EN), Buffer.from("\n% again\n")]));
+      expect(second.status).toBe(waits ? "needs_vendor" : "ready");
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, first.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: second.id })]) });
+      await rejectApInvoice(c.db, first.id, "the second copy", {}, c.clock.now);
+      if (waits) c.db.prepare("UPDATE beneficiaries SET status = 'ACTIVE' WHERE name LIKE 'Bergtex%'").run();
+      await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, waits ? undefined : [second.id]);
+      expect(apInvoice(c.db, second.id)!.status).toBe("ready");
+      expect(apInvoice(c.db, second.id)!.findings.map((f) => f.code)).not.toContain("rejected_before");
+      expect((await payApInvoice(c.db, c.bank, second.id, c.clock.now)).kind).toBe("proposed");
+      // A third one is still a copy, and the rejected one is not payable.
+      const third = await c.upload(Buffer.concat([await pdfOf(EN), Buffer.from("\n% once more\n")]));
+      expect(third.status).toBe("blocked");
+      await expect(payApInvoice(c.db, c.bank, first.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+    }
+  });
+
+  it("a genuine invoice blocked as a forgery's copy, its PDF not got to when the forgery is rejected: checked again by itself, never payable before that (joined review, finding 49)", async () => {
+    const c = await company();
+    works();
+    const forged = await c.upload(await pdfOf(FORGED));
+    c.after(60_000);
+    const genuine = await c.upload(await pdfOf(EN));
+    expect(genuine.status).toBe("blocked");
+    noPlace();
+    await rejectApInvoice(c.db, forged.id, "a forged account", {}, c.clock.now);
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("blocked");
+    expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+    // What a person or the portal reads of it does not carry the engine's own note.
+    expect(JSON.stringify([publicInvoice(apInvoice(c.db, genuine.id)!).findings, c.host.invoice(genuine.id)])).not.toContain("check_again");
+    // Not read again the first time either, and not before it is due.
+    expect(await c.host.readAgain()).toBe(0);
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("blocked");
+    expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[1]);
+    works();
+    c.after(READ_AGAIN_MS[1]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(apInvoice(c.db, genuine.id)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: forged.id })]) });
+    expect(c.host.readAgainAt()).toBeNull();
+  });
+
+  it("a held invoice whose PDF never opens again is tried three times, then waits for a person, still held", async () => {
+    const c = await company();
+    works();
+    const genuine = await c.upload(await pdfOf(EN));
+    c.after(60_000);
+    const other = await c.upload(await pdfOf(EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001")));
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("needs_review");
+    noPlace();
+    await rejectApInvoice(c.db, other.id, "a copy under another name", {}, c.clock.now, { person: "a person", stepUp: () => {} });
+    for (const [i, ms] of READ_AGAIN_MS.entries()) {
+      expect(c.host.readAgainAt(), `try ${i + 1}`).toBe(c.clock.now.getTime() + ms);
+      c.after(ms);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, genuine.id)!.status).toBe("needs_review");
+      await expect(payApInvoice(c.db, c.bank, genuine.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+    }
+    expect(c.host.readAgainAt()).toBeNull();
+    expect(c.n("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.check_again' AND subject = ?", genuine.id)).toBe(3);
+    // A person who asks once more starts it again: they may yet have both released.
+    works();
+    await c.host.releaseCopyMatch({ invoice_id: genuine.id, other_id: other.id, person: "Mila Bakker", note: "called both suppliers on the numbers on file" });
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+  });
+
+  it("the same supplier's lookalike number was found beside a copy from another supplier while its PDF could not be read: held for both, never payable before a full check (joined review, finding 29)", async () => {
+    for (const [lookalike, no] of [["BTX-2026-021", "BTX-2026-21"], ["BTX-2026-2I", "BTX-2026-21"], ["BTX/2026/21", "BTX-2026-21"]] as const) {
+      const c = await company();
+      noPlace();
+      const early = await c.upload(await pdfOf(EN.replaceAll(no, lookalike)));
+      works();
+      c.after(60_000);
+      const inv = await c.upload(await pdfOf(EN));
+      expect(inv.status).toBe("ready");
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, early.id), lookalike).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "possible_duplicate", of: inv.id })]) });
+      expect(apInvoice(c.db, inv.id)!.status).toBe("ready");
+      // The copy's own PDF is read; the invoice it copies is not got to when it is checked again.
+      let reads = 0;
+      usePdfReader(async (...a) => { if (reads++ === 0) return readPdfInline(...a); throw new PdfNotRead("other PDFs were being read for 30 s", false); });
+      const copy = await c.upload(await pdfOf(CLONE));
+      expect(copy.status).toBe("needs_review");
+      const both = expect.arrayContaining([expect.objectContaining({ code: "possible_duplicate", of: early.id }), expect.objectContaining({ of: copy.id, other_supplier: true })]);
+      expect(apInvoice(c.db, inv.id), lookalike).toMatchObject({ status: "needs_review", findings: both });
+      expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      // Its PDF opens again: still held until it is checked in full, and that check finds both too.
+      works();
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, inv.id), lookalike).toMatchObject({ status: "needs_review", findings: both });
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      // One of the two rejected leaves the other: it is not payable on half an answer.
+      await rejectApInvoice(c.db, copy.id, "a copy under another name", {}, c.clock.now, { person: "a person", stepUp: () => {} });
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      expect(c.n("SELECT COUNT(*) AS n FROM proposals")).toBe(0);
+    }
+  }, 120_000);
+
+  it("the ledger paid it meanwhile, outside the inbox, and its PDF cannot be read when it is checked again: held, never paid twice (joined review, finding 29)", async () => {
+    const c = await company();
+    works();
+    const inv = await c.upload(await pdfOf(EN));
+    expect(inv.status).toBe("ready");
+    c.db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES ('BTX-2026-21 · Bergtex Textil GmbH', 'Bergtex Textil GmbH', '1850.00', 'EUR', '2026-12-10', 'h', 'COBADEFFXXX', 'd', 'PAID')").run();
+    c.db.prepare("INSERT INTO transfers (transfer_id, request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES ('tr-x', 'rq-x', 'BTX-2026-21 · Bergtex Textil GmbH', '1850.00', 'EUR', 'LOCAL', '0.00', 'PAID', 'h', ?)").run(T0.toISOString());
+    noPlace();
+    await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, [inv.id]);
+    expect(apInvoice(c.db, inv.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", level: "block" })]) });
+    expect(c.host.readAgainAt()).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+    works();
+    await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+  });
+
+  it("given back as a possible copy after its payment expired or failed, the other rejected while its PDF is not got to: it says why, is checked again by itself, and only then is ready (joined review, finding 49)", async () => {
+    for (const how of ["EXPIRED", "FAILED"] as const) {
+      const c = await company();
+      works();
+      const inv = await c.upload(await pdfOf(EN));
+      const filed = await payApInvoice(c.db, c.bank, inv.id, c.clock.now);
+      if (filed.kind !== "proposed") throw new Error(filed.reason);
+      c.after(60_000);
+      const copy = await c.upload(await pdfOf(CLONE));
+      expect(openCloneHolds(c.db, inv.id)).toHaveLength(1);
+      if (how === "FAILED") c.db.prepare("UPDATE proposals SET status = 'FAILED' WHERE proposal_id = ?").run(filed.proposal.proposal_id);
+      else c.after(3 * 24 * 3_600_000);
+      await syncPayments(c.db, { now: () => c.clock.now });
+      const why = expect.objectContaining({ code: "possible_duplicate", level: "review", of: copy.id, other_supplier: true, detail: expect.stringContaining("the same invoice number BTX-2026-21 and the same total EUR 1850.00") });
+      expect(apInvoice(c.db, inv.id), how).toMatchObject({ status: "needs_review", proposal_id: null, findings: expect.arrayContaining([why]) });
+      noPlace();
+      await rejectApInvoice(c.db, copy.id, "a copy under another name", {}, c.clock.now, { person: "a person", stepUp: () => {} });
+      expect(openCloneHolds(c.db, inv.id)).toEqual([]);
+      expect(apInvoice(c.db, inv.id)!.status).toBe("needs_review");
+      expect(c.host.readAgainAt(), how).toBe(c.clock.now.getTime() + READ_AGAIN_MS[0]);
+      works();
+      await expect(payApInvoice(c.db, c.bank, inv.id, c.clock.now)).rejects.toThrow(/not ready to pay/);
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(apInvoice(c.db, inv.id)!.status, how).toBe("ready");
+      expect(c.host.readAgainAt()).toBeNull();
+      // Paid only as a new payment, which the CFO signs again.
+      const again = await payApInvoice(c.db, c.bank, inv.id, c.clock.now);
+      expect(again.kind === "proposed" && again.proposal.proposal_id !== filed.proposal.proposal_id).toBe(true);
+    }
+  });
+
+  it("refused still: a copy of an invoice a person rejected for itself, whatever the copy was held for", async () => {
+    const c = await company();
+    works();
+    const first = await c.upload(await pdfOf(EN));
+    c.after(60_000);
+    const second = await c.upload(Buffer.concat([await pdfOf(EN), Buffer.from("\n% again\n")]));
+    expect(second.status).toBe("blocked");
+    await rejectApInvoice(c.db, first.id, "not our order", {}, c.clock.now);
+    expect(apInvoice(c.db, second.id)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: first.id })]) });
+  });
+
+  it("an e-mailed invoice read again is one of Claude's reads, not two, also when it was the last allowed one (joined review, finding 50)", async () => {
+    for (const before of [0, PILOT_CLAUDE_READS - 1]) {
+      const c = await company();
+      const sql = sqliteSql();
+      await ensureSchema(sql);
+      await sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, set_at, set_by) VALUES ('t_mail', 'main', 1, 1, 100, ?, 'test')", [T0.toISOString()]);
+      for (let i = 0; i < before; i++) await claimRead(sql, "t_mail", i.toString(16).padStart(16, "0"), T0);
+      const asked: boolean[] = [];
+      const access = withPilotAllowance({ reserve: async () => ({ ok: true, reservation: { micros: 1000, settle: async () => undefined } }), reader: () => parserOnly, status: async () => ({ on: true, cap_micros: null, spent_micros: null }) } as never, sql, "t_mail", () => c.clock.now);
+      // Each reservation is settled as one that cost something: Claude was asked about the document (its checks, its note).
+      (c.host as unknown as { deps: { claude: unknown } }).deps.claude = { ...access, reserve: async (o: { task: string }) => {
+        const got = await access.reserve(o as never);
+        if (/^engine\.upload:/.test(o.task)) asked.push(got.ok);
+        return got.ok ? { ok: true, reservation: { ...got.reservation, settle: () => got.reservation.settle(500) } } : got;
+      } };
+      noPlace();
+      await c.host.upload({ bytes: emlWith(PDF, clean.filename), filename: "mail.eml", mime: "message/rfc822" });
+      expect(await claudeReadsUsed(sql, "t_mail")).toBe(before + 1);
+      works();
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(asked).toEqual([true, true]);
+      expect(await claudeReadsUsed(sql, "t_mail")).toBe(before + 1);
+      expect((await sql.all("SELECT reader FROM claude_reads WHERE tenant_id = 't_mail' AND reader = 'parser'"))).toEqual([]);
+    }
+  });
+
   it("is received once: the second row keeps where it came from and says it was read again, and no list counts it twice", async () => {
     const c = await company();
     noPlace();
@@ -400,6 +655,26 @@ describe("the company's Durable Object", () => {
     await o.alarm();
     expect(world.reads).toBe(1);
     expect(alarm).toBeNull();
+  });
+
+  it("arms its alarm after every action that files a document or checks an invoice again (joined review, findings 28 and 29)", async () => {
+    // The engine's own code says which: each action of the interface whose host method hands a document to the inbox.
+    const src = readFileSync(new URL("../src/engine/host.ts", import.meta.url), "utf8");
+    const bodies = src.split(/^(?= {2}(?:private |async )*[a-zA-Z]\w*\()/m).map((b) => ({ name: /^ {2}(?:private |async )*([a-zA-Z]\w*)\(/.exec(b)?.[1] ?? "", files: /this\.(?:ingest|write)\(/.test(b), checks: /this\.(?:settle|pay)\(|(?:rejectApInvoice|releaseCloneMatch|clearPossibleDuplicate|clearReasons|correctReading)\(/.test(b) }));
+    // And each after which an invoice may be checked again: one whose PDF was not got to then waits for the alarm too.
+    const checks = bodies.filter((b) => b.checks).map((b) => b.name);
+    expect(checks).toEqual(expect.arrayContaining(["rejectInvoice", "releaseCopyMatch", "sync", "doNotPay", "clearInvoiceHold", "correctInvoice"]));
+    const filing = (ENGINE_METHODS as readonly string[]).filter((m) => bodies.some((b) => b.name === m && (b.files || b.checks)));
+    expect(filing).toEqual(expect.arrayContaining(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "agreed"]));
+    for (const m of filing) {
+      storage = Object.assign(sqliteDoStorage(new Database(":memory:")), { setAlarm: async (t: number) => { alarm = t; }, deleteAlarm: async () => { alarm = null; } });
+      world.at = null;
+      world.make = () => ({ api: { [m]: async () => { world.at = T0.getTime() + 120_000; return { kind: "invoice" }; } }, readAgainAt: () => world.at, readAgain: async () => { world.at = null; } });
+      const o = await object();
+      expect((await o.call(A, m as keyof EngineApi, [{}])).ok, m).toBe(true);
+      expect(alarm, m).toBe(T0.getTime() + 120_000);
+      alarm = null;
+    }
   });
 
   it("arms it again after a restart, and a read that failed is looked at again later, not at once", async () => {

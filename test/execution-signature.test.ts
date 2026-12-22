@@ -8,6 +8,7 @@
 // signed batch) stop running.
 import { describe, expect, it } from "vitest";
 import { audit, verifyAuditChain } from "../src/audit/log.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
@@ -95,11 +96,13 @@ describe("execution re-verifies the stored passkey signature (finding 1)", () =>
   });
 
   it("refuses a typed hash prefix written into the ledger while a passkey is enrolled", async () => {
-    const db = openDb(":memory:");
-    await enrol(db, "max", false);
-    const { id, hash } = payment(db, "9999.00");
-    forgeApproval(db, id, hash, "max", "cli");
-    expect(message(() => beginExecution(db, id, () => {}, NOW))).toMatch(/approved by cli \(a typed hash prefix\), but a passkey is enrolled/);
+    // Refused on every ledger (src/policy/typedApproval.ts), and on one where a test permitted it as well once a passkey is enrolled.
+    for (const [db, why] of [[openDb(":memory:"), /approved by cli \(a typed hash prefix\), and only a passkey approves/], [permitTypedApprovals(openDb(":memory:")), /approved by cli \(a typed hash prefix\), but a passkey is enrolled/]] as const) {
+      await enrol(db, "max", false);
+      const { id, hash } = payment(db, "9999.00");
+      forgeApproval(db, id, hash, "max", "cli");
+      expect(message(() => beginExecution(db, id, () => {}, NOW))).toMatch(why);
+    }
   });
 
   it("four eyes: one person's genuine signature under an approval row that names one person is refused; two people run", async () => {

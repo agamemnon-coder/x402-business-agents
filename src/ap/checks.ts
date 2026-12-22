@@ -35,6 +35,8 @@ export interface CheckContext {
   selfId?: string;
   /** With selfId: read for the first time now, so every invoice already there came before it, whenever its file came in. */
   arrivesNow?: boolean;
+  /** The same supplier's invoices it was found to be a copy of before (sameSupplierCopies): checked against those again. */
+  copyOf?: string[];
   /** Set when the document had no text to read: why. */
   noText?: string;
   /** The text is a model's transcription of a scan. With selfId, known from the ledger too. */
@@ -95,6 +97,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const history = (db.prepare(`SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, ${IS_SCAN} AS scan, read_by, received_at, status, doc_kind, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id`).all() as
     { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; scan: number; read_by: string; received_at: string; status: ApStatus; doc_kind: string; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
+      ...((): { rejectedCopyOf?: string[] } => { const of = x.status === "rejected" ? numberCopies(JSON.parse(x.findings_json) as Finding[]) : []; return of.length ? { rejectedCopyOf: of } : {}; })(),
       id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
       // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
       // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
@@ -135,6 +138,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
 
   return {
     invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256,
+      // A corrected one counts from its correction, not from its first arrival.
+      ...(ctx.arrivesNow && self ? { firstReceivedAt: mine?.identityAt ?? self.received_at } : {}), ...(ctx.copyOf?.length ? { copyOf: ctx.copyOf } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
       ...(mine?.typedReference ? { typedReference: true as const } : {}) },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
@@ -163,6 +168,14 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     ...((): { precedents?: Precedent[] } => { const p = invoicePrecedents(db, ctx.selfId ?? null, r, ctx.now.toISOString()); return p.length ? { precedents: p } : {}; })(),
   };
 }
+
+/** The same supplier's invoices these findings name as the one this is a copy of, by its number. */
+const numberCopies = (findings: readonly Finding[]): string[] =>
+  [...new Set(findings.filter((f) => f.of && !f.other_supplier && ["duplicate", "possible_duplicate"].includes(f.code)).map((f) => f.of!))];
+
+/** The invoices of the same supplier these findings name as the one this is a copy of, a rejected one included. */
+export const sameSupplierCopies = (findings: readonly Finding[]): string[] =>
+  [...new Set(findings.filter((f) => f.of && !f.other_supplier && ["duplicate", "possible_duplicate", "rejected_before"].includes(f.code)).map((f) => f.of!))];
 
 /** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. */
 export function releasedWords(db: DB, id: string): { by: string; note: string; at: string; bic?: string } | null {

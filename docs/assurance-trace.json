@@ -648,6 +648,10 @@
           "file": "src/policy/cloneHold.ts"
         },
         {
+          "fn": "invoiceRefusal",
+          "file": "src/policy/letGo.ts"
+        },
+        {
           "fn": "releaseCloneMatch",
           "file": "src/ap/inbox.ts"
         }
@@ -655,6 +659,7 @@
       "tests": [
         "test/invoice-duplicate-key.test.ts",
         "test/ap-cloned-invoice.test.ts",
+        "test/ap-let-go-never-paid.test.ts",
         "test/payee-change-verification.test.ts",
         "test/payee-add-verification.test.ts",
         "test/vop-wired.test.ts",
@@ -716,6 +721,11 @@
           "file": "src/policy/fraud.ts",
           "last_commit": "1b99a1252fb308f835c272c54da59f06fb8336e7",
           "release": "v1.7.0"
+        },
+        {
+          "file": "src/policy/letGo.ts",
+          "last_commit": null,
+          "release": null
         },
         {
           "file": "src/policy/payeeChange.ts",

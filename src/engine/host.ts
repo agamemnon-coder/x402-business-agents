@@ -27,10 +27,10 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { clearPossibleDuplicate, clearReasons, correctReading, holdClearRefusal, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, holdClearRefusal, ingestDocument, releaseCloneMatch, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { correctionOf, correctionState, correctionView, type CorrectFirst } from "../ap/correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
-import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
+import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -935,15 +935,19 @@ export class EngineHost {
   // held to an allowance of Claude's reads spends none on an invoice Purser wrote itself: Claude reads it, uncounted.
   // A practice copy is both: written by Purser (uncounted), and practice (no card says an invoice came in).
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string } = {}): Promise<UploadResult> {
+  // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
+  // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const { practice, task = practice ? "engine.practice" : "engine.upload", ...inbox } = opts;
-    const out = await this.withClaude(`${task}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
+    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, ...inbox } = opts;
+    const key = readKey ?? sha256(bytes).slice(0, 16);
+    const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
+    const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (/\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}) } }, 0, inbox));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1103,7 +1107,8 @@ export class EngineHost {
     const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id)]);
     ids.delete(inv.id);
     const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
-    return others.length ? { held: holds.length > 0, mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
+    // A hold left on an invoice that was paid after all (its payout was at the bank already) stops nothing any more.
+    return others.length ? { held: holds.length > 0 && inv.status !== "paid", mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
   }
 
   /** What Purser would do with a sandbox company's real-IBAN invoice if it were live (InvoiceView.would): words only. */
@@ -2404,10 +2409,13 @@ export class EngineHost {
    * 22 Dec 2026: also an APPROVED payment whose run never began at all (the bank could not be read, so not even a refusal
    * was recorded): exactly what a restart's resume runs by itself (resumeHold null), so it no longer waits for a restart.
    * Never one whose time passed, nor a FAILED one that sent nothing and whose invoice is free again: a new signature.
+   * A FAILED one is still there to try again only while its payout may be at the bank or its conversion's answer is out:
+   * the sync after it failed closes any other, and gives the invoice back to be filed and signed again (src/ap/pay.ts).
+   * `not_begun`: it is still approved and nothing refused it, so asking again later is right (the object's alarm does).
    * `neverLeft` (the payment's page asks so): refused while a payout of it may be at the bank. Without it, a FAILED
    * invoice payment is looked up under its own request id first, and sent on that id only when the bank has none.
    */
-  retry(proposalId: string, o: { neverLeft?: boolean } = {}): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }> {
+  retry(proposalId: string, o: { neverLeft?: boolean } = {}): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string; not_begun?: true }> {
     return this.act(async () => {
       const p = this.deps.db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string } | undefined;
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
@@ -2460,10 +2468,12 @@ export class EngineHost {
       // filed. APPROVED only, so nothing of it has begun; its file and payout row are written in one transaction.
       const fileRerun = p.kind === BANK_FILE_KIND && p.status === "APPROVED" && (blocked || due);
       const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun || notBegun;
-      if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
+      if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid${p.status === "NEEDS_REAPPROVAL" ? ". This request is closed: to pay, file it again and sign again" : ""}`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
-      return { status: "retried", message: `${proposalId} was run again: ${now}`, settled };
+      // Still approved, and no check refused it (that is on record, for a person): what it needed first could not be read.
+      const stillWaiting = now === "APPROVED" && !isBlocked(this.deps.db, proposalId, this.now());
+      return { status: "retried", message: `${proposalId} was run again: ${now}`, settled, ...(stillWaiting ? { not_begun: true as const } : {}) };
     });
   }
 
@@ -3203,22 +3213,22 @@ export class EngineHost {
       if (!filed) return { filed: false, kind: "not_filed", invoice: null };
       const read = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
       if (read) return { filed: true, kind: "invoice", invoice: this.invoice(read.id) };
-      const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task, practice: filed.practice });
+      const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task, practice: filed.practice, readKey: filed.readKey });
       return { filed: true, kind: out.kind, invoice: out.invoice };
     });
   }
 
   /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict, with the task it was read under; null when none is filed. */
-  private filedDoc(sha: string): { doc: { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string }; task: string; practice: boolean } | null {
+  private filedDoc(sha: string): { doc: { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string }; task: string; practice: boolean; readKey?: string } | null {
     const { db } = this.deps;
     const d = db.prepare("SELECT filename, mime, path, source, meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { filename: string; mime: string; path: string; source: IncomingDocument["source"]; meta_json: string } | undefined;
     if (!d) return null;
     const bytes = readDoc(db, d.path);
     if (sha256(bytes) !== sha) throw new Error(`the bytes kept for ${d.filename} are not the document filed as ${sha}; nothing was read`);
-    const { sender_auth: auth, read_task, practice } = JSON.parse(d.meta_json) as { sender_auth?: unknown; read_task?: unknown; practice?: unknown };
+    const { sender_auth: auth, read_task, read_key, practice } = JSON.parse(d.meta_json) as { sender_auth?: unknown; read_task?: unknown; read_key?: unknown; practice?: unknown };
     // Read again as what it was (ingest): a written or practice invoice never spends a read kept for the company's own.
     const task = read_task === "engine.compose" || read_task === "engine.practice" ? read_task : "engine.upload";
-    return { doc: { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) }, task, practice: practice === "yes" };
+    return { doc: { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) }, task, practice: practice === "yes", ...(typeof read_key === "string" && /^[0-9a-f]{16}$/.test(read_key) ? { readKey: read_key } : {}) };
   }
 
   /** The invoices whose PDF a busy isolate did not get to (src/ap/notRead.ts) with a try left, and when it is due. */
@@ -3233,9 +3243,16 @@ export class EngineHost {
     });
   }
 
+  /** The held invoices whose PDF could not be read when they were to be checked again (src/ap/notRead.ts checkWaits), and when they are due. */
+  private toCheckAgain(): { id: string; at: number }[] {
+    const { db } = this.deps;
+    const ids = db.prepare("SELECT id FROM ap_invoices WHERE status IN ('needs_review', 'blocked', 'needs_vendor') AND instr(findings_json, '\"check_again\"') > 0 ORDER BY received_at, id").all() as { id: string }[];
+    return ids.flatMap(({ id }) => { const at = checkWaits(apInvoice(db, id))?.at; return at ? [{ id, at: Date.parse(at) }] : []; });
+  }
+
   /** When the next such invoice is due (ms since the epoch), for the object's alarm; null when none is. */
   readAgainAt(): number | null {
-    const due = this.toReadAgain().map((x) => x.at);
+    const due = [...this.toReadAgain(), ...this.toCheckAgain()].map((x) => x.at);
     return due.length ? Math.min(...due) : null;
   }
 
@@ -3243,20 +3260,25 @@ export class EngineHost {
    * Reads the invoices that are due again, at most `max` in one alarm, each as an action of its own, so a payment
    * waiting its turn goes between two. Through the inbox as a new document (every check, the sandbox's IBAN rule), under
    * its own number. Each try is on the record, and kept on disk (`keep`), before the PDF is opened, as one whose time ran
-   * out until it turns out otherwise: one that takes the process with it still counts. Returns how many were tried.
+   * out until it turns out otherwise: one that takes the process with it still counts. After them, in the same way, the
+   * held invoices whose check waits for their PDF. Returns how many were tried.
    */
   async readAgain(o: { max?: number; keep?: () => Promise<void> } = {}): Promise<number> {
     let n = 0;
     while (n < (o.max ?? 3) && (await this.act(async () => {
       const now = this.now();
       const x = this.toReadAgain().find((y) => y.at <= now.getTime());
-      if (!x) return false;
+      if (!x) {
+        const held = this.toCheckAgain().find((y) => y.at <= now.getTime());
+        if (held) await checkHeldAgain(this.deps.db, { now: () => this.now() }, held.id, o.keep);
+        return !!held;
+      }
       const { db } = this.deps, { inv, timedOut } = x, tries = x.tries + 1;
       audit(db, "system", "ap.read_again", inv.id, { doc_sha256: inv.doc_sha256, try: tries, of: timedOut ? tries : READ_AGAIN_MS.length }, now);
       keepNotRead(db, inv, { timed_out: timedOut + 1, again_at: nextRead(tries, timedOut + 1, now) }, now);
       await o.keep?.();
       const filed = this.filedDoc(inv.doc_sha256)!;
-      await this.ingest(filed.doc, { readAgain: { tries, timedOut }, task: filed.task, practice: filed.practice });
+      await this.ingest(filed.doc, { readAgain: { tries, timedOut }, task: filed.task, practice: filed.practice, readKey: filed.readKey });
       return true;
     }))) n++;
     return n;
@@ -3265,7 +3287,8 @@ export class EngineHost {
   /**
    * The pilot sandbox's reset (money-path review, 10 Dec 2026): never a wipe. Refused, in words, while any payment is
    * not settled: a payout SUBMITTING or in any other state than paid, cancelled or failed; a proposal waiting for the
-   * CFO, approved, executing or to be signed again; anything a restart's resume would run or that waits in its cancel
+   * CFO, approved or executing, or to be signed again while an invoice still waits on it (one closed after it failed, its
+   * invoice given back, moves no money: src/ap/pay.ts); anything a restart's resume would run or that waits in its cancel
    * window. `unreconciled` (the payouts open at Airwallex, the caller's count): more than 0 refuses too. Otherwise the
    * invoices not yet paid are archived (rejected, each audited) and one sandbox.reset row is written. Nothing is
    * deleted: company_key, every payout and its request id, every document's hash, the approval keys with their
@@ -3278,7 +3301,7 @@ export class EngineHost {
       const busy: string[] = [];
       const payouts = db.prepare("SELECT request_id, status FROM transfers WHERE status NOT IN ('PAID', 'CANCELLED', 'FAILED')").all() as { request_id: string; status: string }[];
       if (payouts.length) busy.push(`${payouts.length} payout(s) not settled (${[...new Set(payouts.map((p) => p.status))].join(", ")}): wait until the bank answers`);
-      const open = db.prepare("SELECT proposal_id, status FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING', 'NEEDS_REAPPROVAL')").all() as { proposal_id: string; status: string }[];
+      const open = db.prepare("SELECT proposal_id, status FROM proposals p WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'EXECUTING') OR (status = 'NEEDS_REAPPROVAL' AND EXISTS (SELECT 1 FROM ap_invoices i WHERE i.proposal_id = p.proposal_id AND i.status = 'waiting_cfo'))").all() as { proposal_id: string; status: string }[];
       if (open.length) busy.push(`${open.length} payment proposal(s) waiting or approved and not paid (${open.map((p) => p.proposal_id).slice(0, 5).join(", ")}): the CFO pays, rejects or lets them expire first`);
       const r = this.resumable();
       if (r.stuck.length || r.waiting.length) busy.push(`payments to finish or inside their cancel window (${[...r.stuck, ...r.waiting.map((x) => x.proposal_id)].slice(0, 5).join(", ")})`);

@@ -22,12 +22,13 @@ import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
+import { invoiceRefusal } from "../policy/letGo.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalOf, counterpartyAllowed, paused } from "../policy/rules.js";
-import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
+import { closedPayoutWords, closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { exclusive, holdPayout, releasePayout } from "../policy/payoutLock.js";
 import { closedIfRefusedBeforeAnyStep, step } from "../policy/saga.js";
@@ -44,12 +45,12 @@ import { withRationale } from "../payouts/rationale.js";
 const hold = holdPayout;
 const release = releasePayout;
 
-type Row = { transfer_id: string | null; status: string };
-const transferRow = (db: DB, t: SupplierPaymentTerms) => db.prepare("SELECT transfer_id, status FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as Row | undefined;
+type Row = { transfer_id: string | null; status: string; failure_type: string | null };
+const transferRow = (db: DB, t: SupplierPaymentTerms) => db.prepare("SELECT transfer_id, status, failure_type FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as Row | undefined;
 const converted = (db: DB, requestId: string) => db.prepare("SELECT conversion_id, buy_amount, sell_amount, status FROM fx_conversions WHERE request_id = ?").get(requestId) as
   { conversion_id: string; buy_amount: string; sell_amount: string; status: string } | undefined;
 const payoutCents = (t: SupplierPaymentTerms) => toCents(t.amount) + toCents(t.fee_reserve) + toCents((t as PlatformFields).platform_fee?.amount ?? "0.00");
-const closedError = (t: SupplierPaymentTerms) => new Error(`the payout ${t.transfer_request_id} was refused by Airwallex and closed; nothing is sent again under it, a new proposal is needed`);
+const closedError = (t: SupplierPaymentTerms, row: Row) => new Error(closedPayoutWords(t.transfer_request_id, row.failure_type));
 const floorError = (t: SupplierPaymentTerms) => new Error(`${t.currency} would now drop under its floor, commitments and payouts under way; a new proposal is needed`);
 
 /**
@@ -86,7 +87,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       const other = otherPayoutForBill(db, t, sha);
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
       const row = transferRow(db, t);
-      if (row?.status === "CANCELLED") throw closedError(t);
+      if (row?.status === "CANCELLED") throw closedError(t, row);
       // Written: the transfer step resolves it at Airwallex first; anything it sends again is checked on fresh balances.
       if (row) return;
       const c = t.conversion;
@@ -211,13 +212,14 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
   // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
   // execution guard to look up and adopt; if it must send anew, a hit, a close match approved by code or a stale list stops it here.
+  // And the invoice it pays (src/policy/letGo.ts, 22 Dec): held as a possible copy, or let go, since the payment began.
   // The submit seal first (src/policy/submitSeal.ts, 21 Dec): the terms about to be sent, the ledger's proposal and
   // approval, and the signed payee on file, checked again independently of the execution guard.
   // The approval itself last (signerStopped): a restart that was let through to look up a payout converts and sends
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -246,7 +248,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
   const at = () => new Date().toISOString();
   const existing = transferRow(db, t);
   if (existing?.transfer_id) return rail.getTransfer(existing.transfer_id);
-  if (existing?.status === "CANCELLED") throw closedError(t);
+  if (existing?.status === "CANCELLED") throw closedError(t, existing);
   const notThis = (found: Transfer, cause?: unknown) => new Error(`Airwallex holds transfer ${found.id} under this request_id, but not for this payout; nothing is sent, a person checks it (npm run reconcile)`, cause ? { cause } : undefined);
   const adopt = async (found: Transfer) => {
     // Adopted once: a webhook's adoption (src/payouts/webhookAdopt.ts) that wrote this transfer first is not adopted again.

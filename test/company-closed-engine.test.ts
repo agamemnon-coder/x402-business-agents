@@ -10,6 +10,7 @@ import { CLOSE_DAYS, runPilotEnds } from "../cloud/src/pilotEnd.js";
 import { pilotWindow } from "../cloud/src/pilotWindow.js";
 import type { Sql } from "../cloud/src/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { closedPayoutWords } from "../src/policy/emergencyStop.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -95,6 +96,75 @@ describe("a closed company's engine that is loaded already", () => {
     expect(out.settled?.transfer_status ?? null).not.toBe("PAID");
     expect(sent()).toBe(0);
     expect(one("SELECT payload_json FROM audit_log WHERE event = 'transfer.held_before_create'").payload_json).toContain("this company is closed");
+  });
+});
+
+describe("a signed payment whose window ended, and the bank's balance cannot be read (joined review, next to finding 14)", () => {
+  it("nothing is sent, and the answer says it did not begin, so the alarm asks again; then it is paid, once", async () => {
+    const p = await signedInWindow();
+    at(T0.getTime() + 11 * 60_000);
+    const { FakeAirwallex } = await import("../src/redteam/airwallex.js");
+    const away = vi.spyOn(FakeAirwallex.prototype, "balances").mockRejectedValue(new Error("the bank did not answer"));
+    try {
+      expect(await c.env.engine!(t.id).retry(p.id)).toMatchObject({ status: "retried", not_begun: true, settled: { error: expect.stringContaining("the bank did not answer") as string } });
+      expect(away).toHaveBeenCalled();
+    } finally { away.mockRestore(); }
+    expect(sent()).toBe(0);
+    const out = await c.env.engine!(t.id).retry(p.id);
+    expect(out).not.toHaveProperty("not_begun");
+    expect(sent()).toBe(1);
+  });
+
+  it("refused by a check (its invoice is held as a possible copy): on record for a person, not asked again by itself", async () => {
+    const p = await signedInWindow();
+    at(T0.getTime() + 11 * 60_000);
+    const { placeCloneHold } = await import("../src/policy/cloneHold.js");
+    placeCloneHold(ledger(), { invoiceId: one(`SELECT id FROM ap_invoices WHERE proposal_id = '${p.id}'`).id as string, otherInvoiceId: "AP-9999", proposalId: p.id }, c.clock.now);
+    expect(await c.env.engine!(t.id).retry(p.id)).not.toHaveProperty("not_begun");
+    expect(sent()).toBe(0);
+  });
+});
+
+describe("one read of the company's row that fails, right before a payment is sent (joined review, finding 43)", () => {
+  /** The company's row fails `fails` times after `answered` reads: 1 the engine's own, 2 the conversion's at the rail too. */
+  async function payWith(fails: number, answered = 1) {
+    let armed = false, asked = 0;
+    const sql = new Proxy(c.env.sql, { get: (s, k) => k !== "first" ? Reflect.get(s, k).bind(s) as unknown : async (q: string, a?: never) => {
+      if (/^SELECT name, closed_at FROM tenants/.test(q) && armed && asked++ >= answered && asked - answered <= fails) throw new Error("D1_ERROR: network connection lost");
+      return s.first(q, a);
+    } }) as Sql;
+    c.env.engine = engines(sql);
+    const p = await signedInWindow();
+    at(T0.getTime() + 11 * 60_000);
+    armed = true;
+    await c.env.engine(t.id).retry(p.id);
+    armed = false;
+    return p;
+  }
+
+  it("read again at once: the signed payment is paid, once", async () => {
+    const p = await payWith(1);
+    expect(sent()).toBe(1);
+    expect(one(`SELECT status FROM proposals WHERE proposal_id = '${p.id}'`)).toEqual({ status: "EXECUTED" });
+  });
+
+  it("refused: still not readable before the conversion, nothing is converted, written or sent, and the ledger says why", async () => {
+    const p = await payWith(1000);
+    expect(sent()).toBe(0);
+    expect(one("SELECT COUNT(*) AS n FROM transfers").n).toBe(0);
+    expect(JSON.parse(one("SELECT payload_json FROM audit_log WHERE event = 'transfer.held_before_create'").payload_json as string)).toMatchObject({ before: "conversion", reason: expect.stringContaining("could not be read") });
+    // Nothing was sent, so it is closed: trying it again pays nothing, and says what to do instead.
+    expect(one(`SELECT status FROM proposals WHERE proposal_id = '${p.id}'`)).toEqual({ status: "NEEDS_REAPPROVAL" });
+    expect(await c.env.engine!(t.id).retry(p.id)).toMatchObject({ status: "nothing_to_retry", message: expect.stringContaining("file it again and sign again") as string });
+    expect(sent()).toBe(0);
+  });
+
+  it("refused: not readable any more right before the payout: nothing is sent, and what is said later is true: Purser held it, no bank refused it", async () => {
+    await payWith(1000, 2);
+    expect(sent()).toBe(0);
+    expect(one("SELECT status, failure_type FROM transfers")).toEqual({ status: "CANCELLED", failure_type: "held_by_purser" });
+    expect(closedPayoutWords("R-1", "held_by_purser")).toBe("the payout R-1 was held by Purser before it was sent, and closed; nothing is sent again under it, a new proposal is needed");
+    expect(closedPayoutWords("R-1", "validation_failed")).toBe("the payout R-1 was refused by Airwallex and closed; nothing is sent again under it, a new proposal is needed");
   });
 });
 

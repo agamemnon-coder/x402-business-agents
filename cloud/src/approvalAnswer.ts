@@ -45,6 +45,6 @@ function whereWords(x,t){
   if(x.why==='already'&&(s==='waiting'||s==='unknown'))return {text:head+(x.message?' '+x.message:''),tone:'info',settled:false};
   const line=s==='waiting'?t('cs.eng.where_waiting'):s==='approved'?t('cs.eng.where_approved'):s==='executing'?t('cs.eng.where_executing')
     :s==='paid'?t('cs.eng.where_paid'):s==='failed'?t('cs.eng.where_failed'):s==='expired'?t('cs.eng.where_expired'):s==='rejected'?t('cs.eng.where_rejected')
-    :s==='closed'?t('cs.eng.where_closed',{status:x.proposal&&x.proposal.status||''}):t('cs.eng.where_unknown');
+    :s==='closed'&&x.proposal&&x.proposal.status==='NEEDS_REAPPROVAL'?t('cs.eng.where_again'):s==='closed'?t('cs.eng.where_closed',{status:x.proposal&&x.proposal.status||''}):t('cs.eng.where_unknown');
   return {text:head+' '+line,tone:s==='paid'?'ok':s==='failed'?'warn':'info',settled:s!=='waiting'&&s!=='unknown'}}
 `;

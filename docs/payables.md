@@ -392,6 +392,7 @@ own total line); the CFO signs the batch hash once.
   superseded (its invoice is ready again) and a new batch of the rest is filed, with a new hash.
 - **Execution** (`src/executors/paymentBatch.ts`): each line runs through its own executor with every check of a
   single payment and its own request id. A line that fails leaves the others as they are; the batch is then FAILED and
-  running it again runs only the lines not paid yet.
+  running it again runs only the lines neither paid nor closed. A line that failed before anything was sent is closed
+  when the payments are next followed: its invoice is ready again, to be filed and signed again.
 - **Proof**: `batchInclusion` / `verifyBatchInclusion` show offline, from the two canonical texts, that a payment was in
   the signed batch.

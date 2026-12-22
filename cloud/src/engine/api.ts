@@ -134,11 +134,13 @@ export interface EngineApi {
   /** The CFO cancels an approved payment before it is paid (a batch with its lines); closed for good and audited. */
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }>;
   /**
-   * Try again: an approved payment whose execution failed is run once more by the executor's own resume path (never a
-   * second payment), then followed, booked, archived and fed. Anything else answers nothing_to_retry and nothing runs.
+   * Try again: an approved payment whose execution failed while its payout may be at the bank is run once more by the
+   * executor's own resume path (never a second payment), then followed, booked, archived and fed. One that failed before
+   * anything was sent is closed already: its invoice is filed and signed again. Anything else answers nothing_to_retry
+   * and nothing runs. `not_begun`: still approved, refused by no check; the alarm asks again later.
    * neverLeft: refused while a payout of it may be at the bank (the payment's page asks so).
    */
-  retry(proposalId: string, o?: { neverLeft?: boolean }): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }>;
+  retry(proposalId: string, o?: { neverLeft?: boolean }): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string; not_begun?: true }>;
   /**
    * 30 Nov (security review item 2): whether the confirmation of an approval in the cancel window reached an alert
    * target. Delivered: it is paid when its window ends. Not: it is held (retry refuses it) until a person releases or

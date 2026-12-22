@@ -149,6 +149,8 @@ describe("the console, when the answer to an approval is lost (case 2)", () => {
     expect(H.approvalState({ status: "EXECUTED" })).toBe("paid");
     expect(H.approvalState({ status: "NEEDS_REAPPROVAL" })).toBe("closed");
     expect(H.approvalState(null)).toBe("unknown");
+    // Closed after it failed, or because something changed: said in words, never as a state's name (22 Dec 2026).
+    for (const lang of ["en", "nl"] as const) expect(H.whereWords({ why: "lost", state: "closed", proposal: { id: "P-0001", status: "NEEDS_REAPPROVAL", terms_sha256: "", challenge: "" } }, tr(lang)).text).not.toMatch(/NEEDS_/);
     const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     expect(html).toContain("async function sendApproval(");
     expect(html).toMatch(/sendApproval\(\{send:\(\)=>engineCall\('\/v1\/engine\/proposals\/'\+encodeURIComponent\(p\.id\)\+'\/approve'/);

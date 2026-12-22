@@ -82,8 +82,10 @@ const WIPING = "this company's engine is being wiped: nothing more is taken in";
 const READ_AGAIN_KEY = "read_again_at";
 /** Set before the alarm reads, so an object that dies during it, or a read that throws, is looked at again then and no sooner. */
 const READ_AGAIN_PAUSE_MS = 10 * 60_000;
-/** The engine's actions that file a document. */
-const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "fileSandbox", "readFiled", "readInvoiceAgain", "agreed", "negotiated"]);
+/** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
+const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "agreed", "negotiated"]);
+/** Those after which an invoice may be checked again (a rejection, a release, a supplier added, a payment followed): one whose PDF was not got to then is checked by the alarm too. */
+const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "approve", "retry", "sync", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay"]);
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
@@ -128,7 +130,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
         const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
         if (!watch) {
           const out = await (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
-          if (FILING_METHODS.has(method)) await this.readAgainLater(h);
+          if (FILING_METHODS.has(method) || CHECKING_METHODS.has(method)) await this.readAgainLater(h);
           return out;
         }
         try {
@@ -139,6 +141,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
           this.watching.delete(watch);
           // Answered: its watch's alarm is not needed any more (another one under way, a window or the reconciliation keeps theirs).
           await this.nextAlarm();
+          await this.readAgainLater(h);
           return out;
         } finally {
           // A row left by an action that threw stays: the alarm's resume looks (a resume with nothing to do does nothing).
@@ -168,6 +171,9 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   /**
    * The object's alarm (30 Nov, layer 4): every approved payment whose cancel window has ended is handed to the engine's
    * retry, once, which checks the window and everything else again (one the CFO cancelled answers nothing_to_retry).
+   * One the engine did not take in (the company's row could not be read, the engine did not open), or could not begin
+   * (the bank's balance could not be read), keeps its row and is asked again later (joined review of 22 Dec, finding
+   * 14): a signed payment is never dropped without a word.
    * What is not due yet waits for the next alarm. Then, when a row for it is due, the engine's resume (open item A).
    */
   async alarm(): Promise<void> {
@@ -206,8 +212,18 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     }
     const rows = sql.exec("SELECT key, value FROM do_state WHERE key LIKE 'window:%'").toArray() as { key: string; value: string }[];
     for (const r of rows.filter((x) => Date.parse(x.value) <= now)) {
-      sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
-      await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+      // Moved on before it is handed over, so an object that dies during it asks again then and no sooner; the engine
+      // pays a payment that began once, whoever asks. The row goes only when the engine answered.
+      const tries = Number(sql.exec("SELECT value FROM do_state WHERE key = ?", `tries:${r.key}`).toArray()[0]?.value ?? 0) + 1;
+      const next = new Date(now + backoff(tries)).toISOString();
+      sql.exec("UPDATE do_state SET value = ? WHERE key = ?", next, r.key);
+      sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", `tries:${r.key}`, String(tries));
+      const out = await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+      const settled = out.ok ? (out.value as { not_begun?: unknown; settled?: { error?: unknown } | null } | null) : null;
+      if (!out.ok || settled?.not_begun === true) { logEvent("error", "engine_window_not_handed_over", { error: out.ok ? settled?.settled?.error : out.error, tries, next }); continue; }
+      // A new window kept for it meanwhile stands: only the row as it was moved on goes.
+      sql.exec("DELETE FROM do_state WHERE key = ? AND value = ?", r.key, next);
+      sql.exec("DELETE FROM do_state WHERE key = ?", `tries:${r.key}`);
     }
     await this.reconcileIfDue(tenant);
     await this.resumeIfDue(tenant);
@@ -273,6 +289,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("INSERT INTO do_resume (key, due) VALUES ('reconciled', ?) ON CONFLICT(key) DO UPDATE SET due = excluded.due", Date.now());
     }
     await this.reconcileLater(done.h);
+    await this.readAgainLater(done.h);
   }
 
   /** Items D and E: the reconciliation due in RECONCILE_MS when the engine has a payout open at Airwallex (a row already there keeps its time). */
@@ -333,7 +350,10 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_state WHERE key = 'resume_tries'");
     }
     // Items D and E: a payment the resume made at Airwallex is reconciled within the hour.
-    await this.reconcileLater(await this.open(tenant));
+    const h = await this.open(tenant);
+    await this.reconcileLater(h);
+    // A supplier it added has invoices checked again: one whose PDF was not got to is due again.
+    await this.readAgainLater(h);
   }
 
   /** Whether the company is open, in the cloud's database (a test's object without one: open). */

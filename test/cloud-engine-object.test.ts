@@ -5,7 +5,7 @@
 // a real object runs in test/cloud-engine-workerd.test.ts (npm run test:d1).
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENGINE_METHODS, SlowDown, type EngineApi } from "../cloud/src/engine/api.js";
 import { engineStubs, type EngineNamespace } from "../cloud/src/engine/client.js";
 import { docChunks } from "../cloud/src/engine/docChunks.js";
@@ -18,7 +18,7 @@ import { d1Sql } from "../cloud/src/store.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, again: {} as Record<string, string>, windows: {} as Record<string, string>, retried: [] as string[] }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, again: {} as Record<string, string>, windows: {} as Record<string, string>, retried: [] as string[], notBegun: false, more: {} as Record<string, unknown> }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
@@ -36,11 +36,11 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => {
         sync: async () => { await host.gate; return { fed: true }; },
         // 30 Nov: an approval in the CFO's cancel window answers when it ends; retry pays it once it has.
         approve: async (a: { proposal_id: string }) => ({ status: "approved", message: "ok", settled: null, ...(host.windows[a.proposal_id] ? { cooldown_until: host.windows[a.proposal_id] } : {}) }),
-        retry: async (id: string) => { host.retried.push(id); return host.again[id] ? { status: "nothing_to_retry", message: "not yet", settled: null, again_at: host.again[id] } : { status: "retried", message: id, settled: null }; },
+        retry: async (id: string) => { host.retried.push(id); return host.again[id] ? { status: "nothing_to_retry", message: "not yet", settled: null, again_at: host.again[id] } : { status: "retried", message: id, settled: null, ...(host.notBegun ? { not_begun: true } : {}) }; },
         // 30 Nov (security review item 2): a payment held for its confirmation, released by a person.
         releaseHold: async (a: { proposal_id: string }) => ({ ok: true, cooldown_until: host.windows[a.proposal_id] ?? null }),
         events: async (after: number) => ({ items: [], next: after }),
-      } };
+      }, ...host.more };
     },
   };
 });
@@ -418,5 +418,129 @@ describe("a company's documents in its object's SQLite", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM do_doc_chunks").get()).toEqual({ n: 3 });
     expect(() => docs.get(`do:${"0".repeat(64)}`)).toThrow(/^no document at do:0{64}$/);
     expect(() => docs.get(`/payables/docs/${sha(view)}.pdf`)).toThrow(/no document at/);
+  });
+});
+
+describe("a payment whose cancel window ended, and an alarm that could not hand it over (joined review, finding 14)", () => {
+  type WithAlarm = TestObject & { alarm(): Promise<void> };
+  /** An object with one signed payment whose window is over, its alarms, and a cloud database whose company row can fail. */
+  async function dueWindow() {
+    const { storage: s, db } = storage();
+    const alarms: (number | null)[] = [];
+    Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); }, deleteAlarm: async () => { alarms.push(null); } });
+    const cloud = new Database(":memory:");
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
+    const real = d1(cloud);
+    const row = { good: Infinity };
+    // The company's row answers `good` more times, then every read of it fails until told otherwise.
+    const DB = { ...real, prepare: (sql: string) => { if (/FROM tenants/.test(sql) && row.good-- <= 0) throw new Error("D1_ERROR: network connection lost"); return real.prepare(sql); } };
+    const o = await object(s, { DB }) as WithAlarm;
+    host.windows = { "P-0002": new Date(Date.now() - 1_000).toISOString() };
+    host.retried = [];
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0002" }])).ok).toBe(true);
+    const windows = () => (db.prepare("SELECT value FROM do_state WHERE key LIKE 'window:%'").all() as { value: string }[]).map((r) => Date.parse(r.value));
+    return { s, db, DB, o, alarms, row, windows };
+  }
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("the company's row cannot be read for that payment: its window stays, a minute on; the next alarm pays it, once", async () => {
+    const w = await dueWindow();
+    w.row.good = 1; // the alarm's own first question is answered, the payment's is not
+    await w.o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(w.windows()).toEqual([Date.now() + 60_000]);
+    expect(w.alarms.at(-1)).toBe(Date.now() + 60_000);
+    // Not before that minute, and later each time it fails again.
+    w.row.good = Infinity;
+    await w.o.alarm();
+    expect(host.retried).toEqual([]);
+    vi.setSystemTime(Date.now() + 60_000);
+    w.row.good = 1;
+    await w.o.alarm();
+    expect(w.windows()).toEqual([Date.now() + 120_000]);
+    w.row.good = Infinity;
+    vi.setSystemTime(Date.now() + 120_000);
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+    expect(w.windows()).toEqual([]);
+    expect(w.db.prepare("SELECT key FROM do_state WHERE key <> 'tenant'").all()).toEqual([]);
+    expect(w.alarms.at(-1)).toBeNull();
+  });
+
+  it("the engine does not open for it: the same", async () => {
+    const w = await dueWindow();
+    const o = await object(w.s, { DB: w.DB }) as WithAlarm; // a new object: the engine is not loaded
+    host.failNextOpen = true;
+    await o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(w.windows()).toEqual([Date.now() + 60_000]);
+    vi.setSystemTime(Date.now() + 60_000);
+    await o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+    expect(w.windows()).toEqual([]);
+  });
+
+  it("the engine could not begin it (the bank's balance could not be read): the same, until it begins or is over", async () => {
+    const w = await dueWindow();
+    host.notBegun = true;
+    try {
+      await w.o.alarm();
+      expect(host.retried).toEqual(["P-0002"]);
+      expect(w.windows()).toEqual([Date.now() + 60_000]);
+      await w.o.alarm();
+      expect(host.retried, "not before that minute").toEqual(["P-0002"]);
+    } finally { host.notBegun = false; }
+    vi.setSystemTime(Date.now() + 60_000);
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual(["P-0002", "P-0002"]);
+    expect(w.windows()).toEqual([]);
+  });
+
+  it("refused: a company that closed in between is paid nothing, and its window stays for the purge", async () => {
+    const w = await dueWindow();
+    const first = w.DB.prepare;
+    let asked = 0;
+    // It closes right after the alarm found it open.
+    w.DB.prepare = (sql: string) => { if (/FROM tenants/.test(sql) && ++asked === 2) first("UPDATE tenants SET closed_at = '2026-12-22T00:00:00Z'").run().catch(() => undefined); return first(sql); };
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(w.windows()).toHaveLength(1);
+  });
+});
+
+describe("a resume or a reconciliation that checked a held invoice again without its PDF (joined review, next to finding 28)", () => {
+  type WithAlarm = TestObject & { alarm(): Promise<void> };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { host.more = {}; vi.useRealTimers(); });
+
+  it("the alarm is set for when it is due, and reads it then: it does not wait for the next filing or a restart", async () => {
+    for (const by of ["resume", "reconcile"] as const) {
+      const { storage: s, db } = storage();
+      const alarms: (number | null)[] = [];
+      Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); }, deleteAlarm: async () => { alarms.push(null); } });
+      const due: { at: number | null; read: number } = { at: null, read: 0 };
+      const found = () => { due.at = Date.now() + 120_000; };
+      host.more = {
+        pending: () => ({ stuck: [], waiting: [] }), reconcilable: () => false,
+        resume: async () => { if (by === "resume") found(); return { stuck: [], waiting: [] }; },
+        reconcile: async () => { if (by === "reconcile") found(); return { adopted: 0 }; },
+        readAgainAt: () => due.at, readAgain: async () => { due.read++; due.at = null; },
+      };
+      const o = await object(s) as WithAlarm;
+      expect((await o.call(A, "status", [])).ok).toBe(true);
+      if (by === "resume") db.exec(`CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL); INSERT INTO do_resume (key, due) VALUES ('call:x', ${Date.now() - 1})`);
+      else db.prepare("INSERT INTO do_state (key, value) VALUES ('reconcile_at', ?)").run(String(Date.now() - 1));
+      await o.alarm();
+      expect(due.at, by).not.toBeNull();
+      expect(alarms.at(-1), by).toBe(due.at);
+      vi.setSystemTime(Date.now() + 120_000);
+      await o.alarm();
+      expect(due.read, by).toBe(1);
+    }
   });
 });

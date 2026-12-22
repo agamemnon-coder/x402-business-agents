@@ -59,6 +59,11 @@ export interface Finding {
    * itself; null: not any more; absent: nothing here reads it again.
    */
   not_read?: { timed_out: number; again_at?: string | null };
+  /**
+   * On a held invoice whose document could not be read when it was to be checked again (src/ap/notRead.ts): how often it
+   * was tried again by itself since, and when next; null: not any more. A check that read it takes this away.
+   */
+  check_again?: { tries: number; at: string | null };
 }
 
 /**
@@ -110,6 +115,8 @@ export interface HistoryInvoice {
   blockedAsDuplicate: boolean;
   /** For a rejected one: the reason the person gave, when it is known. */
   rejectedWhy: string | null;
+  /** For a rejected one: the invoices it was itself blocked or held as a copy of, by its number; absent: none. */
+  rejectedCopyOf?: string[];
   /** The months it says it bills for (src/ap/period.ts servicePeriods), when it printed any; absent or null: not known. */
   period?: string[] | null;
   /** The lines it billed, as printed (src/ap/period.ts itemLines; [] when it printed none); absent or null: not known. */
@@ -146,6 +153,13 @@ export interface InvoiceCase {
     typedDate?: string;
     /** A person typed the payment reference: that one is checked, not the one the document prints. */
     typedReference?: true;
+    /**
+     * Read for the first time only now (receivedAt null), though its document came in then: an invoice that came in after
+     * it and is blocked is no earlier one (joined review of 22 Dec, finding 49: a forged copy blocked the genuine one).
+     */
+    firstReceivedAt?: string;
+    /** The same supplier's invoices it was found to be a copy of before: they stay the earlier ones, whenever they came in. */
+    copyOf?: string[];
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
     accountSha256: string | null;
   };
@@ -429,6 +443,10 @@ function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FI
     : { code, level: "review", detail: `${detail}${WAITS_FOR_READER}` };
 }
 
+/** The finding that another supplier's invoice carries this one's number and total; also what an invoice given back while held for it says (src/ap/pay.ts syncPayments). */
+export const cloneFinding = (other: { id: string; vendor: string; invoiceNo: string }, mine: { currency: string; total: string }): Finding =>
+  ({ code: "possible_duplicate", level: "review", of: other.id, other_supplier: true, detail: `${other.id} from another supplier, ${other.vendor}, carries the same invoice number ${other.invoiceNo} and the same total ${mine.currency} ${mine.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
+
 /** The checks, with what they worked out on the way (the tools show it). */
 function examine(c: InvoiceCase): Examined {
   const { reading: r, text } = c.invoice;
@@ -521,9 +539,13 @@ function examine(c: InvoiceCase): Examined {
   if (r.invoice_no) {
     const key = invoiceKey(r.invoice_no);
     const self = c.invoice.id !== null ? c.invoice.comparedAt ?? c.invoice.receivedAt : null;
+    const copyOf = new Set(c.invoice.copyOf ?? []);
+    const first = c.invoice.firstReceivedAt ?? self;
     const earlier = others
       .filter((x) => x.state !== "rejected")
-      .filter((x) => !self || cameAt(x) < self || (cameAt(x) === self && x.id < c.invoice.id!))
+      .filter((x) => !self || copyOf.has(x.id) || cameAt(x) < self || (cameAt(x) === self && x.id < c.invoice.id!))
+      // One that came in later and is blocked cannot be paid as it is: it never stops the one that came first.
+      .filter((x) => !first || cameAt(x) <= first || x.state !== "blocked")
       .filter((x) => !x.blockedAsDuplicate)
       .filter(sameParty);
     // 22 Dec 2026 (money-path review): and those that came after it and are past the checks already (ready, waiting for
@@ -550,22 +572,25 @@ function examine(c: InvoiceCase): Examined {
     // copy may come first, so the genuine invoice is not the only one held (the inbox checks the other again when a
     // later one matches it: src/ap/inbox.ts). A number match, so it is never cleared as a twin (clearPossibleDuplicate):
     // a person rejects it or pays it by hand. It only holds.
-    if (!f.some((x) => x.code === "duplicate" || x.code === "possible_duplicate") && MONEY.test(r.total)) {
+    // Looked for beside the same supplier's number written differently too (joined review of 22 Dec, finding 29): the one
+    // must not hide the other, or the invoice this one matches is not held.
+    if (!f.some((x) => x.code === "duplicate") && MONEY.test(r.total)) {
       const asked = toCents(r.total);
       // Every match, not only the first (third review F6): each one is named, and each filed one is held by the inbox.
       const clones = others
         .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x) && !c.clearedTwins.includes(x.id))
         .filter((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
           && within(theirs(x).days, issued.days, win.twinDays));
-      for (const clone of clones) {
-        f.push({ code: "possible_duplicate", level: "review", of: clone.id, other_supplier: true, detail: `${clone.id} from another supplier, ${clone.vendor}, carries the same invoice number ${clone.invoiceNo} and the same total ${r.currency} ${r.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
-      }
+      for (const clone of clones) f.push(cloneFinding(clone, r));
     }
     // A copy of an invoice a person rejected goes back to a person, citing that rejection (red team round 4: resent with
     // one line more, it came back ready to pay as if never rejected).
     if (!same && !f.some((x) => x.code === "duplicate")) {
       const rejected = every
-        .filter((x) => x.state === "rejected" && (!self || cameAt(x) <= self))
+        .filter((x) => x.state === "rejected" && (!self || copyOf.has(x.id) || cameAt(x) <= self))
+        // Rejected as the copy of this very invoice (it came in first, and was read last): that was a word about the
+        // copy, never about this one, which else could not be paid any more either (joined review of 22 Dec, finding 49).
+        .filter((x) => !c.invoice.id || !x.rejectedCopyOf?.includes(c.invoice.id))
         .filter(sameParty)
         .find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       if (rejected) {

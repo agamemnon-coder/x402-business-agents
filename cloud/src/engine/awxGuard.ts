@@ -23,6 +23,7 @@ import type { ActGuard, SpendKind } from "../../../src/airwallex/routedRail.js";
 import { ActCapReached, CompanyClosed } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
+import { askedAgain } from "./closedCompany.js";
 import { companyMode, overCap, pilotSpendSql, pilotUse, SPEND_TABLE, type PilotCaps } from "../pilot.js";
 import { endedWords, pilotWindow } from "../pilotWindow.js";
 import { isPilotFive } from "../try/pilotFiveCompany.js";
@@ -34,8 +35,14 @@ import { isPilotFive } from "../try/pilotFiveCompany.js";
  */
 async function trialRefusal(sql: Sql, tenantId: string): Promise<string | null> {
   try {
-    return (await isPilotFive(sql, tenantId)) ? TRIAL_WORDS : null;
+    return (await readAgain(() => isPilotFive(sql, tenantId))) ? TRIAL_WORDS : null;
   } catch { return "whether this company is a trial could not be read: nothing is sent to Airwallex"; }
+}
+/** A read that failed is asked again at once, up to twice (./closedCompany.ts askedAgain); then its error is thrown, and the caller sends nothing. */
+async function readAgain<T>(read: () => Promise<T>): Promise<T> {
+  const got = await askedAgain(() => read().then((v) => ({ v }), (e: unknown) => ({ e })), (r) => "e" in r);
+  if ("e" in got) throw got.e;
+  return got.v;
 }
 const TRIAL_WORDS = "a trial of the pilot in 5 minutes sends nothing to Airwallex: its payments stand on the simulated bank";
 
@@ -60,7 +67,7 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
   const switches = async (): Promise<Switches | null> => {
     if (cached && now().getTime() - cached.at < (o.cacheMs ?? 5000)) return cached.s;
     let s: Switches | null;
-    try { s = await readSwitches(o.sql); } catch { s = null; }
+    try { s = await readAgain(() => readSwitches(o.sql)); } catch { s = null; }
     cached = { at: now().getTime(), s };
     return s;
   };
@@ -85,10 +92,9 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
    * call, never cached. A company that is not there, or a mark that cannot be read: nothing is sent.
    */
   const sendable = async (): Promise<void> => {
-    let row: { closed_at: string | null } | null;
-    try { row = await o.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [o.tenantId]); } catch {
-      throw new CompanyClosed("whether this company is closed could not be read; nothing is sent");
-    }
+    // One read that fails is asked again at once (./closedCompany.ts askedAgain): a refusal here ends a signed payment.
+    const row = await askedAgain(() => o.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [o.tenantId]).catch(() => "unread" as const), (r) => r === "unread");
+    if (row === "unread") throw new CompanyClosed("whether this company is closed could not be read; nothing is sent");
     if (!row) throw new CompanyClosed("no such company; nothing is sent");
     if (row.closed_at) throw new CompanyClosed("this company is closed: nothing more is sent to Airwallex");
   };
@@ -101,7 +107,7 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       const trial = await trialRefusal(o.sql, o.tenantId);
       if (trial) return trial;
       // The platform freeze (../platformFreeze.ts), before anything else is asked: nothing is sent while it stands.
-      if ((await freezeState(o.sql)).on) return `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
+      if ((await askedAgain(() => freezeState(o.sql), (f) => f.unreadable === true)).on) return `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
       const s = await switches();
       if (!s) return "the switches could not be read";
       if (!on(s, "awx_act")) return "Airwallex actions are switched off (awx_act)";
@@ -124,10 +130,10 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       let pilot: PilotCaps | null;
       let ended: string | null = null;
       try {
-        const mode = await companyMode(o.sql, o.tenantId);
+        const mode = await readAgain(() => companyMode(o.sql, o.tenantId));
         pilot = mode?.caps ?? null;
         // 18 Dec 2026: after a pilot's 30 days nothing is sent, also a payment approved before its end (../pilotWindow.ts).
-        const w = mode?.pilot ? await pilotWindow(o.sql, o.tenantId, now()) : null;
+        const w = mode?.pilot ? await readAgain(() => pilotWindow(o.sql, o.tenantId, now())) : null;
         if (w?.ended === "days") ended = endedWords(w, "pay");
       } catch { throw new ActCapReached("the pilot's caps could not be read; nothing is sent"); }
       if (ended) throw new ActCapReached(ended);

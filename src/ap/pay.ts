@@ -27,7 +27,7 @@ import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { halt } from "../policy/rules.js";
 import { invoiceCase } from "./checks.js";
-import { codeRequires, limitRule } from "./checkerCore.js";
+import { cloneFinding, codeRequires, limitRule } from "./checkerCore.js";
 import { CHECKER_DECISION } from "./checkerAgent.js";
 import { readDoc } from "./docStore.js";
 import { PAY_LATER, paymentCase, payerGate, runPayer, type EarlyPayer } from "./payerAgent.js";
@@ -420,7 +420,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
   expireDue(db, now);
   const changed: ApInvoiceRow[] = [];
   for (const inv of apInvoices(db, { status: "waiting_cfo" })) {
-    const p = inv.proposal_id ? db.prepare("SELECT status, json_extract(terms_json, '$.transfer_request_id') AS request_id FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string; request_id: string | null } | undefined : undefined;
+    const p = inv.proposal_id ? db.prepare("SELECT status, expires_at, json_extract(terms_json, '$.transfer_request_id') AS request_id FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string; expires_at: string; request_id: string | null } | undefined : undefined;
     if (!p) continue;
     // A failed payout replaced once on the same approved terms (src/executors/replaceFailed.ts): its replacement stands for it.
     if (p.request_id) p.request_id = liveRequestId(db, p.request_id);
@@ -438,20 +438,37 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       changed.push(next);
     } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
-      const held = openCloneHolds(db, inv.id)[0];
+      const holds = openCloneHolds(db, inv.id), held = holds[0];
+      const [was, pid] = [p.status, inv.proposal_id!];
+      // A conversion whose answer was lost still holds its money (src/policy/payoutLock.ts): only this payment's own
+      // re-run looks it up, so it is not closed and the invoice is not offered again before its time is over.
+      if (was === "FAILED" && Date.parse(p.expires_at) > now.getTime() && db.prepare("SELECT 1 FROM payout_reservations r JOIN money_steps m ON m.action_id = r.proposal_id AND m.step = 'conversion' AND m.key = r.key WHERE r.proposal_id = ? AND r.status = 'HELD' AND m.status = 'STARTED'").get(pid)) continue;
+      // Finding 18 (22 Dec): given back, the failed payment is closed with it. Its signature would else stay good for
+      // "try again" until it expired, whatever a person decided about the invoice since. Paying it is a new signature.
+      const close = () => { if (was === "FAILED") closeAsStale(db, pid, { error: `${inv.id} was given back after this payment failed: paying it is a new proposal and a new signature` }, {}, now); };
       // 22 Dec 2026 (src/ap/correct.ts): the invoice it was compared with was corrected meanwhile, and what a person said of
       // the pair ended with that: checked again before it can be ready. An agent's own hold stays, as code does not find it again.
       const other = held ? null : comparedWithCorrected(db, inv.id);
       if (other) {
-        const back = setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: asHeld(inv.findings), reason: `${inv.proposal_id} ${p.status.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
+        const back = db.transaction(() => {
+          close();
+          return setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: asHeld(apInvoice(db, inv.id)?.findings ?? inv.findings), reason: `${pid} ${was.toLowerCase()}; ${other}, the invoice it was compared with, was corrected: checked again` }, now);
+        }).immediate();
         clearStaleNote(db, inv.id);
         const [next] = back.findings.some((f) => f.code === CHECKER_HOLD && f.level === "review") ? [back] : await recheck(db, { now: () => now, agents: false, ...(opts.sink ? { sink: opts.sink } : {}) }, [inv.id]);
         changed.push(next ?? back);
         continue;
       }
-      changed.push(held
-        ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
-        : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it can be filed again` }, now));
+      changed.push(db.transaction(() => {
+        close();
+        // Each match goes with it as a finding (22 Dec, finding 49): a person reads why it is held, and a check that has to
+        // wait for its PDF has a finding to be kept on (./notRead.ts keepCheckAgain), so it is never held for good.
+        const mine = apInvoice(db, inv.id)?.findings ?? inv.findings;
+        const matches = holds.filter((h) => !mine.some((f) => f.other_supplier && f.of === h.other_invoice_id)).map((h) => apInvoice(db, h.other_invoice_id)).filter((x): x is ApInvoiceRow => !!x);
+        return held
+          ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, findings: [...mine, ...matches.map((x) => cloneFinding({ id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no }, inv))], reason: `${pid} ${was.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
+          : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${pid} ${was.toLowerCase()}; it can be filed again` }, now);
+      }).immediate());
       clearStaleNote(db, inv.id);
     } else if (p.status === "EXECUTED") {
       // The payout the signed proposal names, by its request id: never another payout under the same invoice number.

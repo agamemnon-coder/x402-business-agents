@@ -163,13 +163,14 @@ describe("a payment that failed before it left", () => {
     fake.createConversion = async () => { throw new Error("the bank refused the conversion"); };
     const { id } = await signed();
     fake.createConversion = real.createConversion;
-    expect(await proposal(id)).toMatchObject({ status: "FAILED" });
+    // Closed at once, so its signature is good for nothing any more (joined review of 22 Dec, finding 18).
+    expect(await proposal(id)).toMatchObject({ status: "NEEDS_REAPPROVAL" });
     expect((await proposal(id)).again).toBeUndefined();
     expect(await invoice()).toMatchObject({ status: "ready", payable: true });
     for (const f of [again, plain]) {
       const r = await f(id);
       expect(r.status).toBe(409);
-      expect(r.json.error).toMatch(/new signature.*nothing was paid/);
+      expect(r.json.error).toMatch(/nothing was paid.*closed.*sign again/);
     }
     expect(sent).toBe(0);
     // The way on: a new proposal, a new signature, paid once and booked.
