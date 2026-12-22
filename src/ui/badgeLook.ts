@@ -16,7 +16,7 @@ export const CI_SHIELD = `https://img.shields.io/github/actions/workflow/status/
 export function restyleBadges(md: string): string {
   return md
     .replaceAll(`https://github.com/${REPO}/actions/workflows/ci.yml/badge.svg?branch=main`, CI_SHIELD)
-    .replace(/https:\/\/img\.shields\.io\/[^)\s"]+/g, (url) => url
+    .replace(/https:\/\/img\.shields\.io\/(?:\([^()\s"]*\)|[^()\s"])+/g, (url) => url
       .replace(/^(https:\/\/img\.shields\.io\/badge\/[^?]*-)([0-9a-f]{6})(?=\?|$)/, (_, head: string, hex: string) => head + badgeColour(hex))
       .replace(/([?&;]labelColor=)[0-9a-f]{6}/, `$1${BADGE_INK}`)
       .replace(/([?&;]color=)([0-9a-f]{6})/, (_, head: string, hex: string) => head + badgeColour(hex)));

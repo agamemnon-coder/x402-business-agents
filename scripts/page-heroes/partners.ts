@@ -30,7 +30,7 @@ export const FACTS = {
   },
   claims: {
     // docs/claims.md itself: its tables' rows, its tables, the opening table's rows; docs/demo/main-run.json.
-    rows: 283, tables: 15, openingRows: 13, lastChecked: "26 Nov 2026",
+    rows: 284, tables: 15, openingRows: 13, lastChecked: "26 Nov 2026",
     example: { alone: 87, alta: 86, card: 1 },
   },
   enterprise: {

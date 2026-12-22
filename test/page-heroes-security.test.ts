@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
+import { words } from "../scripts/mona.js";
 import { svgRules } from "../scripts/page-kit.js";
 import { ALT, BRAND, CARD_DOCS, PLACES, README_SECURITY_END, README_SECURITY_START, SECURITY_MD_END, SECURITY_MD_START, SITE, SLUG, WIDE_SLUG, alt, classicalLine, globeLegend, picture, place, placeSecurityMd, readmeSecurityBlock, securityMdBlock, securitySvgs } from "../scripts/page-heroes/security.js";
 import { cardsData } from "../src/redesign/securityVisuals.js";
@@ -34,7 +35,7 @@ describe("the Purser Security files", () => {
     for (const [f, svg] of Object.entries(securitySvgs())) {
       if (f.startsWith("docs/assets/pages/")) {
         expect({ f, bad: svgRules(svg) }).toEqual({ f, bad: [] });
-        expect(svg).toMatch(/@keyframes sxa-draw/);
+        expect(svg).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
       } else {
         expect({ f, bad: svgRules(svg).filter((b) => b !== "no prefers-reduced-motion") }).toEqual({ f, bad: [] });
         expect(svg).not.toMatch(/animation|@keyframes/); // the brand files stand still
@@ -90,9 +91,9 @@ describe("what the picture says: the records' words, and a refusal when they cha
       ["Crypto inventory", "CBOM · CycloneDX 1.7"],
     ]);
     for (const t of ["dark", "light"]) for (const slug of [SLUG, WIDE_SLUG]) {
-      const svg = read(`docs/assets/pages/${slug}-${t}.svg`);
-      for (const l of securityLayers(f)) { expect(svg).toContain(`>${l.title}</text>`); expect(svg).toContain(`>${l.line}</text>`); }
-      expect(svg).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
+      const svg = read(`docs/assets/pages/${slug}-${t}.svg`), said = words(svg);
+      for (const l of securityLayers(f)) { expect(said).toContain(l.title); expect(said).toContain(l.line); }
+      expect(said).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
       expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
     }
     // The honest line is post-quantum.md's: the passkeys stay classical, a money row's intent is hybrid; nothing is quantum-proof.
