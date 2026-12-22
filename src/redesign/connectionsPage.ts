@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { connectionsCatalogue, HUB_DOC, REPO_BLOB, type ConnectionKind, type ConnectionsCatalogue } from "../../cloud/src/connections.js";
 import { SEED_BATCHES } from "../../cloud/src/guest/seed.gen.js";
-import { T0_ZERO_CSS, t0Name } from "../ui/railScenes.js";
+import { T0_ZERO_CSS } from "../ui/railScenes.js";
 import { t0Rail } from "./railFacts.js";
 import { esc, page } from "./ui.js";
 
@@ -53,12 +53,13 @@ export function moneybirdRun(rec = JSON.parse(read("docs/runs/2026-11-12-moneybi
 
 /** One question to one's own AI, and what the demo company's records answer (cloud/src/guest/seed.gen.ts; Purser Cloud's own tool answers the same). */
 export const AI_EXAMPLE = "What is waiting for me?";
+const DEMO_RECORD = "cloud/src/guest/seed.gen.ts";
 export function demoAnswer(): { vendor: string; amount: string }[] {
   const all = (SEED_BATCHES as { invoices?: { vendor: string; currency: string; total: string; status: string }[] }[]).flatMap((b) => b.invoices ?? []);
   return all.filter((i) => i.status === "waiting_cfo").map((i) => ({ vendor: i.vendor, amount: `${i.currency} ${Number(i.total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` }));
 }
 const amt = (s: string) => `<span class="amt">${esc(s)}</span>`;
-const exampleHtml = (waiting = demoAnswer()) => `<figure class="cx-ask"><p class="q">${esc(AI_EXAMPLE)}</p><p>${waiting.length === 1 ? "One payment" : `${waiting.length || "No"} payments`}${waiting.map((w, i) => `${i ? "; " : ": "}${amt(w.amount)} to ${esc(w.vendor)}`).join("")}.${waiting.length === 1 ? " It needs your Face ID." : waiting.length ? " They need your Face ID." : ""}</p><figcaption>Demo company, made-up data.</figcaption></figure>`;
+const exampleHtml = (waiting = demoAnswer()) => `<figure class="cx-ask" data-rec="${DEMO_RECORD}"><p class="q">${esc(AI_EXAMPLE)}</p><p>${waiting.length === 1 ? "One payment" : `${waiting.length || "No"} payments`}${waiting.map((w, i) => `${i ? "; " : ": "}${amt(w.amount)} to ${esc(w.vendor)}`).join("")}.${waiting.length === 1 ? " It needs your Face ID." : waiting.length ? " They need your Face ID." : ""}</p><figcaption>Demo company, made-up data.</figcaption></figure>`;
 
 export function connectGroups(cat: ConnectionsCatalogue = connectionsCatalogue("")): { id: string; title: string; line: string; items: SiteConnection[] }[] {
   const all = new Map<string, SiteConnection>([...cat.money, ...cat.connections, ...cat.planned.map((p) => ({ ...p, kind: "planned" as const, record: undefined }))]
@@ -75,7 +76,7 @@ export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement impl
 export const HOME_GROUPS: readonly { id: string; line: (names: string[]) => string; ids: readonly string[] }[] = [
   { id: "books", line: (n) => `Purser sends each booked bill to ${listed(n, "or")}.`, ids: ["moneybird", "exact", "xero"] },
   { id: "bank", line: () => "You sign, Purser writes a SEPA file, you upload it.", ids: ["bank-file"] },
-  { id: "ai", line: ([one, two, by, or]) => `Ask ${one} or ${two}, over ${by} or ${or}. It can never approve or pay.`, ids: ["claude", "chatgpt", "mcp", "a2a"] },
+  { id: "ai", line: ([one, two, mcp, a2a]) => `Ask ${one} or ${two}, over ${mcp} or ${a2a}. It can never approve or pay.`, ids: ["claude", "chatgpt", "mcp", "a2a"] },
 ];
 const short = (c: SiteConnection) => ({ mcp: "MCP", a2a: "A2A", rest: "API" })[c.id] ?? c.name.replace(/ \([^)]*\)$/, "").replace(/ bills(?: \(.*)?$/, "");
 const listed = (names: string[], last = "and") => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${last} ${names.at(-1)}`);
@@ -113,7 +114,7 @@ const ran = (k: State) => k === "sandbox" || k === "testnet" || k === "live" || 
 /** The first sentence of what it does; the guide beside it has the rest. */
 export const inShort = (what: string): string => /^[\s\S]*?\.(?=\s+["A-Z]|$)/.exec(what)?.[0] ?? what;
 const itemHtml = (c: SiteConnection) => `<li data-conn="${esc(c.id)}" data-state="${esc(c.kind)}"><div><h3>${esc(c.name)}</h3><p class="cx-st${ran(c.kind) ? " ran" : ""}">${esc(first(c.state))}</p></div><div><p>${esc(inShort(c.what))}</p>${showed(c.id) ? `<p><strong>${esc(showed(c.id))}</strong></p>` : ""}${c.record ? "" : `<p class="cx-n"><b>${ran(c.kind) || c.kind === "format export" || c.needs.startsWith("Nothing") ? "To use it:" : "Still needed:"}</b> ${esc(c.needs)}</p>`}
-<p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name)}</span></a></p></div></li>`;
+<p class="cx-l">${c.record ? `<a href="${esc(c.record.href)}" target="_blank" rel="noopener">The run${c.record.day ? ` of ${esc(c.record.day)}` : ""}</a>` : ""}<a href="${esc(c.guide)}" target="_blank" rel="noopener">Guide<span class="cx-sr"> for ${esc(c.name.replace(" (formerly Metal)", ""))}</span></a></p></div></li>`;
 
 const CSS = `${T0_ZERO_CSS}${ASK_CSS}
 .cx-ask { max-width: 40em; margin: 0 0 40px; }

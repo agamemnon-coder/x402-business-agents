@@ -2,7 +2,6 @@
 // drawn from a committed record, and it drops out together with its row when the record no longer shows it. The figures
 // stand beside the scene as text; the scene itself is a picture with a name, complete without a script.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AWARDS } from "../src/redesign/awards.js";
 import { readFileSync as readFile } from "node:fs";

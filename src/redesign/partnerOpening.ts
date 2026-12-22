@@ -2,6 +2,7 @@
 // what it does for you in one line, the scene Home shows for this name, and its figures as text. All from the same row
 // Home draws (./builtOnRows.ts), so a record that no longer shows it takes the figures and the scene off both. The pages'
 // evidence stays below as it was; its own heading becomes the second one.
+import { ALTA_FIRST } from "../ui/formerly.js";
 import { AWARDS } from "./awards.js";
 import { builtOnRows, type BuiltOnRow } from "./builtOnRows.js";
 import { RAILS_CSS, railSceneHtml, railsTag } from "../ui/railScenes.js";
@@ -18,7 +19,7 @@ export const PARTNER_H1: Record<Name, string> = {
 /** What it does for the reader, before the figures. */
 const PARTNER_LEAD: Record<Name, string> = {
   Airwallex: "Purser pays through Airwallex, and you can prove later exactly what you signed.",
-  Alta: "The limit is kept on Alta's chain, outside Purser and out of the agent's reach.",
+  Alta: `The limit is kept on ${ALTA_FIRST}, outside Purser and out of the agent's reach.`,
   Visa: "With Visa, through Airwallex, an agent gets a card it can use once.",
 };
 
