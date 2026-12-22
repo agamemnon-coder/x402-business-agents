@@ -205,7 +205,7 @@ try {
   const approved = (await (await approving).json()) as { status: string; message: string; cooldown_until?: string };
   // The company's own cancel window (Purser Cloud's defaults): approved now, paid when the window closes.
   ok(approved.status === "approved" && !!approved.cooldown_until, `the passkey over the exact terms approved it; it waits in the cancel window (${approved.message.slice(0, 90)})`);
-  await C.page.waitForSelector("#pay :text('cancel window')", { timeout: 15_000 });
+  await C.page.waitForSelector("#pay :text('You can cancel until')", { timeout: 15_000 });
   await full("15-approved");
   await C.page.goto(`${ORIGIN}/#/exit`);
   await C.page.waitForTimeout(2500); await full("16a-exit-raw"); console.log("      exit errors:", realErrors(C.errors).join(" | ").slice(0, 600));
