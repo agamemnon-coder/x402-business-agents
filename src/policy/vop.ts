@@ -141,9 +141,13 @@ export function vopFromAirwallex(c: NameCheck, ref: string): VopAnswer {
   const providerRef = /^[A-Za-z0-9._:-]{1,80}$/.test(ref) ? ref : createHash("sha256").update(ref).digest("hex").slice(0, 32);
   if (c.code === "VERIFIED" && c.match === "FULL_MATCH") return { result: "match", matchedName: null, reason: null, providerRef };
   if (c.code === "VERIFIED" && c.match === "PARTIAL_MATCH" && c.resolvedName) return { result: "close_match", matchedName: c.resolvedName, reason: null, providerRef };
-  if ((c.code === "VERIFIED" && c.match === "NOT_MATCHED") || c.code === "INVALID") return { result: "no_match", matchedName: null, reason: c.code === "INVALID" ? "ACCOUNT_INVALID" : null, providerRef };
-  const named = (r: string) => (/^[A-Z0-9_]{2,40}$/.test(r) ? r : "UNKNOWN_ANSWER");
+  // A name result of NOT_MATCHED is the bank's no match, whether the code says VERIFIED or CANNOT_VERIFY (eighth review, item 2).
+  if (((c.code === "VERIFIED" || c.code === CANNOT_VERIFY) && c.match === "NOT_MATCHED") || c.code === "INVALID") return { result: "no_match", matchedName: null, reason: c.code === "INVALID" ? "ACCOUNT_INVALID" : null, providerRef };
+  // CANNOT_VERIFY (the one reason "allow" passes) comes only from the answer's own code with no name result; a match
+  // text saying it, or the code with a name result that contradicts it, is an unknown answer, which holds.
+  const named = (r: string) => (/^[A-Z0-9_]{2,40}$/.test(r) && r !== CANNOT_VERIFY ? r : "UNKNOWN_ANSWER");
   if (c.code === "VERIFIED") return { result: "not_possible", matchedName: null, reason: c.match === "PARTIAL_MATCH" ? "PARTIAL_MATCH_NO_NAME" : c.match ? named(c.match) : "NO_NAME_RESULT", providerRef };
+  if (c.code === CANNOT_VERIFY) return { result: "not_possible", matchedName: null, reason: c.match ? "UNKNOWN_ANSWER" : CANNOT_VERIFY, providerRef };
   return { result: "not_possible", matchedName: null, reason: named(c.code), providerRef };
 }
 
@@ -179,7 +183,8 @@ function beneficiaryOf(db: DB, kind: string, t: Record<string, unknown>): { who:
  * It is no answer: it never counts as the bank's "not possible" (which the CFO may allow), so it holds whatever
  * payee.vop_not_possible says and the bank is asked again next time.
  */
-const NOT_ASKED = "(provider = 'stand-in' OR COALESCE(reason, '') IN ('BANK_NOT_ASKED', 'EXTERNAL_SERVICE_UNAVAILABLE'))";
+// The reason never counts on a no match: that stays a no match (eighth review, item 1). On any other row it is no answer.
+const NOT_ASKED = "(provider = 'stand-in' OR (result <> 'no_match' AND COALESCE(reason, '') IN ('BANK_NOT_ASKED', 'EXTERNAL_SERVICE_UNAVAILABLE')))";
 
 /** The latest answer of the payee's bank on record for this name and account (a row where it was not asked is none), or undefined. */
 function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
@@ -239,6 +244,9 @@ export function vopHold(db: DB, p: { kind: string; terms_json: string }, now = n
   const first = target.since ? "the first payment since the account changed" : "the first payment to this account";
   if (!current(db, last, target.since, now)) {
     const notAsked = notAskedSince(db, target.name, target.ibanSha256, last);
+    if (notAsked && notAsked.provider !== "stand-in" && notAsked.reason === "EXTERNAL_SERVICE_UNAVAILABLE") {
+      return `Verification of Payee: ${first} (…${target.ibanLast4}): the payee's bank service did not answer (${notAsked.check_id}): try again later; until it answers, the CFO signs it`;
+    }
     return notAsked
       ? `Verification of Payee: ${first} (…${target.ibanLast4}): the payee's bank was not asked (${notAsked.check_id}: Airwallex was switched off, missing, or gave an error), so there is no answer and the CFO signs it`
       : `Verification of Payee: ${first} (…${target.ibanLast4}) has no current answer from the payee's bank on record, so the CFO signs it`;

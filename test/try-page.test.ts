@@ -623,7 +623,16 @@ describe("signing and paying, in the page's own script", () => {
     // (registrationOf(made) twice: the approval's own new passkey, and round 7's made from the work screen.)
     expect(sends.sort()).toEqual(["cred", "credential", "n.registration", "registrationOf(made)", "registrationOf(made)", "signed", "signedOf(c)"].sort()); // credential: payBody's own, with the kept one; cred: the passkey's signature on a rejection; 21 Dec 2026: the second key's registration (to pq/finish) and the approval signed with both (cloud/src/pqHybridUi.ts)
     expect(script).toMatch(/'\/reject',\{credential:cred\}/);
+    // The eighth review's item 5 (test/browser/try-clone-reject.check.ts drives it): Reject and clear work again while the
+    // confirmation shows, and a cancelled prompt's line is added once.
+    expect(script).toContain("said.append(el('div','acts',[make||confirm]));busy(false);");
+    expect(script).toContain("const saidCancelled=()=>{if(!cancelled){cancelled=note(C.work.confirmCancelled);said.append(cancelled)}};");
+    expect(script.match(/said\.append\(note\(C\.work\.confirmCancelled\)\)/g)).toBeNull();
     expect(script).toMatch(/'\/approve',withPq\(\{terms_sha256:[^,]+,credential:signed\}\)/);
+    // A rejection's second signature never stays for a later payment: S.pq is put back before any way out of the prompt.
+    const after = script.slice(script.indexOf("signTerms(r2.json.challenge"));
+    expect(after.indexOf("S.pq=kept;")).toBeGreaterThan(0);
+    expect(after.indexOf("S.pq=kept;")).toBeLessThan(after.indexOf("if(!cred||!confirm.isConnected)"));
   });
 
   it("says what changed from the signed and the sent values, whatever shape the route's changed has", () => {

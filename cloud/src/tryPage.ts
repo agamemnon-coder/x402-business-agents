@@ -1306,17 +1306,23 @@ function drawResult(box,r,ms){
           said.replaceChildren(note(words(r2.json,C.work.failed)));
           const st=await api('GET','/v1/engine');let pk=st.json&&st.json.passkey&&st.json.passkey.credential_id;
           const confirm=btn(C.work.confirmReject,true);const make=pk?null:btn(C.work.makePasskey,true);
+          // The eighth review's item 5: while the confirmation shows, the visitor can change their mind (Reject asks
+          // afresh, clear clears; either replaces this confirmation); both wait only while a prompt or a send is open.
+          // A cancelled prompt says so once, however often it is cancelled.
+          const busy=(b)=>{reject.disabled=b;if(clear)clear.disabled=b};
+          let cancelled=null;const saidCancelled=()=>{if(!cancelled){cancelled=note(C.work.confirmCancelled);said.append(cancelled)}};
           // Only one of the two is shown: the passkey to make, then (it made) the confirmation in its place.
-          if(make){said.append(note(C.work.noPasskeyYet));make.addEventListener('click',async()=>{make.disabled=true;try{pk=await makeDemoPasskey()}catch(e){pk=null}if(pk){make.replaceWith(confirm);confirm.focus()}else{make.disabled=false;said.append(note(C.work.confirmCancelled))}});}
+          if(make){said.append(note(C.work.noPasskeyYet));make.addEventListener('click',async()=>{make.disabled=true;busy(true);try{pk=await makeDemoPasskey()}catch(e){pk=null}busy(false);if(!make.isConnected)return;if(pk){make.replaceWith(confirm);confirm.focus()}else{make.disabled=false;saidCancelled()}});}
           confirm.addEventListener('click',async()=>{
-            confirm.disabled=true;let cred=null;const kept=S.pq;try{cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}S.pq=kept; // a payment's own second signature stays the payment's
-            if(!cred){confirm.disabled=false;said.append(note(C.work.confirmCancelled));return}
+            confirm.disabled=true;busy(true);let cred=null;const kept=S.pq;try{cred=await withTimeout((signal)=>signTerms(r2.json.challenge,pk,signal))}catch(e){cred=null}
+            S.pq=kept; // first of all: a payment's own second signature stays the payment's, whatever became of this prompt
+            if(!cred||!confirm.isConnected){busy(false);confirm.disabled=false;if(confirm.isConnected)saidCancelled();return}
             const r3=await api('POST','/v1/engine/invoices/'+id+'/reject',{credential:cred});
             if(S.screen!=='work')return;
             if(r3.status===200){if(clear)clear.remove();reject.remove();overrideNote.remove();another.className='btn primary big';said.replaceChildren(el('p','big',C.work.rejected));another.focus();return}
-            reject.disabled=false;if(clear)clear.disabled=false;said.replaceChildren(note(words(r3.json,C.work.failed)));
+            busy(false);said.replaceChildren(note(words(r3.json,C.work.failed)));
           });
-          said.append(el('div','acts',[make||confirm]));(make||confirm).focus();return;
+          said.append(el('div','acts',[make||confirm]));busy(false);(make||confirm).focus();return;
         }
         if(r2.status===200){
           // Rejected: nothing is paid; the way on is another invoice, now the main button.

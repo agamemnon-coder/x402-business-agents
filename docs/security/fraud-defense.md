@@ -173,8 +173,9 @@ must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` 
   `FULL_MATCH` / `PARTIAL_MATCH` / `NOT_MATCHED` and the resolved name. Purser already calls it before a payee is
   proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)). `vopFromAirwallex` maps its answer to the EPC outcomes:
   `FULL_MATCH` a match, `PARTIAL_MATCH` with a name a close match, `NOT_MATCHED` or `INVALID` a no match; everything
-  else "not possible" with its reason named: `CANNOT_VERIFY` (the only one `allow` passes), `EXTERNAL_SERVICE_UNAVAILABLE`
-  (no answer: asked again), `FULL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_NO_NAME`,
+  else "not possible" with its reason named: `CANNOT_VERIFY` (the only one `allow` passes, and only from the answer's
+  own code with no name result: with `NOT_MATCHED` it is a no match, in the match text an unknown answer),
+  `EXTERNAL_SERVICE_UNAVAILABLE` (no answer: "the payee's bank service did not answer, try again later"; asked again), `FULL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_NO_NAME`,
   `NO_NAME_RESULT`, or the unknown code (`UNKNOWN_ANSWER` when it is not one).
 - **Other routes**, named from public material and not evaluated: the company's own bank's VoP service (every euro-area
   PSP that offers SEPA credit transfers must offer VoP under the Instant Payments Regulation, (EU) 2024/886), and VoP
