@@ -606,7 +606,16 @@ describe("the page and its button", () => {
     expect(own).toContain('data-q="What is waiting for me?"');
     expect(own).toContain("function save() { if (own()) return;");
     // The console asks for the frame, only this frame, only this one route; the session is never passed to it.
-    expect(ASK_BUTTON_JS).toMatch(/purser-ask:company' && f && e\.source === f\.contentWindow && e\.ports\[0\]/);
+    expect(ASK_BUTTON_JS).toContain("if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;");
+    expect(ASK_BUTTON_JS).toContain("purser-ask:company' && walled && e.ports[0]");
+    // 22 Dec 2026: a wall, not a rule: the company's frame has no origin, so it can't read the console's page or its session.
+    expect(ASK_BUTTON_JS).toContain("f.setAttribute('sandbox', 'allow-scripts allow-popups')");
+    expect(ASK_BUTTON_JS).not.toContain("allow-same-origin'");
+    // Signed out or signed in as someone else: the panel goes, and a question of the old one is not asked.
+    expect(ASK_BUTTON_JS).toContain("if (openFor !== session() || walled !== wall()) return drop();");
+    expect(ASK_BUTTON_JS).toContain("if (!same()) { drop(); return end(); }");
+    // What goes to Claude is said where the question is typed, true on and off.
+    expect(own).toContain('"ownNotice"');
     expect(ASK_BUTTON_JS).toContain("fetch(ORIGIN + '/v1/ask/company'");
     expect(ASK_BUTTON_JS).not.toMatch(/postMessage\([^)]*session\(\)/);
     // The launcher: the logo alone, named "Ask Purser".

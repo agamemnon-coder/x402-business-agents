@@ -37,7 +37,20 @@ const valid = (v: unknown): v is string => typeof v === "string" && (plainCents(
  */
 export function aloneLimitRecord(db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): AloneRecord | null {
   const last = db.prepare(`SELECT seq, event, payload_json FROM audit_log WHERE event IN ('policy.changed', ?, 'setting.changed') AND subject = ? AND seq < ? ORDER BY seq DESC LIMIT 1`)
-    .get(SYSTEM_DEFAULT, ALONE_KEY, beforeSeq) as { seq: number; event: string; payload_json: string } | undefined;
+    .get(SYSTEM_DEFAULT, ALONE_KEY, beforeSeq) as AloneRow | undefined;
+  return aloneFrom(last, (payload) => passkeySignedChange(db, ALONE_KEY, payload));
+}
+
+/** A row of the audit log about ap.alone_eur, and the events that count as its last record. */
+export interface AloneRow { seq: number; event: string; payload_json: string }
+export const ALONE_EVENTS: readonly string[] = ["policy.changed", SYSTEM_DEFAULT, "setting.changed"];
+
+/**
+ * The rule itself, on the last record of the limit, wherever that record is kept: the ledger (aloneLimitRecord) or a
+ * company's copy of its audit log (cloud/src/ask/own.ts, to say the limit in words). `signedBy` gives the policy change
+ * a person signed with a passkey that this record comes from, or null.
+ */
+export function aloneFrom(last: AloneRow | undefined, signedBy: (payload: { proposal_id?: unknown; to?: unknown }) => string | null): AloneRecord | null {
   if (!last) return null;
   let payload: { proposal_id?: unknown; to?: unknown; value?: unknown; label?: unknown };
   try { payload = JSON.parse(last.payload_json) as typeof payload; } catch { return null; }
@@ -45,7 +58,7 @@ export function aloneLimitRecord(db: DB, beforeSeq = Number.MAX_SAFE_INTEGER): A
     return valid(payload.value) && typeof payload.label === "string" && DEFAULT_LABELS.includes(payload.label) ? { currency: "EUR", amount: payload.value, source: { kind: "system_default", label: payload.label }, seq: last.seq } : null;
   }
   if (last.event !== "policy.changed" || !valid(payload.to)) return null;
-  const signed = passkeySignedChange(db, ALONE_KEY, payload);
+  const signed = signedBy(payload);
   return signed ? { currency: "EUR", amount: payload.to, source: { kind: "signed", proposal_id: signed }, seq: last.seq } : null;
 }
 

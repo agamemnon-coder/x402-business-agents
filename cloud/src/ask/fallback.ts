@@ -144,5 +144,6 @@ export function askWithFallback(primary: AskModel, fallback: AskModel | null, lo
     };
   };
   if (primary.countTokens) model.countTokens = primary.countTokens;
+  model.claudeOnly = primary;
   return model;
 }

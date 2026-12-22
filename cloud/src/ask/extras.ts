@@ -116,7 +116,8 @@ document.addEventListener('purser-ask:answered', (e) => {
   const act = (icon, label, fn) => { const b = el('button', 'xact'); b.type = 'button'; b.append(svgI(icon, 15), el('span', null, label)); b.addEventListener('click', fn); acts.append(b); return b; };
   if (data.length) { let fig = null; const b = act(I.chart, XW.chart, () => { if (fig) { fig.remove(); fig = null; b.setAttribute('aria-pressed', 'false'); return; } fig = chartOf(data); acts.before(fig); b.setAttribute('aria-pressed', 'true'); }); b.setAttribute('aria-pressed', 'false'); }
   if (window.speechSynthesis) act(I.vol, XW.listen, () => speak(d.text));
-  act(I.pdf, XW.pdf, () => window.print());
+  // A company's panel is sandboxed, where a page can't print; its own pages have the export.
+  if (!document.body.classList.contains('own-co')) act(I.pdf, XW.pdf, () => window.print());
   d.m.append(acts);
   if (voice) { voice = false; speak(d.text); }
 });

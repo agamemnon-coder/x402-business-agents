@@ -4,9 +4,11 @@
 // the session, never from the request), so it holds this company's records only; the demo company is never read here,
 // also not when nothing is found. It reads; it cannot pay, approve or change anything. A supplier's name or number is
 // shown as text the supplier wrote; no other invoice text is repeated.
-import { spendBy } from "../claude/insight.js";
+import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/policy/aloneLimit.js";
 import { TODAY_WORDS, WHY } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
+import { withAccess } from "../people.js";
+import { signedOnTheWay } from "../portalHome.js";
 import { listInvoices, oneInvoice, report } from "../read.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
@@ -24,6 +26,50 @@ interface Inv { id: string; vendor?: string; invoice_no?: string; currency?: str
 const HELD = new Set(["needs_review", "needs_vendor", "blocked"]);
 const TO_SIGN = "waiting_cfo";
 const DONE = new Set(["paid", "rejected", "cancelled", "void", "duplicate"]);
+/** Still to be paid. The status alone says it: a payment that came back leaves its old paid_at behind. */
+const unpaid = (i: Inv) => !DONE.has(i.status ?? "");
+
+/** Where a signed payment is: in a file for the company's own bank, sent to the bank, or waiting to go out. */
+type Way = "filed" | "sent" | "signed";
+/** The invoices a person has signed whose payment is not finished yet, each with where it is (../portalHome.ts). */
+async function onTheWay(db: TenantDb, waiting: readonly { id: string; body_json: string }[]): Promise<Map<string, Way>> {
+  const out = new Map<string, Way>((await signedOnTheWay(db, waiting)).map((id) => [id, "signed"]));
+  if (!out.size) return out;
+  for (const p of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: [...out.keys()] } }, { order: ["updated_at"] })) out.set(p.invoice_id, p.status === "filed" ? "filed" : p.status === "sent" ? "sent" : "signed");
+  return out;
+}
+const WAY: Record<Way, Record<AskLang, string>> = {
+  signed: { en: "signed, and its payment is on its way. It is not paid yet", nl: "getekend, en de betaling is onderweg. Hij is nog niet betaald" },
+  filed: { en: "signed, and in the file for your bank. It counts as paid once your bank has carried it out", nl: "getekend, en staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
+  sent: { en: "signed, and the payment is sent, waiting for the bank", nl: "getekend en verstuurd, en wacht op de bank" },
+};
+
+/** The limit Purser may pay up to alone, by the ledger's own rule on this company's copy of its audit log. */
+async function aloneLimit(db: TenantDb): Promise<AloneRecord | null> {
+  const last = (await db.select<AloneRow>("audit_rows", { subject: ALONE_KEY, event: { in: [...ALONE_EVENTS] } }, { order: ["seq"], desc: true, limit: 1 }))[0];
+  if (!last) return null;
+  const obj = (j: string): Record<string, unknown> => { try { return (JSON.parse(j) ?? {}) as Record<string, unknown>; } catch { return {}; } };
+  const id = obj(last.payload_json).proposal_id;
+  const of = typeof id === "string" ? await db.select<{ event: string; payload_json: string }>("audit_rows", { subject: id, event: { in: ["proposal.created", "proposal.approved", "proposal.executed"] } }) : [];
+  const p = (event: string) => { const x = of.find((o) => o.event === event); return x ? obj(x.payload_json) : null; };
+  const made = p("proposal.created"), yes = p("proposal.approved");
+  const signed = !!p("proposal.executed") && made?.kind === "policy_change" && yes?.method === "passkey" && typeof made.terms_sha256 === "string" && made.terms_sha256 === yes.terms_sha256;
+  return aloneFrom(last, () => (signed ? id as string : null));
+}
+
+/** What left for each supplier, by currency, in cents: paid, and sent but not yet confirmed by the bank. No bank costs. */
+interface Out { vendor: string; currency: string; paid: number; sent: number }
+async function spent(db: TenantDb, since: string | null): Promise<Out[]> {
+  const rows = await db.select<{ body_json: string }>("transactions", { direction: "out", moved: 1, ...(since ? { at: { op: ">=" as const, v: since } } : {}) });
+  const by = new Map<string, Out>();
+  for (const r of rows) {
+    const b = JSON.parse(r.body_json) as { amount?: string; currency?: string; status?: string; counterparty?: string; invoice?: { vendor?: string } | null };
+    const vendor = b.invoice?.vendor || b.counterparty || "?", currency = b.currency ?? "EUR", k = `${vendor.toLowerCase()}|${currency}`;
+    const o = by.get(k) ?? { vendor, currency, paid: 0, sent: 0 }; by.set(k, o);
+    o[b.status === "SENT" ? "sent" : "paid"] += Math.round(Number(b.amount ?? 0) * 100);
+  }
+  return [...by.values()].sort((a, b) => b.paid + b.sent - a.paid - a.sent);
+}
 
 /** The money as a person reads it: "EUR 1,850.00", in Dutch "€ 1.850,00" (EUR) with its own separators. */
 function amount(cur: string, v: string | number, lang: AskLang): string {
@@ -93,11 +139,16 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const i = await oneInvoice(db, idIn) as Inv | null;
     if (!i) return from("get_invoice", "Read one invoice", invs, nl ? `Er is geen factuur ${idIn} in je bedrijf [1].` : `There is no invoice ${idIn} in your company [1].`);
     const at = src(`Invoice ${i.id}`, `Factuur ${i.id}`, `invoices/${encodeURIComponent(i.id)}`);
-    const said = i.paid_at || i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
+    const row = i.status === TO_SIGN ? await db.select<{ id: string; body_json: string }>("invoices", { id: i.id }, { limit: 1 }) : [];
+    const way = (await onTheWay(db, row)).get(i.id);
+    // A payment that was made and came back: the old date stays on the invoice, so it is said, and never read as paid.
+    const back = i.paid_at && i.status !== "paid" ? (nl ? "Een eerdere betaling kwam terug. " : "An earlier payment came back. ") : "";
+    const said = back + (i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
+      : way ? (nl ? `Hij is ${WAY[way].nl}.` : `It is ${WAY[way].en}.`)
       : i.status === TO_SIGN ? (nl ? "Hij wacht op een handtekening. Open hem, controleer hem en teken hem daar." : "It waits for a signature. Open it, check it and sign it there.")
         : HELD.has(i.status ?? "") ? (nl ? `Hij wordt vastgehouden: ${why(i, lang)}. Er wordt niets betaald.` : `It is held: ${why(i, lang)}. Nothing is paid.`)
           : i.status === "ready" ? (nl ? "Alle controles zijn in orde. Hij is nog niet ter ondertekening gestuurd." : "Every check passed. It is not sent for signing yet.")
-            : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one.");
+            : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one."));
     return from("get_invoice", "Read one invoice", at, `${line(i, lang)}. ${said} [1]`);
   }
 
@@ -112,23 +163,24 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
   }
 
   if (Q.limit.test(question)) {
-    const last = (await db.select<{ event: string; payload_json: string }>("audit_rows", { subject: "ap.alone_eur" }, { order: ["seq"], desc: true, limit: 1 }))[0];
-    let alone: string | null;
-    // Only a signed change counts as a limit (src/policy/aloneLimit.ts); a setting written any other way is none.
-    try { const to = last?.event === "policy.changed" ? (JSON.parse(last.payload_json) as { to?: unknown }).to : null; alone = typeof to === "string" && Number(to) > 0 ? to : null; } catch { alone = null; }
+    const rule = await aloneLimit(db), alone = rule?.amount ?? null;
+    // A default is not a signature: said in the same breath, so nobody thinks they agreed to it.
+    const unsigned = rule?.source.kind === "system_default" ? (nl ? " Dat is de beginstand: niemand heeft daarvoor getekend." : " That is the starting setting: nobody signed it.") : "";
     const m = await pilotMoney(ctx.sql, ctx.tenantId, ctx.now);
     const cap = m ? (nl ? ` In de pilot is één betaling hoogstens ${amount("EUR", m.invoice_max_cents, lang)} aan testgeld.` : ` In the pilot one payment is at most ${amount("EUR", m.invoice_max_cents, lang)} of test money.`) : "";
     return from("cfo_policy", "Read the limit", src("Settings", "Instellingen", "settings"), (alone
-      ? (nl ? `Tot ${amount("EUR", alone, lang)} mag Purser zelf betalen. Daarboven is jouw handtekening nodig [1].` : `Purser may pay up to ${amount("EUR", alone, lang)} by itself. Above that it needs your signature [1].`)
+      ? (nl ? `Tot ${amount("EUR", alone, lang)} mag Purser zelf betalen. Daarboven is een handtekening nodig [1].${unsigned}` : `Purser may pay up to ${amount("EUR", alone, lang)} by itself. Above that it needs a signature [1].${unsigned}`)
       : (nl ? "Purser mag niets zelf betalen: elke betaling heeft een handtekening nodig [1]." : "Purser may pay nothing by itself: every payment needs a signature [1].")) + cap);
   }
 
   if (Q.people.test(question)) {
     const at = src("Settings, People", "Instellingen, Mensen", "settings");
     if (!ctx.owner) return from("people", "Read who has access", at, nl ? "Alleen mensen die een eigenaar uitnodigde. Een eigenaar ziet bij Instellingen, Mensen wie dat zijn [1]." : "Only people an owner invited. An owner sees who they are under Settings, People [1].");
-    const ROLE: Record<string, [string, string]> = { owner: ["owner", "eigenaar"], cfo: ["may sign", "mag tekenen"], accountant: ["accountant, reads only", "boekhouder, leest alleen"], viewer: ["reads only", "leest alleen"] };
-    const all = (await db.select<{ display_name: string; role: string; deactivated_at: string | null }>("users", {}, { order: ["created_at"], limit: 50 })).filter((u) => !u.deactivated_at);
-    const list = all.slice(0, 8).map((u) => `- ${name(u.display_name)}: ${(ROLE[u.role] ?? [u.role, u.role])[nl ? 1 : 0]}`).join("\n");
+    const ROLE: Record<string, [string, string]> = { owner: ["owner", "eigenaar"], cfo: ["may sign", "mag tekenen"], accountant: ["accountant, reads only", "boekhouder, leest alleen"], viewer: ["reads only", "leest alleen"], clerk: ["adds invoices, can't sign", "voert facturen in, tekent niet"] };
+    // Who can still open the company: nobody whose access was taken away, nobody erased (as GET /v1/users has it).
+    const users = (await db.select<Record<string, unknown>>("users", {}, { order: ["created_at"], limit: 200 })).filter((u) => !u.erased_at);
+    const all = (await withAccess(ctx.sql, ctx.tenantId, users)).filter((u) => !u.deactivated_at) as { display_name?: string; role: string }[];
+    const list = all.slice(0, 8).map((u) => `- ${name(u.display_name)}: ${(ROLE[u.role] ?? ["reads only", "leest alleen"])[nl ? 1 : 0]}`).join("\n") + (all.length > 8 ? `\n- ${nl ? `en nog ${all.length - 8}` : `and ${all.length - 8} more`}` : "");
     return from("people", "Read who has access", at, `${nl ? `${all.length === 1 ? "Eén persoon kan" : `${all.length} mensen kunnen`} je bedrijf openen [1]:` : `${all.length === 1 ? "One person" : `${all.length} people`} can open your company [1]:`}\n${list}`);
   }
 
@@ -141,20 +193,26 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     // A supplier was named that is not on file: say so, before any total. A name starts with a capital, past the first word.
     const asked = who.length ? null : [...question.matchAll(/(?<=\S\s+)(\p{Lu}[\p{L}\p{N}&'-]+(?:\s+(?:\p{Lu}[\p{L}\p{N}&'-]*|BV|B\.V\.))*)/gu)].map((m) => m[1]!).find((w) => !/^(Purser|Face|AI|EUR|BTW|VAT|ID)\b/.test(w)) ?? null;
     if (who.length || spend || asked) {
-      const r = await spendBy(db, "supplier", monthly ? since : null, null) as { items: { label: string; currency: string; amount: string; count: number }[]; totals: Record<string, string> };
+      const all = await spent(db, monthly ? since : null);
       const at = src("Your payments", "Je betalingen", "transactions");
+      const sum = (l: readonly Out[], k: "paid" | "sent") => { const by = new Map<string, number>(); for (const o of l) if (o[k]) by.set(o.currency, (by.get(o.currency) ?? 0) + o[k]); return [...by].map(([c, v]) => amount(c, v, lang)).join(" + "); };
       if (!who.length) {
         if (asked) return from("spend_breakdown", "Read spend by supplier", at, nl ? `Je hebt geen leverancier met de naam ${name(asked)} [1].` : `You have no supplier called ${name(asked)} [1].`);
-        const t = Object.entries(r.totals).map(([c, v]) => amount(c, v, lang)).join(" + ");
-        return from("spend_breakdown", "Read spend by supplier", at, t ? (nl ? `Er is${when} ${t} betaald, met testgeld [1].\n` : `${t} was paid${when}, with test money [1].\n`) + r.items.slice(0, 5).map((i) => `- ${name(i.label)}: ${amount(i.currency, i.amount, lang)}`).join("\n")
-          : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`);
+        const done = sum(all, "paid"), sent = sum(all, "sent");
+        const text = done ? (nl ? `Er is${when} ${done} betaald, met testgeld [1].` : `${done} was paid${when}, with test money [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;
+        const waiting = sent ? (nl ? ` Nog eens ${sent} is verstuurd en wacht op de bank.` : ` Another ${sent} is sent, waiting for the bank.`) : "";
+        const list = all.filter((o) => o.paid);
+        return from("spend_breakdown", "Read spend by supplier", at, `${text}${waiting}${list.length ? "\n" : ""}${list.slice(0, 5).map((o) => `- ${name(o.vendor)}: ${amount(o.currency, o.paid, lang)}`).join("\n")}${rest(list, nl)}`);
       }
+      const going = await onTheWay(db, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 }));
       const parts = who.slice(0, 3).map((v) => {
-        const got = r.items.filter((i) => i.label.toLowerCase() === v.toLowerCase() && Number(i.amount) > 0);
-        const open = items.filter((i) => i.vendor === v && !i.paid_at && !DONE.has(i.status ?? ""));
-        const o = open.length ? (nl ? ` Nog open: ${open.slice(0, 3).map((i) => `${name(i.invoice_no)} (${amount(i.currency ?? "EUR", i.total ?? "0", lang)})`).join(", ")}.` : ` Still open: ${open.slice(0, 3).map((i) => `${name(i.invoice_no)} (${amount(i.currency ?? "EUR", i.total ?? "0", lang)})`).join(", ")}.`) : "";
-        if (got.length) return (nl ? `${got.map((g) => amount(g.currency, g.amount, lang)).join(" + ")} betaald aan ${name(v)}${when}, met testgeld [1].` : `${got.map((g) => amount(g.currency, g.amount, lang)).join(" + ")} was paid to ${name(v)}${when}, with test money [1].`) + o;
-        return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + o;
+        const got = all.filter((o) => o.vendor.toLowerCase() === v.toLowerCase()), done = sum(got, "paid"), sent = sum(got, "sent");
+        const open = items.filter((i) => i.vendor === v && unpaid(i) && !going.has(i.id));
+        const names = open.slice(0, 3).map((i) => `${name(i.invoice_no)} (${amount(i.currency ?? "EUR", i.total ?? "0", lang)})`).join(", ");
+        const o = open.length ? (nl ? ` Nog open: ${names}.` : ` Still open: ${names}.`) : "";
+        const w = sent ? (nl ? ` ${done ? "Nog eens " : ""}${sent} is verstuurd en wacht op de bank.` : ` ${done ? "Another " : ""}${sent} is sent, waiting for the bank.`) : "";
+        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${when}, met testgeld [1].` : `${done} was paid to ${name(v)}${when}, with test money [1].`) + w + o;
+        return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + o;
       });
       return from("spend_breakdown", "Read spend by supplier", at, parts.join("\n"));
     }
@@ -162,12 +220,15 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
 
   const today = ctx.now.toISOString().slice(0, 10);
   if (Q.late.test(question)) {
-    const late = items.filter((i) => !i.paid_at && !DONE.has(i.status ?? "") && (i.due_date ?? "9999") < today);
+    const going = await onTheWay(db, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 }));
+    const late = items.filter((i) => unpaid(i) && (i.due_date ?? "9999") < today);
     if (!late.length) return from("list_invoices", "Read your invoices", invs, (nl ? "Er is geen factuur te laat [1]." : "No invoice is overdue [1].") + bound);
-    return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => `- ${line(i, lang)}, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}`).join("\n")}${rest(late, nl)}${bound}`);
+    return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => `- ${line(i, lang)}, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}${going.has(i.id) ? (nl ? ", al getekend" : ", already signed") : ""}`).join("\n")}${rest(late, nl)}${bound}`);
   }
   if (Q.why.test(question) || Q.waits.test(question)) {
-    const sign = items.filter((i) => i.status === TO_SIGN), held = items.filter((i) => HELD.has(i.status ?? ""));
+    // One already signed waits for its time or the bank, not for a person (../portalHome.ts).
+    const gone = new Set(await signedOnTheWay(db, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 })));
+    const sign = items.filter((i) => i.status === TO_SIGN && !gone.has(i.id)), held = items.filter((i) => HELD.has(i.status ?? ""));
     const out: string[] = [];
     if (sign.length && !(/\b(held|vastgehouden|blocked|geblokkeerd)\b/i.test(question))) out.push(`${nl ? `${sign.length === 1 ? "Eén factuur wacht" : `${sign.length} facturen wachten`} op een handtekening [1]:` : `${sign.length === 1 ? "One invoice waits" : `${sign.length} invoices wait`} for a signature [1]:`}\n${sign.slice(0, 5).map((i) => `- ${line(i, lang)}`).join("\n")}${rest(sign, nl)}`);
     if (held.length) out.push(`${nl ? `${held.length === 1 ? "Eén factuur wordt" : `${held.length} facturen worden`} vastgehouden [1]:` : `${held.length === 1 ? "One invoice is" : `${held.length} invoices are`} held [1]:`}\n${held.slice(0, 5).map((i) => `- ${line(i, lang)}: ${why(i, lang)}`).join("\n")}${rest(held, nl)}`);

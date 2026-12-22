@@ -31,9 +31,9 @@ describe("Ask Purser's extras", () => {
   it("the panel is glass and small until there is a conversation; only its own frame can resize it", () => {
     expect(ASK_BUTTON_JS).toContain(PANEL_FRAME_CSS);
     expect(PANEL_FRAME_CSS).toMatch(/backdrop-filter:blur\(26px\)/);
-    expect(ASK_BUTTON_JS).toContain("if (e.data.type === 'purser-ask:size' && f && e.source === f.contentWindow) panel.classList.toggle('small', e.data.small === true);");
+    expect(ASK_BUTTON_JS).toContain("if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;");
+    expect(ASK_BUTTON_JS).toContain("if (e.data.type === 'purser-ask:size') panel.classList.toggle('small', e.data.small === true);");
     // The message listener refuses any other origin before it reads a message.
-    expect(ASK_BUTTON_JS).toContain("if (e.origin !== ORIGIN || !e.data) return;");
     expect(EXTRAS_JS).toContain("parent.postMessage({ type: 'purser-ask:size', small: !open }, location.origin)");
   });
 

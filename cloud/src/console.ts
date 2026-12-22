@@ -2934,7 +2934,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (font) {
     const r = env.asset ? await env.asset(url.pathname) : null;
     const file = r?.ok ? r.body : localAsset(url.pathname);
-    if (file) return new Response(file as BodyInit, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(font), "x-content-type-options": "nosniff" } });
+    if (file) return new Response(file as BodyInit, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(font), "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
   }
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.

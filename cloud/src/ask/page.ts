@@ -41,6 +41,8 @@ export const ASK_PAGE_COPY = {
   aiNotice: "Your question and any file are sent to Anthropic (Claude) in the United States to answer it; do not upload real personal data or real invoices.",
   // 21 Dec 2026 (EU AI Act Art. 50(1)): whenever the live AI is on, the first thing under the input, before any
   // question: the person is chatting with an AI, in those words, not only "Claude · live".
+  /** Inside a company: what goes to Claude there, true whether the company has it on or off (../pilotReads.ts companyClaudeOff). */
+  ownNotice: "If Claude is on for your company, your question and the records needed to answer it go to Claude (Anthropic) in the United States. If it is off, Purser's code answers and nothing is sent.",
   aiWho: "You are chatting with an AI (Claude, made by Anthropic), not a person. Its answers can be wrong; it cannot approve or pay.",
   placeholder: "Ask about Purser or the demo books",
   label: "Your question",
@@ -122,7 +124,7 @@ export const ASK_PAGE_COPY = {
   ownStatus: "Reads your company only",
   ownAsk: "Ask about your invoices",
   ownRecords: "Read from your company's records by Purser's code, without AI.",
-  ownLive: "Answered by Claude (Haiku) from your company's records. Check it against the page it names.",
+  ownLive: "Answered by {model} from your company's records. Check it against the page it names.",
   ownOpen: "What waits for a signature",
   quick: "Quick actions",
   fab: "Ask Purser",
@@ -311,7 +313,7 @@ const MODERN_CSS = `
  * panel only, no logo strip, no paragraph under the heading, the first four skills by name alone; the full page at
  * /ask keeps everything. The honesty stays: the status (docs only or live AI), the footer and the AI notice.
  */
-export const PANEL_CLEAN_CSS = `body.own-co .skills,body.own-co .clip,body.own-co .bar a.ib{display: none;}body.embed.own-co #hl{display: block;}body.embed .cx,body.embed #hl,body.embed .skills small{display: none;}body.embed .skills li:nth-child(n+5){display: none;}body.embed .hello{padding-top: 14px;}body.embed .skills{gap: 6px;}`;
+export const PANEL_CLEAN_CSS = `body.own-co .skills,body.own-co .clip,body.own-co #tterm,body.own-co .xplug,body.own-co .bar a.ib{display: none;}body.embed.own-co #hl{display: block;}body.embed .cx,body.embed #hl,body.embed .skills small{display: none;}body.embed .skills li:nth-child(n+5){display: none;}body.embed .hello{padding-top: 14px;}body.embed .skills{gap: 6px;}`;
 const AGENT_CSS = `
 .bar{flex-wrap: wrap;row-gap: 0;}.cx{flex-basis: 100%;display: flex;align-items: center;gap: 4px 14px;flex-wrap: wrap;list-style: none;margin: 0;padding: 1px 0 7px;min-width: 0;}.cx .ck{font-size: 14px;font-weight: 400;color: var(--faint);}.cx li{display: inline-flex;align-items: center;gap: 5px;height: 20px;font-size: 14px;font-weight: 400;color: var(--muted);white-space: nowrap;}.cx .m{display: block;flex: none;width: 12px;height: 12px;background: currentColor;-webkit-mask: center/contain no-repeat;mask: center/contain no-repeat;}.cx .m-airwallex{width: 60px;height: 10px;}.cx .m-visa{width: 30px;height: 12px;-webkit-mask-size: 30px 30px;mask-size: 30px 30px;}.cx .m-alta{width: 26px;height: 14px;}@media (max-width:400px){.cx .ck{display: none;}.cx{gap: 4px 12px;}}.cx .t0{font: 600 14px/1 var(--mono,ui-monospace,monospace);}.cx .d{flex: none;width: 5px;height: 5px;border-radius: 50%;background: color-mix(in srgb,var(--accent) 70%,var(--muted));}.cx .d.on{background: var(--ok);}.cx .d.off{background: var(--warn);}
 __MASKS__
@@ -334,6 +336,8 @@ const KEY = 'purser.ask';
 let history = [];
 let busy = false;
 let pending = null;
+// To the question box. In a company's sandbox a page may take the focus only once it has it (the console gives it on opening).
+const toQ = () => { if (self.origin !== 'null' || document.hasFocus()) q.focus({ preventScroll: true }); };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const okHost = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && CFG.hosts.some((h) => (x.host + x.pathname).startsWith(h)); } catch (e) { return false; } };
 function save() { if (own()) return; try { sessionStorage.setItem(KEY, JSON.stringify(history.slice(-12))); } catch (e) {} }
@@ -595,7 +599,9 @@ function loadConvo(c) {
   for (const t of history) bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined);
   hello.hidden = history.length > 0; document.body.classList.toggle('empty', !history.length && !CFG.embed); save(); drawConvos(); $('side') && $('side').classList.remove('open'); scroll();
 }
-function meta(m, sources, cited, mode, note, reason) {
+// The model that answered, as people name it (claude-haiku-5-5: Claude Haiku 5.5); any other id as it is.
+const modelName = (id) => { const x = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id || ''); return x ? 'Claude ' + x[1][0].toUpperCase() + x[1].slice(1) + ' ' + x[2] + (x[3] ? '.' + x[3] : '') : id || 'Claude'; };
+function meta(m, sources, cited, mode, note, reason, model) {
   const box = el('div', 'meta');
   const shown = cited.length ? cited.map((n) => sources[n - 1]).filter(Boolean) : sources.filter((s) => s.kind !== 'data').slice(0, 3);
   if (shown.length) {
@@ -604,9 +610,11 @@ function meta(m, sources, cited, mode, note, reason) {
     const ol = el('ol');
     for (const [i, s] of shown.entries()) {
       const li = el('li');
-      const link = s.kind !== 'data' && okHost(s.url);
-      const a = el(link ? 'a' : 'span', 'src' + (s.kind === 'data' ? ' data' : ''));
+      const link = s.kind !== 'data' && okHost(s.url), hash = own() ? cloudHash(s.url) : null;
+      const a = el(link ? 'a' : hash ? 'button' : 'span', 'src' + (s.kind === 'data' ? ' data' : ''));
       if (link) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; }
+      // A page of this company's own: the console opens it, in the same window.
+      else if (hash) { a.type = 'button'; a.addEventListener('click', () => parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin)); }
       a.title = s.title;
       // Numbered as the answer's chips are: the order of use (cited is in that order), not the passage's place.
       a.append(el('b', null, String(i + 1)), el('span', null, s.title + (s.kind === 'data' && !own() ? ' (' + C.demo + ')' : '')));
@@ -616,7 +624,7 @@ function meta(m, sources, cited, mode, note, reason) {
   }
   if (note) box.append(el('p', 'note', note));
   railSources(shown);
-  box.append(el('span', 'how', (mode === 'live' ? (own() ? C.ownLive : C.live) : mode === 'refused' ? C.refused : mode === 'records' ? (own() ? C.ownRecords : C.records) : C.docs) + (reason && mode !== 'live' && mode !== 'refused' ? ' ' + reason : '')));
+  box.append(el('span', 'how', (mode === 'live' ? (own() ? C.ownLive.replace('{model}', modelName(model)) : C.live) : mode === 'refused' ? C.refused : mode === 'records' ? (own() ? C.ownRecords : C.records) : C.docs) + (reason && mode !== 'live' && mode !== 'refused' ? ' ' + reason : '')));
   m.append(box);
 }
 // The rail's sources: each source an answer cited, once, newest first (the page on a wide screen).
@@ -671,7 +679,7 @@ function take(f) {
 }
 
 // A signed-in company's question: the console asks it (POST /v1/ask/company) with its own session and passes the lines on,
-// through a port only this frame and its parent hold. This page's code never handles the session or sends it anywhere (it shares the console's origin, so that is a rule of the code, not a wall).
+// through a port only this frame and its parent hold. This page never holds the session: the console opens it in a sandbox of its own (ASK_BUTTON_JS), so it can't read the console's page or storage.
 function askOwn(payload) {
   return new Promise((resolve, reject) => {
     const ch = new MessageChannel(), wait = setTimeout(() => reject(new Error(C.error)), 60000);
@@ -735,7 +743,7 @@ async function ask(question) {
     }
     if (!done) throw new Error(C.error);
     draw(body, text, sources);
-    meta(m, sources, done.cited || [], done.mode, done.note, done.reason);
+    meta(m, sources, done.cited || [], done.mode, done.note, done.reason, done.provenance && done.provenance.model);
     m.setAttribute('data-ai-generated', done.ai_generated ? 'true' : 'false');
     te.sources = (done.cited || []).map((n, i) => sources[n - 1] ? '[' + (i + 1) + '] ' + sources[n - 1].title : '').filter(Boolean);
     te.end = { ok: true, words: (done.mode === 'live' ? 'answered · Claude' : done.mode === 'refused' ? 'answered by Purser\'s code' : done.mode === 'records' ? 'read by Purser\'s code' : 'answered from the docs') + ' · ' + te.sources.length + ' source' + (te.sources.length === 1 ? '' : 's') + ' · read-only' };
@@ -754,7 +762,7 @@ async function ask(question) {
     say.textContent = (e && e.message) || C.error;
   } finally {
     m.removeAttribute('aria-busy');
-    busy = false; ready(); if (!settled) scroll(); q.focus({ preventScroll: true });
+    busy = false; ready(); if (!settled) scroll(); toQ();
   }
 }
 
@@ -782,7 +790,7 @@ const ctxbar = $('ctxbar');
 function drawCtx() {
   document.body.classList.toggle('has-ctx', !!CTX);
   if (CFG.embed) {
-    const mine = own(); document.body.classList.toggle('own-co', mine); $('hh').textContent = mine ? C.helpHead : C.juryHead; $('hl').textContent = mine ? C.ownLine : C.juryLine; q.placeholder = mine ? C.ownAsk : C.placeholder; if (mine) setLive(false);
+    const mine = own(); document.body.classList.toggle('own-co', mine); $('hh').textContent = mine ? C.helpHead : C.juryHead; $('hl').textContent = mine ? C.ownLine : C.juryLine; q.placeholder = mine ? C.ownAsk : C.placeholder; if (mine) setLive(false); if ($('ainote')) $('ainote').textContent = mine ? C.ownNotice : C.aiNotice;
     const sug = $('sugctx'); sug.textContent = '';
     if (CTX) for (const x of mine ? ownQuick(CTX) : quickOf(CTX)) { const b = el('button', 'act'); b.type = 'button'; b.dataset.q = x.q; b.dataset.k = x.key; b.append(el('span', null, x.label)); b.disabled = busy; b.addEventListener('click', () => ask(x.q)); const li = el('li'); li.append(b); sug.append(li); }
   }
@@ -794,7 +802,10 @@ function drawCtx() {
   if (hash) { const a = el('button', 'qa-go', own() ? C.ownOpen : QUICK.open); a.type = 'button'; a.setAttribute('aria-label', own() ? C.ownOpen : QUICK.openLabel); a.addEventListener('click', () => { try { parent.postMessage({ type: 'purser-ask:navigate', hash }, location.origin); } catch (e) {} }); ctxbar.append(a); }
 }
 drawCtx();
-addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:context') return; const was = own(); CTX = parseCtx(e.data.ctx); if (was !== own()) { history = []; TERM = []; chat.textContent = ''; hello.hidden = false; termDraw(); } drawCtx(); });
+addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:context') return; const was = own(), at = CTX && CTX.kind + '/' + (CTX.id || ''); CTX = parseCtx(e.data.ctx);
+  // On another page of the company, "this invoice" is the one open now: the talk stays on screen, the next question starts fresh.
+  if (own() && at !== (CTX && CTX.kind + '/' + (CTX.id || ''))) history = [];
+  if (was !== own()) { history = []; TERM = []; chat.textContent = ''; hello.hidden = false; termDraw(); } drawCtx(); });
 // A question typed in the console's own field (its home page, its search): asked here as if it were typed here.
 addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:question') return; const x = e.data.q; if (typeof x === 'string' && x.trim() && x.length <= CFG.max && !busy) ask(x); });
 const tterm = $('tterm'), termBox = $('term');
@@ -827,7 +838,7 @@ if (history.length) { hello.hidden = true; document.body.classList.remove('empty
 ready();
 const pre = new URLSearchParams(location.search).get('q');
 if (pre && pre.length <= CFG.max) ask(pre);
-if (CFG.embed) q.focus();
+if (CFG.embed) { toQ(); addEventListener('focus', () => { if (document.activeElement === document.body) toQ(); }); }
 `;
 
 /**
@@ -986,24 +997,35 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     if (!panel || panel.hidden) return;
     panel.hidden = true; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; fab.focus();
   };
+  // Whose panel this is: the session it was opened in. Another session, or none, takes the panel away with all it shows
+  // and stops what is still being answered; the next one starts empty.
+  let openFor = '', walled = false, asking = null, at = '';
   const session = () => (typeof S !== 'undefined' && S && typeof S.token === 'string' ? S.token : '');
+  // A company's panel is a page without an origin (a sandbox without allow-same-origin): it can't reach this page or its storage.
+  const wall = () => !!session() && document.body.dataset.askDemo !== '1';
+  const drop = () => { if (!panel) return; if (asking) asking.abort(); asking = null; panel.remove(); panel = null; first = ''; openFor = ''; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; };
+  const tell = (f, m) => { try { f.contentWindow.postMessage(m, walled ? '*' : ORIGIN); } catch (e) {} };
   const company = async (port, payload) => {
     const end = () => { try { port.postMessage({ end: true }); } catch (e) {} };
+    const mine = openFor, same = () => !!panel && !!mine && openFor === mine && session() === mine;
+    if (!same()) { drop(); return end(); }
+    const stop = asking = new AbortController();
     try {
-      const r = await fetch(ORIGIN + '/v1/ask/company', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session() }, body: JSON.stringify(payload) });
+      const r = await fetch(ORIGIN + '/v1/ask/company', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + mine }, body: JSON.stringify(payload) });
+      if (!same()) { stop.abort(); return end(); }
       if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); port.postMessage({ head: true, ok: false, message: String(j.message || j.error || '') }); return end(); }
       port.postMessage({ head: true, ok: true });
       const rd = r.body.getReader(), dec = new TextDecoder();
-      for (;;) { const { value, done } = await rd.read(); if (done) break; port.postMessage({ text: dec.decode(value, { stream: true }) }); }
+      for (;;) { const { value, done } = await rd.read(); if (done) break; if (!same()) { stop.abort(); return end(); } port.postMessage({ text: dec.decode(value, { stream: true }) }); }
       end();
     } catch (e) { end(); }
   };
-  let first = '', openFor = '';
-  const send = (f, x) => { try { f.contentWindow.postMessage({ type: 'purser-ask:question', q: x }, ORIGIN); } catch (e) {} };
+  let first = '';
+  const send = (f, x) => tell(f, { type: 'purser-ask:question', q: x });
   const open = (x) => {
     // Another person or company signed in here: a new panel, with nothing of the one before.
-    if (panel && openFor !== session()) { panel.remove(); panel = null; }
-    openFor = session();
+    if (panel && (openFor !== session() || walled !== wall())) drop();
+    openFor = session(); walled = wall(); at = JSON.stringify(ctxNow());
     if (!panel) {
       first = x || '';
       panel = document.createElement('div');
@@ -1011,29 +1033,40 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
       const f = document.createElement('iframe');
       const cx = ctxNow(), qs = cx ? '&ctx=' + encodeURIComponent(cx.kind) + (cx.id ? '&id=' + encodeURIComponent(cx.id) : '') + (cx.demo ? '&demo=1' : '') : '';
       f.src = ORIGIN + '/ask?embed=1' + qs + (ASK_NL ? '&lang=nl' : ''); f.title = C.title; f.setAttribute('allow', 'clipboard-write; microphone');
+      if (walled) f.setAttribute('sandbox', 'allow-scripts allow-popups');
       panel.append(f);
       document.body.append(panel);
-      f.addEventListener('load', () => { try { f.contentWindow.focus(); } catch (e) {} if (first) { send(f, first); first = ''; } });
+      // It loads once; a second load is another page in its place, and that gets nothing.
+      let loads = 0;
+      f.addEventListener('load', () => { if (loads++) return drop(); try { f.contentWindow.focus(); } catch (e) {} if (first) { send(f, first); first = ''; } });
     } else {
       panel.hidden = false;
-      const f = panel.querySelector('iframe'); try { f.contentWindow.postMessage({ type: 'purser-ask:context', ctx: ctxNow() }, ORIGIN); f.contentWindow.focus(); } catch (e) {}
+      const f = panel.querySelector('iframe'); tell(f, { type: 'purser-ask:context', ctx: ctxNow() }); try { f.contentWindow.focus(); } catch (e) {}
       if (x) send(f, x);
     }
     fab.setAttribute('aria-expanded', 'true');
     if (matchMedia('(max-width: 560px)').matches) fab.hidden = true;
   };
+  // Signed out, signed in as someone else, or on another page: looked at four times a second while the panel is there.
+  setInterval(() => {
+    if (!panel) return;
+    if (openFor !== session() || walled !== wall()) return drop();
+    const now = JSON.stringify(ctxNow()); if (now === at) return;
+    at = now; tell(panel.querySelector('iframe'), { type: 'purser-ask:context', ctx: ctxNow() });
+  }, 250);
   fab.addEventListener('click', () => (panel && !panel.hidden ? close() : open()));
   // The console's own fields open the panel with a question already asked.
   document.addEventListener('purser-ask:open', (e) => { const x = e.detail && e.detail.q; open(typeof x === 'string' ? x.slice(0, 2000) : ''); });
   addEventListener('message', (e) => {
-    if (e.origin !== ORIGIN || !e.data) return;
+    // From the panel's own frame only, known by its window; its origin is this one, or none in the sandbox.
+    const f = panel && panel.querySelector('iframe');
+    if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;
     if (e.data.type === 'purser-ask:close') close();
     // The page where the CFO approves (a hash of this console, checked): the person acts there, with their own passkey.
-    const f = panel && panel.querySelector('iframe');
-    if (e.data.type === 'purser-ask:size' && f && e.source === f.contentWindow) panel.classList.toggle('small', e.data.small === true);
+    if (e.data.type === 'purser-ask:size') panel.classList.toggle('small', e.data.small === true);
     // A question about the signed-in company (22 Dec 2026): asked here, with this page's own session, which is never passed to the frame; only the answer's lines go back, over the port it sent. Read only: this one route, nothing else.
-    if (e.data.type === 'purser-ask:company' && f && e.source === f.contentWindow && e.ports[0]) company(e.ports[0], e.data.payload);
-    if (e.data.type === 'purser-ask:navigate' && f && e.source === f.contentWindow && typeof e.data.hash === 'string' && NAV.test(e.data.hash)) { close(); location.hash = e.data.hash; }
+    if (e.data.type === 'purser-ask:company' && walled && e.ports[0]) company(e.ports[0], e.data.payload);
+    if (e.data.type === 'purser-ask:navigate' && typeof e.data.hash === 'string' && NAV.test(e.data.hash)) { close(); location.hash = e.data.hash; }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   // Room at the page's foot, so the button never covers its last line (the footer's "Test money only" on a phone).

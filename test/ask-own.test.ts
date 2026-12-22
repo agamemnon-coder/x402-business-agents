@@ -6,14 +6,18 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb } from "../src/db/open.js";
 import { checkSentence, screenHistory, screenQuestion } from "../cloud/src/ask/core.js";
 import type { AskModel, AskRequest } from "../cloud/src/ask/model.js";
-import { isDutch, plainAnswer } from "../cloud/src/ask/plain.js";
+import { isDutch, PLAIN_TOPICS, plainAnswer } from "../cloud/src/ask/plain.js";
+import { COOLING_OFF_HOURS, DOCUMENT_MAX_BYTES } from "../cloud/src/engine/routes.js";
+import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
+import { PILOT_DAYS } from "../cloud/src/pilotProgram.js";
+import { OFFBOARD_GRACE_DAYS } from "../cloud/src/privacy.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
@@ -56,6 +60,10 @@ beforeAll(async () => {
   await company(`${EN.replace("Bergtex Textil GmbH", "Molen De Hoop GmbH").replaceAll("BTX-", "MH-")}\n${HIDDEN}`, A.key, "a");
   await company(NL, B.key, "b");
   await c.env.sql.run("UPDATE invoices SET id = 'AP-BRAVO-1' WHERE tenant_id = ?", [B.id]);
+  // B's own: its owner's name, and a VAT amount no other company here has.
+  await c.env.sql.run("INSERT INTO ledger_entries (tenant_id, entry_id, posting_date, doc_date, description, entry_json, prev_hash, entry_hash) VALUES (?, 901, '2026-11-03', '2026-11-03', 'x', '{}', '', '')", [B.id]);
+  await c.env.sql.run("INSERT INTO ledger_lines (tenant_id, entry_id, line_no, posting_date, account, currency, debit_cents, credit_cents, vat_code, vat_cents) VALUES (?, 901, 1, '2026-11-03', '4000', 'EUR', 370319, 0, 'P21', 77767)", [B.id]);
+  await c.env.sql.run("UPDATE users SET display_name = 'Berend Zeeman' WHERE tenant_id = ?", [B.id]);
   const row = (await c.env.sql.first<{ id: string; body_json: string }>("SELECT id, body_json FROM invoices WHERE tenant_id = ?", [A.id]))!;
   aId = row.id; aVendor = String((JSON.parse(row.body_json) as { vendor: string }).vendor);
   viewer = await addPerson(c, "alpha", A.session, "viewer");
@@ -74,12 +82,23 @@ describe("in a company, only that company", () => {
       expect(r.status, q).toBe(200);
       expect(r.text, q).not.toMatch(DEMO);
       // The name asked for may be repeated back; B's own figures and number never are.
-      expect(r.text.replace(/Zeeland(?! \w)/g, ""), q).not.toMatch(/ZV-4471|Zeeland Verpakkingen/);
+      expect(r.text.replace(/Zeeland(?! \w)/g, ""), q).not.toMatch(/ZV-4471|Zeeland Verpakkingen|Berend Zeeman|861[.,]67/);
       expect(JSON.stringify(r.sources), q).not.toMatch(DEMO);
       expect(JSON.stringify(r.steps), q).not.toMatch(DEMO);
       expect(r.ai, q).toBe(false);
     }
     expect(asked).toHaveLength(0);
+  });
+  it("and B does see its own: its owner and its VAT", async () => {
+    expect((await own("Who can see my invoices?", B.session)).text).toContain("Berend Zeeman");
+    expect((await own("How much VAT can I claim back?", B.session)).text).toContain("861.67");
+  });
+  it("this invoice is the one open now, also when the question before was about another", async () => {
+    const history = [{ role: "user", text: "Why is AP-BRAVO-1 held?" }, { role: "assistant", text: "There is no invoice AP-BRAVO-1." }];
+    const r = await own("And why is it held?", A.session, { history, context: { kind: "invoice", id: aId } });
+    expect(r.text).toContain(aVendor); expect(r.text).not.toMatch(/AP-BRAVO-1/);
+    const f = await own("And the amount?", A.session, { history, context: { kind: "invoice", id: aId } });
+    expect(f.text).not.toMatch(/AP-BRAVO-1/);
   });
   it("the public route, opened from a company's own page, does not answer with the demo's books either", async () => {
     for (const q of ["What is waiting for me?", "What is my limit?", "How much VAT can I claim back?", "Which invoices are overdue?", "Who can see my invoices?"]) {
@@ -97,6 +116,127 @@ describe("in a company, only that company", () => {
     expect(no.text).not.toMatch(B_ONLY);
     expect((await own("Why is this invoice held?", A.session, { context: { kind: "invoice", id: aId } })).text).toContain(aVendor);
     expect((await own("Waarom wordt deze factuur vastgehouden?", A.session, { context: { kind: "invoice", id: "AP-BRAVO-1" } })).text).not.toMatch(B_ONLY);
+  });
+});
+
+describe("what the reviewer found (22 Dec 2026)", () => {
+  /** Puts A's one invoice in a state, with the audit log's word about its payment and the payout's status, and back after. */
+  const row = async () => (await c.env.sql.first<{ status: string; body_json: string }>("SELECT status, body_json FROM invoices WHERE tenant_id = ? AND id = ?", [A.id, aId]))!;
+  const PID = "P-ASK-1";
+  async function state(o: { status: string; paid_at?: string | null; event?: string; payout?: string; due?: string }) {
+    const r = await row();
+    await c.env.sql.run("UPDATE invoices SET status = ?, due_date = COALESCE(?, due_date), body_json = ? WHERE tenant_id = ? AND id = ?", [o.status, o.due ?? null, JSON.stringify({ ...(JSON.parse(r.body_json) as object), status: o.status, paid_at: o.paid_at ?? null, proposal_id: PID, ...(o.due ? { due_date: o.due } : {}) }), A.id, aId]);
+    await c.env.sql.run("DELETE FROM payments WHERE tenant_id = ? AND id = 'pay-ask'", [A.id]);
+    if (o.payout) await c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'pay-ask', ?, ?, ?, 1, '{}', '')", [A.id, aId, o.payout, NOW.toISOString()]);
+    await c.env.sql.run("DELETE FROM audit_rows WHERE tenant_id = ? AND seq >= 900000", [A.id]);
+    if (o.event) await audit(o.event, PID, {});
+  }
+  let seq = 900000;
+  const audit = (event: string, subject: string, payload: object, tenant = A.id) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'system', ?, ?, ?, '', '')", [tenant, ++seq, NOW.toISOString(), event, subject, JSON.stringify(payload)]);
+  let before: { status: string; body_json: string };
+  beforeEach(async () => { before = await row(); });
+  afterEach(async () => {
+    await c.env.sql.run("UPDATE invoices SET status = ?, body_json = ? WHERE tenant_id = ? AND id = ?", [before.status, before.body_json, A.id, aId]);
+    for (const q of ["DELETE FROM payments WHERE tenant_id = ? AND id = 'pay-ask'", "DELETE FROM audit_rows WHERE tenant_id = ? AND seq >= 900000", "DELETE FROM company_claude WHERE tenant_id = ?", "DELETE FROM transactions WHERE tenant_id = ? AND id LIKE 'ask-%'"]) await c.env.sql.run(q, [A.id]);
+  });
+
+  it("1. a company that switched Claude off, or whose choice can't be read, is answered by code: its records go to no model", async () => {
+    await live();
+    await c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'x', ?)", [A.id, NOW.toISOString()]);
+    const r = await own("Which invoices are held, and why?");
+    expect(r).toMatchObject({ status: 200, mode: "records", ai: false });
+    expect(asked).toHaveLength(0);
+    await c.env.sql.run("DELETE FROM company_claude WHERE tenant_id = ?", [A.id]);
+    const sql = c.env.sql;
+    c.env.sql = new Proxy(sql, { get: (t, k) => (k === "first" ? (q: string, a?: unknown[]) => (/company_claude/.test(q) ? Promise.reject(new Error("no answer")) : t.first(q, a as never)) : Reflect.get(t, k) as unknown) });
+    try { expect((await own("Which invoices are held, and why?")).mode).toBe("records"); } finally { c.env.sql = sql; }
+    expect(asked).toHaveLength(0);
+    // On, the model is asked, and what it is asked goes to Claude alone (no other maker's model stands in for a company).
+    await own("Which invoices are held, and why?");
+    expect(asked.length).toBeGreaterThan(0);
+    const { model } = { model: c.env.askModel! }, other: string[] = [];
+    c.env.askModel = Object.assign(((r) => { other.push(r.system); return model(r); }) as AskModel, { claudeOnly: model });
+    try { await own("Which invoices are held, and why?"); expect(other).toHaveLength(0); await ask("/v1/ask", "What is Purser?"); expect(other.length).toBeGreaterThan(0); } finally { c.env.askModel = model; }
+  });
+
+  it("2. a payment that came back is not paid: held, still open and overdue, in both languages", async () => {
+    await state({ status: "needs_review", paid_at: "2026-11-02T10:00:00Z", due: "2026-11-01" });
+    for (const [q, yes] of [[`Is ${aId} paid?`, /held/], [`Is ${aId} betaald?`, /vastgehouden|tegengehouden/]] as const) {
+      const r = await own(q);
+      expect(r.text, q).not.toMatch(/It is paid|Hij is betaald/);
+      expect(r.text, q).toMatch(yes);
+      expect(r.text, q).toMatch(/came back|kwam terug/);
+    }
+    expect((await own("Which invoices are overdue?")).text).toContain(aVendor);
+    expect((await own(`Have I already paid ${aVendor}?`)).text).toMatch(/Still open/);
+  });
+
+  it("3. a limit Purser may pay alone by default is said, and that nobody signed it; an unlabelled one is none", async () => {
+    await audit("policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "500.00", label: "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO" });
+    const en = (await own("What is my limit?")).text, nl = (await own("Wat is mijn limiet?")).text;
+    expect(en).toMatch(/500\.00 by itself/); expect(en).toMatch(/nobody signed/i); expect(en).not.toMatch(/every payment needs/);
+    expect(nl).toMatch(/500,00/); expect(nl).toMatch(/niemand.*getekend/);
+    await audit("policy.system_default", "ap.alone_eur", { value: "900.00", label: "made up" });
+    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
+    // A change counts only when a person signed it with a passkey and it ran.
+    await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "700.00", proposal_id: "P-LIM" });
+    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
+    await audit("proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab".repeat(32) }); await audit("proposal.executed", "P-LIM", {});
+    const signed = (await own("What is my limit?")).text;
+    expect(signed).toMatch(/700\.00 by itself/); expect(signed).not.toMatch(/nobody signed/i);
+  });
+
+  it("4. only people who can open the company are listed: nobody deactivated, erased or of another company", async () => {
+    const gone = await addPerson(c, "alpha", A.session, "viewer"), erased = await addPerson(c, "alpha", A.session, "viewer"), clerk = await addPerson(c, "alpha", A.session, "clerk");
+    for (const [p, n] of [[gone, "Gone Person"], [erased, "Erased Person"], [clerk, "Kim Invoer"]] as const) await c.env.sql.run("UPDATE users SET display_name = ? WHERE tenant_id = ? AND id = ?", [n, A.id, p.id]);
+    await c.env.sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET deactivated_at = excluded.deactivated_at", [A.id, gone.id, NOW.toISOString(), NOW.toISOString()]);
+    await c.env.sql.run("UPDATE users SET erased_at = ? WHERE tenant_id = ? AND id = ?", [NOW.toISOString(), A.id, erased.id]);
+    const en = (await own("Who can see my invoices?")).text, nl = (await own("Wie kan mijn facturen zien?")).text;
+    for (const t of [en, nl]) { expect(t).not.toMatch(/Gone Person|Erased Person|Berend Zeeman/); expect(t).toContain("Kim Invoer"); expect(t).not.toMatch(/: clerk/); }
+    expect(en).toMatch(/adds invoices, can't sign/); expect(nl).toMatch(/voert facturen in, tekent niet/);
+  });
+
+  it("an invoice that is signed never waits for a signature, and is paid only when the bank paid it", async () => {
+    for (const [event, payout, en, nl] of [
+      ["proposal.approved", undefined, /signed.*on its way/i, /getekend.*onderweg/i],
+      ["proposal.executed", "filed", /signed.*file for your bank/i, /getekend.*bestand voor je bank/i],
+      ["proposal.executed", "sent", /sent.*waiting for the bank/i, /verstuurd.*wacht op de bank/i],
+    ] as const) {
+      await state({ status: "waiting_cfo", event, ...(payout ? { payout } : {}) });
+      const a = (await own(`What does ${aId} wait for?`)).text, b = (await own(`Waar wacht ${aId} op?`)).text;
+      expect(a).toMatch(en); expect(b).toMatch(nl);
+      for (const t of [a, b, (await own("What is waiting for me?")).text, (await own("Wat wacht er op mij?")).text]) expect(t).not.toMatch(/waits? for (a|your) signature|wacht(en)? op (een|je) handtekening|is paid|is betaald/);
+    }
+    await state({ status: "waiting_cfo", event: "proposal.needs_reapproval" });
+    expect((await own(`What does ${aId} wait for?`)).text).toMatch(/waits for a signature/);
+  });
+
+  it("money that was sent is not said to be paid", async () => {
+    const tx = (id: string, status: string, amount: string) => c.env.sql.run("INSERT INTO transactions (tenant_id, id, at, rail, direction, currency, moved, reconciliation, sort_key, version, body_json, body_sha256) VALUES (?, ?, ?, 'airwallex_transfer', 'out', 'EUR', 1, 'ok', ?, 1, ?, '')",
+      [A.id, id, NOW.toISOString(), `${NOW.toISOString()}|${id}`, JSON.stringify({ id, at: NOW.toISOString(), direction: "out", rail: "airwallex_transfer", counterparty: aVendor, amount, currency: "EUR", moved: true, status, fee: { amount: "1.00", currency: "EUR" }, invoice: { ap_id: aId, vendor: aVendor } })]);
+    await tx("ask-1", "SENT", "120.00");
+    const only = (await own(`What did I spend at ${aVendor}?`)).text;
+    expect(only).toMatch(/120\.00.*sent, waiting for the bank/); expect(only).not.toMatch(/120\.00 was paid/);
+    await tx("ask-2", "PAID", "80.00");
+    const both = (await own(`Wat heb ik bij ${aVendor} uitgegeven?`)).text;
+    expect(both).toMatch(/80,00 betaald/); expect(both).toMatch(/120,00.*verstuurd en wacht op de bank/);
+    const all = (await own("What did I spend?")).text;
+    expect(all).toMatch(/80\.00 was paid/); expect(all).toMatch(/120\.00.*sent/);
+  });
+});
+
+describe("the fixed answers say what the code does", () => {
+  const all = (id: string) => { const t = PLAIN_TOPICS.find((x) => x.id === id)!; return [t.en, t.nl]; };
+  it("the days, the hours and the size are the code's own", () => {
+    for (const t of all("second")) expect(t).toContain(`${COOLING_OFF_HOURS} `);
+    for (const t of all("end")) { expect(t).toContain(`${PILOT_DAYS} da`); expect(t).toContain(`${CLOSE_DAYS} da`); expect(t.match(/\b\d+ (days|dagen)/g)!.at(-1)).toMatch(new RegExp(`^${OFFBOARD_GRACE_DAYS} `)); }
+    for (const t of all("leave")) expect(t).toContain(`${OFFBOARD_GRACE_DAYS} da`);
+    for (const t of all("upload")) expect(t).toContain(`${DOCUMENT_MAX_BYTES / 1024 / 1024} MB`);
+  });
+  it("starting again takes a signature, and what the bank has can't be called back; nothing says that only a signature pays", () => {
+    const [en, nl] = all("stop");
+    expect(en).toMatch(/starts payments again with a signature\. What the bank already has can't be called back/); expect(nl).toMatch(/met een handtekening weer aanzet\. Wat al bij de bank ligt, kun je niet terughalen/);
+    for (const t of all("misread")) expect(t).toMatch(/unless|tenzij/);
   });
 });
 

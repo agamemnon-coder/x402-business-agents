@@ -33,6 +33,7 @@ import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./a
 import { askProvenance, auditAskAnswer, auditAskTool, type AskAuditWho, type AskProvenance } from "./audit.js";
 import { sha256Hex } from "../crypto.js";
 import { on } from "../try/switches.js";
+import { companyClaudeOff } from "../pilotReads.js";
 import { GUEST_USER, isDemoTenant } from "../guest/guest.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, type OffReason, type Turn } from "./core.js";
@@ -119,7 +120,7 @@ async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; las
   }
   const ctx = { sql: c.env.sql, tenantId: who.tenantId, owner: o.owner, now: c.now, origin: c.env.origin ?? "" };
   try {
-    const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.lastUser).slice(0, 300)} ${o.question}`, o.lang, o.context) : null);
+    const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.context?.kind === "invoice" ? o.lastUser.replace(/\bAP-[A-Z0-9-]{1,40}/gi, " ") : o.lastUser).slice(0, 300)} ${o.question}`, o.lang, o.context) : null);
     if (!got) {
       await askTally(c.env.sql, "docs", c.now);
       await auditAskAnswer(who, { mode: "docs", tools: 0 });
@@ -385,7 +386,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
     },
   }, {
     method: "POST" as const, path: "/v1/ask/company", need: "read" as const,
-    summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 }. Body { question (at most 600 characters), history? } and nothing else. Refused before the model: when the company's owner switched Ask off or the platform's switches are off (503 { code: ask_off, by: company | platform }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts.",
+    summary: "Ask Purser for a signed-in company: one question about the company's own books, answered by an agent with read-only tools over this company's records only (the tenant is the caller's, never the request's) and Purser's public docs, streamed as POST /v1/ask streams it; done carries provenance { model, prompt_sha256 } when a model answered. Body { question (at most 600 characters), history?, context? (the page it is asked on) } and nothing else. A model is asked only while the platform's switches (claude, ask) and the company's own choice to let Claude read are on; else, and when today's budget is used, Purser's code answers from the same records without any model (200, mode records or docs, ai_generated false). The records an answer needs go to Claude (Anthropic) and to no other model. Refused before that: when the company's owner switched Ask off (503 { code: ask_off, by: company }); over the address limits or the person's or the company's questions an hour or a day (429 { code: limit, scope: address | person | company }); a request to move money or an instruction aimed at the assistant (answered by code). Each tool call and each answer is a row in the company's security events (ask.tool, ask.answer: who, which tool, when, the question's SHA-256, the model and the prompt's SHA-256; never the question's or the answer's text). An answer never shows a full IBAN or account number (masked to its last four) nor a link outside Purser's hosts.",
     run: async (c: C): Promise<Response> => {
       const caller = c.caller!;
       const tenantId = caller.tenantId;
@@ -401,7 +402,9 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const s = await askSwitches(sql);
       // The platform's switches stop the model. Without it, code still answers what it can read itself (./own.ts), from
       // the records this person sees on their own pages (22 Dec 2026).
-      const model = on(s, "claude") && on(s, "ask") ? c.env.askModel : undefined;
+      // Nor does a company's records reach a model when the company itself switched Claude off, or when that choice can't be
+      // read (../pilotReads.ts); and only Claude is asked, as the panel says: no other maker's model stands in here.
+      const model = c.env.askModel && on(s, "claude") && on(s, "ask") && !(await companyClaudeOff(sql, tenantId)) ? c.env.askModel.claudeOnly ?? c.env.askModel : undefined;
       // The limits: the address's, then the person's and the company's (each counter named by the session's tenant).
       const ip = c.req.headers.get("cf-connecting-ip") ?? "unknown";
       const limited = await askRate(sql, ip, s, c.now);
@@ -449,10 +452,10 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
     },
   }, {
     method: "GET" as const, path: "/v1/ask/settings", need: "read" as const,
-    summary: "Whether Ask Purser answers for this company: { live } (the company's own kill switch, set by an owner; true when never set) and { platform } (the platform's switches claude and ask). Never a question or an answer.",
+    summary: "Whether Ask Purser answers for this company: { live } (the company's own kill switch, set by an owner; true when never set), { platform } (the platform's switches claude and ask) and { claude } (the company's own choice to let Claude read; off, or not readable: false, and Purser's code answers without a model). Never a question or an answer.",
     run: async (c: C): Promise<Response> => {
       const s = await askSwitches(c.env.sql);
-      return kit.json(200, { live: await askCompanyLive(c.env.sql, c.caller!.tenantId), platform: !!c.env.askModel && on(s, "claude") && on(s, "ask") });
+      return kit.json(200, { live: await askCompanyLive(c.env.sql, c.caller!.tenantId), platform: !!c.env.askModel && on(s, "claude") && on(s, "ask"), claude: !(await companyClaudeOff(c.env.sql, c.caller!.tenantId)) });
     },
   }, {
     method: "POST" as const, path: "/v1/ask/settings", need: "admin" as const,
