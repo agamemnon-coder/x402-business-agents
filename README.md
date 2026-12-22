@@ -21,7 +21,7 @@ limit in code cannot ([why now, with sources](docs/business/problem.md#why-now-s
 the limit you set. Above it, you sign the exact amount, supplier and account with a passkey: Face ID on an iPhone.
 **Change one cent after that, and nothing is paid.**
 
-**3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta Award ([the announcement](https://www.airwallex.com/global/blog/meet-the-airwallex-agentic-banking-hackathon-winners) · [record](docs/evidence/airwallex-hackathon-2026.json) · [press](https://purseragent.com/press))
+**3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta (formerly Metal) Award ([the announcement](https://www.airwallex.com/global/blog/meet-the-airwallex-agentic-banking-hackathon-winners) · [record](docs/evidence/airwallex-hackathon-2026.json) · [press](https://purseragent.com/press))
 
 ## What sets it apart
 
@@ -153,4 +153,4 @@ Visa and Alta Awards ([record](docs/evidence/airwallex-hackathon-2026.json)).
 - **AI agents:** [llms.txt](llms.txt) · [/for-agents](https://purseragent.com/for-agents) · [the agent card (A2A)](https://purseragent.com/.well-known/agent-card.json) · [agent passports](docs/integrations/agent-passports.md) · the MCP server `https://purser-try.max-31b.workers.dev/mcp`, which reads and proposes, never approves or pays ([docs/mcp.md](docs/mcp.md), [connect any AI](docs/connect-any-ai.md))
 - **Clients:** [sdk/typescript](sdk/typescript/README.md), [sdk/python](sdk/python/README.md) · [the skill for outside agents](skills/purser-spend/SKILL.md)
 - **The project:** [governance](GOVERNANCE.md) · [roadmap](ROADMAP.md) · [changelog](CHANGELOG.md) · [support](SUPPORT.md) · [releases](https://github.com/agamemnon-coder/x402-business-agents/releases/latest)
-- **Everything else:** [docs/README.md](docs/README.md), the index · [the long version of this page](docs/readme-in-full.md)
+- **Everything else:** [docs/README.md](docs/README.md), the index · the long version of this page: [docs/readme-in-full.md](docs/readme-in-full.md)

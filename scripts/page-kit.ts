@@ -128,7 +128,7 @@ export function svgRules(svg: string, maxBytes = 65_536): string[] {
   if (!svg.startsWith("<svg ")) bad.push("does not start with <svg");
   if (/<script|on[a-z]+=|javascript:/i.test(svg)) bad.push("script or event handler");
   if (/(href|src)="(?!#)/.test(svg) || /url\((?!#)/.test(svg) || /@import/.test(svg)) bad.push("loads something from outside");
-  if (!/@media \(prefers-reduced-motion: reduce\)/.test(svg)) bad.push("no prefers-reduced-motion");
+  if (/@keyframes|<animate/.test(svg) && !/@media \(prefers-reduced-motion: reduce\)/.test(svg)) bad.push("no prefers-reduced-motion");
   if (!/role="img" aria-label="[^"]{20,}"/.test(svg)) bad.push("no aria-label");
   if (Buffer.byteLength(svg) > maxBytes) bad.push(`over ${maxBytes} bytes`);
   for (const tag of svg.match(/<[a-zA-Z][^>]*>/g) ?? []) {

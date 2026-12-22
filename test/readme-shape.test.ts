@@ -19,10 +19,12 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
   // mess", 430 lines): back under 150 lines, as the jury panel asked on 12 Nov. One row of badges; the sections a judge,
   // a bank partner or a CTO reads in two minutes, in this order, no subsection; the rest is docs/readme-in-full.md.
   it("is at most 150 lines, with one badge row, the front page's sections in order, and no subsection", () => {
-    expect(README.endsWith("\n") ? lines.length - 1 : lines.length).toBeLessThanOrEqual(150);
+    // 22 Dec 2026: the marks around the generated blocks (<!-- readme:… -->) are not read, so they are not counted.
+    const shown = lines.filter((l) => !/^<!-- \/?readme(?::[a-z]+)? -->$/.test(l));
+    expect(README.endsWith("\n") ? shown.length - 1 : shown.length).toBeLessThanOrEqual(150);
     expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(1);
-    // 13 Dec 2026, later (Max: "really upgrade it"): "What's inside" (the feature cards) and "In the product" (the screenshots).
-    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What's inside", "## How it works", "## Proof", "## In the product", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
+    // 22 Dec 2026 (the owner: the README in the site's look): six cards under "What sets it apart", the limits before the links.
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What sets it apart", "## How it works", "## In the product", "## Proof", "## Built with", "## Security", "## Verify it yourself in 3 commands", "## What is not finished", "## Learn more"]);
     expect(lines.filter((l) => /^#{3,} /.test(l))).toEqual([]);
     // "The business hypothesis" is in the README in full, which "Learn more" links with the business case.
     expect(readmeInFull()).toContain("\n## The business hypothesis\n");
@@ -35,7 +37,7 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
   // the committed pictures by test/readme-visuals.test.ts), each linking its record, the figure in its alt text; and the
   // test count's line, which npm run test-count writes.
   it("says in Proof four figures, each its record's, each linking that record", () => {
-    const at = lines.indexOf("## Proof"), body = lines.slice(at, lines.indexOf("## In the product")).join("\n");
+    const at = lines.indexOf("## Proof"), body = lines.slice(at, lines.indexOf("## Built with")).join("\n");
     const tiles = [...body.matchAll(/<a href="([^"]+)"><picture><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/v2\/proof-[a-z]+-dark\.svg"><img src="[^"]+" alt="([^"]+)"/g)].map((m) => ({ href: m[1]!, alt: m[2]! }));
     expect(tiles.map((t) => t.href)).toEqual(["docs/assets/test-summary.json", "docs/runs/README.md", "docs/redteam/rerun-2026-12-21.md", "docs/evidence/tamper-matrix.md"]);
     for (const t of tiles) expect({ h: t.href, there: existsSync(new URL(`../${t.href}`, import.meta.url)) }).toEqual({ h: t.href, there: true });

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readmeFull } from "./readmeFull.js";
 import { fileURLToPath } from "node:url";
-import { HERO_PITCH, HERO_TITLE } from "../scripts/readme-visuals.js";
+import { README_WHAT } from "../src/config/brand.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -164,12 +164,11 @@ describe("Verify it yourself in 3 commands", () => {
 describe("the README's own words elsewhere: the package, the business pages, the docs index", () => {
   const flat = (s: string) => s.replace(/\s+/g, " ");
 
-  it("package.json's description is the README's first sentence", () => {
-    // 13 Dec 2026: the README's first sentence is its hero banner's pitch (scripts/readme-visuals.ts), in its alt text.
-    const first = HERO_PITCH.join(" ");
-    expect(README).toContain(`alt="Purser · ${HERO_TITLE} ${first}"`);
-    expect(first).toMatch(/^[A-Z][^\n]*\.$/);
-    expect((JSON.parse(read("package.json")) as { description?: string }).description).toBe(first);
+  it("package.json's description is what Purser is, in the README's words", () => {
+    // 22 Dec 2026: the README's hero says Home's headline; what Purser is, in one line, opens docs/readme-in-full.md.
+    expect(README_WHAT).toMatch(/^[A-Z][^\n]*\.$/);
+    expect(README).toContain(`**${README_WHAT}**`);
+    expect((JSON.parse(read("package.json")) as { description?: string }).description).toBe(README_WHAT);
   });
 
   it("the business pages carry the README's traction sentence word for word", () => {
