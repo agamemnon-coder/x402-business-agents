@@ -166,6 +166,9 @@ export async function readSecurityLog(sql: Sql, q: { kind?: string | null; since
 export async function pruneSecurityLog(sql: Sql, now: Date): Promise<number> {
   await securityLogTable(sql);
   const before = new Date(now.getTime() - (SECURITY_LOG_KEEP_DAYS + 1) * 86_400_000).toISOString();
+  // A finding not found again for as long goes too; one that still stands is seen on every start, so it stays.
+  await findingsTable(sql);
+  await sql.run("DELETE FROM security_findings WHERE last_seen_at < ?", [before]);
   return (await sql.run("DELETE FROM security_log WHERE at < ?", [before])).changes;
 }
 

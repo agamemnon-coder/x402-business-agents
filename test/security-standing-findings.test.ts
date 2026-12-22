@@ -16,7 +16,8 @@ import { companyCheckpoints } from "../cloud/src/engine/checkpoints.js";
 import { companyKeyLog } from "../cloud/src/keylog/setup.js";
 import { appendKeyEvent, dropKeyLog, verifiedKeyLog } from "../src/keylog/log.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { readSecurityLog, recordFinding, standingFindings, STANDING_REPEAT_MS, type Finding } from "../cloud/src/securityLog.js";
+import { EDGE_TENANT_TABLES } from "../cloud/src/privacy.js";
+import { pruneSecurityLog, readSecurityLog, recordFinding, standingFindings, STANDING_REPEAT_MS, type Finding } from "../cloud/src/securityLog.js";
 import { alarmRules } from "../src/lib/securityEvents.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud } from "./support/cloud.js";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
@@ -232,5 +233,19 @@ describe("the key log under a replaced key: the alarm and the owners' notice onc
       expect(await bad()).toHaveLength(3);
       expect(await told()).toBe(3);
     } finally { c.close(); }
+  });
+});
+
+describe("a finding leaves with its company, and when nobody has found it for a year", () => {
+  it("the purge names the table, and the daily job keeps a finding that still stands", async () => {
+    expect(EDGE_TENANT_TABLES).toContain("security_findings");
+    const sql = await cloudSql();
+    const at = (d: string) => new Date(`${d}T10:00:00.000Z`);
+    const f = (tenant: string) => ({ tenant, what: "keylog_bad_head", key: { n: 1 }, event: { kind: "integrity.alarm" as const, tenant, actor: "purser", detail: {} } });
+    await recordFinding(sql, f("t_gone"), at("2025-06-01"));
+    await recordFinding(sql, f("t_stands"), at("2025-06-01"));
+    await recordFinding(sql, f("t_stands"), at("2026-12-20"));
+    await pruneSecurityLog(sql, at("2026-12-22"));
+    expect((await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM security_findings")).map((r) => r.tenant_id)).toEqual(["t_stands"]);
   });
 });
