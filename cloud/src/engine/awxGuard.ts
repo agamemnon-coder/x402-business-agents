@@ -100,6 +100,16 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       if (trial) throw new ActCapReached(trial);
       const s = await switches();
       if (!s) throw new ActCapReached("the caps could not be read; nothing is sent");
+      // A closed company sends nothing more (re-review, 22 Dec 2026): in its retention window its engine still opens to
+      // look up and adopt what is already at Airwallex (blocked() above lets those reads through), but no money moves,
+      // also not a payment its resume would send again because the bank never had it. Unreadable: nothing is sent.
+      let closed: { closed_at: string | null } | null;
+      // (A store without the tenants table, as some unit tests give the guard, has no company to be closed.)
+      try { closed = await o.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [o.tenantId]); } catch (e) {
+        if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw new ActCapReached("whether this company is closed could not be read; nothing is sent");
+        closed = null;
+      }
+      if (closed?.closed_at) throw new ActCapReached("this company is closed: nothing more is sent to Airwallex");
       const c = capsOf(s);
       await table();
       // The pilot's own caps (../pilot.ts): read on every call, never cached; unreadable, nothing is sent.
