@@ -190,8 +190,9 @@ async function booksView(){
   // open invoices fall due, from GET /v1/dashboard and the invoices; drawn once both are read.
   const charts=el('div','bcharts-slot',[el('div','dgrid g2 chskel',[el('i',''),el('i','')]),el('span','vh',t('loading'))]);charts.setAttribute('aria-busy','true');
   Promise.all([api('/v1/dashboard'),api('/v1/invoices?limit=200')]).then(([D,inv])=>{charts.replaceChildren(booksCharts(D,inv.items||[]));charts.removeAttribute('aria-busy');requestAnimationFrame(()=>{for(const n of charts.querySelectorAll('.rise'))n.classList.add('in')})},(e)=>{charts.removeAttribute('aria-busy');if(!(e instanceof Expired))charts.replaceChildren(note(e.message,'bad'))});
-  view().replaceChildren(head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),charts,t0CloseCard(),el('div','split2 books2',[bal,vat]),journal,exportsCard());
-  partnerBooks(view()).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
+  view().replaceChildren(...[head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),charts,ME&&ME.demo?t0CloseCard():null,el('div','split2 books2',[bal,vat]),journal,exportsCard()].filter(Boolean));
+  // Purser's own recorded run and the demo company's ledger check: only in the demo company, never in someone's own books.
+  if(ME&&ME.demo)partnerBooks(view()).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
   // The balance sheet from the ledger (GET /v1/reports/balance), one block per currency: what the company owns, owes
   // and is worth, and whether it balances. A block, not a table row, so nothing wraps on a phone (14 Nov).
   api('/v1/reports/balance').then((b)=>{const blocks=[];for(const [c,v] of Object.entries(b.by_currency||{})){
@@ -216,7 +217,7 @@ async function booksView(){
     // VAT a supplier abroad charged (13 Nov: German 19%): its own row, outside the Dutch return's boxes and not in 5b.
     const fv=v.foreign_vat;if(fv&&fv.lines)tb.append(el('tr','',[el('td','',t('cs.vat_foreign',{n:fv.lines})),el('td','sh'),lr(eur(fv.base_cents),t('cs.base')),lr(eur(fv.vat_cents),t('dt.vat'))]));
     // No rubric row: the quarter may still hold input VAT (5b), so "nothing" is said only when 5a and 5b are nil too.
-    if(!tb.children.length)tb.append(el('tr','',[el('td','',t(v.owed_5a_cents||v.input_5b_cents?'cs.no_rubrics':'cs.nothing_quarter')),el('td',''),el('td',''),el('td','')]));
+    if(!tb.children.length)tb.append(el('tr','',[el('td','',t(v.owed_5a_cents||v.input_5b_cents?'cs.no_rubrics':v.uncoded_lines?'cs.vat.none_coded':'cs.nothing_quarter')),el('td',''),el('td',''),el('td','')]));
     tb.append(el('tr','tot',[el('td','',el('b','',t('cs.owed_5a'))),el('td','sh'),el('td','r'),el('td','r',owedOr(v.owed_5a_cents))]),el('tr','tot',[el('td','',el('b','',t('cs.input_5b'))),el('td','sh'),el('td','r'),el('td','r',eur(v.input_5b_cents))]),el('tr','tot',[el('td','',el('b','',t('cs.balance_5c'))),el('td','sh'),el('td','r'),el('td','r',el('b','',owedOr(v.balance_5c_cents)))]));
     tbl.append(tb);
     vat.replaceChildren(...[el('h2','',t('cs.vat_overview')),el('div','form-row',[fld(t('cs.quarter'),pick)]),el('div','scroll',tbl),
@@ -239,7 +240,8 @@ async function booksView(){
 const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
 // EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines.
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
-function trailOf(i,entries){
+// p, eng: the engine's payment request and its status, when there are any: signed is signed, whatever still holds it.
+function trailOf(i,entries,p,eng){
   const s=i.status,fs=i.findings||[];
   // A rejection after the checks passed (it had a payment for the CFO) is the CFO's; otherwise the checks stopped it.
   const byCfo=s==='rejected'&&!!i.proposal_id,stop=s==='blocked'||(s==='rejected'&&!byCfo);
@@ -247,14 +249,16 @@ function trailOf(i,entries){
   const accrued=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||'')),settled=(entries||[]).find((e)=>!/^ap-accrual\|/.test(e.source_key||''));
   const booked=s==='rejected'?null:i.paid_at&&settled||accrued,since=booked&&booked.posting_date;
   const st=(done,now)=>done?'done':now?'now':'todo';
+  const gone=s==='waiting_cfo'&&!!p&&['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(p.status),way=gone?wayOf(p,eng):null;
+  const goes=!gone?'':p.status==='FAILED'?td('ls_unfinished'):p.status!=='APPROVED'?td('tr_sent'):td(way==='held'?'tr_held':way==='blocked'?'tr_blocked':p.kind===OB_KIND?'tr_file':'tr_wait');
   return [
     ['file-text',t('cs.inv.step.read'),'done',readIsAi(i.read_by)?t('cs.inv.by_claude'):t('cs.inv.by_code')],
     ['shield-check',t('cs.inv.step.checked'),stop?'stop':s==='needs_review'||s==='needs_vendor'?'now':'done',stop?statusWords(s,i.status_words):fs.length?t('cs.inv.findings',{n:fs.length}):t('cs.all_passed')],
-    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid'||!!i.own_bank,s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'||i.own_bank?(i.proposal_id||t('cs.inv.signed')):''],
-    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,!!i.own_bank),i.paid_at?day(i.paid_at):i.own_bank?obState(i.own_bank):''],
+    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid'||!!i.own_bank||gone,s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):gone?(p.signed_note?t('cs.inv.signed'):''):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'||i.own_bank?(i.proposal_id||t('cs.inv.signed')):''],
+    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,!!i.own_bank||gone),i.paid_at?day(i.paid_at):i.own_bank?obState(i.own_bank):goes],
     ['receipt',t('cs.inv.step.booked'),st(!!i.paid_at&&!!settled,false),since?t('cs.inv.booked_since',{day:day(since)}):'']]}
-function trailBar(i,entries){
-  const ol=el('ol','trail',trailOf(i,entries).map(([icon,label,state,sub])=>{const li=el('li',state,[el('span','tdot',ic(state==='done'?'check':state==='stop'?'octagon-x':icon)),el('b','',label),sub?el('span','sub',sub):null]);if(state==='now')li.setAttribute('aria-current','step');return li}));
+function trailBar(i,entries,p,eng){
+  const ol=el('ol','trail',trailOf(i,entries,p,eng).map(([icon,label,state,sub])=>{const li=el('li',state,[el('span','tdot',ic(state==='done'?'check':state==='stop'?'octagon-x':icon)),el('b','',label),sub?el('span','sub',sub):null]);if(state==='now')li.setAttribute('aria-current','step');return li}));
   ol.setAttribute('aria-label',t('cs.inv.trail'));return el('section','card trailc',[ol])}
 // The invoice as a document: the supplier, its numbers and dates, the lines as the ledger booked them (net, VAT code,
 // VAT), and the totals as read. Without a booking yet, one line: the invoice's own subtotal and VAT.
@@ -293,7 +297,7 @@ function wouldCard(v){const w=v&&v.would;if(!w)return null;
 async function invoiceView(id){
   title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
-  const eng=await engineStatus();
+  const eng=await engineStatus();let engNow=eng;
   let bank=null;const readBank=async()=>{bank=eng?bankOf(await awxView(true),id):null};
   const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);
   title((i.vendor||t('cs.invoice'))+' '+(i.invoice_no||i.id));
@@ -301,17 +305,17 @@ async function invoiceView(id){
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
   // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
-  const steps=()=>{const b=trailBar(cur0,entries);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
+  const steps=()=>{const b=trailBar(cur0,entries,req,engNow);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
-  let top=detailTop(i,req,held(),bank),trail=steps(),paper=invoiceDoc(i,null);
+  let top=detailTop(i,req,held(),bank,engNow),trail=steps(),paper=invoiceDoc(i,null);
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
+  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();redraw();readJournal();drawHap(true).catch(()=>{});
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();drawHap(true).catch(()=>{});
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}

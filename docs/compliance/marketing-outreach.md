@@ -104,8 +104,21 @@ personal addresses as needing consent.
 - **Tell them** at the first message where their details came from and where the privacy notice is (GDPR Art. 14(3)(b)).
 - **Objection to direct marketing is absolute** (GDPR Art. 21(2) and (3)): after "stop", no further message, and keep
   only what is needed to remember not to write.
-- **Keep the outreach sheet small:** name, role, company, source, date, status; delete leads that did not answer after
-  12 months. Not in the repository: no prospect's personal data belongs in Git.
+- **Keep the outreach sheet small:** name, role, company, source, date, status. Not in the repository: no prospect's
+  personal data belongs in Git.
+
+### How long
+
+The desks delete by these days themselves ([src/company/keep.ts](../../src/company/keep.ts) is where the code reads
+them; a test compares that file with this table).
+
+| Who | Kept | Counted from |
+|---|---|---|
+| A company or a person Purser never wrote to | 90 days | the last thing done with it |
+| One Purser wrote to or spoke with | 365 days | the last message, answer or call |
+| One who asked for a pilot | 365 days | the request |
+| One whose pilot or contract runs | as long as it runs, then 365 days | its end |
+| One who said stop | nothing but a sealed fingerprint of the address and the company's domain | |
 
 ## What the message may claim
 

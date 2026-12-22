@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f6bb4316-9615-5404-923e-dd5244dee50e",
+  "serialNumber": "urn:uuid:779f2910-bbec-5a73-95f8-7b774ffe435a",
   "version": 1,
   "metadata": {
     "component": {
@@ -1397,6 +1397,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"

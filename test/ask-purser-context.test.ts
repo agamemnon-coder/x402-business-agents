@@ -75,8 +75,8 @@ describe("the context: checked, never a secret", () => {
     for (const h of ["#/invoices/AP-0042", "#/invoices?f=waiting_cfo", "#/transactions"]) expect(ASK_NAV.test(h)).toBe(true);
     for (const h of ["#/settings", "#/invoices/AP-1/approve", "javascript:alert(1)", "https://example.com/#/invoices", "#/invoices/<x>"]) expect(ASK_NAV.test(h)).toBe(false);
     // The button acts on a navigate message only from its own frame, on this origin, with a hash that passes.
-    expect(ASK_BUTTON_JS).toContain("e.source === f.contentWindow && typeof e.data.hash === 'string' && NAV.test(e.data.hash)");
-    expect(ASK_BUTTON_JS).toContain("if (e.origin !== ORIGIN || !e.data) return;");
+    expect(ASK_BUTTON_JS).toContain("if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;");
+    expect(ASK_BUTTON_JS).toContain("e.data.type === 'purser-ask:navigate' && typeof e.data.hash === 'string' && NAV.test(e.data.hash)");
   });
 });
 

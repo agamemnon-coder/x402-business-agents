@@ -63,6 +63,7 @@ import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
+import { pilotOver } from "../pilotWindow.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
@@ -236,7 +237,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const guard = cloudGuard({ sql: d1Sql(env.DB), tenantId, gateway: !!env.AWX_GATEWAY });
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts),
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, () => closedWords(sql, tenantId)), filed: filedRegister(sql, tenantId) });
+  // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
+  const over = () => pilotOver(sql, tenantId, new Date());
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over()), filed: { ...filedRegister(sql, tenantId), over } });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
@@ -246,7 +249,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,
-    db, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
+    db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     ...withClaude(env, sql, tenantId),

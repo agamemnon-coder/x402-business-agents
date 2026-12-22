@@ -234,6 +234,22 @@ describe("a bill paid from the company's own bank", () => {
     expect((await file()).status).toBe(200);
   });
 
+  it("not while the payment is held, and not to a closed company: nothing is handed out or noted", async () => {
+    const file = () => get(`/v1/engine/proposals/${p.id}/bank-file`), taken = () => (db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bank_file.downloaded'").get() as { n: number }).n, before = taken();
+    const refused = async (why: RegExp) => { const r = await file(); expect(r.status, JSON.stringify(r.json)).toBe(409); expect(r.json.error).toMatch(why); expect(JSON.stringify(r.json)).not.toContain("Document"); };
+    // Held until it is confirmed once more: a file exists only after the payment ran, so a hold beside one is a doubt.
+    db().prepare("INSERT OR REPLACE INTO engine_confirmations (proposal_id, state, at, reason) VALUES (?, 'held', ?, 'x')").run(p.id, new Date().toISOString());
+    await refused(/^this payment is held until it is confirmed once more/);
+    db().prepare("DELETE FROM engine_confirmations WHERE proposal_id = ?").run(p.id);
+    // A pilot past its last day: test/own-bank-last-day.test.ts.
+    // Closed: the engine's own door refuses, whoever asks.
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [new Date().toISOString(), A.id]);
+    expect((await file()).status).toBeGreaterThanOrEqual(400);
+    await c.env.sql.run("UPDATE tenants SET closed_at = NULL WHERE id = ?", [A.id]);
+    expect(taken()).toBe(before);
+    expect((await file()).status).toBe(200);
+  });
+
   it("the cloud's own copy says the same: signed, a file, not paid, and nothing moved; the terms name the payee signed for", async () => {
     await c.env.engine!(A.id).sync();
     const i = (await get(`/v1/invoices/${inv.id}`)).json as { invoice?: { status: string; status_words: string; review_note: string }; status?: string };

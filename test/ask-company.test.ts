@@ -225,15 +225,14 @@ describe("X-PLAN-113: Ask safety for a company", () => {
   });
 
   // 22 Dec 2026 (money-path review): the company turned Claude off (company_claude, cloud/src/pilotProgram.ts setClaude): no
-  // invoice text goes out. Ask Purser reads the company's invoices, so it is not asked either, and stops between two rounds.
-  it("a company that turned Claude off is not answered from its books: nothing is sent, also when it is turned off between two rounds", async () => {
+  // invoice text goes out. Code answers from the same records (cloud/src/ask/own.ts), and a live answer stops between two rounds.
+  it("a company that turned Claude off is answered by code and nothing is sent to any model, also when it is turned off between two rounds", async () => {
     const claude = (to: string) => c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, ?, 'u', '2026-11-08') ON CONFLICT(tenant_id) DO UPDATE SET claude = excluded.claude", [A.id, to]);
     try {
       await claude("off");
-      const r = await askCo("Which invoices do we have?");
-      expect(r.status).toBe(503);
-      expect(r.json).toMatchObject({ code: "ask_off", by: "company" });
-      expect(String(r.json.message)).toMatch(/without AI/);
+      const r = await askCo("What waits for the CFO?");
+      expect(r.status).toBe(200);
+      expect(r.done).toMatchObject({ mode: "records", ai_generated: false });
       expect(asked).toHaveLength(0);
       expect((await askCo("What waits for the CFO?", { key: B.session })).status).toBe(200);
       asked.length = 0;
@@ -270,9 +269,12 @@ describe("X-PLAN-113: Ask safety for a company", () => {
     expect((await c.req("POST", "/v1/ask/settings", { key: A.session, body: { live: true }, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
     expect(await events(A.id, "ask.switched_on")).toHaveLength(1);
     await set("ask", "off");
+    // Off for the platform, no model is asked: code answers what it can read of this company itself (test/ask-own.test.ts).
+    const before = asked.length;
     const p = await askCo("What waits for the CFO?");
-    expect(p.status).toBe(503);
-    expect(p.json).toMatchObject({ code: "ask_off", by: "platform" });
+    expect(p.status).toBe(200);
+    expect(p.done).toMatchObject({ mode: "records", ai_generated: false });
+    expect(asked).toHaveLength(before);
     // A body that is not exactly { live } is refused.
     expect((await c.req("POST", "/v1/ask/settings", { key: A.session, body: { live: "no" }, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(400);
   });

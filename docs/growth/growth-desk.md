@@ -12,7 +12,8 @@
 
 </div>
 
-Since 21 December 2026. Open `/inbox` on the phone (Cloudflare Access asks who you are) and tap **Growth**. The rules it
+Since 21 December 2026. Open `/inbox` on the phone (Cloudflare Access asks who you are) and tap **Growth**. The start page
+beside it, and every setting with its command, is [the company desk](company-desk.md). The rules it
 holds are the ones in [marketing-outreach.md](../compliance/marketing-outreach.md), written as code in
 [`src/growth/rules.ts`](../../src/growth/rules.ts).
 
@@ -22,7 +23,7 @@ holds are the ones in [marketing-outreach.md](../compliance/marketing-outreach.m
    pilot request, a draft to send, a follow-up, a message to write, an address to find, a company to decide on, the
    week's post, a new company.
 2. **Answer people first (5 minutes).** When someone writes back, tap *They wrote back*. Paste their answer if you like:
-   code looks for a request to stop and keeps none of it. Write back yourself, then tap *I answered*.
+   code looks for a request to stop and keeps none of it (the company's record keeps it only when you tick that). Write back yourself, then tap *I answered*.
 3. **Send what is ready (3 minutes).** Open the draft, read it, change what you want, *Keep my changes*, *Copy*, send it
    from your own mail or LinkedIn, then *I sent this*. A draft that breaks a rule says which one and has no Copy.
 4. **Check one or two companies (5 minutes).** Name and website, *Check*. Read what the agent found, with the words it
@@ -97,8 +98,9 @@ are in Purser Cloud, which this desk cannot read.
 only sealed." and no page is read.
 
 To change it later, set the old value as `PILOT_SEAL_KEY_PREVIOUS` and the new one as `PILOT_SEAL_KEY`. The hourly job seals
-everything again, ten rows of each table a run. Delete the old one only when `sealing.under_previous_key` in
-`GET /api/pilot-requests` counts 0 everywhere ([key-management.md](../security/key-management.md)). Deleted earlier, the
+everything again, ten rows of each table a run. Delete the old one only when Today, under *How this desk is
+set up*, says "The old key may go", and keep it offline for 30 days more: restoring an older copy needs it
+([key-management.md](../security/key-management.md)). Deleted earlier, the
 do-not-contact list cannot be read, and the desk then writes to nobody until the old key is set back.
 
 ## Switching the agents on
@@ -110,7 +112,8 @@ The desk works without them: you answer the questions, and code writes the messa
 2. `GROWTH_AGENTS`: the word `on`. `npx wrangler secret put GROWTH_AGENTS`
 
 They stop at USD 0.50 a day (`GROWTH_DAILY_USD`); the desk then says so and code takes over. `off` switches them off.
-`/inbox` itself needs `PILOT_INBOX_KEY`, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`; `PILOT_OWNER_EMAILS` names who may open it.
+`/inbox` itself needs `PILOT_INBOX_KEY`. To sign in instead of typing it: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and
+`PILOT_OWNER_EMAILS`, your own address. Without that last one nobody can sign in, so set it before you deploy.
 
 ## Tests
 

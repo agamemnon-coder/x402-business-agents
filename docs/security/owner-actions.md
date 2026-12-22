@@ -236,20 +236,23 @@ Since 22 December every company's files are encrypted under it too
 3. Rotate it only with the old value at hand: `OAUTH_TOKEN_KEY_PREVIOUS` first (the old value), then `OAUTH_TOKEN_KEY` (the new
    one), and keep the new one offline ([key-management.md](key-management.md#rotation)).
 4. If it is lost for good: `PURSER_SEALING_KEYS_LOST`, an act of its own with what it gives up
-   ([key-management.md](key-management.md#the-sealing-key-set-and-left-alone)). From the moment it is used, the new
+   ([key-management.md](key-management.md#the-sealing-key-set-and-left-alone)). It is for a lost key, never for a leaked one (that one is rotated). From the moment it is used, the new
    `OAUTH_TOKEN_KEY` must be kept offline too: put it there first.
 
 **Deploying the version that encrypts files**, on each of the two deployments, in this order:
 
 1. **The secret alone, nothing deployed.** `SELECT DISTINCT kek_id FROM tenant_deks` must give one id, the current key's.
-   Two ids: a rotation is not finished, wait for the daily job. **Empty while older sealed values exist** (OAuth tokens, a
-   webhook secret, alert targets): stop, because then nothing can tell whether the secret is the right one. First see one of those values
-   open (a connected account that still syncs), and let the daily job of the present version seal them under data keys.
-2. **Migrations first**: `0045_sealed_files.sql` and `0046_security_findings.sql`, before the Worker that uses them.
+   Two ids: a rotation is not finished, wait for the daily job. One id alone does not prove that the Worker holds the right secret, so
+   **in every case see a value sealed before today open** (a connected account that still syncs, an alert that arrives). None opens: stop.
+   **Empty while older sealed values exist** (OAuth tokens, a webhook secret, alert targets): let the daily job of the present
+   version seal them under data keys first. No sealed value at all: nothing can be lost yet, go on.
+2. **A bookmark, then the migrations.** Note what `npm run cloud:time-travel -- info --database <name>` prints: it is the way back if
+   a migration goes wrong (the restore also works while the three key tables are missing). Then `0045_sealed_files.sql` and `0046_security_findings.sql`, before the Worker that uses them.
 3. **100 percent at once**, no gradual rollout, in a quiet hour, not near the daily job (03:17 UTC on `purser-cloud`; `purser-try`'s job
    runs every hour at 17 minutes past).
 4. **No sealing by hand** (no job started, no key rotated or set) until the old version is gone.
 5. **The next day**, look for `sealed.downgrade_refused` and `sealing_key_mismatch` in the security events and logs. There should be none.
+   Have refused files sent again: the same file is then filed anew.
 6. **Never roll back to a version from before**: it reads an encrypted file as if it were the invoice, and stores plain ones. Go
    forward with a repair instead.
 7. **`PURSER_PLAIN_FILES_REFUSED` to `1`** only when, in `file_seal_state`, every company has `plain_refused_at` set and
@@ -322,6 +325,10 @@ Built and tested; each needs a secret only the owner sets, and each fails visibl
 6. **Pilot requests to your phone** (10 December): on the kit11 Worker (from `worker/`), `npx wrangler secret put
    PILOT_NTFY_URL` (an ntfy topic's https URL; pick a topic name nobody can guess, or a reserved topic) and, if the topic
    needs one, `PILOT_NTFY_TOKEN`. Unset, the uptime monitor's `UPTIME_NTFY_URL` topic gets them (the owner's choice, 10
-   December: the same topic), so nothing is needed when that is set. Each request stored from /business then sends one notice with its reference, the name
-   and the work e-mail address (worker/src/pilotDesk.ts). Unset, requests are stored and answered all the same; read them
-   at `GET /api/pilot-requests` with the relay token.
+   December: the same topic), so nothing is needed when that is set. Each request stored from /business then sends one notice with its reference and the
+   link to /inbox, nothing of the person (worker/src/pilotDesk.ts). Unset, requests are stored and answered all the same; read them
+   at `/inbox`.
+7. **Who may open `/inbox`** (22 December): before the next deploy of the kit11 Worker, from `worker/`, `npx wrangler secret
+   put PILOT_OWNER_EMAILS` with your own address (more than one: commas between them). From that deploy on, nobody can sign
+   in through Cloudflare Access while it is unset; the typed inbox key still opens the desk. Check: open `/inbox`, sign in,
+   and *How this desk is set up* says "Only the addresses in PILOT_OWNER_EMAILS".

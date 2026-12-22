@@ -455,8 +455,8 @@ channel or a failed delivery is an alarm there too.
 - **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
   With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
   (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
-  capped), then the CFO either releases it signed in (`POST /v1/engine/proposals/{id}/release`) after checking the terms
-  another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
+  capped), then the CFO either releases it signed in, with a fresh passkey check (`POST /v1/engine/proposals/{id}/release`), after
+  checking the terms another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
 - **`audit_checkpoint_reset`**: a company engine's checkpoints started afresh (`first_use` for a new company or a newly
   set secret; `owner_reset` after an anchor set to 0; `anchor_missing` when the D1 anchor was gone while checkpoints were
   stored). Every owner was told (`audit.checkpoint_reset`). A `first_use` right after a company was made is expected; any
@@ -779,13 +779,18 @@ Two layers, different purposes.
   restore of the whole database **in place**, scripted since 5 December (`cloud/scripts/d1TimeTravel.ts`):
   1. `cd` to the repository root, with `CLOUDFLARE_API_TOKEN` set and `npm --prefix worker ci` done.
   2. Find the point: `npm run cloud:time-travel -- info --database purser-cloud --timestamp <ISO time before the mistake>`.
-  3. Restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud --keys-file <new file outside the repository>`
+  3. Stop intake first, until step 4 is done: no uploads, no invoice e-mails, no new companies. What arrives between the copy of
+     the keys and the restore is lost with its key. Then restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud --keys-file <new file outside any repository>`
      (or `--bookmark <b>`). It copies `tenant_deks`, `sealed_files` and `engine_file_keys` (the only keys to the companies' files,
      wrapped) to that file first and puts them back after; if that failed it says so and gives the command (after a restore to
-     before migration 0045, apply the migrations first). Do not leave it at that: files stored since do not open without them. It refuses a time in the future or outside the window (30 days on Workers Paid; pass
+     before migration 0045, apply the migrations first). Do not leave it at that: files stored since do not open without them.
+     A key made after the restore is never deleted: the script keeps it and names it where a person must look. If the payout switches and the keys both
+     fail, the error holds both, with the command and the undo bookmark. **Delete the keys file** once a file stored after the
+     restore point opens. It refuses a time in the future or outside the window (30 days on Workers Paid; pass
      `--window-days 7` on Free) and a production database without `--confirm` repeating its name, and prints the
      bookmark that undoes it before it restores.
-  4. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
+  4. Repeat every closing, purge and personal erasure made after the restore point: the restore brought those rows back. A
+     company that set its own KMS key after that point sets it again. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
      ahead; the sync is idempotent). Check `GET /v1/health`, then each company's chains (`npm run drill:backup` shows
      the check; on a real database, `npm run backup:offsite -- d1` refuses a database whose chains break).
   Rehearse it on a scratch database first: `npm run cloud:time-travel -- drill --database purser-drill --record <file>`
@@ -827,7 +832,10 @@ too), `npm run reconcile`, and a person accepts the restored ledger ("The audit 
 The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
 independently, from GitHub Actions every 15 minutes (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
 the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
-`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
+`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. An address that stays
+down is told again after 15 minutes and then every half hour, one message for all of them, until it answers or you tap
+*I saw it* on Today in `/inbox` (since 22 December; from the Worker only: when that Worker itself is down, GitHub's one
+message is all there is). State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
 GitHub, the open issue labelled `uptime-down`.
 
 | Alert | Means | First steps |

@@ -22,7 +22,7 @@ export const PAYMENT_WORDS = {
     ask: "Purser asked for a signature", ask_none: "No limit to pay alone is set, so a person decides every payment.", ask_over: "It is above your limit of {amount}.", ask_rule: "The rules leave this one to a person.",
     alone: "Purser paid it within the limit", sign: "{who} signed", sign_anon: "Signed", sign_s: "{with}, for exactly {amount}.", no: "Rejected", no_s: "Nothing is paid.", cancel: "Cancelled before it was sent", expired: "The request ran out", again: "It needs a new signature",
     booked_off: "Paid, but not booked", p: "Paid once{where}", p_sent: "Sent, waiting for the bank", fail: "The bank did not pay it", st: "Now: {status}",
-    w_h: "Why it was paid this way", w_h_not: "Why it was not paid", w_from: "From", w_rail: "How", w_rule: "Rule", w_ok: "Approval", w_again: "Sent again", w_no: "Refused", w_bank: "the stand-in bank", w_bank_any: "the bank",
+    w_h: "Why it was paid this way", w_h_not: "Why it was not paid", w_from: "From", w_rail: "How", w_rule: "Rule", w_ok: "Approval", w_again: "Sent again", w_no: "Refused", w_no_en: "A check stopped it before anything was sent. The reason stands under every step.", w_bank: "the stand-in bank", w_bank_any: "the bank",
     w_held: "The {cur} balance, which held {bal}.", w_floor: "The {cur} balance: {bal}, above your floor of {floor}.", w_conv: "The {cur} balance, after {buy} was bought with {sell} at {rate}. Only what was short was bought.",
     w_local: "A local transfer{clr}, not SWIFT.", w_swift: "A SWIFT transfer.", w_fee: "The fee was {fee}.", w_most: "The fee is at most {fee}.",
     w_code: "It was within the limit to pay alone ({limit}).", w_none: "No limit to pay alone is set, so a person decides every payment.", w_over: "Purser may pay up to {limit} alone. This one was not paid alone, so a person decided it.", w_nobody: "No approval is recorded, so nothing may be paid.",
@@ -44,7 +44,7 @@ export const PAYMENT_WORDS = {
     ask: "Purser vroeg om een handtekening", ask_none: "Er is geen limiet om zelf te betalen, dus een mens beslist over elke betaling.", ask_over: "Hij is boven je limiet van {amount}.", ask_rule: "De regels laten deze aan een mens.",
     alone: "Purser betaalde hem binnen de limiet", sign: "{who} tekende", sign_anon: "Getekend", sign_s: "{with}, voor precies {amount}.", no: "Afgewezen", no_s: "Er is niets betaald.", cancel: "Geannuleerd voor verzending", expired: "Het verzoek verliep", again: "Er is een nieuwe handtekening nodig",
     booked_off: "Betaald, maar niet geboekt", p: "Eén keer betaald{where}", p_sent: "Verzonden, wacht op de bank", fail: "De bank betaalde hem niet", st: "Nu: {status}",
-    w_h: "Waarom zo betaald", w_h_not: "Waarom niet betaald", w_from: "Uit", w_rail: "Hoe", w_rule: "Regel", w_ok: "Goedkeuring", w_again: "Opnieuw verzonden", w_no: "Geweigerd", w_bank: "de nagebootste bank", w_bank_any: "de bank",
+    w_h: "Waarom zo betaald", w_h_not: "Waarom niet betaald", w_from: "Uit", w_rail: "Hoe", w_rule: "Regel", w_ok: "Goedkeuring", w_again: "Opnieuw verzonden", w_no: "Geweigerd", w_no_en: "Een controle hield hem tegen voordat er iets was verstuurd. De reden staat in het Engels onder alle stappen.", w_bank: "de nagebootste bank", w_bank_any: "de bank",
     w_held: "Het {cur}-saldo, met {bal} erop.", w_floor: "Het {cur}-saldo: {bal}, boven je ondergrens van {floor}.", w_conv: "Het {cur}-saldo, nadat {buy} was gekocht met {sell} tegen {rate}. Alleen het tekort is gekocht.",
     w_local: "Een lokale overboeking{clr}, geen SWIFT.", w_swift: "Een SWIFT-overboeking.", w_fee: "De kosten waren {fee}.", w_most: "De kosten zijn hoogstens {fee}.",
     w_code: "Hij viel binnen de limiet om zelf te betalen ({limit}).", w_none: "Er is geen limiet om zelf te betalen, dus een mens beslist over elke betaling.", w_over: "Purser mag tot {limit} zelf betalen. Deze is niet zelf betaald, dus een mens besliste.", w_nobody: "Er is geen goedkeuring vastgelegd, dus er mag niets betaald worden.",
@@ -68,16 +68,20 @@ const pmw=(k,v)=>{let s=PP_W[NL?'nl':'en'][k]??PP_W.en[k]??k;for(const [a,b] of 
  *  record names none; then no bank is named. Never from whether Airwallex is on now. */
 const ppWhere=(bank)=>bank==='airwallex'?pmw('awx'):bank==='simulated'?pmw('bank'):'';
 const bankOf=(v,id)=>{const r=v&&(v.invoices||[]).find((x)=>x.invoice_id===id);return (r&&r.bank)||null};
-/** Where the money is now, in one sentence. p: the engine's payment request, when there is one. */
-function payState(i,p,twin,bank){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status);
+/** Why a signed payment stands still, by the engine (./consoleHeld.ts): 'stopped' (all payments, Purser, or the pilot ends), 'held', 'blocked'; null: it waits its time, or nobody signed. Pure. */
+function wayOf(p,eng){if(!p||p.status!=='APPROVED')return null;const h=holdFor(eng,p.batch||p.id),w=windowFor(eng,p.batch||p.id); // a batch's line waits with its batch
+  return h&&h.state==='held'?'held':!h&&p.blocked?'blocked':goesNever(eng,w&&w.not_before)?'stopped':null}
+/** Where the money is now, in one sentence. p: the engine's payment request, when there is one; eng: its status. */
+function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status),way=s==='waiting_cfo'&&!twin?wayOf(p,eng):null;
+  if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
   if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
   if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
-function detailTop(i,p,twin,bank){
+function detailTop(i,p,twin,bank,eng){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
   const h=el('h1','',pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
-  return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin,bank)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
+  return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin,bank,eng)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
 function happenedOf(i,evs,x){
   const p=x&&x.proposal,why=i.rationale,out=[],add=(at,b,s,bad)=>out.push({at,b,s:s||'',bad:!!bad,no:bad==='no'});
@@ -130,7 +134,8 @@ function whyOf(r){const f=r.funding,cv=f.conversion,rl=r.rail,ru=r.rule,a=r.appr
   out.push([pmw('w_rule'),ru.by_code?(ru.note?plain(ru.note):pmw('w_code',{limit:lim})):!a?pmw('w_nobody'):lim?pmw('w_over',{limit:lim}):pmw('w_none')]);
   out.push([pmw('w_ok'),!a?pmw('w_noone'):a.decision!=='APPROVED'?pmw('w_reject',{who:a.by,when:stamp(a.at)}):ru.by_code?pmw('w_purser',{when:stamp(a.at)}):pmw('w_by',{who:String(a.by).replace(/ \(.*$/,''),how:a.method==='passkey'?pmw('w_passkey'):a.method,when:stamp(a.at)})]);
   if(r.replacement&&r.transfer)out.push([pmw('w_again'),pmw('w_repl',{why:r.transfer.failure_type||r.transfer.status})]);
-  if(r.refused)out.push([pmw('w_no'),plain(r.refused)]);
+  // The executor's own words, in the page's language; a reason nobody translated yet says so, and stands in full in the record.
+  if(r.refused){const x=nx(r.refused);out.push([pmw('w_no'),L.lang==='nl'&&x===r.refused?pmw('w_no_en'):plain(x)])}
   return out}
 /** Every event of the engine, a page at a time; null without an engine, and on an answer that failed. */
 async function allEvents(){const out=[];let after=0;try{for(let n=0;n<50;n++){const r=await api('/v1/engine/events?after='+after+'&limit=200',{bg:true});out.push(...(r.items||[]));const next=Number(r.next)||0;if((r.items||[]).length<200||next<=after)break;after=next}return out}catch(e){if(e instanceof Expired)throw e;return null}}

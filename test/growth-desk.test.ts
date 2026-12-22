@@ -74,12 +74,12 @@ describe("only the owner", () => {
     expect(s.db.prepare("SELECT COUNT(*) AS n FROM growth_leads").get()).toEqual({ n: 0 });
   });
   it("gets the key from an inbox session only, never from a forged cookie or another site", async () => {
-    const now = Date.parse("2026-12-21T09:00:00Z"), env = { RELAY_TOKEN: TOKEN, PILOT_INBOX_KEY: INBOX };
-    const cookie = (await mintSession(INBOX, now)).split(";")[0]!;
+    const now = Date.parse("2026-12-21T09:00:00Z"), env = { RELAY_TOKEN: TOKEN, PILOT_INBOX_KEY: INBOX, PILOT_OWNER_EMAILS: "owner@purser.example" }, me = { email: "owner@purser.example", signedInAt: 0 };
+    const cookie = (await mintSession(INBOX, now, me)).split(";")[0]!;
     const auth = async (headers: Record<string, string>) => (await inboxSessionRequest(new Request(`${BASE}${GROWTH_PATH}`, { headers }), env, now)).headers.get("authorization");
     expect(await auth({ cookie })).toBe(`Bearer ${INBOX}`);
     expect(await auth({})).toBeNull();
-    expect(await auth({ cookie: (await mintSession(TOKEN, now)).split(";")[0]! })).toBeNull();
+    expect(await auth({ cookie: (await mintSession(TOKEN, now, me)).split(";")[0]! })).toBeNull();
     expect(await auth({ cookie: `${cookie.slice(0, -4)}AAAA` })).toBeNull();
     expect(await auth({ cookie, "sec-fetch-site": "cross-site" })).toBeNull();
   });
@@ -245,8 +245,8 @@ describe("the do-not-contact list", () => {
     await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
     expect(await s.post({ ...CONTACT, id, address: "sales@bakkerij-de-vries.example", found: "kvk" })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
     // A free mailbox stops that address alone, not everyone at the provider.
-    await s.post({ action: "block", contact: "someone@gmail.com" });
-    expect((await s.post({ action: "is_blocked", contact: "other@gmail.com" })).j.blocked).toBe(false);
+    await s.post({ action: "block", contact: "not-a-person-1@gmail.com" });
+    expect((await s.post({ action: "is_blocked", contact: "not-a-person-2@gmail.com" })).j.blocked).toBe(false);
   });
   it("is asked again before a draft is shown: a row that slipped in withholds the words", async () => {
     const { s } = await drafted();
@@ -371,12 +371,12 @@ describe("rotating PILOT_SEAL_KEY", () => {
     const { s } = await full(), was = await s.state();
     const both = setup({ db: s.db, sealKey: SEAL2, previous: SEAL }), next = (await new PilotSealer({ seal: SEAL2 }).ids()).current;
     expect(await both.state()).toEqual(was);
-    expect(await status(both)).toEqual({ files: 0, fields: 0, growth: 7 });
-    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0, growth: 6 });
-    expect(await status(both)).toEqual({ files: 0, fields: 0, growth: 1 });
-    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0, growth: 1 });
-    expect(await status(both)).toEqual({ files: 0, fields: 0, growth: 0 });
-    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0, growth: 0 });
+    expect(await status(both)).toEqual({ files: 0, fields: 0, who: 0, growth: 7 });
+    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0, growth: 6 });
+    expect(await status(both)).toEqual({ files: 0, fields: 0, who: 0, growth: 1 });
+    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0, growth: 1 });
+    expect(await status(both)).toEqual({ files: 0, fields: 0, who: 0, growth: 0 });
+    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0, growth: 0 });
     for (const r of sealedRows(s.db)) expect(textKeyId(r.sealed), r.table).toBe(next);
     // The old key is gone: every word, draft, message and stop is as it was.
     const after = setup({ db: s.db, sealKey: SEAL2 });
@@ -391,7 +391,7 @@ describe("rotating PILOT_SEAL_KEY", () => {
     const bad = v.slice(0, -2) + (v.at(-2) === "A" ? "B" : "A") + v.slice(-1);
     s.db.prepare("UPDATE growth_leads SET sealed = ? WHERE id = ?").run(bad, id);
     const both = setup({ db: s.db, sealKey: SEAL2, previous: SEAL });
-    expect(await both.desk.sealPending()).toEqual({ files: 0, fields: 0, failed: 1, growth: 6 });
+    expect(await both.desk.sealPending()).toEqual({ files: 0, fields: 0, who: 0, failed: 1, growth: 6 });
     expect((s.db.prepare("SELECT sealed FROM growth_leads WHERE id = ?").get(id) as { sealed: string }).sealed).toBe(bad);
     expect(await status(both)).toMatchObject({ growth: 1 });
     expect(both.logs).toEqual([{ level: "warn", event: "growth_seal_sweep_failed", table: "growth_leads", error: "SealRefused" }]);
@@ -400,7 +400,7 @@ describe("rotating PILOT_SEAL_KEY", () => {
     const { s, id } = await full(), was = await s.state(), before = JSON.stringify(sealedRows(s.db));
     const early = setup({ db: s.db, sealKey: SEAL2 });
     expect(await early.state()).toMatchObject({ leads: [], unreadable: 3 });
-    expect(await early.desk.sealPending()).toEqual({ files: 0, fields: 0, failed: 0, growth: 0 });
+    expect(await early.desk.sealPending()).toEqual({ files: 0, fields: 0, who: 0, failed: 0, growth: 0 });
     expect(await check(early, { website: "nieuw-bedrijf.example", company: "Nieuw" })).toMatchObject({ status: 409, j: { rule: "Do 4", error: expect.stringContaining("nothing may be written to anyone") as string } });
     expect((await early.post({ action: "write", id })).status).toBe(409);
     expect(JSON.stringify(sealedRows(s.db))).toBe(before);

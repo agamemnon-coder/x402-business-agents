@@ -16,6 +16,8 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { approvalMethodChecks, challengeFor } from "../src/passkey/webauthn.js";
 import { approveWithinLimit, beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
+import { validLimit } from "../src/lib/aloneRule.js";
+import { plainCents } from "../src/policy/withinLimit.js";
 import { aloneLimitInForce, setSystemDefaultAloneLimit, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
 import { loosens } from "../src/policy/rules.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -130,5 +132,9 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
     db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(p.id);
     audit(db, "system", "proposal.within_limit", p.id, { terms_sha256: p.hash, limit: "EUR 500.00" }, NOW);
     expect(message(() => beginExecution(db, p.id, () => {}, NOW))).toMatch(/no limit to pay alone was in force then/);
+  });
+
+  it("the rule the cloud reads (src/lib/aloneRule.ts) takes exactly the amounts the ledger's arithmetic takes", () => {
+    for (const v of ["500.00", "0.01", "0.00", "000000001.00", "999999999.99", "1000000000.00", "5", "5.0", "5.000", "-5.00", "5,00", " 5.00", "5.00\n", "1e3", "", 500, null]) expect(validLimit(v), JSON.stringify(v)).toBe(typeof v === "string" && (plainCents(v) ?? 0) > 0);
   });
 });

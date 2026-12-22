@@ -14,7 +14,7 @@ describe("/health's build", () => {
     const body = (await r.json()) as Record<string, unknown>;
     expect(body).toEqual({ status: "ok", alerts: [], build: NEW, relay_build: { sha: "5b1e2f9e8bd1", built_at: "2026-12-14T11:30:51.894Z" } });
     // The deploy's check now sees the deployed version; the headers it needs are kept.
-    expect(liveProblems({ status: r.status, headers: r.headers, body }, `${NEW.sha}${"0".repeat(28)}`)).toEqual([]);
+    expect(liveProblems({ status: r.status, headers: r.headers, body }, `${NEW.sha}${"0".repeat(28)}`, "kit11")).toEqual([]);
   });
 
   it("names no relay_build when both are the same, and keeps the status", async () => {
@@ -34,7 +34,7 @@ describe("/health's build", () => {
   });
 
   it("a deploy whose own Worker still reports another commit is still refused", () => {
-    expect(liveProblems({ status: 200, headers: new Headers({ "strict-transport-security": "x", "x-content-type-options": "nosniff" }), body: { build: { sha: "5b1e2f9e8bd1" } } }, `${NEW.sha}${"0".repeat(28)}`))
+    expect(liveProblems({ status: 200, headers: new Headers({ "strict-transport-security": "x", "x-content-type-options": "nosniff" }), body: { build: { sha: "5b1e2f9e8bd1" } } }, `${NEW.sha}${"0".repeat(28)}`, "kit11"))
       .toEqual(["the live health reports 5b1e2f9e8bd1, not 2a3a81757871"]);
   });
 });

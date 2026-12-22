@@ -5,7 +5,7 @@ import { heldCode } from "../cloud/src/portalHome.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-interface Home { currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
+interface Home { currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; stands: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
 interface Inv { id: string; vendor: string; invoice_no: string; total: string; status: string }
 let c: TestCloud, A: TestTenant, B: TestTenant, all: Inv[], paid: Inv, terms: string;
 const phone = new FakeAuthenticator("platform");
@@ -45,6 +45,7 @@ describe("GET /v1/home", () => {
     const h = await home(), w = ((await get("/v1/invoices?status=waiting_cfo")).json.items as { id: string; proposal_id: string }[])[0]!;
     const p = (await get(`/v1/engine/proposals/${w.proposal_id}`)).json.proposal as { terms_sha256: string };
     expect(h.terms).toEqual({ [w.id]: p.terms_sha256 });
+    expect(h.stands, "nobody decided on it yet").toEqual({});
   });
 
   it("counts what the checks held, by reason, as the list shows it", async () => {

@@ -39,6 +39,7 @@ export function companyStop(db: DB, closed: () => Promise<string | null>, now: (
  * `stop`: asked immediately before every create that moves money, at either bank (the company's emergency stop,
  * src/policy/emergencyStop.ts railStop, and whether the company is still open: companyStop below); a reason stops it, nothing sent.
  * `filed`: the files made for the company's own bank, kept outside its engine (./filedPayouts.ts); both routes ask it.
+ * Its `over`: why no new file is made any more (a pilot past its last day), asked before each one.
  */
 export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string) => string | null | Promise<string | null>; filed: FiledRegister }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
   const now = o.now ?? (() => new Date());
