@@ -399,8 +399,13 @@ describe("an account that must stop signing in", () => {
     // The owner sees it: an account reads the books, with no passkey yet.
     const row = ((await c.req("GET", "/v1/users?limit=200", { key: a.session })).json.items as { id: string; linked_accounts: string[] }[]).find((x) => x.id === i.id)!;
     expect(row.linked_accounts).toEqual(["github"]);
+    const mails: { to: string; subject: string; text: string }[] = [];
+    c.env.alerts = { testMoney: true, email: { name: "stand-in", async send(m) { mails.push(m); return { ok: true, status: 200, retryable: false, providerRef: "em_1" }; } } };
+    await c.env.sql.run("UPDATE users SET email = ? WHERE id = ?", ["owner@example.com", a.owner]);
     const again = await c.req("POST", `/v1/users/${i.id}/enrolment`, { key: a.session });
     expect(again.json, JSON.stringify(again.json)).toMatchObject({ accounts_unlinked: ["github"] });
+    // Every owner is told, as when one removes an account by hand; an invite that unlinks nothing tells nobody.
+    expect(mails.filter((m) => m.to === "owner@example.com")).toMatchObject([{ subject: "[Purser] An account linked to a person's sign-in was removed", text: expect.stringContaining("why: a new invite") as string }]);
     expect(await me(stranger.json.session)).toBe(401);
     expect(await signIn("github")).toMatchObject({ status: 401, json: { code: "not_linked" } });
     // Nor can the passkey of the invite he spent still be made.
@@ -451,6 +456,7 @@ describe("an account that must stop signing in", () => {
     const again = await c.req("POST", `/v1/users/${a.owner}/enrolment`, { key: a.session });
     expect(again.status).toBe(201);
     expect(again.json.accounts_unlinked).toBeUndefined();
+    expect(await c.env.sql.all("SELECT kind FROM security_events WHERE tenant_id = ? AND kind = 'identity.unlinked'", [a.id])).toEqual([]);
     expect((await signIn("google")).json.user_id).toBe(a.owner);
   });
 

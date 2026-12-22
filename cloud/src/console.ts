@@ -2111,7 +2111,7 @@ async function settingsView(q){
     const qr=el('img','qr');qr.alt=t('cs.qr_alt',{name:p.display_name});qr.width=180;qr.height=180;qr.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(e.qr_svg);
     const link=el('code','cmd',e.link);link.id='invite-link';
     const copy=btn(t('cs.copy_link'),'primary r','copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(e.link);copy.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){const r=document.createRange();r.selectNodeContents(link);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}};
-    invites.replaceChildren(el('div','once invite',[qr,el('div','',[el('b','',t('cs.invite_for',{name:p.display_name})),el('p','',t('cs.invite_until',{when:stamp(e.expires_at)})),link,el('div','row2',[copy])])]));
+    invites.replaceChildren(el('div','once invite',[qr,el('div','',[el('b','',t('cs.invite_for',{name:p.display_name})),el('p','',t('cs.invite_until',{when:stamp(e.expires_at)})),(e.accounts_unlinked||[]).length?note(t('cs.invite_unlinked',{name:p.display_name,list:e.accounts_unlinked.map(provName).join(', ')}),'warn'):null,link,el('div','row2',[copy])])]));
     invites.scrollIntoView({block:'nearest'});
   }
   // A person's passkeys, each removable by an owner (red team round 5: a passkey planted with a leaked starter key was

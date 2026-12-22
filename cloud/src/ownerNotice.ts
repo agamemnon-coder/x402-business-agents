@@ -36,6 +36,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
   "security_key.added": "A security key was added",
   "security_key.removed": "A security key was removed by its own person",
+  "security_key.stopped": "A security key from before an update was switched off: its person adds it again",
   "security_settings.tightened": "A security setting was tightened",
   "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
   "recovery.requested": "An owner recovery was requested",

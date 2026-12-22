@@ -1960,6 +1960,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG. A person without a passkey starts over: accounts linked with an earlier invite stop signing in and their sessions end (accounts_unlinked names them).", need: "admin", run: async (c) => {
     const e = await startEnrolment(db(c), c.caller!, c.params[0]!, c.now);
+    // The security event is written with the unlinking itself (./auth.ts); the person and every owner hear of it too.
+    if (e.accounts_unlinked) await tellEveryOwner(c.env, c.caller!.tenantId, { kind: "identity.unlinked", actor: c.caller!.principal, hook: "security.identity_unlinked", detail: { person: c.params[0]!, provider: e.accounts_unlinked.join(" "), why: "a new invite" }, event: false, person: c.params[0]! }, c.now);
     // The link names no company or person (red team round 5): the page asks the server what the secret is for.
     const link = `${c.env.origin}/#/enrol?${new URLSearchParams({ e: e.enrolment_id, k: e.token }).toString()}`;
     return json(201, { ...e, link, qr_svg: qrSvg(link) });

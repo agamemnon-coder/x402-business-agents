@@ -101,6 +101,18 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
     } finally { c.close(); }
   });
 
+  it("security keys switched off as the engine opened: every owner is told which, and what they signed that went back", async () => {
+    const c = testCloud();
+    try {
+      const t = (await c.tenant("acme")).id;
+      const host = { reapplyRevocations: () => Promise.reject(new Error("not reached")), stoppedAtOpen: { keys: ["usb-key-0123456789"], voided: ["P-0001"] } };
+      await reapplyKeptRevocations({ sql: c.env.sql, tenantId: t, host });
+      await reapplyKeptRevocations({ sql: c.env.sql, tenantId: t, host: { ...host, stoppedAtOpen: { keys: [], voided: [] } } });
+      const told = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'security_key.stopped'", [t]);
+      expect(told.map((e) => JSON.parse(e.detail_json) as unknown)).toMatchObject([{ keys: "usb-key-0123", voided: "P-0001" }]);
+    } finally { c.close(); }
+  });
+
   it("the Durable Object's open applies the kept list whatever the key log, and mirrors after every action", () => {
     const src = readFileSync("cloud/src/engine/hostWorker.ts", "utf8");
     expect(src).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(\{ db, sql, tenantId, host, notice \}\);/);
