@@ -224,8 +224,8 @@ What this did not close then, a passkey written into the database file, the outs
 - **Finding 1.5, the approval page.** The approval, enrolment and policy pages are each one document: script and
   stylesheet inline, under a CSP that allows exactly those two by SHA-256 (no `'self'`, no `'unsafe-inline'`), so the
   served HTML is all that runs (`src/approve/integrity.ts`). `npm run approval-page-record` publishes each page's hash
-  and CSP in [evidence/approval-page.json](evidence/approval-page.json), with Purser Cloud's console (nonces and the
-  deployment's addresses set aside); each phone page shows its build id. `npm run verify-approval-page -- <url>`
+  and CSP in [evidence/approval-page.json](evidence/approval-page.json), with Purser Cloud's console and its
+  approval screen `/approve/<proposal>` (nonces and the deployment's addresses set aside); each phone page shows its build id. `npm run verify-approval-page -- <url>`
   fetches a live page from any machine and compares. The test fails when the record and the code differ. A lying page
   still cannot get a payment run on other terms: the runner and the engine verify the signature over their own
   canonical terms. Proof: `test/approval-page-integrity.test.ts`, `test/browser/approve-design.check.ts`.

@@ -1,0 +1,49 @@
+// A page's whole module script, run as the browser runs it, over a document that has whatever element the script asks
+// for: so a test draws a screen with the page's own functions, none of them copied or stubbed. A request gets what
+// `answer` returns; without it the request stays open. (test/batch-card.test.ts, test/try-sign-unseen.test.ts)
+import { runInNewContext } from "node:vm";
+import { FakeDocument, FakeElement, FakeText } from "./fakeDom.js";
+
+/** An element or document whose querySelector makes what is not there, once. */
+function giving<T extends FakeElement | FakeDocument>(at: T, make: (tag: string) => FakeElement, known: (q: string) => unknown = () => undefined): T {
+  const made = new Map<string, unknown>(), none = () => undefined;
+  const one = (q: string) => { if (!made.has(q)) made.set(q, known(q) ?? make("div")); return made.get(q); };
+  return Object.assign(at, { querySelector: one, querySelectorAll: () => [], ...(at instanceof FakeDocument ? { getElementById: (id: string) => one(`#${id}`), visibilityState: "visible", title: "", addEventListener: none } : { style: { setProperty: none }, isConnected: true, before: none }) });
+}
+
+export interface PageRun {
+  origin: string;
+  /** The page's config tag, when it reads one. */
+  meta?: string;
+  /** What sessionStorage and localStorage hold. */
+  stored?: Record<string, string>;
+  answer?: (method: string, path: string) => { status: number; json: unknown } | undefined;
+  /** navigator.credentials: a test counts what asks for a passkey. */
+  credentials?: object;
+}
+
+/** What `expose` (an expression in the script's own scope) gives, once the script has run. */
+export function runPage<F>(html: string, expose: string, o: PageRun): F {
+  const doc = new FakeDocument(), none = () => 0;
+  const make = (tag: string): FakeElement => giving(new FakeElement(tag, doc), make);
+  const found = o.meta ? new RegExp(`<meta name="${o.meta}" content="([^"]*)">`).exec(html)![1]! : "";
+  const content = found.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  giving(doc, make, (q) => (o.meta && q.includes(o.meta) ? { content } : undefined));
+  Object.assign(doc, { createElement: make, createElementNS: (_ns: string, tag: string) => make(tag) });
+  for (const e of [doc.documentElement, doc.body, doc.head]) giving(e, make);
+  const store = { getItem: (k: string) => o.stored?.[k] ?? null, setItem: () => undefined, removeItem: () => undefined };
+  const g: Record<string, unknown> = {
+    document: doc, sessionStorage: store, localStorage: store, location: { pathname: "/", origin: o.origin, href: `${o.origin}/`, hash: "", search: "" }, history: { state: null, replaceState: none, pushState: none },
+    navigator: { language: "en", userAgent: "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Text: FakeText,
+    crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none,
+    setTimeout: none, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
+    MutationObserver: class { observe = none; disconnect = none; }, IntersectionObserver: class { observe = none; disconnect = none; },
+    fetch: (path: string, init?: { method?: string }) => {
+      const a = o.answer?.(init?.method ?? "GET", String(path).replace(/\?.*$/, ""));
+      return a ? Promise.resolve({ ok: a.status < 400, status: a.status, headers: new Headers(), json: () => Promise.resolve(JSON.parse(JSON.stringify(a.json))), text: () => Promise.resolve(JSON.stringify(a.json)) }) : new Promise(() => undefined);
+    },
+  };
+  g.window = g; g.self = g;
+  const tag = '<script type="module" nonce="n">', from = html.lastIndexOf(tag) + tag.length;
+  return runInNewContext(`(()=>{${html.slice(from, html.indexOf("</script>", from))}\nreturn ${expose}})()`, g) as F;
+}

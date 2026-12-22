@@ -26,6 +26,8 @@ import { NOTARY_ENROLMENT_KIND } from "../src/notary/enrolment.js";
 import { BATCH_KIND } from "../src/policy/batchLines.js";
 import { PAYMENT_KINDS } from "../src/policy/paymentOf.js";
 import { MESSAGES } from "../src/ui/i18n.js";
+import { textOf, type FakeElement } from "./support/fakeDom.js";
+import { runPage } from "./support/pageScript.js";
 
 type T = Record<string, unknown>;
 const ORIGIN = "https://app.example.invalid", RPID = "app.example.invalid";
@@ -272,10 +274,36 @@ describe("what stands above the button", () => {
     expect(bad.all("note-bad")).toHaveLength(1);
   });
 
-  it("the payment card asks before it offers a button", () => {
-    const card = consolePage("n", { origin: ORIGIN, rpId: RPID } as never), guard = card.indexOf("const unseen=noSign(p);if(unseen)");
-    expect(guard).toBeGreaterThan(0);
-    expect(guard).toBeLessThan(card.indexOf("const b=mine?(keyNext?"));
+  it("the payment card, by the console's own script: the button under a good payment and a good batch; none without the amount or the payee, or for a batch that was changed", () => {
+    for (const lang of ["en", "nl"] as const) {
+      const stored = { "purser.cloud.language": lang, "purser.cloud.session": JSON.stringify({ token: "test", exp: Date.now() + 3_600_000 }) };
+      const payCard = runPage<(o: object) => FakeElement>(consolePage("n", { origin: ORIGIN, rpId: RPID, engine: true } as never), "payCard", { origin: ORIGIN, meta: "purser-cloud", stored });
+      const eng = { my_passkey: { credential_id: "AAAA", label: "Test CFO" }, my_passkeys: [{ credential_id: "AAAA" }], cancel_window: null, alert_channels: 1 };
+      const card = (p: ProposalView) => {
+        const box = payCard({ inv: { id: "AP-1", status: "waiting_cfo", currency: "EUR", proposal: p }, eng, approve: true, write: false, moved: () => undefined }), all = box.descendants();
+        return { text: textOf(box), sign: all.filter((e) => e.tagName === "button" && e.classList.contains("sign")).length, bad: all.filter((e) => e.classList.contains("note-bad")).map((e) => textOf(e)) };
+      };
+      const f = termsFacts(pay(1), lang).facts, over = (facts: unknown) => view(pay(1), { ...termsFacts(pay(1), lang), facts }), filed = (t: T) => world(lang).fileBatch(t)();
+      const good = card(over(f));
+      expect(good).toMatchObject({ sign: 2, bad: [] }); // the button, and the phone's bar that holds the way to it in reach
+      for (const x of [f[0]![1], "Supplier 1 B.V."]) expect(good.text).toContain(x);
+      const whole = card(filed(twenty));
+      expect(whole).toMatchObject({ sign: 2, bad: [] });
+      for (let n = 1; n <= 20; n++) expect(whole.text).toContain(`Supplier ${n} B.V.`);
+
+      const [amount, payee] = f, unseen = lang === "en" ? /cannot show the amount and who is paid, so there is no button to sign\. Nothing is paid\.$/ : /kan niet laten zien hoeveel er wordt betaald en aan wie\..*Er wordt niets betaald\.$/;
+      for (const facts of [undefined, [], [amount], [[amount![0], ""], payee], [amount, [payee![0], " "]]]) expect(card(over(facts)), JSON.stringify(facts)).toMatchObject({ sign: 0, bad: [expect.stringMatching(unseen)] });
+
+      const changed = JSON.parse(JSON.stringify(twenty)) as { lines: { terms: T }[] }, card20 = view(twenty).batch_card!;
+      changed.lines[4]!.terms.amount = "1005.06";
+      const tampered = card(filed(changed as unknown as T));
+      expect(tampered.sign).toBe(0);
+      expect(tampered.bad).toHaveLength(1);
+      const unread = lang === "en" ? /cannot show every payment/ : /kan niet elke betaling in deze batch laten zien/;
+      for (const batch_card of [undefined, { ...card20, lines: card20.lines.slice(1) }, { ...card20, lines: card20.lines.map((l, i) => (i ? l : { ...l, payee: "" })) }]) {
+        expect(card(view(twenty, { batch_card }))).toMatchObject({ sign: 0, bad: [expect.stringMatching(unread)] });
+      }
+    }
   });
 });
 

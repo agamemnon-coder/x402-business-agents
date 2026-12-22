@@ -55,6 +55,7 @@ import { NEG_CSS, NEG_TRY_JS, negKitJs } from "./try/negotiateKit.js";
 import { SAMPLES } from "./engine/samples.gen.js";
 import { AGENTS_CSS, AGENTS_JS } from "./try/agentsScene.js";
 import { ENTRY_CSS, ENTRY_JS } from "./try/entry.js";
+import { KEY_STEP_JS } from "./keyStep.js";
 import { PQ_API_JS, PQ_LEG_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 import { ttDefaultJs } from "../../src/ui/trustedTypes.js";
 import { AGENT_ICON } from "../../src/ui/agentMark.js";
@@ -1700,7 +1701,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
   const acts=el('div','acts sign',[main.node,notNow]);
   const locks=twoLocks(false);
   box.append(top,...(locks?[locks]:[]),said,acts,card,live.node);
-  let p=null,eng=null;
+  let p=null,eng=null,terms=null;
   const saves=el('span','',' '+fill(A.saves,{host:CFG.rpId}));
   // A request still out after 30 s: one calm line under the button (from the poller's tick), gone when it returns.
   const slow=el('p','hint',A.slow);
@@ -1734,18 +1735,23 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     // 16 Nov: paid by the agent alone, within the limit (Pay's answer: alone, settled): nothing to sign; on to the books.
     // Its Airwallex sandbox transfer (or why the simulated bank alone paid) comes as the pay route's does: airwallex_payout.
     if(r.json.alone&&r.json.settled&&typeof r.json.settled==='object'){S.proposal.alone=true;S.settled=r.json.settled;S.awx=r.json.airwallex_payout&&typeof r.json.airwallex_payout==='object'?r.json.airwallex_payout:null;save();show('books',{settled:S.settled});catchUp();return}
-    // The stored terms, for the rows of what is signed and the fold (the facts alone, when they could not be read).
+    // The stored terms, for the rows of what is signed and the fold. Not read: nothing to sign yet (stage).
     const tr=await api('GET','/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms');
     if(S.screen!=='approve')return;
-    const terms=tr.status===200&&tr.json.terms&&typeof tr.json.terms==='object'?tr.json.terms:null;
+    terms=tr.status===200&&tr.json.terms&&typeof tr.json.terms==='object'?tr.json.terms:null;
     const f=factRows(p,inv,terms);const awx=fxCard(tr.status===200?tr.json.fx_quote:null,terms,tr.status===200?tr.json.fx_limit_bps:null);
     top.replaceChildren(el('div','receipt sheet',[el('p','sheet-h',A.sheet),f.payee,el('p','amount',f.amount),f.list,el('p','short mono hashpill',String(p.terms_sha256||'').slice(0,12)+'…')]),
       el('div','slot quote',awx?[awx]:[]),el('p','limit muted',A.limit),termsFold(p,terms),el('p','muted',[A.signs,' ',el('span','mono sha',fill(A.signsSha,{sha:String(p.terms_sha256||'').slice(0,8)})),saves]));
     stage();
   }
   // again: after a failure the button says Try again; it is never hidden, so there is always a way on.
+  // 22 Dec 2026: nobody signs what this page does not show. No amount or no payee in the engine's answer
+  // (./batchCard.ts noSign): no button, and why. The terms not read: no signature either, and Try again reads them again.
   function stage(again){
     notNow.hidden=false;notNow.disabled=false;
+    const unseen=noSign({kind:p.kind,facts:p.facts},'en');
+    if(unseen){main.off('');main.node.hidden=true;saves.hidden=true;said.replaceChildren(note(unseen));return}
+    if(!terms){saves.hidden=true;said.replaceChildren(note(A.noTerms));main.set(A.again,()=>file());return}
     card.hidden=!(stuck||!hasPasskeys());
     if(!hasPasskeys()){said.replaceChildren(note(A.noPasskey));main.set(A.again,()=>stage(true));return}
     saves.hidden=!!(eng&&eng.passkey);
@@ -2437,7 +2443,7 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
     "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"], wallet: ICONS.wallet };
-  const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}`).replace("__BOOKS__", () => BOOKS_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`)
+  const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}\n${KEY_STEP_JS}`).replace("__BOOKS__", () => BOOKS_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`)
     .replace("__DID__", () => `${didGlobals(json)}\n${DID_KIT_JS}\n${DID_SCREEN_JS}`)
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
     .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}\n${ENTRY_JS}`).replace("__TOUR__", () => TOUR_JS);

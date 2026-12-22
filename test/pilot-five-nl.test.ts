@@ -2,7 +2,7 @@
 // server says has its Dutch, the page's script and the report use the same rule, and English is untouched.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FINDING_WORDS, NEXT_WORDS, VERDICT_WORDS } from "../cloud/src/try/pilotFive.js";
+import { FINDING_WORDS, KEPT_WORDS, NEXT_WORDS, VERDICT_WORDS } from "../cloud/src/try/pilotFive.js";
 import { COPY_NL, NL_TRY_EXACT, NL_TRY_JS, NL_TRY_PATTERNS, nlText, STEPS_NL } from "../cloud/src/try/pilotFiveNl.js";
 import { COPY, pilotPage, reportGonePage, reportPage, STEPS } from "../cloud/src/try/pilotFivePage.js";
 
@@ -39,6 +39,22 @@ describe("the trial in Dutch", () => {
     const refusals = [...src("pilotFive.ts").matchAll(/new TryRefused\(\d+, "\w+", (?:"([^"]+)"|`([^`]+)`)\)/g)].map((m) => m[1] ?? m[2]!.replace(/\$\{euro\([^)]*\)\}/g, "€1,250").replace(/\$\{[^}]*\}/g, "2026-12-29"));
     expect(refusals.length).toBeGreaterThan(20);
     for (const s of refusals) expect(nlText(s), s).not.toBe(s);
+  });
+
+  // 22 Dec 2026: two sentences of the trial's server ("You signed a test copy…") reached the Dutch report in English and
+  // only the browser check saw it: a sentence is found here by its shape, wherever in the file it stands. A new one that
+  // has no Dutch fails; one that no visitor reads is named below.
+  it("has every sentence written in the trial's server and in its page's script, wherever it stands", () => {
+    const code = (s: string) => s.replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, "").replace(/\s\/\/ .*$/gm, "");
+    const said = (s: string) => s.replace(/\$\{limitWords\}|\$\{euro\([^)]*\)\}/g, "€1,250").replace(/\$\{[^}]*\}/g, "3");
+    const notShown = [/^(?:SELECT|INSERT|UPDATE|DELETE) /, /^You \(CFO\)$/, /^Test copy of an invoice you uploaded, made by Purser/, /^New supplier, added once by a person\. Then: $/];
+    const server = [...code(src("pilotFive.ts")).matchAll(/(summary: )?(?:"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`)/g)].filter((m) => !m[1]).map((m) => said(m[2] ?? m[3]!))
+      .filter((s) => /^[A-Z]\S*\s/.test(s) && !notShown.some((n) => n.test(s)) && !(Object.values(KEPT_WORDS) as string[]).includes(s)); // KEPT_WORDS: the page says COPY.kept, by its key
+    expect(server.length).toBeGreaterThan(60);
+    for (const s of server) expect(nlText(s), s).not.toBe(s);
+    const page = src("pilotFivePage.ts"), from = page.indexOf("const SCRIPT = String.raw`"), script = strings(code(page.slice(from, page.indexOf("\n`;", from)))).filter((s) => /^[A-Z]\S*\s\S/.test(s) || /[a-z] [a-z]+ [a-z]/.test(s) && /[.!?]\s*$/.test(s));
+    expect(script.length).toBeGreaterThan(60);
+    for (const s of script) expect(nlText(s), s).not.toBe(s);
   });
 
   it("puts amounts in Dutch figures and leaves what it does not know as it came", () => {
