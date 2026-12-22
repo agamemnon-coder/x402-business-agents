@@ -17,7 +17,7 @@ export interface FooterColumn { id: string; title: string; links: readonly [href
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
   { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
-  { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/partners/airwallex", "For Airwallex"]] },
+  { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/connections", "All connections"], ["/partners/airwallex", "For Airwallex"]] },
   { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
   { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
   { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot", "Try your invoices"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Book a pilot"]] },

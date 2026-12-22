@@ -6,7 +6,7 @@
 
 **What is backed up today and what is not, the recovery targets, a restore drill that also checks that no payout is sent twice, and the break-glass access a second person must hold.**
 
-[![Targets, not measured](https://img.shields.io/badge/RTO%2FRPO-targets%2C_not_measured-f59e0b?style=flat-square&labelColor=1f2937)](#targets)&nbsp;[![Restore drills: on test data](https://img.shields.io/badge/restore_drills-on_test_data-f59e0b?style=flat-square&labelColor=1f2937)](#drill-record)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+[![Targets, not measured](https://img.shields.io/badge/RTO%2FRPO-targets%2C_not_measured-46596a?style=flat-square&labelColor=0b1c2c)](#targets)&nbsp;[![Restore drills: on test data](https://img.shields.io/badge/restore_drills-on_test_data-46596a?style=flat-square&labelColor=0b1c2c)](#drill-record)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
 
 [What is backed up](#what-is-backed-up-today) · [Targets](#targets) · [The drill](#the-restore-drill) · [Break-glass](#break-glass) · [Record](#drill-record)
 

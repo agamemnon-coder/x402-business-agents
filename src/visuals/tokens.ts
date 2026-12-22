@@ -28,7 +28,8 @@ export function palette(theme: Theme): Palette {
   if (!light || !dark) throw new Error("design tokens not found in src/ui/siteLook.ts");
   const all = { ...block(light), ...(theme === "dark" ? block(dark) : {}) };
   return Object.fromEntries(VISUAL_TOKENS.map((k) => {
-    const v = colour(all, k);
+    // The committed pictures (docs/assets) keep the cobalt they were drawn with; the site's accent is teal since 22 Dec 2026.
+    const v = colour(all, k === "accent" ? "cobalt" : k);
     if (!v) throw new Error(`design token --${k} missing in src/ui/siteLook.ts`);
     return [k, v];
   })) as Palette;

@@ -517,7 +517,7 @@ export function page(o: { title: string; description: string; /** The page's one
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** The footer's first words in place of the site's (/business: its honesty line). */ footerSays?: string;
-  /** The way on as the band between the page and its footer (src/ui/siteFlow.ts): its link; Home's with the seal's detail in it. */ invite?: string; inviteSeal?: boolean;
+  /** The way on as the band between the page and its footer (src/ui/siteFlow.ts): its link; Home's with the seal's detail in it. */ invite?: string; inviteSeal?: boolean; inviteHead?: string;
   /** The exact same-origin paths the page's script may start as a worker (Trusted Types, src/ui/trustedTypes.ts). */ workers?: readonly string[];
   /** Script files of this site's own, after the page's script; the page's policy must allow each by its hash (src/ui/sealMotion.ts). */ scripts?: string;
   /** The page's language (21 Dec 2026: /nl is Dutch); default English. */ lang?: "en" | "nl" }): string {
@@ -553,7 +553,7 @@ ${SITE_LAST_CSS}${OPEN_CSS}${o.invite ? INVITE_CSS : ""}</style>
 <body>
 ${header(o.tab)}
 ${withTestnetNote(withMainId(o.body), `${o.js ?? ""}${o.data === undefined ? "" : JSON.stringify(o.data)}`)}
-${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal)}\n` : ""}${footer(o.source, o.real, o.links, o.builtOn, o.footerSays)}
+${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal, o.inviteHead)}\n` : ""}${footer(o.source, o.real, o.links, o.builtOn, o.footerSays)}
 ${script}
 </body>
 </html>`);

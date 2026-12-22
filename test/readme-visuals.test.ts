@@ -1,22 +1,21 @@
-// The README's pictures (13 Dec 2026, Max: "it still feels so simple and ugly ... really upgrade it"), drawn by
-// scripts/readme-visuals.ts: the committed files are what it draws; each keeps the rules of a picture GitHub shows in an
-// <img> (no script, nothing from outside, reduced motion, a label); Purser's colours only, never green, red only for the
-// refusal; every card links a document that is there; every figure is its record's; the README shows every one, dark
-// and light; the screenshots stay small.
+// The README's pictures, in the site's look since 22 Dec 2026 (scripts/readme-visuals.ts, scripts/readme-hero.ts): the
+// committed files are what it draws; each keeps the rules of a picture GitHub shows in an <img> (no script, nothing from
+// outside, words as outlines, a label); the site's colours only, red only where something is refused; only the hero moves,
+// and it has a still version; every card links something that is there; every figure is its record's; the README's blocks
+// are the ones the script writes; the product's pictures are labelled and small.
 import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { svgRules } from "../scripts/page-kit.js";
-import { BUTTONS, DIR, HERO_PITCH, cards, readmeVisuals, tiles } from "../scripts/readme-visuals.js";
-import { DESIGN_PARTNER_URL, FILM_URL, IDEA } from "../src/config/brand.js";
+import { C, svgRules } from "../scripts/page-kit.js";
+import { HERO_MAX, HERO_SAYS } from "../scripts/readme-hero.js";
+import { BUTTONS, DIR, PRODUCT, cards, productFile, readmeBlocks, readmeVisuals, tiles, withReadmeBlocks } from "../scripts/readme-visuals.js";
+import { DESIGN_PARTNER_URL, FILM_URL, HERO } from "../src/config/brand.js";
+import { HOME_LEAD } from "../src/redesign/home.js";
 import { liveRunCount } from "../src/redesign/runs.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const there = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 const README = read("README.md");
-const GREEN = /#(?:34d399|3ccf82|0b7d43|5ee0a0|14935a|0a7a46|10b981|047857|15803d|22c55e|16a34a|059669|6ee7b7|4ade80|86efac|a7f3d0|14b8a6|1a7f37|3fb950|2ea043)\b/i;
-const ALLOWED = new Set(["#020814", "#071433", "#0b1a3a", "#081530", "#ffffff", "#b6c6e6", "#8494b8", "#a8c6ff", "#6ea0ff", "#5996f9", "#ff6b70", "#f7faff", "#e9f1ff", "#f4f8ff", "#0b1020", "#40506e", "#6a7a99", "#3f7fe8", "#2b5bd7", "#c5363c", "#0b1220", "#cfe0ff"]);
-
 describe("the README's pictures (scripts/readme-visuals.ts)", () => {
   const drawn = readmeVisuals();
 
@@ -25,25 +24,31 @@ describe("the README's pictures (scripts/readme-visuals.ts)", () => {
     for (const [f, s] of Object.entries(drawn)) expect({ f, same: read(f) === s }).toEqual({ f, same: true });
   });
 
-  it("keep the rules of a picture in an <img>, in Purser's colours: never green, red only for the refusal", () => {
+  it("keep the rules of a picture in an <img>; red only where something is refused; only the hero moves", () => {
     for (const [f, s] of Object.entries(drawn)) {
-      expect({ f, bad: svgRules(s, 24_000) }).toEqual({ f, bad: [] });
-      expect({ f, green: GREEN.exec(s)?.[0] ?? null }).toEqual({ f, green: null });
-      const off = [...new Set([...s.matchAll(/#[0-9a-f]{6}\b/gi)].map((m) => m[0].toLowerCase()))].filter((h) => !ALLOWED.has(h));
-      expect({ f, off }).toEqual({ f, off: [] });
-      const red = /#(?:ff6b70|c5363c)/i.test(s);
-      expect({ f, red }).toEqual({ f, red: /architecture-/.test(f) });
+      const hero = f.startsWith(`${DIR}/hero-`), theme = /dark/.test(f) ? "dark" : "light";
+      expect({ f, bad: svgRules(s, hero ? HERO_MAX : 64_000) }).toEqual({ f, bad: [] });
+      expect({ f, text: /<text\b/.test(s) }).toEqual({ f, text: false }); // no font of the reader's: every word is an outline
+      expect({ f, moves: /@keyframes|<animate/.test(s) }).toEqual({ f, moves: hero && !f.endsWith("-still.svg") });
+      if (!hero) expect({ f, red: s.includes(C[theme].bad) }).toEqual({ f, red: /architecture-/.test(f) });
     }
   });
 
-  it("say the title and the pitch as every surface does", () => {
-    expect(HERO_PITCH.join(" ")).toBe(IDEA);
-    for (const t of ["dark", "light"]) for (const l of HERO_PITCH) expect(drawn[`${DIR}/hero-${t}.svg`]).toContain(l.replace(/'/g, "&#39;"));
+  it("say the title and the line under it as Home does, and claim only the signature the record holds", () => {
+    expect(HERO_SAYS).toContain(HERO);
+    expect(HERO_SAYS).toContain(HOME_LEAD);
+    expect(HERO_SAYS).toContain("Test money only.");
+    // The hero's payment is the recorded walk's, signed with a passkey alone: nothing on it says post-quantum.
+    for (const [f, s] of Object.entries(drawn)) if (f.startsWith(`${DIR}/hero-`)) expect(s).not.toMatch(/post-quantum/i);
+    expect(HERO_SAYS).not.toMatch(/post-quantum/i);
   });
 
-  it("link each card and button to something real, and each card's line fits its card", () => {
+  it("link each card and button to something real; at most six cards", () => {
+    expect(cards().length).toBeLessThanOrEqual(6);
     for (const k of cards()) {
-      expect({ k: k.slug, there: there(k.href.split("#")[0]!) }).toEqual({ k: k.slug, there: true });
+      const [file, at] = k.href.split("#");
+      if (file) expect({ k: k.slug, there: there(file) }).toEqual({ k: k.slug, there: true });
+      else expect(README.split("\n").some((l) => l.startsWith("## ") && l.slice(3).toLowerCase().replace(/ /g, "-") === at)).toBe(true);
       expect(README).toContain(`<a href="${k.href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}/card-${k.slug}-dark.svg">`);
     }
     expect(BUTTONS.map((b) => b.href)).toEqual(["https://purseragent.com/try", FILM_URL, DESIGN_PARTNER_URL]);
@@ -58,30 +63,26 @@ describe("the README's pictures (scripts/readme-visuals.ts)", () => {
     expect(z!.big).toBe(`${rt.stopped}/${rt.run}`);
     const tm = (JSON.parse(read("docs/evidence/tamper-matrix.json")) as { totals: { tried: number; refused: number } }).totals;
     expect(m!.big).toBe(`${tm.refused}/${tm.tried}`);
-    const dafny = (JSON.parse(read("docs/badges/dafny.json")) as { message: string }).message;
-    expect(cards().find((k) => k.slug === "dafny")!.line).toBe(`Dafny: ${dafny}`);
-    expect(read("docs/evidence/mutation-testing.md")).toContain(cards().find((k) => k.slug === "mutation")!.line.replace(/ of .*/, ""));
-    expect(read(cards().find((k) => k.slug === "evals")!.href.replace(/\.md$/, ".json"))).toContain('"held_out": true');
   });
 
-  it("are all shown in the README, dark and light", () => {
-    for (const f of Object.keys(drawn)) {
-      const base = f.replace(/-(dark|light)\.svg$/, "");
-      expect({ base, shown: README.includes(`srcset="${base}-dark.svg"><img src="${base}-light.svg"`) }).toEqual({ base, shown: true });
-    }
+  it("are all shown in the README, in the blocks the script writes", () => {
+    for (const f of Object.keys(drawn)) expect({ f, shown: README.includes(f) }).toEqual({ f, shown: true });
+    expect(Object.keys(readmeBlocks())).toEqual(["hero", "buttons", "cards", "architecture", "demo", "product", "proof"]);
+    expect(withReadmeBlocks(README)).toBe(README);
   });
 });
 
-describe("the README's screenshots (npm run readme:shots -- --strip)", () => {
-  it("are the strip's three, from a local build, small", () => {
+describe("the README's pictures of the product (npm run readme:shots -- --product)", () => {
+  it("are six, light and dark, small, each labelled a local build with test money and made-up companies", () => {
     let bytes = 0;
-    // Not imported: scripts/readme-shots.ts starts a browser's worth of set-up when loaded; its source names each file.
-    for (const f of ["shot-try.webp", "shot-cloud.webp", "shot-phone.webp"]) {
-      expect(read("scripts/readme-shots.ts")).toContain(`file: "${f}"`);
-      expect(README).toContain(`src="docs/assets/readme/${f}"`);
-      bytes += statSync(new URL(`../docs/assets/readme/${f}`, import.meta.url)).size;
+    expect(PRODUCT).toHaveLength(6);
+    for (const x of PRODUCT) for (const theme of ["light", "dark"] as const) {
+      const f = `docs/assets/readme/${productFile(x.base, theme)}`;
+      expect(README).toContain(f);
+      expect(README).toContain(`alt="${x.alt} (a local build; test money, made-up companies)"`);
+      bytes += statSync(new URL(`../${f}`, import.meta.url)).size;
     }
-    bytes += statSync(new URL("../docs/assets/readme/try-phone.webp", import.meta.url)).size;
     expect(bytes).toBeLessThan(1_500_000);
+    expect(README).toContain("A local build, 22 December 2026: test money, made-up companies, a virtual test passkey.");
   });
 });

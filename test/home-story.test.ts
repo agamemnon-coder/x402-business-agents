@@ -23,9 +23,9 @@ describe("Home says only what holds", () => {
     expect(main.match(/<h1/g)).toHaveLength(1);
     expect(text).toContain(HERO);
     // (The list of attacks is the record's own titles; one names a price per request without its currency.)
-    const amounts = [...decode(main.replace(/<details[\s\S]*?<\/details>/g, " ").replace(/<[^>]+>/g, " ")).matchAll(/((?:€|EUR )?)(?<![\d,.])(\d[\d,]*\.\d{2})\b/g)];
+    const amounts = [...decode(main.replace(/<details[\s\S]*?<\/details>/g, " ").replace(/<[^>]+>/g, " ")).matchAll(/((?:€|EUR |USD )?)(?<![\d,.])(\d[\d,]*\.\d{2})\b(?! USDZ\b)/g)];
     expect(amounts.length).toBeGreaterThanOrEqual(3);
-    for (const m of amounts) expect({ amount: m[2], unit: m[1] }).toEqual({ amount: m[2], unit: expect.stringMatching(/^(€|EUR )$/) as string });
+    for (const m of amounts) expect({ amount: m[2], unit: m[1] }).toEqual({ amount: m[2], unit: expect.stringMatching(/^(€|EUR |USD )$/) as string });
   });
 
   it("claims no customer, names no competitor and no person, and praises itself in no empty words", () => {

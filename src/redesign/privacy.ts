@@ -22,6 +22,8 @@ import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layo
 import { esc, icon } from "./ui.js";
 import { legalRegion } from "../lib/legalEntity.js";
 
+/** What Anthropic itself says about how long it keeps what the API receives (read 22 Dec 2026). */
+export const ANTHROPIC_KEPT_URL = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
 export const INVENTORY_DOC = "docs/privacy/data-inventory.md";
 export const RETENTION_DOC = "docs/privacy/retention.md";
 /** The accessibility statement (30 Nov, compliance review item 12), linked beside the contact. */
@@ -355,6 +357,12 @@ export function privacyPage(): string {
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
   const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full.replace(" (formerly Metal)", ""))}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;
   const services = sec("processors", "building-2", "Who processes it", `${group(false, "Critical or important to Purser:")}${group(true, "Optional, switched on per company:")}
+    ${foldHtml("What Claude's maker keeps", [
+      esc("Purser reads invoices with Claude, through Anthropic's API in the United States. Anthropic deletes what goes in and what comes out within 30 days, and does not train its models on it without permission."),
+      esc("Exceptions: content its safety systems flag is kept for up to two years, its safety scores for up to seven, and the law can require longer. Purser has no zero data retention agreement with Anthropic today."),
+      esc("Switch Claude off, and Purser's own code reads your invoices: no invoice text goes to Anthropic."),
+      outLink(ANTHROPIC_KEPT_URL, "Anthropic: how long it keeps data"),
+    ])}
     ${table}
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>

@@ -35,7 +35,7 @@ async function fresh(): Promise<Sql> {
 }
 
 /** A stand-in for the cloud's Claude: every reservation granted (or refused), each one and each settle recorded. */
-function stand(refuse?: "switch_off") {
+function stand(refuse?: "switch_off" | "company_cap") {
   const calls = { reserve: 0, settled: [] as number[] };
   const access: ClaudeAccess = {
     reserve: async () => {
@@ -128,17 +128,34 @@ describe("Claude's pilot allowance of 100 reads", () => {
     expect(s.calls.settled).toEqual([0, 1_000, 1_000]);
   });
 
-  it("practice reads its share and no more, an invoice Purser wrote itself reads none, and the company's own go on", async () => {
+  it("practice reads its share and no more, an invoice Purser wrote itself is read by Claude and uses none, and the company's own go on", async () => {
     const sql = await fresh(), s = stand(), a = withPilotAllowance(s.access, sql, "t_pilot_a", () => NOW), share = PILOT_CLAUDE_READS - OWN_RESERVED;
     const as = async (kind: string, i: number) => { const got = await a.reserve({ task: `engine.${kind}:${doc(i)}` }); if (got.ok) await got.reservation.settle(1_000); return got; };
     for (let i = 0; i < share; i++) expect((await as("practice", i)).ok, `practice ${i + 1}`).toBe(true);
     expect(await as("practice", 500)).toEqual({ ok: false, reason: "pilot_allowance" });
-    expect(await as("compose", 501)).toEqual({ ok: false, reason: "pilot_allowance" });
-    expect(s.calls.reserve).toBe(share);
+    // 22 Dec 2026 (AI first): Claude reads what Purser wrote too, under the money caps; it is no read of the allowance.
+    expect((await as("compose", 501)).ok).toBe(true);
+    expect(s.calls.reserve).toBe(share + 1);
+    expect(await sql.first("SELECT 1 AS n FROM claude_reads WHERE tenant_id = 't_pilot_a' AND doc = ?", [doc(501)])).toBeFalsy();
     // Marked as practice, with practice's own words: the company's own reads are not used up.
     expect(await sql.first("SELECT reader, reason, practice FROM claude_reads WHERE tenant_id = 't_pilot_a' AND doc = ?", [doc(500)])).toEqual({ reader: "parser", reason: PRACTICE_USED, practice: 1 });
     expect((await as("upload", 600)).ok).toBe(true);
     expect((await claudeReadsView(sql, "t_pilot_a"))).toMatchObject({ used: share + 1, practice: { used: share, at_most: share } });
+  });
+
+  it("the last allowed invoice keeps the Payer: only a document refused for the allowance stops the agents", async () => {
+    const sql = await fresh(), s = stand(), a = withPilotAllowance(s.access, sql, "t_pilot_a", () => NOW);
+    for (let i = 0; i < PILOT_CLAUDE_READS; i++) await read(a, i);
+    // The 100th was read; no 101st came: its payment is still the Payer's to propose, on Pay and early.
+    expect((await a.reserve({ task: "engine.propose:AP-0100" })).ok).toBe(true);
+    expect((await a.reserve({ spare: true })).ok).toBe(true);
+    // The caps still refuse it, whatever the allowance says.
+    const capped = withPilotAllowance(stand("company_cap").access, sql, "t_pilot_a", () => NOW);
+    expect(await capped.reserve({ task: "engine.propose:AP-0100" })).toEqual({ ok: false, reason: "company_cap" });
+    expect(await a.reserve({ task: task(100) })).toEqual({ ok: false, reason: "pilot_allowance" });
+    expect(await a.reserve({ task: "engine.propose:AP-0101" })).toEqual({ ok: false, reason: "pilot_allowance" });
+    // Another company's refused document stops only that company.
+    expect((await withPilotAllowance(stand().access, sql, "t_pilot_b", () => NOW).reserve({ task: "engine.propose:AP-0001" })).ok).toBe(true);
   });
 
   it("takes the 100th once when two reads race for it", async () => {

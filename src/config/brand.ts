@@ -72,10 +72,13 @@ export const HOME_BADGE = "Kit 11 · Metal Award and Visa Award · built on Airw
 /** D3, in one sentence: who decides what. */
 export const SPLIT_LINE = "Claude decides the exceptions; routine buying and selling per query is code.";
 /**
- * Home's heading, in this one constant (the owner, 21 Dec 2026; before it "AI agents spend. You sign off.", which the
- * film and the submission's records keep). No absolute claim: the lead under it says what waits for the signature.
+ * Home's heading, in this one constant (the owner, 22 Dec 2026: AI agents can make mistakes, and with Purser you use your
+ * Face ID; before it "AI pays your invoices. You hold the pen.", and "AI agents spend. You sign off.", which the film and
+ * the submission's records keep). Only "the big ones": within the limit no signature is asked, and the lead under it says so.
  */
-export const HERO = "AI pays your invoices. You hold the pen.";
+export const HERO = "AI pays your invoices. Your Face ID signs the big ones.";
+/** The line the owner liked in the first version of the heading; since 22 Dec 2026 it closes Home. */
+export const CLOSING = "You hold the pen.";
 /** The title Purser was handed in under (November 2026): the submission's texts, its deck and the film keep it. */
 export const SUBMITTED_TITLE = "AI agents spend. You sign off.";
 /**
@@ -179,6 +182,8 @@ export const PRICE_LINE = PRICING_LINE;
 export const WHY_COMPANY_NOTE = "Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous); more in progress; no pilots, no revenue. Every line below is a hypothesis except the cited source.";
 /** The same, as one small line under the lines (Proof, Max 7 Nov: the content first, the disclaimer last). */
 export const WHY_COMPANY_NOTE_LAST = "Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous); more in progress; no pilots, no revenue; every line above is a hypothesis except the cited source.";
+/** The same truth on /business, where no list of claims stands above it (22 Dec 2026). */
+export const NOT_PROVEN_YET = "We have no customers yet. We have talked with two people in finance, and what we say here still has to be proven.";
 export const WHY_COMPANY: readonly { label: string; text: string; page: string }[] = [
   { label: "The problem", text: "when an AI agent pays today, its limit lives in a prompt it can be talked out of, or in a month-end review that finds the money after it has left.", page: "problem.md#what-goes-wrong" },
   { label: "Who buys", text: "the finance team of a small company or scale-up that already banks with Airwallex and lets AI agents pay; the CFO uses it and decides.", page: "model.md#who-buys-and-who-uses-it-hypothesis" },

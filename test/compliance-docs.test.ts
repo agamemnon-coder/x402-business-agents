@@ -65,7 +65,7 @@ describe("the generated blocks", () => {
   it("the dashboard on docs/compliance/README.md is the map's counts", () => {
     const block = blockOf(read("docs/compliance/README.md"), "dashboard");
     expect(block).toBe(dashboardMarkdown());
-    for (const c of statusCounts()) expect(block).toContain(`/badge/gap-${c.gap}-f43f5e`);
+    for (const c of statusCounts()) expect(block).toContain(`/badge/gap-${c.gap}-46596a`);
     // The palette, as classDef in the who-signs-what diagram and as the pie's colours.
     for (const colour of ["#5996f9", "#10b981", "#f59e0b", "#f43f5e", "#0ea5e9"]) expect(read("docs/compliance/README.md")).toContain(colour);
   });

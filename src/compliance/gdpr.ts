@@ -84,7 +84,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
-    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_clone_holds", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks"],
+    // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -156,7 +157,7 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(f) running a public demo a visitor asks", interests: "Answering the question the visitor chose to ask about Purser, with a model that can read the docs and the demo records", subjects: "Visitors of the public demo who ask a question",
     data: "The question's text and any file the visitor attaches (a PDF, CSV, text or picture, up to 5 MB); the visitor is told not to upload real personal data or real invoices",
     rows: [], recipients: ["cloudflare", "anthropic"],
-    retention: "not stored by Purser (the file only in the request that asks); Anthropic keeps API inputs as its terms say",
+    retention: "not stored by Purser (the file only in the request that asks); Anthropic deletes API inputs and outputs within 30 days, except content its safety systems flag (up to 2 years) or what the law requires",
   },
   {
     // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when

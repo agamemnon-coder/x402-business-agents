@@ -32,6 +32,35 @@ and code's checks decide, as before: that is the configured mode, not a fallback
 The negotiation demo, the site Worker's live pages and Sentinel Guard's triage get hops (a) and (b) only; each keeps its
 own deterministic fallback (the recorded negotiation, the recorded output, the detectors alone), labelled as before.
 
+## Who decides, agent by agent
+
+Since 22 December 2026 a model decides first wherever a model may be asked, and Purser's code checks every answer before
+anything is filed or paid. Code decides alone only in the cases below, and the audit log and the page say so.
+
+| Agent | Public demo | Pilot in 5 minutes | Pilot company | What code always does with the answer |
+|---|---|---|---|---|
+| **Reader** | Claude Haiku; a doubtful reading once more by Sonnet | the same, for the first 10 invoices and every test copy | the same, for 100 invoices (practice at most 40) | the zod schema, then `readingCheck` against the document's own text |
+| **Checker** | Claude Haiku | the same | the same | `enforce` (`src/ap/checkerCore.ts`): it may make the outcome stricter, never looser |
+| **Coder** | Claude Haiku | the same | the same | `enforceCoding`: accounts, VAT codes and totals |
+| **Payer** | Claude Haiku | the same | the same | `enforceProposal`, then the CFO's passkey over the exact terms above the limit |
+
+**When code decides instead:** no key or `ENGINE_CLAUDE` not on; the platform's switch `claude` off; the company or the
+visitor chose to read without AI (`company_off`); a cap reached (`claude.capped` names it); an allowance of reads used
+and a document refused for it; no answer, a refusal or an answer that does not fit (the invoice is then held for a
+person). A structured e-invoice (XML) is read by code by design: its fields need no reading; the Checker, Coder and
+Payer still decide on it. The review note on Pay in the demo is code's, for speed.
+
+**The caps in force** (the platform's switches, `cloud/src/try/switches.ts`, or the defaults in code):
+
+| | Per action | Per company | Per address a day | Per day | All time | At once |
+|---|---|---|---|---|---|---|
+| Public demo (ceilings; nothing is spent until they are set) | USD 0.50 | USD 1 | USD 3 | USD 30 | USD 100 | 20 |
+| Pilot in 5 minutes (defaults) | USD 0.50 | USD 5 | USD 5 | USD 20 | USD 50 | 4 |
+| Pilot company (defaults) | USD 0.50 | USD 25 | none | USD 50 | USD 250 | 4 |
+
+"At once" counts the actions of every company together. When every turn is taken, an action a person waits on waits up
+to 4 seconds for its turn (`BUSY_WAIT`, `cloud/src/engine/claudeAccess.ts`) before code takes over; no cap was raised.
+
 ## Bounded, and fail closed
 
 - **Retries:** on 408, 429, 500, 502, 503, 504 and 529 (overloaded), at most 2 more tries a hop, full jitter from 200 ms,

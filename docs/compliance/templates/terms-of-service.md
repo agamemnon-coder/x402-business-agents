@@ -6,7 +6,7 @@
 
 **Draft general terms for Purser Cloud, its pilot and its public demo, for business customers only, on test money: what Purser is and is not, who authorises payments, AI output as advice, your duties, a liability cap, force majeure, suspension, ending the service, and Dutch law.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Published: only with the entity set](https://img.shields.io/badge/published-only_with_the_entity_set-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-algemene_voorwaarden-5996f9?style=flat-square&labelColor=1f2937)](algemene-voorwaarden.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Published: only with the entity set](https://img.shields.io/badge/published-only_with_the_entity_set-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-algemene_voorwaarden-007f78?style=flat-square&labelColor=0b1c2c)](algemene-voorwaarden.md)
 
 </div>
 

@@ -6,7 +6,7 @@
 
 **Purser aims for WCAG 2.2 level AA on its public pages and the approval page. This says what is tested, what is known not to meet it yet, and how to tell us.**
 
-[![Target: WCAG 2.2 AA](https://img.shields.io/badge/target-WCAG_2.2_AA-5996f9?style=flat-square&labelColor=1f2937)](#the-target)&nbsp;[![Status: partially conformant](https://img.shields.io/badge/status-partially_conformant-f59e0b?style=flat-square&labelColor=1f2937)](#known-issues)&nbsp;[![Audited by a third party: no](https://img.shields.io/badge/third--party_audit-none-475569?style=flat-square&labelColor=1f2937)](#how-it-is-tested)
+[![Target: WCAG 2.2 AA](https://img.shields.io/badge/target-WCAG_2.2_AA-007f78?style=flat-square&labelColor=0b1c2c)](#the-target)&nbsp;[![Status: partially conformant](https://img.shields.io/badge/status-partially_conformant-46596a?style=flat-square&labelColor=0b1c2c)](#known-issues)&nbsp;[![Audited by a third party: no](https://img.shields.io/badge/third--party_audit-none-46596a?style=flat-square&labelColor=0b1c2c)](#how-it-is-tested)
 
 [Target](#the-target) · [Tested](#how-it-is-tested) · [Known issues](#known-issues) · [Contact](#feedback-and-contact)
 

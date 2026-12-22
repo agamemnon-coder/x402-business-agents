@@ -47,6 +47,13 @@ export const noSwitches = async (): Promise<Record<string, unknown>> => ({});
 /** Until lane C's tryScopes is wired in: a company made by the platform admin is in the smoke pool, with no address. */
 export const smokePool = async (): Promise<{ pool: string; address: string | null }> => ({ pool: "smoke", address: null });
 
+/**
+ * 22 Dec 2026 (AI first): how long an action a person waits on waits for its turn when the most actions allowed at once
+ * (max_inflight, across every company) are already asking Claude. Before, one such moment sent the invoice to Purser's
+ * code. No cap is raised: the same reservation is tried again, and after the last try code reads, labelled "busy".
+ */
+export const BUSY_WAIT = { tries: 5, ms: 800 } as const;
+
 export function claudeAccess(o: {
   engineClaude: string | undefined;
   key: string | undefined;
@@ -62,12 +69,23 @@ export function claudeAccess(o: {
   chain?: AiChainEnv;
   /** The reader's models, asked when a reader is made (after the action's reservation); absent: the demo's fast pair. */
   models?: () => { act: string; review: string };
+  /** Tests: the wait between tries when every turn is taken (BUSY_WAIT). */
+  sleep?: (ms: number) => Promise<void>;
 }): ClaudeAccess | undefined {
   if (o.engineClaude !== "on") return undefined;
   const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl, o.chain)))(o.key) : null;
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const spend = async () => d1Spend(o.sql, await (o.switches ?? noSwitches)(o.sql), { tenantId: o.tenantId, ...(await (o.scopes ?? smokePool)(o.sql, o.tenantId)) });
   return {
-    reserve: async (opts) => (client ? (await spend()).reserve(opts) : { ok: false, reason: "no_key" }),
+    reserve: async (opts) => {
+      if (!client) return { ok: false, reason: "no_key" };
+      for (let n = 0; ; n++) {
+        // The switches are read again on each try: a cap reached or Claude switched off while waiting refuses at once.
+        const got = await (await spend()).reserve(opts);
+        if (got.ok || got.reason !== "busy" || opts?.spare || n >= BUSY_WAIT.tries) return got;
+        await sleep(BUSY_WAIT.ms);
+      }
+    },
     reader: (db, budget) => new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true }),
     // Task A6: the payables agents, on the same key and the same action's budget (each call's worst case first).
     agents: (budget) => (client ? budgetedClient(client, budget) : null),

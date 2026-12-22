@@ -52,6 +52,9 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
       await page.waitForFunction((el) => !(el as HTMLButtonElement).disabled, await btn.elementHandle(), { timeout: 30_000 });
       const text = (await li.locator(".ccx-r").innerText()).replace(/\s+/g, " ");
       const label = await li.locator(".ccx-h b").innerText();
+      // The line below stays a failure while the restarted testnet has none of these: a live match is what this check is for.
+      // What the page may say meanwhile: that nothing was compared, and never that the records do not match (22 Dec 2026).
+      if (mode === "live" && /does not know this transaction/.test(text)) ok(/its first block is dated 15 December 2026/.test(text) && /Verdict Not compared/.test(text) && !/Does not match|\u2717/.test(text), `${tag}: ${label}: the page says the testnet was restarted and gives no verdict on the record`);
       if (mode === "local") ok(/Not read from the chain: a local copy makes no chain calls\./.test(text) && !/Verdict|Status/.test(text) && bh >= 44, `${tag}: ${label}: says it was not read, shows no chain data (${text.slice(0, 90)})`);
       else ok(/Read live from Alta testnet/.test(text) && /Verdict Matches the records/.test(text) && bh >= 44, `${tag}: ${label}: read live and matches the records (${text.slice(0, 120)})`);
     }

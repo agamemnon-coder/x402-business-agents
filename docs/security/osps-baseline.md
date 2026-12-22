@@ -6,7 +6,7 @@
 
 **Every control of the Open Source Project Security Baseline (version 2026-08-28), levels 1 to 3, against the repository: of 64, 57 Met, 2 for the owner to check, 3 Not met, 2 not applicable.**
 
-[![OSPS Baseline level 1: 22 Met, 1 owner check, 1 N/A of 24](https://img.shields.io/badge/OSPS_level_1-22_Met%2C_1_owner_check%2C_1_N%2FA_of_24-2563eb?style=flat-square&labelColor=0b1730)](#level-1)&nbsp;[![OSPS Baseline level 2: 17 Met, 1 owner check, 1 Not met of 19](https://img.shields.io/badge/OSPS_level_2-17_Met%2C_1_owner_check%2C_1_Not_met_of_19-2563eb?style=flat-square&labelColor=0b1730)](#level-2)&nbsp;[![OSPS Baseline level 3: 18 Met, 2 Not met, 1 N/A of 21](https://img.shields.io/badge/OSPS_level_3-18_Met%2C_2_Not_met%2C_1_N%2FA_of_21-2563eb?style=flat-square&labelColor=0b1730)](#level-3)
+[![OSPS Baseline level 1: 22 Met, 1 owner check, 1 N/A of 24](https://img.shields.io/badge/OSPS_level_1-22_Met%2C_1_owner_check%2C_1_N%2FA_of_24-007f78?style=flat-square&labelColor=0b1c2c)](#level-1)&nbsp;[![OSPS Baseline level 2: 17 Met, 1 owner check, 1 Not met of 19](https://img.shields.io/badge/OSPS_level_2-17_Met%2C_1_owner_check%2C_1_Not_met_of_19-007f78?style=flat-square&labelColor=0b1c2c)](#level-2)&nbsp;[![OSPS Baseline level 3: 18 Met, 2 Not met, 1 N/A of 21](https://img.shields.io/badge/OSPS_level_3-18_Met%2C_2_Not_met%2C_1_N%2FA_of_21-007f78?style=flat-square&labelColor=0b1c2c)](#level-3)
 
 [Summary](#summary) · [Owner actions](#owner-actions) · [Level 1](#level-1) · [Level 2](#level-2) · [Level 3](#level-3) · [Security Insights](../../SECURITY-INSIGHTS.yml) · [OpenSSF gold](openssf-gold.md)
 

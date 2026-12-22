@@ -6,7 +6,7 @@
 
 **Every subprocessor Purser adds or replaces, announced here and by e-mail to each customer before it applies, so a customer can object (the data processing agreement, clause 6).**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Changes announced: none yet](https://img.shields.io/badge/changes_announced-none_yet-475569?style=flat-square&labelColor=1f2937)](#the-log)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Changes announced: none yet](https://img.shields.io/badge/changes_announced-none_yet-46596a?style=flat-square&labelColor=0b1c2c)](#the-log)
 
 </div>
 

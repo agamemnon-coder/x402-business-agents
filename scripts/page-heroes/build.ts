@@ -152,7 +152,7 @@ export function whoSvg(theme: Theme): string {
     eyebrow: "WHO DOES WHAT", title: "Agents propose, code checks, the CFO signs",
     steps: [
       { ic: "ai", title: "Claude agents propose", lines: [`Sourcing ${k.sourcing} · Support ${k.support} · Treasury ${k.treasury}`, `${Object.keys(SHOWN.payablesAgents).join(" · ")} (payables)`] },
-      { ic: "shield", title: "Purser checks, in code", lines: ["policy · limits · four eyes · audit log · books", "built by Max Geurtsen, Claude as the developer"] },
+      { ic: "shield", title: "Purser checks, in code", lines: ["policy · limits · four eyes · audit log · books", "built by one maintainer, Claude as the developer"] },
       { ic: "face", title: "The CFO signs with Face ID", lines: ["passkey (WebAuthn) over SHA-256 of the exact terms"], tone: "green" },
       { ic: "bank", title: "The rails move test money", lines: [], tone: "green", h: 236, extra: chips },
     ],
@@ -225,7 +225,7 @@ export const PAGES = [
     sentence: "List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.",
     badges: [
       CI_BADGE,
-      "[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=cb3837&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)",
+      "[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=0b1c2c&color=007f78&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)",
       badge("dependencies", "none", "10b981", "Dependencies: none", "package.json"),
       badge("operations", `${FACTS.clientOperations} of openapi/purser.yaml`, "5996f9", `${FACTS.clientOperations} operations of openapi/purser.yaml`, "../../openapi/purser.yaml"),
       badge("approve", "no method", "f43f5e", "Approve: no method; only the CFO's passkey", "#it-cannot-approve"),

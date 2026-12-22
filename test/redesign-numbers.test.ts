@@ -7,6 +7,8 @@ import { AGENT_RUN_1_FILE, agentRun, disputeStory, faceIdDecisions, fxOf, loadRe
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
 import { homePage } from "../src/redesign/home.js";
+import { AWARDS } from "../src/redesign/awards.js";
+import { invoiceRun } from "../src/redesign/oneInvoice.js";
 import { watchPage } from "../src/redesign/watch.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { CHAIN_TEST, DEFENSE_IN_DEPTH, HOME_BADGE, KIT_LINE, PRICE_LINE, PROMO_LINK, SECOND_APPROVER, VISA_CLAIM, VISA_TAP_STATUS, VISA_VIC_BUILT_ON } from "../src/config/brand.js";
@@ -24,6 +26,8 @@ import { esc } from "../src/redesign/ui.js";
 import { apiTrail } from "../src/airwallex/apiTrail.js";
 /** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
 const AWARD_FACT_PAGES = ["press", "nl", "llms", "home", "business"];
+/** /visa's first screen names the award it won (22 Dec 2026), from the same record; the rest of that page may not. */
+const VISA_AWARD_WON = `<p class="po-a">Visa Award <span>${AWARDS.event}</span></p>`;
 
 const { file, record } = loadRecord();
 const RAW = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -265,6 +269,8 @@ describe("honest wording on the four tabs (review, 2 Nov)", () => {
   });
 });
 
+/** The still picture of our own drawing of a card (src/ui/railScenes.ts): the word is in its file name only; no mark of Visa's. */
+const RAIL_PICTURE = /<img class="rs-(?:light|dark)" src="\/assets\/rail-visa-(?:light|dark)\.webp[^"]*" alt=""[^>]*>/g;
 /** 12 Nov (wire-in): Visa's official mark on /visa's header, on the owner's stated permission (docs/evidence/logo-permissions.md). */
 // and on /proof's Visa card (alt empty there: the card's heading names it).
 const VISA_MARK = /<img src="assets\/logo-visa\.png" alt="(Visa)?" width="46" height="15">/g;
@@ -274,7 +280,11 @@ describe("the redesigned public pages", () => {
   // 21 Dec 2026: Home is the live demo now: its bills are the engine's samples, its list the red team's newest run, each named
   // with data-rec (test/proof-trace.test.ts); nothing else on it may carry a figure.
   const demoFigures = new Set([...SAMPLES.map((s) => String((s.row as { amount?: unknown }).amount)), ...redTeamRun().attacks.flatMap((a) => (attackName(a.name).match(NUM) ?? []).map(norm))]);
-  const homeUnknown = (html: string) => unknownNumbers(html).filter((n) => !demoFigures.has(n));
+  // 22 Dec 2026: "Every invoice, sorted by the agents" quotes one recorded run of its own. Its figures count only inside that
+  // section, and only when that record holds them.
+  const invoiceFigures = new Set((JSON.stringify(invoiceRun()).match(NUM) ?? []).map(norm));
+  const AGENTS = /<section class="part" id="agents"[\s\S]*?<\/section>/;
+  const homeUnknown = (html: string) => [...unknownNumbers(html.replace(AGENTS, " ")), ...unknownNumbers(AGENTS.exec(html)?.[0] ?? "").filter((n) => !invoiceFigures.has(n))].filter((n) => !demoFigures.has(n));
   it("show no number that is not in the run's record (the four tabs, the partner pages, the 404)", () => {
     expect(homeUnknown(homePage())).toEqual([]);
     for (const [name, html] of [["watch", watchPage()], ["proof", proofPage()], ["metal", PAGES.metal], ["airwallex", PAGES.airwallex!], ["visa", PAGES.visa], ["claude", PAGES.claude!], ["404", PAGES.notFound!]] as const) expect({ name, unknown: unknownNumbers(html) }).toEqual({ name, unknown: [] });
@@ -282,6 +292,7 @@ describe("the redesigned public pages", () => {
 
   it("would catch a number the record does not hold", () => {
     expect(homeUnknown(homePage().replace("</main>", "<p>9,876.54 saved</p></main>"))).toEqual(["9876.54"]);
+    expect(homeUnknown(homePage().replace(AGENTS, (s) => s.replace("</section>", "<p>9,876.54 saved</p></section>")))).toEqual(["9876.54"]);
   });
 
   it("play the record's own events: the agents' words, models, amounts and proof links come from it", () => {
@@ -338,7 +349,7 @@ describe("the redesigned public pages", () => {
     expect(JSON.stringify(agentRun().scenes)).not.toMatch(/Visa|TAP/);
     // The partners' logos (docs/assets/logos/built-with.png, and Home's greyed row of src/ui/logos/visa.png since the
     // enterprise pass), on the owner's stated permission in docs/evidence/logo-permissions.md (12 Nov), are the images that name Visa.
-    for (const [name, body] of Object.entries(PAGES)) if (typeof body === "string") expect({ name, img: /<img[^>]*visa/i.test(body.replace(/<img src="assets\/built-with\.png"[^>]*>/g, "").replace(/<img src="assets\/logo-visa\.png" alt="Visa"[^>]*>/g, "").replace(VISA_MARK, "")), words: body.split(/[.!?"]\s/).filter((s) => /Visa|TAP/.test(s)).map((s) => /\b(certified|endorsed|Visa-approved|open-source)\b/i.exec(s)?.[0]).find(Boolean) ?? null }).toEqual({ name, img: false, words: null });
+    for (const [name, body] of Object.entries(PAGES)) if (typeof body === "string") expect({ name, img: /<img[^>]*visa/i.test(body.replace(/<img src="assets\/built-with\.png"[^>]*>/g, "").replace(/<img src="assets\/logo-visa\.png" alt="Visa"[^>]*>/g, "").replace(VISA_MARK, "").replace(RAIL_PICTURE, "")), words: body.split(/[.!?"]\s/).filter((s) => /Visa|TAP/.test(s)).map((s) => /\b(certified|endorsed|Visa-approved|open-source)\b/i.exec(s)?.[0]).find(Boolean) ?? null }).toEqual({ name, img: false, words: null });
     expect(PAGES.visa).toContain(VISA_CLAIM.replace(/'/g, "&#39;").replace(/&#39;/g, "'"));
     expect(PAGES.visa).not.toMatch(/Dev test|reference code is not used/);
   });
@@ -366,7 +377,7 @@ describe("the redesigned public pages", () => {
     }
     // 15 Dec 2026: Purser won the Visa Award; /press names it from the record of Airwallex's announcement
     // (test/press-page.test.ts). Every TAP overclaim stays refused on every page, /press included.
-    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, bad: /confirmed (that )?TAP|TAP counts as Visa tooling|counts as Visa tooling|still being confirmed with Visa|\+ Visa Award|Visa Award entry/i.test(body) || (!AWARD_FACT_PAGES.includes(name) && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, bad: false });
+    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, bad: /confirmed (that )?TAP|TAP counts as Visa tooling|counts as Visa tooling|still being confirmed with Visa|\+ Visa Award|Visa Award entry/i.test(body) || (!AWARD_FACT_PAGES.includes(name) && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").replace(name === "visa" ? VISA_AWARD_WON : "\u0000", " ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, bad: false });
   });
 
   it("labels the licence payment by who planned it: the Treasury agent itself in the main run; agent run 1's honest note is kept", () => {

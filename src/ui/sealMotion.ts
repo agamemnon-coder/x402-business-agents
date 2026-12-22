@@ -324,17 +324,19 @@ const PurserMotion = (() => {
     return add(it);
   };
 
+  /** Another file's drawings (src/ui/railScenes.ts) keep this one's rules: who may draw, how fine, and when to stop. */
+  const guests = [], join = (g) => { guests.push(g); };
   const start = () => {
-    if (typeof IntersectionObserver !== "function" || typeof PurserSeal !== "object" || quiet()) return;
-    const by = (id) => document.getElementById(id), seal = by("d-seal"), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1);
-    const h = seal && hero(seal), n = note && stop && paper(note, stop);
+    if (typeof IntersectionObserver !== "function" || quiet()) return;
+    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), seal = by("d-seal"), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1);
+    const h = seal && hero(seal), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, context, program, drop, guard, follow, pointer, ratio: () => ratio })).filter(Boolean);
     if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (h) entry(pic, h.state); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => {}, paint: () => false }); }
-    addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (h) h.loop.go(); if (n) n.nudge(); }, { passive: true });
+    addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (h) h.loop.go(); if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
     document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { for (const it of items) it.loop.go(); });
     calm.addEventListener("change", () => { if (quiet()) endAll(); }); addEventListener("beforeprint", endAll);
   };
   if (typeof document === "object") { const go = () => (typeof requestIdleCallback === "function" ? requestIdleCallback(start, { timeout: 1500 }) : setTimeout(start, 200)); if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true }); }
-  return { rowsOf };
+  return { rowsOf, join };
 })();
 `;
 

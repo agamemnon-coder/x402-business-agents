@@ -159,7 +159,8 @@ describe("the console of a cloud with an engine", () => {
       expect(MESSAGES[lang]["cs.eng.chip"]).toMatch(lang === "en" ? /^Engine: test money$/ : /^Engine: testgeld$/);
       expect(MESSAGES[lang]["cs.eng.chip_title"]).toMatch(lang === "en" ? /stand-in bank.*no real money.*nothing is sent to Airwallex/ : /nagebootste bank.*geen echt geld.*niets naar Airwallex/);
       // The footer on every page says the same once the engine is on (the plain one speaks of the Airwallex sandbox).
-      expect(MESSAGES[lang]["cs.eng.foot"]).toMatch(lang === "en" ? /test money.*stand-in bank.*Nothing is sent to Airwallex/ : /testgeld.*nagebootste bank.*niets naar Airwallex/);
+      // 22 Dec 2026 (the owner): the footer says "Purser's own test bank".
+      expect(MESSAGES[lang]["cs.eng.foot"]).toMatch(lang === "en" ? /test money.*Purser's own test bank.*Nothing is sent to Airwallex/ : /testgeld.*Pursers eigen testbank.*niets naar Airwallex/);
       expect(MESSAGES[lang]["cs.eng.foot"]).not.toMatch(/sandbox/);
     }
     expect(script(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true }))).toContain("t('cs.eng.foot')");

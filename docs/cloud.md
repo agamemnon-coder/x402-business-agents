@@ -6,9 +6,9 @@
 
 **One JSON API and console for a company's invoices, suppliers, payments, ledger and audit log; a public test preview on test money.**
 
-[![Purser Cloud: public test preview](https://img.shields.io/badge/Purser_Cloud-public_test_preview-2563eb?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Runs on: Cloudflare Workers, D1, Durable Objects](https://img.shields.io/badge/runs_on-Workers_%C2%B7_D1_%C2%B7_Durable_Objects-f38020?style=flat-square&labelColor=1f2937)](#how-it-fits)&nbsp;[![API: OpenAPI at /v1/openapi.json](https://img.shields.io/badge/API-OpenAPI_%2Fv1%2Fopenapi.json-6099f4?style=flat-square&labelColor=1f2937)](#the-api)&nbsp;[![Sign-in: passkeys, no passwords](https://img.shields.io/badge/sign--in-passkeys%2C_no_passwords-367ef1?style=flat-square&labelColor=1f2937)](#the-console)&nbsp;[![Real money: not ready](https://img.shields.io/badge/real_money-not_ready-dc2626?style=flat-square&labelColor=1f2937)](go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](#not-done-yet)
+[![Purser Cloud: public test preview](https://img.shields.io/badge/Purser_Cloud-public_test_preview-007f78?style=flat-square&labelColor=0b1c2c)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Runs on: Cloudflare Workers, D1, Durable Objects](https://img.shields.io/badge/runs_on-Workers_%C2%B7_D1_%C2%B7_Durable_Objects-007f78?style=flat-square&labelColor=0b1c2c)](#how-it-fits)&nbsp;[![API: OpenAPI at /v1/openapi.json](https://img.shields.io/badge/API-OpenAPI_%2Fv1%2Fopenapi.json-007f78?style=flat-square&labelColor=0b1c2c)](#the-api)&nbsp;[![Sign-in: passkeys, no passwords](https://img.shields.io/badge/sign--in-passkeys%2C_no_passwords-007f78?style=flat-square&labelColor=0b1c2c)](#the-console)&nbsp;[![Real money: not ready](https://img.shields.io/badge/real_money-not_ready-46596a?style=flat-square&labelColor=0b1c2c)](go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#not-done-yet)
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)
 
 [How it fits](#how-it-fits) · [The API](#the-api) · [Endpoints](#endpoints) · [The console](#the-console) · [Hands-on](#the-hands-on-deployment) · [Privacy](#privacy-and-retention) · [Going live](#going-live-what-max-does) · [Not done yet](#not-done-yet) · [Agents' cards](#the-agents-live-sandbox-cards-agents-tab)
 
@@ -936,7 +936,8 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   the same one. The pace is real time (30 days), 10x (3 days) or now; a change of pace never moves the clock back.
   **Claude's allowance:** Claude reads 100 of a pilot company's invoices, generated or its own; each read is claimed
   before Claude is asked, in one statement that also checks the count, and given back when Claude was not asked. After
-  100, the parser and Purser's checks read the rest (`claude.capped`, reason `pilot_allowance`), and the drip stops. A
+  100, the parser and Purser's checks read the rest (`claude.capped`, reason `pilot_allowance`), and the drip stops; the
+  agents still propose payments for the invoices Claude read, until a document is refused for the used allowance. A
   pilot's Claude runs under its own pool and caps, so it is on wherever the deployment has `ENGINE_CLAUDE=on` and the
   key; the platform's switch `claude` set to `off` still stops it. **Time saved** is invoices handled times a manual
   baseline (12 minutes an invoice by default), minus Purser's own measured time; the baseline is an assumption the

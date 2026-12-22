@@ -24,6 +24,8 @@ import { fileURLToPath } from "node:url";
 import { handle, type CloudEnv } from "../cloud/src/app.js";
 import { dirBlobs, sqliteSql } from "../cloud/src/node.js";
 import { startJudge } from "../src/cli/judge.js";
+import { C } from "./page-kit.js";
+import { PRODUCT, productFile } from "./readme-visuals.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 export const OUT = join(ROOT, "docs/assets/readme");
@@ -46,13 +48,10 @@ export const BANNERS = [{ file: "banner-dark.png", theme: "dark" as const }, { f
 export const TRY_PHONE = { file: "try-phone.webp", recording: "out/video/v10/recordings/try-walk.mp4", mark: "approve-held", label: "The live demo on a phone, before signing" };
 /** The README's 2x2 gallery, larger than the rest. */
 export const GALLERY = ["try-phone.webp", "proof.webp", "cloud-guest.webp", "security.webp"];
-/** The README's screenshot strip (13 Dec 2026, Max: "really upgrade it"): /try's start, Purser Cloud's overview as a
- * guest, and an approval on a phone; at DPR 2 from a local build, WebP. `npm run readme:shots -- --strip`. */
-export const STRIP = [
-  { file: "shot-try.webp", label: "The live demo: your own test company" },
-  { file: "shot-cloud.webp", label: "Purser Cloud: the overview" },
-  { file: "shot-phone.webp", label: "The approval, on a phone" },
-] as const;
+// The README's product pictures (22 Dec 2026), each light and dark, 1440 x 900 at DPR 2, WebP 1280 px wide, from a local
+// build on test money with made-up companies. `npm run readme:shots -- --product` signs and changes one cent in Home's demo
+// (a virtual test passkey) and takes the first two; with `--from <dir>` it also takes the others, whose PNGs
+// (<png>-light.png, <png>-dark.png) come from a walk through the pilot and through Purser Cloud.
 /** The README's hero: Home's first screen, light and dark (a <picture> in the README, in the gallery since 13 Nov). */
 export const HERO_SHOTS = [{ file: "hero-light.webp", scheme: "light" as const }, { file: "hero-dark.webp", scheme: "dark" as const }];
 
@@ -121,8 +120,8 @@ async function main() {
     await p.click('button:has-text("Try as guest")');
     await p.waitForSelector('h1:text-is("Overview")', { timeout: 30_000 });
   };
-  if (process.argv.includes("--strip")) {
-    await strip(browser, guest);
+  if (process.argv.includes("--product")) {
+    await product(browser, process.argv.includes("--from") ? resolve(process.argv[process.argv.indexOf("--from") + 1]!) : null);
     await browser.close();
     rmSync(tmp, { recursive: true, force: true });
     return;
@@ -151,37 +150,43 @@ async function main() {
   rmSync(tmp, { recursive: true, force: true });
 }
 
-/** The strip's three shots at DPR 2, each a WebP 1280 px wide (the phone's 600). */
-async function strip(browser: import("playwright").Browser, guest: (p: import("playwright").Page) => Promise<void>) {
-  const save = async (page: import("playwright").Page, file: string, width: number) => {
-    const png = join(tmp, file.replace(/\.webp$/, ".png"));
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: png });
-    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", png, "-vf", `scale=${width}:-1:flags=lanczos`, "-quality", "78", join(OUT, file)]);
-    console.log(`wrote docs/assets/readme/${file}`);
+/** The README's product pictures: Home's demo walked here, the rest from the PNGs of a recorded walk. */
+async function product(browser: import("playwright").Browser, from: string | null) {
+  // Each shot on a card of its own: round corners, a line and a soft shadow, on a transparent ground (GitHub's own).
+  const save = async (png: string, base: string, theme: "light" | "dark") => {
+    const card = await browser.newPage({ viewport: { width: 1320, height: 840 } }), c = C[theme];
+    await card.setContent(`<body style="margin:0"><img src="data:image/png;base64,${readFileSync(png).toString("base64")}" style="display:block;margin:16px 20px;width:1280px;height:800px;box-sizing:border-box;object-fit:cover;object-position:top;border-radius:20px;border:2px solid ${c.line};box-shadow:0 6px 14px rgba(7,18,29,${theme === "dark" ? 0.6 : 0.16})">`);
+    await card.evaluate(() => document.querySelector("img")!.decode());
+    const framed = join(tmp, `framed-${base}-${theme}.png`);
+    await card.screenshot({ path: framed, omitBackground: true });
+    await card.close();
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", framed, "-pix_fmt", "yuva420p", "-quality", "82", join(OUT, productFile(base, theme))]);
+    console.log(`wrote docs/assets/readme/${productFile(base, theme)}`);
   };
   const judge = await startJudge(0);
-  const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-GB" });
-  const t = await wide.newPage();
-  await t.goto(`${judge.url}/home`, { waitUntil: "networkidle" });
-  await save(t, STRIP[0].file, 1280);
+  for (const theme of ["light", "dark"] as const) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme, locale: "en-GB", reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    await page.goto(`${judge.url}/home`, { waitUntil: "networkidle" });
+    const at = (...states: string[]) => page.waitForFunction((x) => x.includes(document.querySelector<HTMLElement>("#demo")!.dataset.state!), states, { timeout: 60_000 });
+    const shot = async (base: string) => { await page.waitForTimeout(2600); await page.evaluate(() => scrollTo(0, 0)); const png = join(tmp, `${base}-${theme}.png`); await page.screenshot({ path: png }); await save(png, base, theme); };
+    await page.click("#d-go");
+    await at("make", "nokey");
+    await page.click("#d-go");
+    await at("sign");
+    await page.click("#d-go");
+    await at("paid");
+    await shot("home-signed");
+    await page.click("#d-go");
+    await at("refused");
+    await shot("home-refused");
+    await ctx.close();
+  }
   judge.server.close();
-  const { origin, server } = await startCloud();
-  const c = await wide.newPage();
-  await c.goto(`${origin}/`, { waitUntil: "networkidle" });
-  await guest(c);
-  await save(c, STRIP[1].file, 1280);
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-GB", isMobile: true, hasTouch: true });
-  const p = await phone.newPage();
-  await p.goto(`${origin}/`, { waitUntil: "networkidle" });
-  await guest(p);
-  // The invoice that waits for the CFO: its terms and the Face ID button, as the CFO sees them on a phone.
-  await p.click("text=Needs your approval");
-  await p.waitForLoadState("networkidle");
-  await save(p, STRIP[2].file, 600);
-  server.close();
-  await wide.close();
-  await phone.close();
+  if (from) for (const x of PRODUCT) if (x.png) for (const theme of ["light", "dark"] as const) await save(join(from, `${x.png}-${theme}.png`), x.base, theme);
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href) await main();

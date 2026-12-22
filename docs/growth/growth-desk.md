@@ -6,7 +6,7 @@
 
 **Small agents behind the owner's private inbox that help find, write to and follow up with companies that might want a pilot. They draft. The owner reads, copies and sends.**
 
-[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#what-it-never-does)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-0ea5e9?style=flat-square&labelColor=1f2937)](#what-it-never-does)&nbsp;[![Agents: off until switched on](https://img.shields.io/badge/agents-off_until_switched_on-6b7280?style=flat-square&labelColor=1f2937)](#switching-the-agents-on)
+[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Agents: off until switched on](https://img.shields.io/badge/agents-off_until_switched_on-46596a?style=flat-square&labelColor=0b1c2c)](#switching-the-agents-on)
 
 [15 minutes](#15-minutes-a-day) · [The agents](#what-each-agent-does) · [The profile](#the-ideal-customer-profile) · [Never](#what-it-never-does) · [The data](#where-the-data-lives) · [The seal key](#before-you-start-the-seal-key) · [Switching on](#switching-the-agents-on) · [Tests](#tests)
 

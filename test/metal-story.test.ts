@@ -6,6 +6,7 @@
 // refusal as it ran; who signed the replaces on chain (one owner key, held by the runner: the chain did not check Face
 // ID); what else ran on Alta, each dated with its own record and none of it the main run's, the hold said as not
 // finished; both refusals decoded, with the raw log beside them.
+import { openingScripts } from "../src/redesign/partnerOpening.js";
 import { tourJs } from "../src/redesign/tour.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -166,7 +167,10 @@ describe("the four mandates, one table", () => {
     // Every place an agent's spend shows (its card, its bars, the table) is updated; a bar's length only as an attribute.
     expect(METAL_INSPECT_JS).toContain(`all('[data-spent="' + m.agent + '"]')`);
     expect(METAL_INSPECT_JS).toContain(`r.setAttribute("width"`);
-    expect(METAL_CSP).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
+    // 22 Dec 2026: and the opening's scene, two files of this site, each allowed by its own hash (src/redesign/partnerOpening.ts); no other.
+    const files = [...openingScripts().matchAll(/integrity="([^"]+)"/g)].map((m) => ` '${m[1]}'`);
+    expect(files).toHaveLength(2); expect(METAL_CSP.split(files.join(""))).toHaveLength(2);
+    expect(METAL_CSP.replace(files.join(""), "")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
   });
 });
 

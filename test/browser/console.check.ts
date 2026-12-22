@@ -282,29 +282,35 @@ await shot("10-instellingen");
 ok(await page.locator("a.cx-pointer").count() === 0 && await page.locator(".set-danger").count() === 1, "Settings no longer repeats Connections (its own tab) and ends on the danger zone");
 // Connections (21 Nov, its own tab): one card per connection with its honest label; where each stands for this company;
 // a button only where the console really connects it; the cards that connect below.
+// 22 Dec 2026: Connections is a list (one row per product, its status in words); each form opens from its row in its own view.
 await page.goto(`${ORIGIN}/#/connections`);
-await page.waitForSelector("#connections li.cx-card");
-await page.waitForSelector("#claude-make");
+await page.waitForSelector("#connections li.cx-row");
 await settle();
 ok(await page.$eval("#tabs a[data-tab='connections']", (a) => a.getAttribute("aria-current") === "page"), "Connections is a tab of its own, and the current page");
-const cxCards = await page.locator("#connections li.cx-card").count();
-ok(cxCards >= 37, `Connections shows a card per connection (${cxCards})`);
-ok(await page.locator("#connections li.cx-card .pill").count() === cxCards, "every connection card carries its label");
-ok(/Connected for this company/.test(await page.innerText("#connections")) && /Not offered on this cloud yet/.test(await page.innerText("#connections")), "Connections says what is connected for this company and what this cloud does not offer yet");
-ok(await page.locator("#connections li.cx-card", { hasText: "Peppol network (an Access Point)" }).locator(".pill", { hasText: "planned" }).count() === 1, "a planned connection is labelled planned");
-ok(/\/mcp\/airwallex/.test(await page.innerText("#claude")), "Connect your AI names the read-only Airwallex Code Mode server");
-for (const id of ["webhook", "chat", "alerts", "integrations"]) ok(await page.locator(`#${id}`).count() === 1, `Connections holds the ${id} card`);
+const cxRows = await page.locator("#connections li.cx-row").count();
+ok(cxRows >= 30, `Connections shows a row per product (${cxRows})`);
+ok(await page.locator("#connections li.cx-row .cx-st").count() >= cxRows, "every connection row carries its status in words");
+ok(await page.locator("#connections .cx-add li.cx-row", { hasText: "Peppol invoices" }).locator(".cx-sts .cx-st", { hasText: "Planned" }).count() === 1, "a planned way in (the Peppol network) says Planned on its product's row");
+for (const id of ["claude", "webhook", "chat", "alerts", "integrations"]) ok(await page.locator(`#${id}`).count() === 0, `the overview holds no ${id} form`);
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Connections: nothing is wider than the screen");
 await shot("10c-koppelingen-pagina");
+await page.goto(`${ORIGIN}/#/connections/claude`);
+await page.waitForSelector("#claude-make");
+ok(/\/mcp\/airwallex/.test(await page.innerText("#claude")), "Connect your AI names the read-only Airwallex Code Mode server");
 // The signed webhook: an https address, its secret shown once, then on.
+await page.goto(`${ORIGIN}/#/connections/webhook`);
+await page.waitForSelector("#hook-url");
 await page.fill("#hook-url", "https://hooks.example.com/purser");
 await page.click("#hook-save");
 await page.waitForSelector("#webhook .once code");
 ok(/^whsec_/.test((await page.textContent("#webhook .once code")) ?? "") && /hooks\.example\.com/.test(await page.innerText("#webhook")), "Connections, Signed webhook: the secret is shown once, the host is shown");
-// A card's button jumps to the card that connects it.
-await page.locator("#connections li.cx-card", { hasText: "Slack and Microsoft Teams messages" }).locator("button").click();
-// The scroll is smooth (21 Nov: six sections, a longer way down to the card): waited for, up to three seconds.
-ok(await page.waitForFunction(() => { const r = document.getElementById("chat")!.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }, null, { timeout: 3000 }).then(() => true, () => false), "a card's Set up button brings its card into view");
+// A row's Set up opens the form that connects it, in its own view.
+await page.goto(`${ORIGIN}/#/connections`);
+await page.waitForSelector("#connections li.cx-row");
+await page.fill("#connections input.cx-q", "Slack and Microsoft Teams");
+await page.locator("#connections li.cx-row", { hasText: "Slack and Microsoft Teams messages" }).locator(".cx-act .btn").click();
+await page.waitForSelector("#chat");
+ok(new URL(page.url()).hash === "#/connections/chat", "a row's Set up opens its form at #/connections/chat");
 await page.goto(`${ORIGIN}/#/settings`);
 await page.waitForSelector("text=API keys");
 // Close and offboard (cloud/src/offboardingView.ts): on the owner's Settings, its four steps, the export first and the
@@ -350,7 +356,7 @@ ok((await page.$$("#passkeys li")).length === 1, "Settings lists the owner's one
 await page.click("#passkeys >> text=Remove");
 await page.waitForSelector("text=last owner passkey");
 ok(true, "the company's last owner passkey cannot be removed");
-await page.goto(`${ORIGIN}/#/connections`);
+await page.goto(`${ORIGIN}/#/connections/alerts`);
 // Alerts (Connections, Alerts): an e-mail address added is shown masked, never whole (WhatsApp is not offered, 14 Nov). Then, with "Ask again" switched on
 // and six minutes on by the cloud's clock, the sign-in no longer counts as a fresh passkey check: adding an address asks the passkey again (the virtual
 // authenticator answers), and the console sends the request once more with the step-up token.
@@ -365,7 +371,7 @@ ok(!((await page.textContent("#alerts")) ?? "").includes("alerts@example.com"), 
 await page.goto(`${ORIGIN}/#/settings`);
 await page.waitForSelector("#step-up");
 ok(await page.isChecked("#step-up"), "Settings, Security: \"Ask again before sensitive changes\" is on by default");
-await page.goto(`${ORIGIN}/#/connections`);
+await page.goto(`${ORIGIN}/#/connections/alerts`);
 await page.waitForSelector("#alert-channel");
 skewMs = 6 * 60_000;
 const stepUps: string[] = [];
@@ -436,7 +442,7 @@ const setText = await page.innerText("main");
 ok(!/first owner's passkey only|runner \(sync\)/.test(setText), "the Dutch settings name Purser's own keys in Dutch");
 // Moneybird on the runner (docs/moneybird.md), on the Connections page: this test world never synced to an ERP, so
 // Moneybird reads "niet gekoppeld".
-await page.goto(`${ORIGIN}/#/connections`);
+await page.goto(`${ORIGIN}/#/connections/integrations`);
 await page.waitForSelector("#integrations dl", { timeout: 20_000 });
 await settle();
 const ints = await page.innerText("#integrations");
@@ -661,7 +667,7 @@ async function engineEmpty(E: EnginePass) {
 /** Connections, Connect your AI: the owner makes a token that may propose; it is shown once, with the Claude Code command. */
 async function engineClaude(E: EnginePass) {
   const p = E.page;
-  await p.goto(`${E.origin}/#/connections`);
+  await p.goto(`${E.origin}/#/connections/claude`);
   await p.waitForSelector("#claude-make");
   ok((await p.textContent("#claude .once code")) === `${E.origin}/mcp`, "Connect Claude: the page shows Purser's /mcp address");
   await p.fill("#claude-name", "Claude (finance)");

@@ -6,7 +6,7 @@
 
 **Concept-algemene voorwaarden voor Purser Cloud, de pilot en de openbare demo, alleen voor zakelijke klanten, met testgeld: wat Purser is en niet is, wie betalingen goedkeurt, AI-uitvoer als advies, uw verplichtingen, een aansprakelijkheidsbeperking, overmacht, opschorting, beëindiging en Nederlands recht.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Gepubliceerd: alleen met de entiteit ingesteld](https://img.shields.io/badge/gepubliceerd-alleen_met_de_entiteit_ingesteld-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-terms_of_service-5996f9?style=flat-square&labelColor=1f2937)](terms-of-service.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Gepubliceerd: alleen met de entiteit ingesteld](https://img.shields.io/badge/gepubliceerd-alleen_met_de_entiteit_ingesteld-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-terms_of_service-007f78?style=flat-square&labelColor=0b1c2c)](terms-of-service.md)
 
 </div>
 

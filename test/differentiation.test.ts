@@ -4,8 +4,8 @@
 // surface drops a sentence, changes a word, puts something before it, or when the record no longer holds the 24.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, README_WHAT, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
-import { HOME_REAL, homePage } from "../src/redesign/home.js";
+import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, HERO, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
+import { HOME_LEAD, HOME_REAL, homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { agentRun, loadRecord, split, stopStory, stopsLine } from "../src/redesign/run.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -70,10 +70,11 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     // (scripts/readme-visuals.ts), its alt text the title and what Purser is (README_WHAT); then the badges, then the
     // three buttons, Try it live first.
     expect(lines.slice(0, 8)).toContain(heroLine());
-    expect(HERO_ALT).toBe(`Purser · AI pays your invoices. You hold the pen. ${README_WHAT}`);
+    // 22 Dec 2026: the hero says Home's headline and the line under it; the buttons come before the badges.
+    expect(HERO_ALT.startsWith(`Purser. ${HERO} ${HOME_LEAD}`)).toBe(true);
     expect(readme.indexOf(heroLine())).toBeLessThan(readme.indexOf("[![CI]"));
-    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf('<a href="https://purseragent.com/try"><picture>'));
-    expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min · `));
+    expect(readme.indexOf("[![CI]")).toBeGreaterThan(readme.indexOf('<a href="https://purseragent.com/try"><picture>'));
+    expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/\.$/, "")}, `));
     // The sentence every juror repeated opens How it works; the other two stay in the form and the deck.
     expect(readme.slice(readme.indexOf("\n## How it works\n")).split("\n").find((l) => l.trim() && !l.startsWith("## "))).toBe(DIFFERENTIATORS[0]);
     for (const d of DIFFERENTIATORS.slice(1)) expect(readme).not.toContain(d);

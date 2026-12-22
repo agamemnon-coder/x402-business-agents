@@ -6,7 +6,7 @@
 
 **Purser in pictures: the site, the phone, the console and four animations, light or dark as your GitHub is.**
 
-[![Pictures from the site and the records](https://img.shields.io/badge/pictures-from_the_site_and_the_records-5996f9?style=flat-square&labelColor=1f2937)](#gallery)&nbsp;[![Four animations, CSS only, still under reduced motion](https://img.shields.io/badge/animations-4_%C2%B7_CSS_only_%C2%B7_still_under_reduced_motion-0ea5e9?style=flat-square&labelColor=1f2937)](#animations)&nbsp;[![Light and dark, as your GitHub is](https://img.shields.io/badge/themes-light_%C2%B7_dark-10b981?style=flat-square&labelColor=1f2937)](#gallery)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![Pictures from the site and the records](https://img.shields.io/badge/pictures-from_the_site_and_the_records-007f78?style=flat-square&labelColor=0b1c2c)](#gallery)&nbsp;[![Four animations, CSS only, still under reduced motion](https://img.shields.io/badge/animations-4_%C2%B7_CSS_only_%C2%B7_still_under_reduced_motion-007f78?style=flat-square&labelColor=0b1c2c)](#animations)&nbsp;[![Light and dark, as your GitHub is](https://img.shields.io/badge/themes-light_%C2%B7_dark-007f78?style=flat-square&labelColor=0b1c2c)](#gallery)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [The pictures](#gallery) · [Animations](#animations) · [See it](see-it.md) · [Charts](charts.md) · [/try](https://purseragent.com/try)
 
@@ -19,7 +19,7 @@ Moved from the [README](../README.md) on 15 November, to keep it short.
 <tr><td width="50%" align="center"><a href="https://purser-try.max-31b.workers.dev/"><img src="assets/readme/cloud-guest.webp" alt="Purser Cloud as a guest: the demo company's overview, made-up data, test money"></a><br><b>Purser Cloud as a guest</b>: the demo company, made-up data, test money</td><td width="50%" align="center"><a href="https://purseragent.com/security"><img src="assets/readme/security.webp" alt="/security: the layers a payment must pass"></a><br><b>/security</b>: the layers a payment must pass</td></tr>
 </table>
 
-<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp"><img src="assets/readme/hero-light.webp" alt="Purser's Home page: AI pays your invoices. You hold the pen. The live demo beside it: EUR 1,850.00 to Bergtex Textil GmbH, waiting for a signature. Test money." width="100%"></picture></a>
+<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp"><img src="assets/readme/hero-light.webp" alt="Purser's Home page: AI pays your invoices. Your Face ID signs the big ones. The live demo beside it: EUR 1,850.00 to Bergtex Textil GmbH, waiting for a signature. Test money." width="100%"></picture></a>
 
 *Home, light or dark as your GitHub is: one sample invoice from Read to Paid.*
 

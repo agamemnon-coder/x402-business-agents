@@ -6,7 +6,7 @@
 
 **Where Purser's long-lived signing keys live while they sign: whole on one machine today; split across a quorum, or inside a KMS or an HSM, when real money flows.**
 
-[![RFC 9591 test vectors: matched byte for byte](https://img.shields.io/badge/RFC_9591_E.1-matched_byte_for_byte-16a34a?style=flat-square&labelColor=1f2937)](#threshold-signing-frost)&nbsp;[![Threshold ML-DSA: not standardized](https://img.shields.io/badge/threshold_ML--DSA-not_standardized-d97706?style=flat-square&labelColor=1f2937)](#the-post-quantum-half)&nbsp;[![Not wired in: offline tools and an adapter](https://img.shields.io/badge/status-not_wired_in-5996f9?style=flat-square&labelColor=1f2937)](#integration-note)
+[![RFC 9591 test vectors: matched byte for byte](https://img.shields.io/badge/RFC_9591_E.1-matched_byte_for_byte-007f78?style=flat-square&labelColor=0b1c2c)](#threshold-signing-frost)&nbsp;[![Threshold ML-DSA: not standardized](https://img.shields.io/badge/threshold_ML--DSA-not_standardized-46596a?style=flat-square&labelColor=0b1c2c)](#the-post-quantum-half)&nbsp;[![Not wired in: offline tools and an adapter](https://img.shields.io/badge/status-not_wired_in-007f78?style=flat-square&labelColor=0b1c2c)](#integration-note)
 
 [Today and when real money flows](#today-and-when-real-money-flows) · [Threshold signing (FROST)](#threshold-signing-frost) · [The post-quantum half](#the-post-quantum-half) · [One interface, five custodians](#one-interface-five-custodians) · [Integration note](#integration-note) · [Residual risks](#residual-risks) · [Check it](#check-it)
 
