@@ -157,7 +157,9 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alert
  * in its own process, and its payments file. They record a statement of a person and never move money, approve,
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
-export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/do-not-pay"]);
+export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/do-not-pay",
+  // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
+  "POST /v1/engine/payment-stop"]);
 /**
  * Round 7 (./holdActions.ts): the routes that end a possible invoice clone's hold or ask the payee's bank again, and
  * the one-time confirmation they take. Session-only, an owner's (admin); instead of a five-minute step-up, each action

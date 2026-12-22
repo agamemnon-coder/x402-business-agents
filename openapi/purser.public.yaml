@@ -5017,7 +5017,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/hold-cleared":
     post:
-      operationId: clearInvoiceHold
+      operationId: carryOnHeldInvoice
       tags:
         - Engine (payments)
       summary: "I checked it, carry on: end the hold on one invoice (a signed-in owner, with their passkey over this invoice, its content and exactly the reasons shown: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_hold; never a key, an agent or a model): { note }. It only ends the hold: the payment still takes its own signature and is never paid alone. Refused (409) for a changed bank account (callback), another supplier's copy (compare), a number seen before or a document that cannot be paid (reject), an amount over the cap (over_cap) and while payments are stopped (stopped); one new reason or a changed invoice makes it void."
@@ -6317,9 +6317,10 @@ paths:
                 - "on"
               additionalProperties: false
       security:
-        - bearer:
+        - session:
             - read
       x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
