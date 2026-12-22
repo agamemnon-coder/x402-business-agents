@@ -143,10 +143,10 @@ const PurserMotion = (() => {
       one: (n, a) => { if (was[n] !== a) gl.uniform1f(u(n), was[n] = a); }, two: (n, a, b) => { const w = was[n] || (was[n] = [NaN, NaN]); if (w[0] !== a || w[1] !== b) gl.uniform2f(u(n), w[0] = a, w[1] = b); },
       list: (n, v) => { if (was[n] !== v) gl.uniform3fv(u(n), was[n] = v); } };
   };
-  /** How large an element is, asked again only after it changed: a frame never makes the browser lay the page out. */
-  const sizer = (el) => {
-    let v = null; const read = () => (v = { w: el.clientWidth, h: el.clientHeight, left: el.getBoundingClientRect ? el.getBoundingClientRect().left : 0 }), old = () => { v = null; };
-    if (typeof ResizeObserver !== "function") return read; new ResizeObserver(old).observe(el); addEventListener("resize", old); return () => v || read();
+  /** How large an element is, asked again only after it or the window changed (turned): a frame never makes the browser lay the page out. */
+  let turned = 0; const sizer = (el) => {
+    let v = null, when = 0; const read = () => (when = turned, v = { w: el.clientWidth, h: el.clientHeight, left: el.getBoundingClientRect ? el.getBoundingClientRect().left : 0 }), old = () => { v = null; };
+    if (typeof ResizeObserver !== "function") return read; new ResizeObserver(old).observe(el); return () => (v && when === turned ? v : read());
   };
   /** The page's inks as the graphics card takes them, reckoned again only when the theme changes. */
   let inked = null; const inks = () => { if (inked) return inked; const I = PurserSeal.kit.inks(); return (inked = { dark: I.dark, blankA: I.blankA, A: flat(I.a), B: flat(I.b), X: flat(I.badA), P: flat(I.weave), Q: flat(I.quill), blank: flat([I.blank]), tip: flat([I.dark ? "#ffffff" : I.ink]), paper: I.dark ? [14 / 255, 31 / 255, 48 / 255] : [.985, .99, .988] }); };
@@ -238,6 +238,8 @@ const PurserMotion = (() => {
       id = 0; if (!it.alive || !it.seen || document.hidden || printing) return;
       // The first frame shows where it stands; from then on each moves by the time that went by, whatever the screen's rate.
       const ms = last ? at - last : 1;
+      // The first time this drawing moves, the judge looks at it anew: a light one before it does not speak for it.
+      if (!it.known) { it.known = true; judge.fresh(); }
       // Frames that keep coming late: fewer pixels first; a machine that still cannot follow gets the flat drawings. Two drawings share a frame: it counts once.
       if (last && at !== judged) { judged = at; if (judge.see(ms) === "stop") { weak = true; endAll(); return; } ratio = judge.ratio(); } last = at;
       if (it.paint(Math.min(ms, 100) / 1000)) id = requestAnimationFrame(tick); else last = 0;
@@ -377,7 +379,7 @@ const PurserMotion = (() => {
     const h = seal && hero(seal), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, sizer, pointer, ratio: () => ratio })).filter(Boolean);
     if (typeof PurserGlobe === "object" && PurserGlobe && pic) { if (h) entry(pic, h.state); add({ el: pic, rank: 3, up: () => (PurserGlobe.wake(), true), down: () => PurserGlobe.rest(), flat: () => PurserGlobe.flat(), paint: () => false }); }
     addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; if (h) h.loop.go(); if (n) n.nudge(); for (const go of joined) go(); }, { passive: true });
-    document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { for (const it of items) it.loop.go(); });
+    document.addEventListener("visibilitychange", () => { for (const it of items) it.loop.go(); }); addEventListener("resize", () => { turned++; for (const it of items) it.loop.go(); });
     calm.addEventListener("change", () => { if (quiet()) endAll(); });
     // On paper the flat drawings stand in for the moving ones, which a printer may find empty; afterwards they go on where they were.
     const paperwork = (on) => { printing = on; for (const it of [...items]) if (it.alive) { if (it.print) it.print(on); if (!on) it.loop.go(); } };

@@ -1,6 +1,7 @@
 // The movements are the same at 60 and at 120 frames a second, and at every rate between (22 Dec 2026): the code the site
 // serves, fed by a clock of our own with gaps of 8.33 ms, of 16.67 ms and of a mix. After the same time everything stands
-// in the same place; the judge keeps the sharpness at a steady 120 and never calls a steady 60 slow.
+// in the same place; the judge keeps the sharpness at a steady 120, never calls a
+// steady 60 slow, and tells a drawing that is too heavy for 120 from a phone that lowers its own rate by one short try.
 import { describe, expect, it } from "vitest";
 import { stage } from "./fakes/globeStage.js";
 import { FRAME_JUDGE_JS } from "../src/ui/frameJudge.js";
@@ -43,14 +44,28 @@ describe("the same place after the same time", () => {
 });
 
 describe("the judge of speed, by the screen's own rate", () => {
-  type Judge = { ratio(): number; screen(): number; see(ms: number): "" | "ratio" | "stop" };
+  type Judge = { ratio(): number; screen(): number; fresh(): void; see(ms: number): "" | "ratio" | "stop" };
   const judge = (sharp: number) => new Function("s", `${FRAME_JUDGE_JS} return frameJudge(s);`)(sharp) as Judge, feed = (j: Judge, g: number[]) => g.map((x) => j.see(x)).filter(Boolean);
   it("learns the screen's rate from the shortest steady gaps", () => { for (const [kind, ms] of [["120", F120], ["60", F60], ["mixed", F120]] as const) { const j = judge(3); feed(j, gaps(kind, 3000)); expect(j.screen()).toBeCloseTo(ms, 1); } });
   it("keeps the full sharpness at a steady 120, for a minute", () => { const j = judge(3); expect(feed(j, gaps("120", 60000))).toEqual([]); expect(j.ratio()).toBe(3); });
-  it("never calls a steady 60 slow: not from the start, and not on a faster screen that lowers its rate by itself", () => {
-    const j = judge(3); expect(feed(j, gaps("60", 60000))).toEqual([]); expect(j.ratio()).toBe(3);
-    const k = judge(3); expect(feed(k, [...gaps("120", 5000), ...gaps("60", 30000), ...gaps("120", 5000), ...gaps("60", 30000)])).toEqual([]); expect(k.ratio()).toBe(3);
+  it("never calls a steady 60 slow", () => { const j = judge(3); expect(feed(j, gaps("60", 60000))).toEqual([]); expect(j.ratio()).toBe(3); });
+  it("a phone that lowers its rate by itself: one try for each drawing, taken back at once, and then left alone", () => {
+    const j = judge(2); expect(feed(j, [...gaps("120", 5000), ...gaps("60", 30000), ...gaps("120", 5000), ...gaps("60", 30000)])).toEqual(["ratio", "ratio"]); expect(j.ratio()).toBe(2);
+    // The try is over within a second, and a quarter of a second at 60 is not enough to begin one.
+    const k = judge(2); feed(k, gaps("120", 5000)); let less = 0; for (const g of gaps("60", 30000)) { k.see(g); if (k.ratio() < 2) less += g; } expect(less).toBeGreaterThan(0); expect(less).toBeLessThan(1000);
+    const m = judge(2); expect(feed(m, [...gaps("120", 5000), ...gaps("60", 250), ...gaps("120", 5000)])).toEqual([]);
   });
+  // A frame that needs longer than one beat waits for the next one: the gaps are a clean 16.67 ms, as on a phone at 60.
+  const beat = (cost: number) => Math.max(1, Math.ceil(cost / F120 - 1e-9)) * F120, run = (j: Judge, ms: number, frames: number) => { const said: string[] = [], seen: number[] = []; for (let i = 0; i < frames; i++) { const g = beat(ms * (j.ratio() / 2) ** 2), v = j.see(g); if (v) said.push(v); seen.push(g); } return { said, last: seen.at(-1)! }; };
+  it("a heavy drawing after a light one goes to fewer pixels and back to 120, also when it waits at a clean 60", () => {
+    for (const told of [true, false]) { const j = judge(2); expect(run(j, 5, 1200).said).toEqual([]); if (told) j.fresh(); const r = run(j, 12, 3000); expect(r.said).toEqual(["ratio"]); expect(j.ratio()).toBe(1.5); expect(r.last).toBeCloseTo(F120, 6); }
+  });
+  it("where one step is not enough for the next beat, it takes the second before it gives up", () => { const j = judge(3); run(j, 2, 600); const r = run(j, 7.2, 3000); expect(r.said).toEqual(["ratio", "ratio"]); expect(j.ratio()).toBeCloseTo(1.6875); expect(r.last).toBeCloseTo(F120, 6); });
+  it("a try that did not help one drawing does not hold for the next, and one under way is taken back when another begins", () => {
+    const j = judge(2); feed(j, [...gaps("120", 3000), ...gaps("60", 5000), ...gaps("120", 3000)]); expect(j.ratio()).toBe(2); j.fresh(); expect(run(j, 12, 3000).said).toEqual(["ratio"]); expect(j.ratio()).toBe(1.5);
+    const k = judge(2); feed(k, gaps("120", 3000)); while (k.ratio() === 2) k.see(F60); k.fresh(); expect(k.ratio()).toBe(2);
+  });
+  it("the drawings that share one judge tell it when each of them first moves", () => { expect(MOTION_JS).toMatch(/if \(!it\.known\) \{ it\.known = true; judge\.fresh\(\); \}/); });
   it("on a 120 Hz screen gives up sharpness, not frames, when the drawing is what is slow, and settles", () => {
     const j = judge(3), said: string[] = []; for (const g of gaps("120", 200)) j.see(g);
     // Every pixel counts: at full sharpness a frame takes 14 ms, and frames come unevenly, on one beat or on the next.

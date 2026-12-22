@@ -90,7 +90,7 @@ ${FRAME_JUDGE_JS}
 const make=async(cv,over,P,TOUR,LAND_RLE,ratio,rest)=>{
  // Its size first: a canvas that changes its size after it has a context is made twice.
  const cap=(w,h)=>Math.min(ratio(),4096/Math.max(w,h,1)),fit=(w,h)=>{const k=cap(w,h),W=Math.round(w*k),H=Math.round(h*k);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}if(over.width!==W||over.height!==H){over.width=W;over.height=H}return k};
- let box=null;const size=()=>box||(box={w:pic.clientWidth,h:pic.clientHeight});if(typeof ResizeObserver==="function")new ResizeObserver(()=>{box=null}).observe(pic);addEventListener("resize",()=>{box=null});{const{w,h}=size();if(w)fit(w,h)}
+ {const{w,h}=size();if(w)fit(w,h)}
  const gl=cv.getContext('webgl2',{antialias:true,premultipliedAlpha:true,failIfMajorPerformanceCaveat:false});if(!gl)return null;
  const x=over.getContext('2d'),RAD=Math.PI/180,unit=(lo,la)=>[Math.cos(la*RAD)*Math.sin(lo*RAD),Math.sin(la*RAD),Math.cos(la*RAD)*Math.cos(lo*RAD)];
  // The shaders go off first: the graphics card's driver works on them while the land is read.
@@ -176,6 +176,8 @@ const make=async(cv,over,P,TOUR,LAND_RLE,ratio,rest)=>{
  return frame};
 const by = (id) => document.getElementById(id), pic = by("g-pic"), cv = by("g-gl"), over = by("g-ov"), now = by("g-now"), stop = by("g-stop");
 if (!pic || typeof IntersectionObserver !== "function") return null;
+/** The section's size, asked again only after it changed; one pair of listeners, however often the drawing is made again. */
+let box = null; const size = () => box || (box = { w: pic.clientWidth, h: pic.clientHeight }), old = () => { box = null; }; if (typeof ResizeObserver === "function") new ResizeObserver(old).observe(pic); addEventListener("resize", old);
 const small = matchMedia("(max-width: 900px)"), night = matchMedia("(prefers-color-scheme: dark)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
 const saver = !!(navigator.connection && navigator.connection.saveData);
