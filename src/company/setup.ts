@@ -3,7 +3,7 @@
 // from counts, never from a value; code answers, and the owner acts in a terminal.
 import type { Words } from "./api.js";
 
-/** `access`: Cloudflare Access can sign the owner in; `owners`: PILOT_OWNER_EMAILS is set; `key`: a usable PILOT_INBOX_KEY. */
+/** `access`: Cloudflare Access can sign the owner in; `owners`: PILOT_OWNER_EMAILS names somebody; `key`: a usable PILOT_INBOX_KEY. */
 export interface Doors { access: boolean; owners: boolean; key: boolean }
 /** Whether the previous seal key can go: only when no stored row needs it any more. */
 export interface OldKey { may_go: boolean; rows: number; says: Words }
@@ -12,7 +12,7 @@ export interface SetupRow { id: "owners" | "key" | "seal" | "old_key"; name: Wor
 export function oldKey(rows: number): OldKey {
   const one = rows === 1;
   return rows === 0
-    ? { may_go: true, rows, says: { en: "The old key may go.", nl: "De oude sleutel mag weg." } }
+    ? { may_go: true, rows, says: { en: "The old key may go. Keep it offline for 30 days more: restoring an older copy of this desk needs it.", nl: "De oude sleutel mag weg. Bewaar hem nog 30 dagen offline: wie een oudere kopie van dit bureau terugzet, heeft hem nodig." } }
     : { may_go: false, rows, says: { en: `Not yet: ${rows} row${one ? "" : "s"} still need${one ? "s" : ""} it.`, nl: `Nog niet: ${rows} ${one ? "rij heeft" : "rijen hebben"} hem nog nodig.` } };
 }
 
@@ -23,13 +23,13 @@ export function setupRows(d: Doors | null, seal: { on: boolean; previous_key: Ol
     const all = d.access && !d.owners;
     rows.push({
       id: "owners", name: { en: "Who may sign in", nl: "Wie mag inloggen" }, ok: !all, ...(all ? { command: put("PILOT_OWNER_EMAILS") } : {}),
-      says: all ? { en: "Everyone Cloudflare Access lets through counts as you. Set PILOT_OWNER_EMAILS to your own address.", nl: "Iedereen die Cloudflare Access doorlaat telt als jou. Zet PILOT_OWNER_EMAILS op je eigen adres." }
+      says: all ? { en: "Nobody can sign in through Access until you set this: PILOT_OWNER_EMAILS, your own address. The desk opens with its key.", nl: "Niemand kan via Access inloggen tot je dit zet: PILOT_OWNER_EMAILS, je eigen adres. Het bureau gaat open met zijn sleutel." }
         : d.access ? { en: "Only the addresses in PILOT_OWNER_EMAILS.", nl: "Alleen de adressen in PILOT_OWNER_EMAILS." }
         : { en: "Nobody: Cloudflare Access is not set. The desk opens with its key.", nl: "Niemand: Cloudflare Access is niet ingesteld. Het bureau gaat open met zijn sleutel." },
     }, {
       id: "key", name: { en: "The key of this desk", nl: "De sleutel van dit bureau" }, ok: d.key, ...(d.key ? {} : { command: put("PILOT_INBOX_KEY") }),
       says: d.key ? { en: "Its own: PILOT_INBOX_KEY.", nl: "Een eigen sleutel: PILOT_INBOX_KEY." }
-        : { en: "It has none, so the relay token opens it, and that also sits on the computer that runs Purser. Set PILOT_INBOX_KEY, 32 characters or more.", nl: "Die is er niet, dus het relay-token opent het, en dat staat ook op de computer waarop Purser draait. Zet PILOT_INBOX_KEY, 32 tekens of meer." },
+        : { en: "It has none, so this part stays shut and the relay token opens the pilot requests. That token also sits on the computer that runs Purser. Set PILOT_INBOX_KEY, 32 characters or more.", nl: "Die is er niet. Dit deel blijft dus dicht en het relay-token opent de pilotaanvragen. Dat token staat ook op de computer waarop Purser draait. Zet PILOT_INBOX_KEY, 32 tekens of meer." },
     });
   }
   if (seal) {

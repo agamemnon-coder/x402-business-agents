@@ -74,12 +74,12 @@ describe("only the owner", () => {
     expect(s.db.prepare("SELECT COUNT(*) AS n FROM growth_leads").get()).toEqual({ n: 0 });
   });
   it("gets the key from an inbox session only, never from a forged cookie or another site", async () => {
-    const now = Date.parse("2026-12-21T09:00:00Z"), env = { RELAY_TOKEN: TOKEN, PILOT_INBOX_KEY: INBOX };
-    const cookie = (await mintSession(INBOX, now)).split(";")[0]!;
+    const now = Date.parse("2026-12-21T09:00:00Z"), env = { RELAY_TOKEN: TOKEN, PILOT_INBOX_KEY: INBOX, PILOT_OWNER_EMAILS: "owner@purser.example" }, me = { email: "owner@purser.example", signedInAt: 0 };
+    const cookie = (await mintSession(INBOX, now, me)).split(";")[0]!;
     const auth = async (headers: Record<string, string>) => (await inboxSessionRequest(new Request(`${BASE}${GROWTH_PATH}`, { headers }), env, now)).headers.get("authorization");
     expect(await auth({ cookie })).toBe(`Bearer ${INBOX}`);
     expect(await auth({})).toBeNull();
-    expect(await auth({ cookie: (await mintSession(TOKEN, now)).split(";")[0]! })).toBeNull();
+    expect(await auth({ cookie: (await mintSession(TOKEN, now, me)).split(";")[0]! })).toBeNull();
     expect(await auth({ cookie: `${cookie.slice(0, -4)}AAAA` })).toBeNull();
     expect(await auth({ cookie, "sec-fetch-site": "cross-site" })).toBeNull();
   });
@@ -245,8 +245,8 @@ describe("the do-not-contact list", () => {
     await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
     expect(await s.post({ ...CONTACT, id, address: "sales@bakkerij-de-vries.example", found: "kvk" })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
     // A free mailbox stops that address alone, not everyone at the provider.
-    await s.post({ action: "block", contact: "someone@gmail.com" });
-    expect((await s.post({ action: "is_blocked", contact: "other@gmail.com" })).j.blocked).toBe(false);
+    await s.post({ action: "block", contact: "not-a-person-1@gmail.com" });
+    expect((await s.post({ action: "is_blocked", contact: "not-a-person-2@gmail.com" })).j.blocked).toBe(false);
   });
   it("is asked again before a draft is shown: a row that slipped in withholds the words", async () => {
     const { s } = await drafted();

@@ -41,13 +41,14 @@ were. *Add a company* takes a name, a website and an address.
 - **An answer** is read once for a request to stop and then forgotten; you write one line about it. *Keep the whole
   message* keeps it, sealed, with the same end date as the rest.
 - **Beside each person** it says whether you may write to them, why their data is held and until when. You can give them a
-  copy or erase them there. After *They said stop* only a sealed fingerprint is left, and they cannot be added again.
+  copy or erase them there. *Erased* also says what stays on the record and may name them, for you to read. After *They said stop* only a sealed fingerprint is left, and they cannot be added again.
 - **It goes by itself** after [the terms](../compliance/marketing-outreach.md#how-long).
 - **Taking everything out** is a CSV or JSON file, within five minutes of a new sign-in at Cloudflare Access: sign out and
   in again first. The typed inbox key cannot do it. Nothing goes to another CRM: that would hand people's data to another
   company.
 
-Who may open it is asked on every request: take an address off `PILOT_OWNER_EMAILS` and its session ends at once.
+Who may open it is asked on every request: take an address off `PILOT_OWNER_EMAILS` and its session ends at once. With
+nobody on that list, nobody can sign in. *Sign out*, at the top, ends the session here and then at Cloudflare Access.
 
 ## The agents
 
@@ -58,7 +59,7 @@ Who may open it is asked on every request: take an address off `PILOT_OWNER_EMAI
 | **Pilots** | Says where each request and each running pilot stands, and has the reply, the check-in for day 7, 14 and 25, the end report and a sheet for the call ready to copy | Code, from [`pilots.ts`](../../src/company/pilots.ts). *I sent it* moves it on |
 | **Support** | Answers a question with the words of one of Purser's own pages, and that page beside it | Code, from [`support.ts`](../../src/company/support.ts). No page, no answer: it says so |
 | **Follow-up** on Today | Names the company that waits for you, and the step you planned for today | Code, from the records |
-| **Costs** | Says what Claude cost this month, and *unknown* where nothing this desk can read recorded it | Code, from the ledgers of the site's live demo and of this desk. The cost per invoice is an estimate from four test invoices ([model.md](../business/model.md#unit-economics-hypothesis)) |
+| **Costs** | Says what Claude cost this month, and *unknown* where nothing this desk can read recorded it | Code, from the ledgers of the site's live demo, of the box where a visitor types a task, and of this desk. Purser Cloud's own, with Ask Purser there, it cannot read. The cost per invoice is an estimate from four test invoices ([model.md](../business/model.md#unit-economics-hypothesis)) |
 | **Chief** | Puts Today in order, says in one line how many things there are, and sends one message in the morning | Code. No model writes it, so no mail can talk it into another order |
 | **Growth**, **Content**, **Follow-up** | Find, write, post | [The Growth desk](growth-desk.md) |
 
@@ -113,8 +114,8 @@ In a terminal in `worker/`, one command per name. Each asks for the value and ke
 | `PILOT_SEAL_KEY` | Seals everything of a company or a person ([the seal key](growth-desk.md#before-you-start-the-seal-key)) | `npx wrangler secret put PILOT_SEAL_KEY` |
 | `UPTIME_NTFY_URL` | Tells you when the site or the portal is down: your private ntfy topic | `npx wrangler secret put UPTIME_NTFY_URL` |
 | `PILOT_NTFY_URL` | Tells you that there is a new pilot request, by its reference and nothing of the person: another private ntfy topic | `npx wrangler secret put PILOT_NTFY_URL` |
-| `PILOT_INBOX_KEY` | The desk's own key, 32 characters or more. Without it the relay token opens the desk, and that also sits on the computer that runs Purser | `npx wrangler secret put PILOT_INBOX_KEY` |
-| `PILOT_OWNER_EMAILS` | Who may open `/inbox` through Cloudflare Access: your address. Without it everyone Access lets through counts as you | `npx wrangler secret put PILOT_OWNER_EMAILS` |
+| `PILOT_INBOX_KEY` | The desk's own key, 32 characters or more. Without it Today, Companies and Growth stay shut, and the relay token opens the pilot requests; that token also sits on the computer that runs Purser | `npx wrangler secret put PILOT_INBOX_KEY` |
+| `PILOT_OWNER_EMAILS` | **Set this before you deploy.** Who may open `/inbox` by signing in at Cloudflare Access: your address. Without it nobody can sign in that way, and a session that was open stops; the desk's own key still opens it | `npx wrangler secret put PILOT_OWNER_EMAILS` |
 | `GITHUB_READ_TOKEN` | Optional. GitHub turns away a shared address that asks often; then *Scheduled checks* reads unknown. A fine-grained token with *Public repositories (read-only)* and nothing else | `npx wrangler secret put GITHUB_READ_TOKEN` |
 
 `/inbox` itself, and the Growth agents, need what [growth-desk.md](growth-desk.md#switching-the-agents-on) names. Watch

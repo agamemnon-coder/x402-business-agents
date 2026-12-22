@@ -505,9 +505,9 @@ export class PilotDesk {
     if (url.pathname === PILOT_INVOICE_PATH) return req.method === "GET" ? this.invoice(req, url) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === PILOT_SUBJECT_PATH) return req.method === "POST" ? this.subject(req) : json(405, { error: "method not allowed: POST" });
-    if (url.pathname === GROWTH_PATH) return this.growth ? (await this.refuseUnlessOwner(req)) ?? this.growth.fetch(req) : json(404, { error: "not found" });
-    if (url.pathname === COMPANY_PATH) return this.company ? (await this.refuseUnlessOwner(req)) ?? this.company.fetch(req) : json(404, { error: "not found" });
-    if (url.pathname === CRM_PATH || url.pathname === CRM_FILE_PATH) return this.crm ? (await this.refuseUnlessOwner(req)) ?? this.crm.fetch(req) : json(404, { error: "not found" });
+    if (url.pathname === GROWTH_PATH) return this.growth ? (await this.refuseUnlessKeyed(req)) ?? this.growth.fetch(req) : json(404, { error: "not found" });
+    if (url.pathname === COMPANY_PATH) return this.company ? (await this.refuseUnlessKeyed(req)) ?? this.company.fetch(req) : json(404, { error: "not found" });
+    if (url.pathname === CRM_PATH || url.pathname === CRM_FILE_PATH) return this.crm ? (await this.refuseUnlessKeyed(req)) ?? this.crm.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
@@ -699,7 +699,13 @@ export class PilotDesk {
   }
 
   /** The owner's key (the inbox key; the relay token only while there is none), or the refusal; a wrong key counts toward FAILS_MAX. */
-  private async refuseUnlessOwner(req: Request): Promise<Response | null> {
+  private refuseUnlessOwner(req: Request): Promise<Response | null> { return this.refuse(req, false); }
+  /**
+   * For Growth, Today and the records: the inbox key and nothing else. The relay token sits on the runner's machine, and
+   * a desk that was set up without a key of its own must not hand it a list of companies and people.
+   */
+  private refuseUnlessKeyed(req: Request): Promise<Response | null> { return this.refuse(req, true); }
+  private async refuse(req: Request, keyed: boolean): Promise<Response | null> {
     const fail = `fail:${this.addr(req)}`;
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
     const auth = req.headers.get("authorization") ?? "";
@@ -714,7 +720,7 @@ export class PilotDesk {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
       return json(401, { error: "the key is missing or wrong" });
     }
-    return null;
+    return keyed && inbox === null ? json(403, { error: "Set PILOT_INBOX_KEY first, 32 characters or more. The relay token does not open this part.", code: "inbox_key_missing" }) : null;
   }
 
   private async list(req: Request): Promise<Response> {

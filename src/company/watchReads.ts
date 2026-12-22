@@ -87,8 +87,8 @@ export function settingsFrom(env: Record<string, unknown>, told: number, doors?:
   const on = (n: string) => typeof env[n] === "string" && env[n].trim() !== "";
   const missing = NEEDED.flatMap((s) => s.names.filter((n) => !on(n)).map((name) => ({ name, for: s.for })));
   if (!told) missing.unshift({ name: "PILOT_NTFY_URL", for: { en: "you are not told of a new pilot request", nl: "je krijgt geen bericht van een nieuwe pilotaanvraag" } });
-  if (doors && !doors.key) missing.push({ name: "PILOT_INBOX_KEY", for: { en: "the relay token opens this desk", nl: "het relay-token opent dit bureau" } });
-  if (doors?.access && !doors.owners) missing.push({ name: "PILOT_OWNER_EMAILS", for: { en: "everyone Cloudflare Access lets through counts as you", nl: "iedereen die Cloudflare Access doorlaat telt als jou" } });
+  if (doors && !doors.key) missing.push({ name: "PILOT_INBOX_KEY", for: { en: "the relay token opens the pilot requests, and the rest of this desk stays shut", nl: "het relay-token opent de pilotaanvragen, en de rest van dit bureau blijft dicht" } });
+  if (doors?.access && !doors.owners) missing.push({ name: "PILOT_OWNER_EMAILS", for: { en: "nobody can sign in through Access until you set this", nl: "niemand kan via Access inloggen tot je dit zet" } });
   // Half a sign-in is a button that fails.
   for (const [id, secret] of PAIRS) if (on(id) !== on(secret)) missing.push({ name: on(id) ? secret : id, for: { en: "that sign-in button fails", nl: "die inlogknop werkt niet" } });
   return { missing, off: CHOICE.filter((c) => !on(c.name)), ...(doors ? { doors } : {}) };

@@ -10,8 +10,9 @@
 //
 // 21 Dec 2026 (security audit): the cookie was signed with a key derived from RELAY_TOKEN, the runner's machine token, so
 // a leaked runner could make inbox sessions. It is derived from PILOT_INBOX_KEY now: putting a new inbox key ends every
-// session. And PILOT_OWNER_EMAILS (a comma-separated list), once set, names who may open the inbox: a login Access let
-// through with any other address, or none, gets no session, whatever the Access policy allows.
+// session. And PILOT_OWNER_EMAILS (a comma-separated list) names who may open the inbox: a login Access let through with
+// any other address, or none, gets no session, whatever the Access policy allows. 22 Dec 2026 (review): the same while
+// the list is unset or empty, so forgetting it shuts the door instead of opening it; the typed inbox key still works.
 //
 // 22 Dec 2026 (the company's records, ./crmDesk.ts): the cookie also says when the owner signed in at Access and, as a
 // keyed mark, for whom. Each call asks again whether that address is on the list, and what lets every record leave at once
@@ -153,29 +154,31 @@ export async function inboxSessionRequest(req: Request, env: Env, now: number): 
   const inboxKey = str(env.PILOT_INBOX_KEY);
   const site = req.headers.get("sec-fetch-site");
   if (!OWNER_PATHS.has(new URL(req.url).pathname) || req.headers.has("authorization") || inboxKey.length < INBOX_KEY_MIN || (site !== null && site !== "same-origin")) return req;
-  const session = await readSession(req.headers.get("cookie"), inboxKey, now), owners = ownerList(env);
-  if (!session || (owners && !(await Promise.all(owners.map((e) => markOf(inboxKey, e)))).includes(session.mark))) return req;
+  const session = await readSession(req.headers.get("cookie"), inboxKey, now);
+  if (!session || !(await Promise.all(ownerList(env).map((e) => markOf(inboxKey, e)))).includes(session.mark)) return req;
   const out = new Request(req);
   out.headers.set("authorization", `Bearer ${inboxKey}`);
   if (session.signedInAt > 0) out.headers.set(SIGNED_IN_HEADER, String(session.signedInAt));
   return out;
 }
 
-/** The addresses that may open the inbox; null while PILOT_OWNER_EMAILS is unset. */
-const ownerList = (env: Env): string[] | null => (env.PILOT_OWNER_EMAILS === undefined ? null : str(env.PILOT_OWNER_EMAILS).toLowerCase().split(",").map((e) => e.trim()).filter(Boolean));
+/** The addresses that may open the inbox; none while PILOT_OWNER_EMAILS is unset or empty. */
+const ownerList = (env: Env): string[] => str(env.PILOT_OWNER_EMAILS).toLowerCase().split(",").map((e) => e.trim()).filter(Boolean);
 /** Who can open the desk as it is set up, for its own set-up card: which settings are usable, never a value. */
-export const inboxDoors = (env: Env): Doors => ({ access: accessConfig(env) !== null, owners: ownerList(env) !== null, key: str(env.PILOT_INBOX_KEY).length >= INBOX_KEY_MIN });
-/** Whether this Access login is the owner's: every one Access lets through while PILOT_OWNER_EMAILS is unset. */
-export function ownerEmail(email: string, env: Env): boolean {
-  return ownerList(env)?.includes(email.trim().toLowerCase()) ?? true;
-}
+export const inboxDoors = (env: Env): Doors => ({ access: accessConfig(env) !== null, owners: ownerList(env).length > 0, key: str(env.PILOT_INBOX_KEY).length >= INBOX_KEY_MIN });
+/** Whether this Access login is on PILOT_OWNER_EMAILS: nobody is while that is unset. */
+export const ownerEmail = (email: string, env: Env): boolean => ownerList(env).includes(email.trim().toLowerCase());
+
+/** Where Sign out goes: the session ends here first, then the login at Cloudflare Access. */
+const OUT = "?out", ACCESS_OUT = "/cdn-cgi/access/logout";
 
 /** /inbox's page answer with a new session cookie when Access vouches for the visitor; any other answer unchanged. */
 export async function withInboxSession(req: Request, res: Response, env: Env, keys: KeySource, now: number): Promise<Response> {
-  const cfg = accessConfig(env);
+  const cfg = accessConfig(env), at = new URL(req.url);
+  if (at.pathname === "/inbox" && at.search === OUT) return new Response(null, { status: 303, headers: { location: cfg ? ACCESS_OUT : "/inbox", "cache-control": "no-store", "set-cookie": `${INBOX_SESSION_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict` } });
   const secret = str(env.PILOT_INBOX_KEY);
   const token = req.headers.get("cf-access-jwt-assertion");
-  if (new URL(req.url).pathname !== "/inbox" || res.status !== 200 || !cfg || secret.length < INBOX_KEY_MIN || !token) return res;
+  if (at.pathname !== "/inbox" || res.status !== 200 || !cfg || secret.length < INBOX_KEY_MIN || !token) return res;
   const who = await verifyAccessJwt(token, cfg, keys, now);
   if (!who || !ownerEmail(who.email, env)) return res;
   const out = new Response(res.body, res);

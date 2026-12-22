@@ -99,7 +99,8 @@ only sealed." and no page is read.
 
 To change it later, set the old value as `PILOT_SEAL_KEY_PREVIOUS` and the new one as `PILOT_SEAL_KEY`. The hourly job seals
 everything again, ten rows of each table a run. Delete the old one only when Today, under *How this desk is
-set up*, says "The old key may go" ([key-management.md](../security/key-management.md)). Deleted earlier, the
+set up*, says "The old key may go", and keep it offline for 30 days more: restoring an older copy needs it
+([key-management.md](../security/key-management.md)). Deleted earlier, the
 do-not-contact list cannot be read, and the desk then writes to nobody until the old key is set back.
 
 ## Switching the agents on
@@ -111,7 +112,8 @@ The desk works without them: you answer the questions, and code writes the messa
 2. `GROWTH_AGENTS`: the word `on`. `npx wrangler secret put GROWTH_AGENTS`
 
 They stop at USD 0.50 a day (`GROWTH_DAILY_USD`); the desk then says so and code takes over. `off` switches them off.
-`/inbox` itself needs `PILOT_INBOX_KEY`, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`; `PILOT_OWNER_EMAILS` names who may open it.
+`/inbox` itself needs `PILOT_INBOX_KEY`. To sign in instead of typing it: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and
+`PILOT_OWNER_EMAILS`, your own address. Without that last one nobody can sign in, so set it before you deploy.
 
 ## Tests
 

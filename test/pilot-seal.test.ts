@@ -145,7 +145,7 @@ describe("rotating PILOT_SEAL_KEY loses nothing", () => {
     expect(await both.d.sealPending(2)).toEqual({ files: 1, fields: 3, who: 1, failed: 0 });
     expect(await both.d.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
     expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 0, fields: 0, who: 0 });
-    expect((await read(both.d)).sealing.previous_key).toEqual({ may_go: true, rows: 0, says: { en: "The old key may go.", nl: "De oude sleutel mag weg." } });
+    expect((await read(both.d)).sealing.previous_key).toEqual({ may_go: true, rows: 0, says: { en: expect.stringMatching(/^The old key may go\. Keep it offline for 30 days more/), nl: expect.stringMatching(/^De oude sleutel mag weg\. Bewaar hem nog 30 dagen offline/) } });
     for (const ref of refs) {
       expect(fileKeyId(fileOf(db, ref))).toBe(newId);
       const x = db.prepare("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?").get(ref) as Record<string, string>;
