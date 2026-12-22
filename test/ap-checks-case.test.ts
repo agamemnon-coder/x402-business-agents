@@ -97,7 +97,7 @@ describe("the case the checks run on, built from the ledger", () => {
     const first = await add(EN);
     const c = invoiceCase(db, parseApFallback(EN), EN, ctx);
     expect(c.history).toEqual([{
-      id: "AP-0001", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-21", total: "1850.00", currency: "EUR", issueDate: "2026-11-02", receivedAt: first.received_at,
+      id: "AP-0001", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-21", total: "1850.00", currency: "EUR", issueDate: "2026-11-02", ownIssueDate: "2026-11-02", receivedAt: first.received_at,
       state: "ready", accountKey: BERGTEX_IBAN, blockedAsDuplicate: false, rejectedWhy: null,
       // 19 Nov: the months it printed that it bills for (src/ap/period.ts); this one prints none.
       period: null,

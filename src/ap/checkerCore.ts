@@ -90,7 +90,7 @@ export interface HistoryInvoice {
   currency: string;
   /** YYYY-MM-DD, or "". */
   issueDate: string;
-  /** The issue date Purser's own parser read, or "" when it read none; absent or null: not known (from before 22 Dec 2026). */
+  /** The issue date Purser's own parser read, or "" when it read none; null: a model read it and the parser's was not kept (before 22 Dec 2026); absent: issueDate is taken as it is. */
   ownIssueDate?: string | null;
   /** When it came in (an ISO time); what "earlier" means. */
   receivedAt: string;
@@ -465,7 +465,7 @@ function examine(c: InvoiceCase): Examined {
   // out of reach (null). More dates only hold more.
   const datesOf = (read: string, own: string | null | undefined, received: string): { read: string[]; days: number[] | null } => {
     const read2 = [...new Set([read, own ?? ""].filter(realDate))];
-    return { read: read2, days: read2.length ? [...read2, ...(realDate(read) && realDate(own) ? [] : [received])].map(day).filter((d) => !Number.isNaN(d)) : null };
+    return { read: read2, days: read2.length ? [...read2, ...(own === undefined || (realDate(read) && realDate(own)) ? [] : [received])].map(day).filter((d) => !Number.isNaN(d)) : null };
   };
   const issued = datesOf(r.issue_date, parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
   const theirs = (x: HistoryInvoice) => datesOf(x.issueDate, x.ownIssueDate, x.receivedAt);

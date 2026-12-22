@@ -97,6 +97,17 @@ describe("a wrong date from the model never lets a same-total copy through", () 
     expect(twins(e.db, copy.id)).toEqual([first.id]);
   });
 
+  it("an invoice a model read before the parser's date was kept is measured from the day it came in too; one code read is not", async () => {
+    for (const [readBy, held] of [["claude:stand-in", true], ["parser", false]] as const) {
+      const e = engine({ "BTX-2026-21": "2026-03-02" });
+      await e.host.seed();
+      const first = await e.upload(EN);
+      e.db.prepare("UPDATE ap_invoices SET own_issue_date = NULL, read_by = ?, received_at = '2026-11-05T09:00:00.000Z' WHERE id = ?").run(readBy, first.id);
+      const copy = await e.upload(COPY);
+      expect(twins(e.db, copy.id)).toEqual(held ? [first.id] : []);
+    }
+  });
+
   it("two invoices whose dates are read right and lie past the window are still no copies", async () => {
     const e = engine({});
     await e.host.seed();
