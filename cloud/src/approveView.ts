@@ -264,7 +264,8 @@ async function start(){
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
       try{
         const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
-        if(await timingChanged(p,async()=>(await api('/v1/engine/proposals/'+encodeURIComponent(PID))).proposal)){await start();say(note(t('cs.eng.timing_changed'),'warn'));return}
+        const other=await timingChanged(p,async()=>(await api('/v1/engine/proposals/'+encodeURIComponent(PID))).proposal);
+        if(other){const now=await api('/v1/engine').catch(()=>eng);await start();say(note(changedWords(p,other,now),'warn'));return}
         await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
         const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
         const body=await approvalBody(c,signed);
@@ -341,7 +342,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offs
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|telling|held(_failed|_silent)?|why_.*)$/.test(k)));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*)$/.test(k)));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
