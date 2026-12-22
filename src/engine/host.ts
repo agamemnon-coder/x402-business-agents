@@ -82,6 +82,7 @@ import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
+import { personName } from "../lib/personName.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, bankFileOf } from "../payouts/bankFile.js";
@@ -272,9 +273,10 @@ export interface ProposalView {
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
   second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean };
-    /** Each person with a key in: their passkey's credential id (null while only their security key is), and whether their security key is. Absent when nobody has. */
-    people?: { passkey: string | null; security_key: boolean }[];
-    /** The sentence for a person with neither key in; there only when somebody else has one in. */ message_new?: string };
+    /** Each person with a key in: the passkey they signed with (null while only their security key is in), whether their security key is in, their
+     *  active approval passkeys (so a page can tell its reader from a colleague), and what is left for them, in words. Absent when nobody has. */
+    people?: { passkey: string | null; security_key: boolean; passkeys: string[]; message: string }[];
+    /** The sentence for a person with neither key in; there only when somebody has one in. */ message_new?: string };
   /** The approval keys that signed these terms while another person's signature is still needed (four eyes); absent when none did. */
   cosigned_by?: string[];
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
@@ -959,11 +961,16 @@ export class EngineHost {
       const rows = this.deps.db.prepare(`SELECT f.factor, f.person, f.credential_id FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR}`).all(p.proposal_id, p.terms_sha256) as { factor: string; person: string; credential_id: string }[];
       const signed = { passkey: rows.some((r) => r.factor === "passkey"), security_key: rows.some((r) => r.factor === "security_key") };
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
-      second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed,
-        ...(rows.length ? { people: [...new Set(rows.map((r) => r.person))].map((who) => {
-          const theirs = rows.filter((r) => r.person === who);
-          return { passkey: theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key: theirs.some((r) => r.factor === "security_key") };
-        }), message_new: secondKeyMessage(reasons, { passkey: false, securityKey: false }) } : {}) };
+      // What is left is one person's: two people's keys are never added up (factorsOf counts per person). So each person with a
+      // key in has their own sentence, and the general one is that person's only while they are the only one.
+      const left = (has: { passkey: boolean; securityKey: boolean }) => secondKeyMessage(reasons, has);
+      const own = (this.deps.db.prepare("SELECT credential_id, label FROM passkeys WHERE status = 'ACTIVE' ORDER BY enrolled_at, credential_id").all() as { credential_id: string; label: string }[]).map((k) => ({ id: k.credential_id, person: personName(k.label) }));
+      const people = [...new Set(rows.map((r) => r.person))].map((who) => {
+        const theirs = rows.filter((r) => r.person === who), passkey = theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key = theirs.some((r) => r.factor === "security_key");
+        return { passkey, security_key, passkeys: own.filter((k) => k.person === who).map((k) => k.id), message: left({ passkey: !!passkey, securityKey: security_key }) };
+      });
+      const nobody = left({ passkey: false, securityKey: false });
+      second_key = { reasons, message: people.length === 1 ? people[0]!.message : nobody, security_keys: keys, signed, ...(people.length ? { people, message_new: nobody } : {}) };
     }
     const signed = signedNote(this.deps.db, id);
     const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;

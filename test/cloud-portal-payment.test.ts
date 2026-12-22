@@ -44,7 +44,7 @@ describe("which keys sign, in the engine's own state", () => {
 
 describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
   const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${TODAY_JS};${PAYMENT_JS}`;
-  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; people?: { passkey: string | null; security_key: boolean }[] } };
+  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; message?: string; people?: { passkey: string | null; security_key: boolean; passkeys?: string[]; message?: string }[] } };
   const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords})`, { ...en }) as {
     sealAfter(x: object, p: P, ids: string[]): string; sealStateOf(p: P, ids: string[]): string; keyStep(p: P, ids: string[]): string; keyWords(p: P, ids: string[]): string; sendApproval(a: object): Promise<object>;
   };
@@ -87,10 +87,17 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
     expect(await said(async () => { throw lost; }, async () => theirs)).toBe("unknown");
     expect([PAYMENT_WORDS.en.seal_other_key, PAYMENT_WORDS.nl.seal_other_key].join(" ")).not.toMatch(/your|\bje\b|jouw/i);
     expect(PAYMENT_WORDS.en.seal_key).toMatch(/Your security key/);
-    // The line above the button is the engine's to its signer; to anyone else it says what the payment needs.
-    const q = { ...theirs, second_key: { ...theirs.second_key, message: "High-risk: a. Touch your security key.", message_new: "High-risk: a. It needs your Face ID and your security key." } };
-    expect(keyWords(q, mine)).toBe(q.second_key.message_new);
-    expect(keyWords(q, ["someone else's"])).toBe(q.second_key.message);
+    // The line above the button is this person's own: what their keys leave, whoever else's are in.
+    const w = { none: "High-risk: a. It needs your Face ID and your security key.", key: "High-risk: a. Touch your security key.", face: "High-risk: a. Approve with Face ID too.", both: "High-risk: a. Your Face ID and your security key are both in." };
+    const people = (...x: object[]) => ({ ...waits, second_key: { signed: { passkey: true, security_key: true }, message: w.none, message_new: w.none, people: x } }) as P;
+    const one = people({ passkey: "x", security_key: false, passkeys: ["x"], message: w.key });
+    expect([keyWords(one, mine), keyWords(one, ["x"])]).toEqual([w.none, w.key]);
+    // A colleague has both keys in and this person only Face ID: their own security key is next, in the words too.
+    const two = people({ passkey: "x", security_key: true, passkeys: ["x"], message: w.both }, { passkey: "k1", security_key: false, passkeys: ["k1", "k2"], message: w.key });
+    expect([keyStep(two, mine), keyWords(two, mine), keyWords(two, ["x"]), keyWords(two, ["new"])]).toEqual(["mine", w.key, w.both, w.none]);
+    // Their security key went in first: Face ID is left, by whichever of their passkeys they hold.
+    const first = people({ passkey: null, security_key: true, passkeys: ["k1", "k2"], message: w.face });
+    expect([keyStep(first, ["k2"]), keyWords(first, ["k2"]), keyWords(first, ["x"])]).toEqual(["", w.face, w.none]);
   });
   it("an answer that was lost: what the engine has now when that settles it, else that we do not know yet", async () => {
     const fails = async () => { throw lost; };

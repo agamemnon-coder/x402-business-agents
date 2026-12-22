@@ -187,6 +187,7 @@ export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }
 /** The approval page's sentence: why, and what to touch next. */
 export function secondKeyMessage(reasons: string[], has: { passkey: boolean; securityKey: boolean }): string {
   const why = `High-risk: ${reasons.join("; ")}.`;
+  if (has.passkey && has.securityKey) return `${why} Your Face ID and your security key are both in.`;
   if (has.passkey && !has.securityKey) return `${why} Touch your security key.`;
   if (has.securityKey && !has.passkey) return `${why} Approve with Face ID too.`;
   return `${why} It needs your Face ID and your security key.`;
