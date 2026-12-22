@@ -3,6 +3,8 @@
 // The browser here draws in software, so its frame rate says nothing about a screen and is not reported. What the page's
 // own script costs is: the draw calls and the clearing before them are left out (a graphics card does those), every frame is told that
 // 8.33 ms went by, and the page moves 4 px a frame (480 px a second on a 120 Hz screen).
+// half, p90, p99, most, over8 and mean time only what the page asked for with requestAnimationFrame. scriptMs is the browser's
+// own count of all script while scrolling, idle work and observers too; allScriptPerFrame shares it out over the frames.
 import { chromium } from "playwright";
 const [address = "http://127.0.0.1:4482/home", width = "1440", height = "900", ratio = "2"] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -31,5 +33,5 @@ if (process.env.PROFILE) { // the functions that took the most time themselves, 
 }
 await browser.close();
 const s = r.frames.sort((x, y) => x - y), at = (p) => +(s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0).toFixed(2);
-const out = { frames: s.length, half: at(.5), p90: at(.9), p99: at(.99), most: at(1), over8: s.filter((x) => x > 8.33).length, mean: +(s.reduce((x, y) => x + y, 0) / s.length).toFixed(2), tasksOver50: r.tasks.length, worstTask: Math.max(0, ...r.tasks.map((x) => x[0])), blocked: r.tasks.reduce((x, y) => x + y[0] - 50, 0), layouts: b.LayoutCount - a.LayoutCount, styles: b.RecalcStyleCount - a.RecalcStyleCount, layoutMs: Math.round((b.LayoutDuration - a.LayoutDuration) * 1000), styleMs: Math.round((b.RecalcStyleDuration - a.RecalcStyleDuration) * 1000), scriptMs: Math.round((b.ScriptDuration - a.ScriptDuration) * 1000), drawCallsPerFrame: +(r.draws / s.length).toFixed(1) };
+const out = { frames: s.length, half: at(.5), p90: at(.9), p99: at(.99), most: at(1), over8: s.filter((x) => x > 8.33).length, mean: +(s.reduce((x, y) => x + y, 0) / s.length).toFixed(2), meanWithoutLongest: +(s.slice(0, -1).reduce((x, y) => x + y, 0) / Math.max(1, s.length - 1)).toFixed(2), tasksOver50: r.tasks.length, worstTask: Math.max(0, ...r.tasks.map((x) => x[0])), blocked: r.tasks.reduce((x, y) => x + y[0] - 50, 0), layouts: b.LayoutCount - a.LayoutCount, styles: b.RecalcStyleCount - a.RecalcStyleCount, layoutMs: Math.round((b.LayoutDuration - a.LayoutDuration) * 1000), styleMs: Math.round((b.RecalcStyleDuration - a.RecalcStyleDuration) * 1000), scriptMs: Math.round((b.ScriptDuration - a.ScriptDuration) * 1000), allScriptPerFrame: +((b.ScriptDuration - a.ScriptDuration) * 1000 / s.length).toFixed(2), drawCallsPerFrame: +(r.draws / s.length).toFixed(1) };
 console.log(JSON.stringify(out)); if (process.env.LONG) for (const l of r.long.filter((x) => x.ms > 50)) console.log(JSON.stringify(l)); console.log("tasks", JSON.stringify(r.tasks));
