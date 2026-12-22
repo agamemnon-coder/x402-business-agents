@@ -202,6 +202,11 @@ export function parseOfac(bytes: Uint8Array, now: Date, b: Bounds = {}): Parsed 
 
 export const PARSERS: Record<ListName, (bytes: Uint8Array, now: Date, b?: Bounds) => Parsed> = { EU: parseEu, UN: parseUn, OFAC: parseOfac };
 
+/** A source's address without its query: the EU's carries a fixed public "token=", which a scan for secrets flags in every new list. */
+function withoutQuery(url: string): string {
+  return url.split("?")[0]!;
+}
+
 /** The dataset from the parsed files: entries sorted by list and id; the version names each list and its date. */
 export function buildDataset(files: { list: ListName; url: string; bytes: Uint8Array; fetched_at: string }[], now: Date, b: Bounds = {}): SanctionsDataset {
   if (!files.some((f) => f.list === "EU")) throw new SanctionsIngestRefused("EU", "count", "the EU consolidated list is required");
@@ -209,7 +214,7 @@ export function buildDataset(files: { list: ListName; url: string; bytes: Uint8A
   const entries: SanctionsEntry[] = [];
   for (const f of files) {
     const p = PARSERS[f.list](f.bytes, now, b);
-    sources.push({ list: f.list, url: f.url, generated_at: p.generated_at, fetched_at: f.fetched_at, sha256: sha256(f.bytes), bytes: f.bytes.length, entries: p.entries.length });
+    sources.push({ list: f.list, url: withoutQuery(f.url), generated_at: p.generated_at, fetched_at: f.fetched_at, sha256: sha256(f.bytes), bytes: f.bytes.length, entries: p.entries.length });
     entries.push(...p.entries);
   }
   entries.sort((a, b) => (a.list === b.list ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.list < b.list ? -1 : 1));

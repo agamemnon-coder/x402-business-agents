@@ -281,6 +281,7 @@ describe("npm run sanctions:update: what it accepts and refuses", () => {
     expect(d.entries.length).toBeGreaterThan(1000);
     for (const e of d.entries.slice(0, 200)) expect(Object.keys(e).sort()).toEqual(expect.arrayContaining(["countries", "id", "list", "names", "type"]));
     expect(record.sources[0].url).toMatch(/^https:\/\/webgate\.ec\.europa\.eu\/fsd\/fsf\/public\/files\/xmlFullSanctionsList_1_1\//);
+    expect(record.sources.map((x) => x.url).join(" "), "the address is kept without its query: a scan for secrets flags the EU's public token= in every new list").not.toContain("?");
     expect(installCommittedSanctionsList(".")?.sha256).toBe(record.dataset_sha256);
   });
 });
