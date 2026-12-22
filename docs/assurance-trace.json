@@ -129,7 +129,7 @@
         },
         {
           "file": "src/notary/guard.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "2ad6003b314a6f30fe38a3db281b74f4c5f287ef",
           "release": null
         },
         {
@@ -154,13 +154,13 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
           "file": "src/policy/pqPolicyRule.ts",
-          "last_commit": "2e8c87c904caeac3d2620a1cbe3002f46304ebc6",
-          "release": "v1.9.0"
+          "last_commit": "d6905dc8c3427a8329592947fbf8f32568fef13b",
+          "release": null
         },
         {
           "file": "src/policy/secondChannel.ts",
@@ -275,7 +275,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
@@ -484,12 +484,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "last_commit": "c327ed5dfca81e64218da0aa2fec659013f1e355",
           "release": null
         },
         {
           "file": "src/ap/vendors.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
@@ -519,12 +519,12 @@
         },
         {
           "file": "src/policy/hashFirst.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "28cbb371966c25e31ebd9801cd66b7975ce0d70c",
           "release": null
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "98267222ebb1a07bda26871481bbf5c8cad1bf6a",
           "release": null
         }
       ],
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
@@ -616,6 +616,14 @@
           "file": "src/policy/callbackVerify.ts"
         },
         {
+          "fn": "addFoundPhone",
+          "file": "src/policy/callbackVerify.ts"
+        },
+        {
+          "fn": "directDebitRefusal",
+          "file": "src/policy/debitHold.ts"
+        },
+        {
           "fn": "companyDefaultsFor",
           "file": "src/policy/companyDefaults.ts"
         },
@@ -662,7 +670,9 @@
         "test/payee-change.test.ts",
         "test/payee-cooling.test.ts",
         "test/callback-verify.test.ts",
-        "test/callback-default.test.ts"
+        "test/callback-default.test.ts",
+        "test/callback-phone-only.test.ts",
+        "test/direct-debit-hold.test.ts"
       ],
       "ci_jobs": [
         "test"
@@ -684,32 +694,37 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "last_commit": "c327ed5dfca81e64218da0aa2fec659013f1e355",
           "release": null
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
           "file": "src/policy/callbackVerify.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "98267222ebb1a07bda26871481bbf5c8cad1bf6a",
           "release": null
         },
         {
           "file": "src/policy/changeVerification.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "98267222ebb1a07bda26871481bbf5c8cad1bf6a",
           "release": null
         },
         {
           "file": "src/policy/cloneHold.ts",
-          "last_commit": null,
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
           "file": "src/policy/companyDefaults.ts",
-          "last_commit": "2fbea6efeee4b7bd1840beea0462adda17470249",
+          "last_commit": "14a8631a097e9549b2276ae6a8c92fb5c57b9153",
+          "release": null
+        },
+        {
+          "file": "src/policy/debitHold.ts",
+          "last_commit": "c9f22fa0c4482ef7ca1887e6d4484c714bd2b6f1",
           "release": null
         },
         {
@@ -719,7 +734,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "98267222ebb1a07bda26871481bbf5c8cad1bf6a",
           "release": null
         },
         {
@@ -729,7 +744,7 @@
         },
         {
           "file": "src/policy/vop.ts",
-          "last_commit": "9b52713a30e63e296428a974c5351d19c92a7eff",
+          "last_commit": "a7edebdbc06ec1bcb54862700f62f2300e741000",
           "release": null
         }
       ],
