@@ -63,7 +63,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -84,7 +85,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },

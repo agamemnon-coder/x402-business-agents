@@ -1855,6 +1855,11 @@ async function securityCard(){
     try{const o=await api('/v1/security/settings',{method:'POST',body:{step_up:want}});box.checked=!!o.step_up;msg.replaceChildren(note(t(o.step_up?'cs.sec.step_up_on':'cs.sec.step_up_off'),'ok'))}
     catch(e){box.checked=!want;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{box.disabled=false}};
   const kids=[settingsRow(t('cs.sec.step_up'),t('cs.sec.step_up_sub'),box,{for:'step-up',cls:'set-sw-row'}),msg];
+  // How the company's files are kept (22 Dec 2026, ./sealedFilesView.ts): the state the server read, never a fixed claim.
+  const fr=r.files;
+  if(fr){const line=el('p','',t(fr.state==='partly'&&fr.waiting===null?'cs.fe.partly_uncounted':'cs.fe.'+fr.state,{n:fr.state==='partly'?fr.waiting:fr.unopenable}));line.id='files-at-rest';line.dataset.state=fr.state;
+    const lines=[line];if(fr.state==='encrypted'||fr.state==='partly')lines.push(el('p','sub',t('cs.fe.note')));
+    if(fr.state==='unopenable'||fr.state==='key_missing')line.className='note-bad';kids.push(...lines)}
   // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
   if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the

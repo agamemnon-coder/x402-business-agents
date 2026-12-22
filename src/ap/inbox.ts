@@ -19,6 +19,7 @@ import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
 import { VENDOR_GL } from "../config/gl.js";
 import { itemLines, servicePeriods } from "./period.js";
+import { DocUnopenable, readTranscription, sealLedgerText, transcriptionAad } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
@@ -250,6 +251,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
+    // Its own store keeps it once; where the kept copy no longer opens (22 Dec 2026), the same bytes sent again replace it.
+    docStoreOf(db)?.put(sha, bytes);
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
     if (inv && opts.readAgain && notReadYet(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
@@ -423,7 +426,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription);
+      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
   await checkpoint("ap.ingest:stored");
@@ -514,6 +517,8 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
         meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
       }, 1));
     } catch (e) {
+      // The place it is kept in has no key now (22 Dec 2026): not a refusal of the attachment, the whole e-mail is taken again later.
+      if (e instanceof DocUnopenable) throw e;
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
     }
   }
@@ -552,9 +557,14 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     let peppol: { findings: StructuredResult["findings"] } | null = null;
     let hidden: HiddenText[] = [];
     let layered = false, unchecked = false;
-    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
+    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch (e) {
+      // Kept encrypted and it does not open (22 Dec 2026): not checked on an empty text; it stays as it was, and paying it is refused (src/ap/pay.ts).
+      if (e instanceof DocUnopenable) { out.push(inv); continue; }
+      text = "";
+    }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
-    const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
+    const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; doc_sha256: string; transcription: string | null } | undefined);
+    try { if (scanned) scanned.transcription = readTranscription(db, scanned); } catch (e) { if (e instanceof DocUnopenable) { out.push(inv); continue; } throw e; }
     if (!text && !scanned) { out.push(inv); continue; }
     const wasBookable = bookable(inv);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.

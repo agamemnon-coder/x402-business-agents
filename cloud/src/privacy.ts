@@ -14,6 +14,7 @@ import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { ensureSessionsTable } from "./sessions.js";
+import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
@@ -450,7 +451,9 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
 export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "tenant_pq_policy", "security_checkpoints",
   // 21 Dec 2026: the pilot in 5 minutes (./try/pilotFive.ts): its trial row, test copies, events and shared reports.
-  "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports"] as const;
+  "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports",
+  // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.
+  ...FILE_KEY_TABLES] as const;
 
 /**
  * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays. A
@@ -476,6 +479,8 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
           continue;
         }
       }
+      // The keys of its files first (./sealedFiles.ts): from here on no copy of one opens, also where a delete below fails.
+      await shredFileKeys(sql, t.id);
       for (const key of await blobs.list(`t/${t.id}/`)) await blobs.delete(key);
       for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
       const lazy = [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES].map((table) => `DELETE FROM ${table} WHERE tenant_id = ?`).concat(PURGE_BY_TENANT_COLUMN.map((table) => `DELETE FROM ${table} WHERE tenant = ?`));

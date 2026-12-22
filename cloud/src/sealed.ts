@@ -30,8 +30,10 @@ const V1 = "v1";
 const V2 = "v2";
 const SALT = enc.encode("purser.seal/v2");
 
-/** What a subkey seals: a company's OAuth tokens, or the secrets of ./sealedFields.ts. */
-export type SealPurpose = "oauth" | "fields";
+/** What a company's data key seals: its OAuth tokens, the secrets of ./sealedFields.ts, or the keys of its files (./sealedFiles.ts, 22 Dec 2026). */
+export type SealPurpose = "oauth" | "fields" | "documents";
+/** The purposes the single key sealed itself before 10 Dec (v1, v2): never a file's. */
+export type SingleKeyPurpose = Exclude<SealPurpose, "documents">;
 
 export class SealError extends Error {
   constructor(message: string) { super(message); this.name = "SealError"; }
@@ -53,7 +55,7 @@ export async function sealKey(b64: string): Promise<CryptoKey> {
  * One secret, ready to seal and open: its id, its subkeys per purpose, itself as the v1 key, and its subkey that wraps
  * companies' data keys (./tenantDek.ts: the secret is the key encryption key; HKDF info "purpose:dek-wrap").
  */
-export interface KeyEntry { id: string; v1: CryptoKey; sub: Record<SealPurpose, CryptoKey>; wrap: CryptoKey }
+export interface KeyEntry { id: string; v1: CryptoKey; sub: Record<SingleKeyPurpose, CryptoKey>; wrap: CryptoKey }
 /** The current secret, which seals and opens, and the previous one during a rotation, which only opens. */
 export interface SealKeyring { readonly current: KeyEntry; readonly previous: KeyEntry | null }
 
@@ -109,7 +111,7 @@ export async function unseal(key: CryptoKey, sealed: string, aad: string): Promi
 }
 
 /** Seals under the keyring's current secret, its subkey for `purpose`, with its key id: v2.<kid>.<iv>.<ct>. */
-export async function sealWith(ring: SealKeyring, purpose: SealPurpose, plain: string, aad: string): Promise<string> {
+export async function sealWith(ring: SealKeyring, purpose: SingleKeyPurpose, plain: string, aad: string): Promise<string> {
   const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, ring.current.sub[purpose], enc.encode(plain)));
   return `${V2}.${ring.current.id}.${toB64u(iv)}.${toB64u(ct)}`;
@@ -138,7 +140,7 @@ export const needsReseal = (ring: SealKeyring, sealed: string): boolean => seale
  * during a rotation); a v1 value with the current secret, then the previous. Anything else, or a value that does not
  * open (another company's, tampered, a secret no longer configured), throws SealError.
  */
-export async function unsealWith(ring: SealKeyring, purpose: SealPurpose, sealed: string, aad: string): Promise<string> {
+export async function unsealWith(ring: SealKeyring, purpose: SingleKeyPurpose, sealed: string, aad: string): Promise<string> {
   const p = sealed.split(".");
   if (p[0] === V1 || p[0] === V2) formatAllowed(p[0]);
   const fail = () => new SealError("a sealed value does not open for this company with this cloud's keys");

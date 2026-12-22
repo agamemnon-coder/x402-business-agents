@@ -220,8 +220,42 @@ environment; AWS KMS cannot sign a manifest (its Ed25519 limit is 4,096 bytes).
 ## The sealing key `OAUTH_TOKEN_KEY` for Purser Cloud (30 November)
 
 Since 30 November the same Worker secret that seals the OAuth tokens also seals each company's webhook signing secret,
-alert targets and chat hooks; without it Purser Cloud stores none of them (it answers 409 and names the secret). The
-step, with what happens without it, is in the privacy checklist:
+alert targets and chat hooks; without it Purser Cloud stores none of them (it answers 409 and names the secret).
+
+Since 22 December every company's files are encrypted under it too
+([key-management.md](key-management.md#the-companys-files)):
+
+1. **It is already set** on `purser-cloud` and on `purser-try` (names checked on 22 December, never values). **Do not set a
+   new one**: every company's data keys are wrapped by it, and under another value its files, tokens and alert targets do not
+   open. A Worker given another value by mistake makes no new data key and encrypts nothing until the right one is back, and raises
+   the alarm `sealing_key_mismatch`; put the old value back.
+2. Look whether a copy of its value exists offline (the password manager, a sealed envelope: [recovery-keys.md](recovery-keys.md)).
+   Compare nothing by setting it. **If there is no copy**: change nothing. Cloudflare does not show it again, so never overwrite or
+   delete the secret, and never delete or recreate the Worker; then no company's file would open again. A way to move to a new key
+   from inside the Worker is proposed, not built.
+3. Rotate it only with the old value at hand: `OAUTH_TOKEN_KEY_PREVIOUS` first (the old value), then `OAUTH_TOKEN_KEY` (the new
+   one), and keep the new one offline ([key-management.md](key-management.md#rotation)).
+4. If it is lost for good: `PURSER_SEALING_KEYS_LOST`, an act of its own with what it gives up
+   ([key-management.md](key-management.md#the-sealing-key-set-and-left-alone)). From the moment it is used, the new
+   `OAUTH_TOKEN_KEY` must be kept offline too: put it there first.
+
+**Deploying the version that encrypts files**, on each of the two deployments, in this order:
+
+1. **The secret alone, nothing deployed.** `SELECT DISTINCT kek_id FROM tenant_deks` must give one id, the current key's.
+   Two ids: a rotation is not finished, wait for the daily job. **Empty while older sealed values exist** (OAuth tokens, a
+   webhook secret, alert targets): stop, because then nothing can tell whether the secret is the right one. First see one of those values
+   open (a connected account that still syncs), and let the daily job of the present version seal them under data keys.
+2. **Migrations first**: `0045_sealed_files.sql` and `0046_security_findings.sql`, before the Worker that uses them.
+3. **100 percent at once**, no gradual rollout, in a quiet hour, not near the daily job (03:17 UTC on `purser-cloud`; `purser-try`'s job
+   runs every hour at 17 minutes past).
+4. **No sealing by hand** (no job started, no key rotated or set) until the old version is gone.
+5. **The next day**, look for `sealed.downgrade_refused` and `sealing_key_mismatch` in the security events and logs. There should be none.
+6. **Never roll back to a version from before**: it reads an encrypted file as if it were the invoice, and stores plain ones. Go
+   forward with a repair instead.
+7. **`PURSER_PLAIN_FILES_REFUSED` to `1`** only when, in `file_seal_state`, every company has `plain_refused_at` set and
+   `engine_plain_left` is 0 (empty: that engine has not counted yet).
+
+The step, with what happens without it, is in the privacy checklist:
 [owner-checklist.md](../privacy/owner-checklist.md#on-each-purser-cloud-deployment-purser-cloud-purser-try), step 8.
 
 ## A second platform admin key, for owner recoveries (20 November)
