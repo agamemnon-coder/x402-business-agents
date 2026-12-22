@@ -12,7 +12,7 @@ const T0 = Date.parse("2026-12-05T10:00:00Z");
 const ANSWERS: Record<string, { status: number; type: string; body: string }> = {};
 for (const t of UPTIME_TARGETS) {
   ANSWERS[t.url] = t.key === "kit11_health" || t.key === "kit11_health_live" ? { status: 503, type: "application/json", body: JSON.stringify({ status: "alert", alerts: ["runner_down"] }) }
-    : t.key === "try_health" ? { status: 200, type: "application/json", body: JSON.stringify({ ok: true }) }
+    : t.key === "try_health" || t.key === "app_health" ? { status: 200, type: "application/json", body: JSON.stringify({ ok: true }) }
     : t.key === "try_security" ? { status: 200, type: "text/plain", body: "Contact: mailto:x@example.test\n" }
     : { status: 200, type: "text/html", body: "<html><body>ok</body></html>" };
 }
