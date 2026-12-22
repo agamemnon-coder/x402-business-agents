@@ -109,9 +109,10 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const blocked = blockedPayees(db);
   const floors = [...new Set([fundingCurrency(db), r.currency].filter(payableCurrency))];
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
+  const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, collects: ctx.docSha ? collectsOf(db, ctx.docSha) : null },
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}) },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),

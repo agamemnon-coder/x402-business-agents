@@ -123,7 +123,7 @@ export interface InvoiceCase {
     /** Set when the document had no text to read: why. Nothing else is checked then. */
     noText?: string;
     /** What outside the text says the supplier collects it itself: its mail, or its e-invoice's code (src/policy/debitHold.ts). Data. */
-    collects?: Collects | null;
+    collects?: Collects;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */

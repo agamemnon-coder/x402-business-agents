@@ -116,6 +116,8 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
       // 10 Dec (X-PLAN-062): a call-back task's statement and outcome; the task is the caller's own engine's (another
       // company's CB-… id answers 404: test/cloud-callback-routes.test.ts).
+      // 22 Dec: a phone number an owner found; B's own account id names nothing here (test/cloud-callback-routes.test.ts).
+      "POST /v1/engine/callbacks/accounts/{id}/phone",
       "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",
       "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
       // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
