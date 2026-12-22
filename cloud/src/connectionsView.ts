@@ -1,12 +1,18 @@
 // Purser Cloud's Connections page (20 Nov, the owner: "Purser connects to everything and everyone, findable in Purser
-// Cloud"; 21 Nov: its own tab, one card per connection). The list GET /v1/connections returns (cloud/src/connections.ts),
-// in six sections by what a company connects: money rails, bookkeeping and ERP, AI and agents, messaging and alerts, the
-// API, data and export, sign-in and workspace (the hub, docs/integrations/README.md, keeps its own groups). Each card:
-// the product's own logo (or letters, or an icon for Purser's own ways in and out), the name, its honest label (live,
-// sandbox, testnet, format export, built and not tested live, run once in a sandbox, planned), one line on what it does,
-// where it stands for THIS company (GET /v1/connections/mine, when the reader may see it), the rest and what a company
-// needs to connect it folded, and its guide and dated run record. Buttons only where the console really does something
-// (o.action, cloud/src/console.ts); nothing here claims more than the catalogue's label.
+// Cloud"; 21 Nov: its own tab). 22 Dec 2026 (the owner: "clean, like Cloudflare's dashboard"): the page is "Connections"
+// and one sentence (cloud/src/console.ts), then
+//   - a search field;
+//   - "Connected": only what this company has connected (GET /v1/connections/mine), one row each; an empty state in one
+//     line with the best first step; nothing about a company for a reader who may not see its rows;
+//   - "Add a connection": Your books, Your bank, Your AI, then "More" folded (chat, e-mail and alerts; developers;
+//     sign-in; payment rails). One row per connection: its mark, its name, what it does in at most eight words, its
+//     status in plain words, and a button only where the console really does something (o.action, cloud/src/console.ts);
+//     the rest (what it does in full, what it needs, its guide and its run record) folds open under "Details".
+// The statuses are the catalogue's labels said plainly, never dropped and never better than they are (CX_STATUS): Works
+// (live), Works with test data (sandbox, testnet, run once in a sandbox), Built, not tried live yet, File only, Planned;
+// a connected one says Connected and, where it is not live, its label beside it. Inside a group what works comes first.
+// No counter boxes, no pills; red only for refused or broken (none here). No class the console reads for the old page's
+// row of jumps (cx-links, sub-h): there is none.
 //
 // One implementation serves the console and its test: CONNECTIONS_VIEW_JS is plain script the console carries as it is
 // (cloud/src/console.ts puts it in at __UI__), and test/connections-hub.test.ts runs the same text with a stand-in for
@@ -14,23 +20,22 @@
 
 import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 import { BRAND_LOGOS } from "./brandLogos.gen.js";
+import { CONNECTION_PRODUCTS } from "./connectionProducts.js";
 
 export const CONNECTIONS_VIEW_JS = String.raw`
 // --- Connections ----------------------------------------------------------------------------------------------------
-// 21 Nov (the owner): six sections a company reads by what it wants to connect. The catalogue keeps its own groups (the
-// hub); the console sorts the cards into these by id, and a card whose id is not listed goes under API, data and export.
-const CX_SECTIONS=[['rails',['airwallex','alta','visa-airi']],
-  ['books',['xero','xero-runner','xero-csv','quickbooks','quickbooks-csv','exact','exact-csv','moneybird','bc-odoo','t0','peppol-ubl','peppol-network']],
-  ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode','agent-api','a2a']],
-  ['msg',['slack-teams','alerts','inbox']],
-  ['data',['rest','webhook','sdks','zapier-make','n8n','export','iso20022']],
-  ['work',['sign-in','workplace']]];
+// The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
+// listed goes under developers.
+const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
+  ['bank',['airwallex','iso20022']],
+  ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
+const CX_MORE=[['msg',['inbox','slack-teams','alerts']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
 const cxSlug=(s)=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
-// The label's colour: live green, test money (sandbox, testnet, a run once in a sandbox) blue, built and not yet tried
-// live amber, a file in another product's format and planned grey.
-const CX_TONE={live:'ok',sandbox:'tmoney',testnet:'tmoney',built_run_once_in_a_sandbox:'tmoney',built_not_tested_live:'warn',planned:'plan'};
-// Each card's mark: the products' own logos where they are on record (src/ui/logos/README.md; the page passes them in as logos), else
-// letters; an icon for Purser's own ways in and out.
+// A catalogue label, said plainly; and how far it goes, for the order inside a group (what works first).
+const CX_STATUS={live:'works',sandbox:'test',testnet:'test',built_run_once_in_a_sandbox:'test',format_export:'file',built_not_tested_live:'built',planned:'planned'};
+const CX_RANK={works:0,test:1,file:2,built:3,planned:4};
+// Each row's mark: the products' own logos where they are on record (src/ui/logos/README.md; the page passes them in as
+// logos), else letters; an icon for Purser's own ways in and out.
 const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp'],chatgpt:['chatgpt'],cursor:['cursor'],vscode:['vscode'],
   gemini:['gemini'],windsurf:['windsurf'],'awx-codemode':['airwallex'],sdks:['typescript','python'],'zapier-make':['zapier','make'],n8n:['n8n'],
   'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'exact-csv':['exact'],exact:['exact'],
@@ -39,51 +44,96 @@ const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
 const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
 const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download'};
-// Where a connection stands for this company, from the rows of GET /v1/connections/mine it names: connected when one of
-// them is, not offered when none of them is offered on this cloud, else not connected (the company can switch it on).
-function cxHere(ids,mine){
-  if(!mine||!ids||!ids.length)return null;
-  const rows=mine.filter((x)=>ids.includes(x.id));if(!rows.length)return null;
-  const on=rows.filter((x)=>x.status==='connected');
-  return {status:on.length?'connected':rows.every((x)=>x.status==='not_available')?'not_available':'not_connected',detail:on.map((x)=>x.detail).filter(Boolean).join(' · ')||null}}
-// The first sentence on the card; the rest, word for word, one click away.
-function cxSplit(s){const m=/^(.+?[.!?])\s+(\S[^]*)$/.exec(String(s||''));return m?[m[1],m[2]]:[String(s||''),'']}
-function cxSection(id){for(const [k,ids] of CX_SECTIONS)if(ids.includes(id))return k;return 'data'}
+// "Connected" (22 Dec 2026, review): only what this company really switched on or used, read from its own data
+// (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the
+// accounts it connected by OAuth). The cloud's mail domain is the platform's, not the
+// company's doing, so the inbox is not "connected" here. Each such row opens its own form.
+const CX_MINE={api_keys:{icon:'key-round',to:'#/settings?at=keys'},mcp:{logos:['mcp'],to:'#/connections/claude'},webhook:{icon:'zap',to:'#/connections/webhook'},
+  slack:{logos:['slack'],to:'#/connections/chat'},teams:{logos:['teams'],to:'#/connections/chat'},alerts:{icon:'bell',to:'#/connections/alerts'},
+  airwallex:{logos:['airwallex'],to:'#/connections/connect'},moneybird:{logos:['moneybird'],to:'#/connections/connect'},xero:{logos:['xero'],to:'#/connections/connect'},
+  quickbooks:{logos:['quickbooks'],to:'#/connections/connect'},exact:{logos:['exact'],to:'#/connections/connect'}};
+// A person's own linked sign-in is theirs, not the company's: it stays under Settings, not here.
+// One row per product (review): its ways in are its view's, each with its own status and button; the row says them all,
+// the weaker never hidden by the better.
+// The grouping is shared with the site's /connections (./connectionProducts.ts): one list, never two.
+const CX_PRODUCTS=${JSON.stringify(CONNECTION_PRODUCTS.map((p) => [p.id, p.name, p.ids]))};
+// Your AI: these first; the others, never tried live, in one closed fold that says so.
+const CX_AI_FIRST=['mcp','claude','chatgpt'];
+function cxGroup(id){for(const [k,ids] of [...CX_GROUPS,...CX_MORE])if(ids.includes(id))return k;return 'dev'}
 function connectionsViewOf(cat,t,tk,el,o){
   o=o||{};const mine=o.mine||null;
   const link=(href,text)=>{if(!/^https?:\/\//.test(String(href||'')))return null;const a=el('a','',text+' ↗');a.href=href;a.target='_blank';a.rel='noopener';return a};
-  const all=[].concat(cat.money||[],cat.connections||[]);const planned=cat.planned||[];
-  const n=(f)=>all.filter(f).length;
-  const here=mine?all.filter((x)=>{const h=cxHere(x.company,mine);return h&&h.status==='connected'}).length:null;
-  const stat=(v,label,tone)=>el('div','cx-stat'+(tone?' '+tone:''),[el('b','num',String(v)),el('span','',label)]);
-  const sum=el('div','cx-sum',[here===null?null:stat(here,t('cs.cx.sum.here'),'here'),stat(n((x)=>x.kind==='live'),t('cs.cx.sum.live'),'ok'),
-    stat(n((x)=>['sandbox','testnet','built, run once in a sandbox'].includes(x.kind)),t('cs.cx.sum.test'),'tmoney'),stat(n((x)=>x.kind==='format export'),t('cs.cx.sum.file'),''),
-    stat(n((x)=>x.kind==='built, not tested live'),t('cs.cx.sum.built'),'warn'),stat(planned.length,t('cs.cx.sum.planned'),'plan')]);
-  const kids=[el('h2','',t('cs.cx.title')),el('p','sub',t('cs.cx.lede')),sum,el('p','sub cx-links',[link(cat.connect_ai,t('cs.claude.guide')),' · ',link(cat.hub,t('cs.cx.hub'))])];
-  const mark=(x)=>{
-    const keys=(CX_LOGO[x.id]||[]).filter((k)=>o.logos&&o.logos[k]);
-    // A wordmark (Airwallex, Alta, Visa) gets a wider tile than a symbol.
-    if(keys.length)return el('span','cx-mark cx-logos n'+keys.length+(keys.some((k)=>k==='airwallex'||k==='alta'||k==='visa')?' wide':''),keys.map((k)=>{const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=o.logos[k].name;i.decoding='async';return i}));
-    if(CX_ICON[x.id]&&o.icon)return el('span','cx-mark ic-mark',[o.icon(CX_ICON[x.id])]);
-    return el('span','cx-mark cx-letters',CX_MARK[x.id]||String(x.name||'?').slice(0,2))};
-  const card=(x,kind)=>{
-    const k=cxSlug(kind),tone=CX_TONE[k],h=cxHere(x.company,mine),[first,rest]=cxSplit(x.what);
-    const needs=x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null;
-    return el('li','cx-card'+(h&&h.status==='connected'?' on':'')+(k==='planned'?' planned':''),[
-      el('div','cx-top',[mark(x),el('div','cx-nm',[el('b','',x.name),el('span','pill'+(tone?' '+tone:''),tk('cs.cx.kind.'+k,kind))])]),
-      el('p','cx-what',first),
-      h?el('p','cx-here '+h.status,[el('i',''),el('span','',t('cs.cx.here.'+h.status)),h.detail?el('span','sub',' · '+h.detail):null]):null,
-      rest||needs?el('details','cx-more',[el('summary','',t('cs.cx.more')),rest?el('p','',rest):null,needs]):null,
-      el('div','cx-acts',[o.action?o.action(x):null,link(x.doc,t('cs.cx.guide')),link(x.record,t('cs.cx.record'))])])};
-  // Connected first, then the catalogue's order; planned last.
-  const on=(x)=>{const h=cxHere(x.company,mine);return h&&h.status==='connected'?0:1};
-  for(const [g] of CX_SECTIONS){
-    const items=all.filter((x)=>cxSection(x.id)===g),later=planned.filter((x)=>cxSection(x.id)===g);
-    if(!items.length&&!later.length)continue;
-    const sorted=items.map((x,i)=>[x,i]).sort((a,b)=>on(a[0])-on(b[0])||a[1]-b[1]).map((p)=>p[0]);
-    kids.push(el('h2','sub-h',[tk('cs.cx.sec.'+g,g),el('span','cx-n num',String(items.length+later.length))]),el('ul','plain cx-grid',[...sorted.map((x)=>card(x,x.kind)),...later.map((x)=>card(x,'planned'))]));
-  }
-  kids.push(el('p','note-info',t('cs.cx.rule')));
+  const nav=(href,text)=>{const a=el('a','btn',text);a.href=href;return a};
+  const items=[].concat(cat.money||[],cat.connections||[]).map((x,i)=>({x,i,kind:x.kind})).concat((cat.planned||[]).map((x,i)=>({x,i:1000+i,kind:'planned'})));
+  const statusOf=(it)=>CX_STATUS[cxSlug(it.kind)]||'built';
+  const tile=(id,keys,icon,letters)=>{
+    keys=(keys||[]).filter((k)=>o.logos&&o.logos[k]);
+    if(keys.length)return el('span','cx-mark cx-logos n'+keys.length+(keys.some((k)=>k==='airwallex'||k==='alta')?' wide':''),keys.map((k)=>{const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=o.logos[k].name;i.decoding='async';return i}));
+    if(icon&&o.icon)return el('span','cx-mark ic-mark',[o.icon(icon)]);
+    return el('span','cx-mark cx-letters',letters||'?')};
+  const mark=(x)=>tile(x.id,CX_LOGO[x.id],CX_ICON[x.id],CX_MARK[x.id]||String(x.name||'?').slice(0,2));
+  // The status on the row itself: in words, with a dot that only repeats them.
+  const said=(k,soft)=>el('span','cx-st s-'+k+(soft?' soft':''),[el('i',''),t('cs.cx.st.'+k)]);
+  const rows=[];
+  const keep=(li,words)=>{rows.push([li,words.join(' ').toLowerCase()]);return li};
+  const refs=(x)=>el('p','cx-refs',[link(x.doc,t('cs.cx.guide')),x.record?' · ':null,link(x.record,t('cs.cx.record'))]);
+  const facts=(x)=>[el('p','',x.what),x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null,refs(x)];
+  const row=(it)=>{
+    const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',x.name),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
+      el('span','cx-sts',[said(st)]),el('div','cx-act',[o.action?o.action(x):null])]);
+    return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
+  // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
+  const product=([pid,name,ids])=>{
+    const ways=ids.map((id)=>items.find((it)=>it.x.id===id)).filter(Boolean);if(!ways.length)return null;
+    const sts=ways.map(statusOf);
+    // A file beside a live link: "File download works. Live link built, not tried live yet." Each way's own state, the weakest included.
+    const hasFile=sts.includes('file');
+    const lines=[...new Set(sts.map((k)=>k==='file'?'file_works':k==='built'&&hasFile?'link_built':k))];
+    const view=el('ul','plain cx-ways',ways.map((it)=>el('li','cx-way',[el('div','cx-wh',[el('b','',it.x.name),said(statusOf(it),true),el('span','cx-act',[o.action?o.action(it.x):null])]),...facts(it.x)])));
+    const li=el('li','cx-row cx-product',[tile(pid,CX_LOGO[pid]||CX_LOGO[ids[0]],CX_ICON[ids[0]],CX_MARK[ids[0]]||name.slice(0,2)),el('div','cx-tx',[el('b','',name),el('span','cx-short',tk('cs.cx.short.p.'+pid,'')),
+      el('details','cx-d',[el('summary','',t('cs.cx.ways',{n:String(ways.length)})),view])]),el('span','cx-sts',lines.map((k)=>said(k))),el('div','cx-act','')]);
+    return {li:keep(li,[name,...ways.map((it)=>it.x.name+' '+it.x.what),...lines.map((k)=>t('cs.cx.st.'+k))]),rank:Math.min(...sts.map((k)=>CX_RANK[k])),i:Math.min(...ways.map((it)=>it.i))}};
+  const merged=new Set(CX_PRODUCTS.flatMap((p)=>p[2]));
+  const sorted=(list)=>list.slice().sort((a,b)=>CX_RANK[statusOf(a)]-CX_RANK[statusOf(b)]||a.i-b.i);
+  // Search: rows that match stay, groups with none left go, and the folds open while there is a query.
+  const search=el('input','field cx-q');search.type='search';search.placeholder=t('cs.cx.search');if(search.setAttribute)search.setAttribute('aria-label',t('cs.cx.search'));
+  const none=el('p','sub cx-none',t('cs.cx.no_match'));none.hidden=true;
+  const kids=[el('div','cx-find',[search]),none];
+  // Connected: the company's own rows, connected; a reader who may not see them is told that, and nothing more.
+  const on=mine?mine.filter((r)=>r.status==='connected'&&CX_MINE[r.id]):[];
+  const connSec=el('section','cx-sec cx-on',[el('h2','cx-h',t('cs.cx.connected')),
+    !mine?el('p','sub cx-empty',t('cs.cx.mine_owner')):!on.length?el('p','sub cx-empty',t('cs.cx.none')):
+    el('ul','plain cx-rows',on.map((r)=>{const c=CX_MINE[r.id],name=tk('cs.cx.mine.'+r.id,r.name);
+      return keep(el('li','cx-row',[tile(r.id,c.logos,c.icon,c.letters),el('div','cx-tx',[el('b','',name),r.detail?el('span','cx-short',r.detail):null]),
+        el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
+  kids.push(connSec);
+  const groupNote={ai:t('cs.cx.ai_line'),bank:t('cs.cx.bank_line')};
+  const sections=[],folds=[];
+  const group=(k,sub)=>{
+    const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
+    const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
+    // Products and single rows, in one order: what works first, then the catalogue's.
+    const all=[...prods.map((p)=>({li:p.li,rank:p.rank,i:p.i})),...here.map((it)=>({it,rank:CX_RANK[statusOf(it)],i:it.i}))].sort((a,b)=>a.rank-b.rank||a.i-b.i);
+    if(!all.length)return null;
+    let list=all,later=[];
+    if(k==='ai'){list=all.filter((e)=>e.it&&CX_AI_FIRST.includes(e.it.x.id)).sort((a,b)=>CX_AI_FIRST.indexOf(a.it.x.id)-CX_AI_FIRST.indexOf(b.it.x.id));later=all.filter((e)=>!list.includes(e))}
+    const ul=(l)=>el('ul','plain cx-rows',l.map((e)=>e.li||row(e.it)));
+    const other=later.length?el('details','cx-fold cx-other',[el('summary','',[el('span','',t('cs.cx.ai_more')),el('span','sub',t('cs.cx.ai_more_sub'))]),ul(later)]):null;
+    if(other)folds.push(other);
+    const s=el('section','cx-g'+(sub?' sub':''),[el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other]);sections.push(s);return s};
+  const main=CX_GROUPS.map(([k])=>group(k,false));
+  const moreSubs=CX_MORE.map(([k])=>group(k,true)).filter(Boolean);
+  const fold=el('details','cx-fold',[el('summary','',[el('span','',t('cs.cx.g.more')),el('span','sub',t('cs.cx.more_sub'))]),...moreSubs]);folds.push(fold);
+  kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),...main,fold]));
+  kids.push(el('p','sub cx-hub',[link(cat.hub,t('cs.cx.hub'))]));
+  search.oninput=()=>{
+    const q=String(search.value||'').trim().toLowerCase();
+    for(const [li,txt] of rows)li.hidden=!!q&&!txt.includes(q);
+    for(const s of [connSec,...sections]){const lis=s.querySelectorAll?[...s.querySelectorAll('li.cx-row')]:[];s.hidden=!!q&&lis.every((li)=>li.hidden)}
+    if(q)for(const f of folds)f.open=true;
+    none.hidden=!q||rows.some(([li])=>!li.hidden);
+  };
   return kids;
 }
 `;

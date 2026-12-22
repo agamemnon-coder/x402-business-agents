@@ -12,6 +12,7 @@ import { CONNECTIONS_LOGOS_JS, CONNECTIONS_VIEW_JS } from "../cloud/src/connecti
 import { createHash } from "node:crypto";
 import { consolePage } from "../cloud/src/console.js";
 import { CONNECT_HUB_DOC, CONNECT_HUB_LABEL, homePage } from "../src/redesign/home.js";
+import { CONNECTION_PRODUCTS } from "../cloud/src/connectionProducts.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 
 const ROOT = new URL("../", import.meta.url);
@@ -173,7 +174,7 @@ const find = (n: Node | string, pick: (x: Node) => boolean, out: Node[] = []): N
   return out;
 };
 
-describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
+describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 22 Dec 2026)", () => {
   type View = (c: unknown, t: unknown, tk: unknown, e: typeof el, o?: unknown) => Node[];
   const view = () => new Function(`${CONNECTIONS_VIEW_JS}\nreturn connectionsViewOf;`)() as View;
   const render = (lang: "en" | "nl", o?: unknown) => {
@@ -182,77 +183,130 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
     const tk = (k: string, fallback: string) => (k in m ? m[k]! : fallback);
     return el("div", "card panel connections", view()(JSON.parse(JSON.stringify(cat)), t, tk, el, o));
   };
-  const cards = (card: Node) => find(card, (n) => n.tag === "li" && n.cls.startsWith("cx-card"));
-  const cardOf = (card: Node, name: string) => cards(card).find((li) => find(li, (n) => n.tag === "b").map(text)[0] === name)!;
+  const rows = (card: Node) => find(card, (n) => n.tag === "li" && n.cls.startsWith("cx-row"));
+  const nameOf = (li: Node) => find(li, (n) => n.tag === "b").map(text)[0];
+  const rowOf = (card: Node, name: string) => rows(card).find((li) => nameOf(li) === name)!;
+  /** A way in of a product row (Xero, Exact Online, QuickBooks Online), by its catalogue name. */
+  const wayOf = (card: Node, name: string) => find(card, (n) => n.tag === "li" && n.cls === "cx-way").find((li) => nameOf(li) === name);
+  const statusOf = (li: Node) => find(li, (n) => n.cls.startsWith("cx-st ")).map(text);
+  // 22 Dec 2026 (the owner: "clean, like Cloudflare's dashboard"): the catalogue's labels, said plainly.
+  const SAID: Record<string, string> = { live: "Works", sandbox: "Works with test data", testnet: "Works with test data", "built, run once in a sandbox": "Works with test data", "format export": "File only", "built, not tested live": "Built, not tried live yet", planned: "Planned" };
+  const everything = [...all, ...cat.planned.map((p) => ({ ...p, kind: "planned", record: undefined as string | undefined, company: [] as string[] }))];
+  // The grouping shared with the site (cloud/src/connectionProducts.ts).
+  const PRODUCTS: Record<string, string[]> = Object.fromEntries(CONNECTION_PRODUCTS.map((p) => [p.name, [...p.ids]]));
+  const inProduct = new Set(Object.values(PRODUCTS).flat());
 
-  it("renders one card per connection, planned ones too, each with its label, what it needs, its guide and its run record, in six sections", () => {
+  it("puts every connection in the registry on the page with its status: its own row, or a way in on its product's row", () => {
     const card = render("en");
-    expect(cards(card)).toHaveLength(all.length + cat.planned.length);
-    for (const c of [...all, ...cat.planned.map((p) => ({ ...p, kind: "planned", record: undefined }))]) {
-      const li = cardOf(card, c.name);
+    expect(rows(card)).toHaveLength(everything.length - inProduct.size + Object.keys(PRODUCTS).length);
+    for (const c of everything) {
+      const li = inProduct.has(c.id) ? wayOf(card, c.name)! : rowOf(card, c.name);
+      expect({ name: c.name, there: !!li }).toEqual({ name: c.name, there: true });
       const hrefs = find(li, (n) => n.tag === "a").map((a) => a.href);
-      expect({ name: c.name, label: text(find(li, (n) => n.cls.startsWith("pill"))[0]!), doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0]!).includes(c.needs) })
-        .toEqual({ name: c.name, label: c.kind, doc: true, record: true, needs: true });
+      expect({ name: c.name, status: statusOf(li), doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).includes(c.needs ?? ""), what: text(li).includes(c.what) })
+        .toEqual({ name: c.name, status: [SAID[c.kind]], doc: true, record: true, needs: true, what: true });
+      if (!inProduct.has(c.id)) {
+        const short = text(find(li, (n) => n.cls === "cx-short")[0]!);
+        expect({ name: c.name, short: short.length > 0 && short.split(/\s+/).length <= 8 }).toEqual({ name: c.name, short: true });
+      }
     }
-    const heads = find(card, (n) => n.tag === "h2").map(text);
-    // 21 Nov (the owner): six sections by what a company connects, each with its count; every card in exactly one.
-    expect(heads).toEqual(["Every connection", "Money rails3", "Bookkeeping & ERP12", "AI & agents13", "Messaging & alerts3", "API, data & export7", "Sign-in & workspace2"]);
-    expect(heads.slice(1).reduce((n, h) => n + Number(/\d+$/.exec(h)![0]), 0)).toBe(all.length + cat.planned.length);
-    const top = find(card, (n) => n.tag === "a").slice(0, 2).map((a) => a.href);
-    expect(top).toEqual([`${ORIGIN}/connect-ai`, cat.hub]);
     for (const a of find(card, (n) => n.tag === "a")) expect([a.target, a.rel]).toEqual(["_blank", "noopener"]);
-    expect(text(card)).toContain("None of these approves a payment");
-    // Live green, test money blue, built and not yet tried live amber, planned dashed grey.
-    const tone = (cls: string) => [...new Set(find(card, (n) => n.cls === cls).map(text))].sort();
-    expect(tone("pill ok")).toEqual(["live"]);
-    expect(tone("pill tmoney")).toEqual(["built, run once in a sandbox", "sandbox", "testnet"]);
-    expect(tone("pill warn")).toEqual(["built, not tested live"]);
-    expect(tone("pill plan")).toEqual(["planned"]);
-    // The summary counts the labels as they are; nothing about a company without the company's rows.
-    const sum = find(card, (n) => n.cls === "cx-sum")[0]!;
-    expect(find(sum, (n) => n.tag === "b").map(text)).toEqual([String(all.filter((c) => c.kind === "live").length), String(all.filter((c) => ["sandbox", "testnet", "built, run once in a sandbox"].includes(c.kind)).length),
-      String(all.filter((c) => c.kind === "format export").length), String(all.filter((c) => c.kind === "built, not tested live").length), String(cat.planned.length)]);
-    expect(find(card, (n) => n.cls.startsWith("cx-here"))).toHaveLength(0);
   });
 
-  it("says where each connection stands for this company from its own rows, and puts a button only where the console gives one", () => {
+  it("one row per product, every way's status on it, the weaker never hidden by the better", () => {
+    const card = render("en");
+    for (const name of Object.keys(PRODUCTS)) expect(rows(card).filter((li) => nameOf(li) === name)).toHaveLength(1);
+    expect(Object.keys(PRODUCTS)).toEqual(["Exact Online", "Xero", "QuickBooks Online", "Peppol invoices"]);
+    expect(statusOf(rowOf(card, "Xero"))).toEqual(["File download works", "Live link built, not tried live yet"]);
+    expect(statusOf(rowOf(card, "Exact Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
+    expect(statusOf(rowOf(card, "QuickBooks Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
+    // No file beside it: the plain words, and the planned way said too.
+    expect(statusOf(rowOf(card, "Peppol invoices"))).toEqual(["Built, not tried live yet", "Planned"]);
+    // Each way's own button is in the product's view, not on its row.
+    const card2 = render("en", { action: (x: { id: string }) => (x.id === "xero-csv" ? el("button", "btn", "Download the CSV") : null) });
+    expect(find(rowOf(card2, "Xero"), (n) => n.tag === "button").map(text)).toEqual(["Download the CSV"]);
+    expect(find(wayOf(card2, "Xero")!, (n) => n.tag === "button").map(text)).toEqual(["Download the CSV"]);
+  });
+
+  it("never lets an untried connection read as working, and never calls a catalogue row connected", () => {
+    const untried = all.filter((c) => c.kind === "built, not tested live");
+    expect(untried.length).toBeGreaterThan(10);
+    const mine = [...new Set(untried.flatMap((c) => c.company))].map((id) => ({ id, status: "connected", detail: null }));
+    for (const card of [render("en"), render("en", { mine })]) {
+      const add = find(card, (n) => n.cls.includes("cx-add"))[0]!;
+      for (const c of untried) {
+        const li = inProduct.has(c.id) ? wayOf(add, c.name)! : rowOf(add, c.name);
+        expect({ name: c.name, st: statusOf(li) }).toEqual({ name: c.name, st: ["Built, not tried live yet"] });
+      }
+      expect(find(add, (n) => n.cls.startsWith("cx-st s-connected"))).toEqual([]);
+      for (const li of rows(add)) expect(statusOf(li).some((x) => /^Works/.test(x)) && statusOf(li).some((x) => /not tried/.test(x))).toBe(false);
+    }
+  });
+
+  it("Connected is only what this company switched on or used, from its own rows, each with a way to manage it", () => {
     const mine = [
-      { id: "mcp", status: "connected", detail: "1 connector token" }, { id: "api_keys", status: "not_connected", detail: null }, { id: "webhook", status: "not_connected", detail: null },
-      { id: "sign_in_google", status: "not_available", detail: null }, { id: "sign_in_microsoft", status: "not_available", detail: null }, { id: "sign_in_apple", status: "not_available", detail: null },
+      { id: "mcp", status: "connected", detail: "1 connector token" }, { id: "api_keys", status: "not_connected", detail: null }, { id: "webhook", status: "connected", detail: null },
+      { id: "sign_in_google", status: "not_available", detail: null }, { id: "inbox", status: "connected", detail: "acme@in.cloud.test" },
       { id: "slack", status: "not_connected", detail: null }, { id: "teams", status: "connected", detail: null },
     ];
-    const card = render("en", { mine, action: (x: { id: string }) => (x.id === "rest" ? el("button", "btn", "Make a key") : null) });
-    const here = (name: string) => { const p = find(cardOf(card, name), (n) => n.cls.startsWith("cx-here"))[0]; return p ? `${p.cls} ${text(p)}` : null; };
-    expect(here("MCP server (Connect any AI)")).toBe("cx-here connected Connected for this company · 1 connector token");
-    expect(here("Claude")).toBe("cx-here connected Connected for this company · 1 connector token");
-    expect(here("Read API (REST) and its OpenAPI")).toBe("cx-here not_connected Not connected yet: you can switch it on");
-    expect(here("Sign in with Google, Microsoft, GitHub and Apple")).toBe("cx-here not_available Not offered on this cloud yet");
-    expect(here("Slack and Microsoft Teams messages")).toMatch(/^cx-here connected /);
-    // No row for it: no line (ChatGPT's own use of a token is not known; a file export has nothing to connect).
-    expect(here("ChatGPT")).toBeNull();
-    expect(here("Xero")).toBeNull();
-    expect(cardOf(card, "MCP server (Connect any AI)").cls).toBe("cx-card on");
-    expect(text(find(card, (n) => n.cls === "cx-stat here")[0]!)).toBe("3connected for this company");
+    const card = render("en", { mine });
+    const on = find(card, (n) => n.cls.includes("cx-on"))[0]!;
+    expect(rows(on).map(nameOf)).toEqual(["Your AI (connector tokens)", "Signed webhook", "Microsoft Teams"]);
+    expect(rows(on).map((li) => statusOf(li))).toEqual([["Connected"], ["Connected"], ["Connected"]]);
+    expect(rows(on).map((li) => find(li, (n) => n.tag === "a" && n.cls === "btn").map((a) => a.href)[0])).toEqual(["#/connections/claude", "#/connections/webhook", "#/connections/chat"]);
+    // The platform's mail domain is not the company's doing: the inbox is not "connected" here.
+    expect(text(on)).not.toContain("acme@in.cloud.test");
+    expect(text(find(render("en", { mine: [] }), (n) => n.cls === "sub cx-empty")[0]!)).toBe("Nothing connected yet. A good first step: connect your books, below.");
+    expect(text(find(render("en"), (n) => n.cls === "sub cx-empty")[0]!)).toBe("An owner sees here what this company has connected.");
+  });
+
+  it("orders the page: Connected, Your books, Your bank, Your AI (MCP, Claude, ChatGPT; the rest folded, said untried), More folded", () => {
+    const card = render("en", { action: (x: { id: string }) => (x.id === "rest" ? el("button", "btn", "Make a key") : null) });
+    expect(find(card, (n) => n.tag === "h2").map(text)).toEqual(["Connected", "Add a connection"]);
+    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Your books", "Your bank", "Your AI"]);
+    expect(find(card, (n) => n.tag === "h4").map(text)).toEqual(["Chat, e-mail and alerts", "Developers", "Sign-in", "Payment rails"]);
+    const ai = find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your AI")!;
+    const firstList = find(ai, (n) => n.tag === "ul")[0]!;
+    expect(rows(firstList).map(nameOf)).toEqual(["MCP server (Connect any AI)", "Claude", "ChatGPT"]);
+    const other = find(ai, (n) => n.tag === "details" && n.cls === "cx-fold cx-other")[0]!;
+    expect(text(find(other, (n) => n.tag === "summary")[0]!)).toBe("Other AI appsSet up from their documentation, not tried live yet");
+    for (const li of rows(other)) expect(statusOf(li)).toEqual(["Built, not tried live yet"]);
+    expect(text(find(ai, (n) => n.cls === "sub cx-gn")[0]!)).toBe("Your AI can read your books and give you reports. It can never approve or pay.");
+    // Inside each group, what works first, untried ones after, planned last (a product by its best way).
+    const RANK: Record<string, number> = { Works: 0, "Works with test data": 1, "File only": 2, "File download works": 2, "Built, not tried live yet": 3, Planned: 4 };
+    for (const g of find(card, (n) => n.tag === "ul" && n.cls === "plain cx-rows")) {
+      if (find(g, (n) => n.cls === "cx-on").length) continue;
+      const ranks = rows(g).map((li) => RANK[statusOf(li)[0]!]!);
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    }
+    expect(find(card, (n) => /cx-stat|cx-sum|cx-jump|\bpill\b|sub-h/.test(n.cls))).toEqual([]);
+    expect(find(card, (n) => n.tag === "input" && n.cls.includes("cx-q"))).toHaveLength(1);
     expect(find(card, (n) => n.tag === "button").map((b) => text(b))).toEqual(["Make a key"]);
-    expect(find(cardOf(card, "Read API (REST) and its OpenAPI"), (n) => n.tag === "button")).toHaveLength(1);
+  });
+
+  it("says each row's work in at most eight words, in English and in Dutch", () => {
+    for (const lang of ["en", "nl"] as const) for (const id of [...everything.map((c) => c.id), ...CONNECTION_PRODUCTS.map((p) => `p.${p.id}`)]) {
+      const w = (MESSAGES[lang] as Record<string, string>)[`cs.cx.short.${id}`];
+      expect({ lang, id, ok: !!w && w.split(/\s+/).length <= 8 }).toEqual({ lang, id, ok: true });
+    }
   });
 
   it("shows each product's own logo where one is on record, named for a screen reader, and letters or an icon where none is", () => {
     const logos = Object.fromEntries(Object.entries(BRAND_LOGOS).map(([k, v]) => [k, { name: v.name, uri: v.uri }]));
     const card = render("en", { logos: { ...logos, airwallex: { name: "Airwallex", uri: "data:image/png;base64,AA" } }, icon: (n: string) => el("span", `ic-${n}`) });
-    const imgs = (name: string) => find(cardOf(card, name), (n) => n.tag === "img").map((i) => (i as Node & { alt: string }).alt);
+    const imgs = (name: string) => find(rowOf(card, name), (n) => n.tag === "img").map((i) => (i as Node & { alt: string }).alt);
     expect(imgs("Airwallex")).toEqual(["Airwallex"]);
     // Visa in text only (review, 21 Nov).
     expect(imgs("Visa via Airwallex Airi")).toEqual([]);
-    expect(text(find(cardOf(card, "Visa via Airwallex Airi"), (n) => n.cls.includes("cx-letters"))[0]!)).toBe("Visa");
+    expect(text(find(rowOf(card, "Visa via Airwallex Airi"), (n) => n.cls.includes("cx-letters"))[0]!)).toBe("Visa");
     expect(imgs("Slack and Microsoft Teams messages")).toEqual(["Slack", "Microsoft Teams"]);
     expect(imgs("Sign in with Google, Microsoft, GitHub and Apple")).toEqual(["Google", "Microsoft", "Apple"]);
     expect(imgs("Moneybird (API)")).toEqual(["Moneybird"]);
     expect(imgs("Business Central and Odoo (API)")).toEqual(["Microsoft", "Odoo"]);
     // No logo on record: T:0 keeps its letters; Purser's own webhook its icon.
     expect(imgs("T:0 (outside ledger)")).toEqual([]);
-    expect(text(find(cardOf(card, "T:0 (outside ledger)"), (n) => n.cls.includes("cx-letters"))[0]!)).toBe("T:0");
-    expect(find(cardOf(card, "Webhooks"), (n) => n.cls === "ic-zap")).toHaveLength(1);
+    expect(text(find(rowOf(card, "T:0 (outside ledger)"), (n) => n.cls.includes("cx-letters"))[0]!)).toBe("T:0");
+    expect(find(rowOf(card, "Webhooks"), (n) => n.cls === "ic-zap")).toHaveLength(1);
     // Every logo is a data URL (the console's img-src allows data:, nothing is fetched from elsewhere).
     for (const [k, v] of Object.entries(BRAND_LOGOS)) expect({ k, data: v.uri.startsWith("data:image/svg+xml,") }).toEqual({ k, data: true });
     expect(CONNECTIONS_LOGOS_JS).not.toMatch(/https?:\/\/(?!www\.w3\.org|ns\.adobe\.com)/);
@@ -271,30 +325,35 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
 
   it("speaks Dutch in Dutch, keeps the names as they are, and links nothing but http(s)", () => {
     const card = render("nl");
-    expect(text(card)).toContain("Alle verbindingen");
-    expect(text(card)).toContain("gebouwd, nog niet live getest");
+    for (const w of ["Je boekhouding", "Je bank", "Je AI", "Gebouwd, nog niet live geprobeerd", "Werkt met testdata", "Een koppeling toevoegen"]) expect(text(card)).toContain(w);
     expect(text(card)).toContain("Alta (formerly Metal)");
     const bad = { ...cat, hub: "javascript:alert(1)", connections: [{ ...cat.connections[0]!, doc: "javascript:alert(1)", record: "javascript:alert(2)" }], money: [], planned: [] };
     const nodes = el("div", "", view()(bad, (k: string) => k, (_k: string, f: string) => f, el));
-    expect(find(nodes, (n) => n.tag === "a").map((a) => a.href)).toEqual([`${ORIGIN}/connect-ai`]);
+    expect(find(nodes, (n) => n.tag === "a").map((a) => a.href)).toEqual([]);
   });
 
   it("is its own tab, reads /v1/connections and the company's own rows, and Settings no longer repeats it", () => {
     const html = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "in.cloud.test" });
     expect(html).toContain(CONNECTIONS_VIEW_JS.trim());
-    expect(html).toContain('<a href="#/connections" data-tab="connections" data-t="cs.nav.connections">Bank, books and Claude</a>');
+    expect(html).toContain('<a href="#/connections" data-tab="connections" data-t="cs.nav.connections">Connections</a>');
     const page = html.slice(html.indexOf("async function connectionsView(q){"), html.indexOf("// --- The router"));
     expect(page).toContain("api('/v1/connections')");
     expect(page).toContain("api('/v1/connections/mine')");
     expect(page).toContain("connectionsViewOf(cat,t,tk,el,{mine:");
     for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard()", "chatCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
+    // 22 Dec 2026 (the owner): each form in its own view, opened from its row; none on the overview; an old ?at= link lands on its form.
+    expect(page).toContain("const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx'];");
+    expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");
+    expect(page).toContain("if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}");
+    expect(page).toContain("view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);");
+    expect(html).toContain("const cxf=/^\\/connections\\/([a-z]{2,20})$/.exec(path);");
     const settings = html.slice(html.indexOf("async function settingsView(q){"), html.indexOf("// --- Connections (21 Nov)"));
     // 21 Nov (the owner): "remove the Connections section from Settings since there is already a Connections tab".
     expect(settings).not.toContain("cx-pointer");
     expect(settings).not.toContain("connectionsViewOf");
     for (const card of ["youCard(m)", "policyCard()", "notifyCard(m)", "accessCard(m)", "dangerCard(m)"]) expect({ card, there: settings.includes(card) }).toEqual({ card, there: true });
     expect(view_free(CONNECTIONS_VIEW_JS)).toBe(true);
-    expect(MESSAGES.nl["cs.nav.connections" as keyof typeof MESSAGES.nl]).toBe("Bank, boeken en Claude");
+    expect(MESSAGES.nl["cs.nav.connections" as keyof typeof MESSAGES.nl]).toBe("Koppelingen");
   });
 });
 
