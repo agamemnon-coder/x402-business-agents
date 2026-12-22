@@ -87,7 +87,7 @@ export const DEMO_COPY = {
   sandboxFailed: "The Airwallex sandbox answered: the transfer failed.", sandboxCancelled: "The Airwallex sandbox answered: the transfer was cancelled.", sandboxNoStatus: "The Airwallex sandbox was asked too, and gave no status yet.",
   cheat: "Now change one cent", note: "See its note",
   tryingSay: ["Asking for {more}, with the", "signature you gave."], trying: "Asking",
-  refusedSay: ["Refused. You signed {amount}.", "Nothing more was paid."], sides: ["What you signed", "What was asked"],
+  refusedSay: ["Refused.", "You signed {amount}.", "Nothing more was paid."], sides: ["What you signed", "What was asked"],
   again: "Start again", proof: "Save the proof", check: "Check it", books: "See the books",
   noKeySay: ["This browser can't", "use passkeys."], noKey: "Open this page in Safari, Chrome or Edge to sign, or watch the recording.",
   limitedSay: ["The demo is taking", "a break."], downSay: ["The live demo isn't", "available right now."], down: "Nothing was signed and nothing was paid.",
@@ -153,7 +153,7 @@ export const DEMO_CSS = `
 .go .btn { height: clamp(44px, 6.7cqw, 50px); padding: 0 clamp(16px, 3.2cqw, 24px); font-size: clamp(15px, 2.3cqw, 17px); } .go .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
 /* Refused: the way on is the button, the way back a quiet line under it. */
 .demo[data-state="refused"] #d-go { height: 30px; padding: 0 12px; background: none; box-shadow: none; color: var(--text); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
-.demo[data-state="refused"] .pay { bottom: 45.8cqw; } .demo[data-state="refused"] .go { top: 55.4cqw; } .demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
+.demo[data-state="refused"] .pay { bottom: 45.8cqw; } .demo[data-state="refused"] .pay .d span:nth-child(-n+2) { display: inline; } .demo[data-state="refused"] .go { top: 55.4cqw; } .demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
 /* Each name beside its own half, in the free corner under it. */
 .sides { position: absolute; z-index: 2; left: 0; right: 0; bottom: 1.5cqw; margin: 0; padding: 0 1.5cqw; display: flex; justify-content: space-between; font-size: 15px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
 .sides[hidden] { display: none; } .sides span + span { color: var(--bad); }
@@ -164,10 +164,10 @@ export const DEMO_CSS = `
 .d-no { margin: 0; text-align: center; font-size: 15px; }
 /* A narrow window: the button leaves the seal and stands under it, as wide as a thumb needs. */
 @media (max-width: 1180px) {
-  .pay { width: 60cqw; bottom: auto; top: 48.6cqw; transform: translate(-50%, -50%); } .demo[data-state="refused"] .pay { bottom: auto; } .pay .who { font-size: max(14px, 2.9cqw); } .pay .am { font-size: 9.1cqw; margin: 0 0 2px; } .pay .d { font-size: max(12.2px, 2.8cqw); letter-spacing: -.005em; line-height: 1.3; }
+  .pay { width: 60cqw; bottom: auto; top: 48.6cqw; transform: translate(-50%, -50%); } .demo[data-state="refused"] .pay { bottom: auto; } .demo[data-state="refused"] .pay .d span:nth-child(-n+2) { display: block; } .pay .who { font-size: max(14px, 2.9cqw); } .pay .am { font-size: 9.1cqw; margin: 0 0 2px; } .pay .d { font-size: max(12.2px, 2.8cqw); letter-spacing: -.005em; line-height: 1.3; }
   .go, .demo[data-state="refused"] .go { position: relative; left: auto; top: auto; transform: none; flex-direction: row; justify-content: center; gap: 4px; margin-top: 12px; padding: 0 10px; } .go .btn { flex: 0 1 350px; height: 54px; font-size: 17px; }
   .demo[data-state="refused"] #d-try { flex: 0 1 230px; } .demo[data-state="refused"] #d-go { flex: none; height: 54px; font-size: 16px; }
-  .sides { bottom: -3px; padding: 0 6px; font-size: 13px; } .demo[data-state="refused"] .go { margin-top: 18px; }
+  .sides { bottom: 3px; padding: 0 6px; font-size: 13px; }
   .d-note { box-sizing: border-box; margin-top: 18px; padding: 0 20px; min-height: 66px; }
 }
 
