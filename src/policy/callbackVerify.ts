@@ -110,10 +110,12 @@ export function normaliseContact(kind: "phone" | "email", value: string): string
 /**
  * A phone number's whole digits where its country is written (+31 … or 0031 …), or null where it is not (0113 …).
  * Two numbers that share their last nine digits are one person's only when neither names a country or both name the
- * same one (review a6246, 22 Dec): +31 113 555 0142 and +32 113 555 0142 are two people.
+ * same one (review a6246, 22 Dec): +31 113 555 0142 and +32 113 555 0142 are two people; +31 (0)113 555 0142 is the
+ * first of them.
  */
 export function wholeNumber(value: string): string | null {
-  const v = value.trim();
+  // "+31 (0)113 …" is "+31 113 …": the trunk zero written in brackets after the country code is not dialled.
+  const v = value.trim().replace(/^(\+|00)\s*(\d{1,3})\s*\(\s*0\s*\)/, "$1$2");
   if (v.startsWith("+")) return v.replace(/\D/g, "");
   if (v.startsWith("00")) return v.replace(/\D/g, "").slice(2);
   return null;
@@ -272,6 +274,8 @@ export interface ContactPerson {
   contacts: { contact_id: string; vendor: string; kind: string; value: string; source: string; source_ref: string | null; added_at: string; status: string }[];
   callbacks: { task_id: string; vendor: string; status: string; outcome: string | null; opened_at: string; recorded_at: string | null }[];
   found_in: string[];
+  /** True when the look stopped at FOUND_MAX invoices: more may carry the contact. */
+  found_stopped: boolean;
   /** Invoices whose encrypted text did not open here: whether they carry the contact is not known. */
   not_opened: string[];
   stays: string[];
@@ -279,26 +283,26 @@ export interface ContactPerson {
 
 /** What an erasure leaves of a contact person, said with each export and erasure. */
 export const CONTACT_STAYS = [
-  "The invoices and documents that carry the number or address (found_in): they are bookkeeping, kept encrypted with the company's own key as long as the books are kept; the number in them is not erased.",
+  "The invoices that carry the number or address (found_in): they are bookkeeping, kept as long as the books are kept; the number in them is not erased. The document itself is encrypted with the company's own key; the text read from it (the invoice's reading) is not.",
   "The audit row of each contact's addition (callback.contact_added) keeps a plain SHA-256 of the number's last nine digits or of the address: part of the hash chain, and a number that short can be guessed back from its hash.",
   "A verified payee change (payee.change_verified) keeps the sentence the person said on the call, also in the terms an owner signed.",
 ] as const;
 
 const FOUND_MAX = 200;
 /** The invoices whose text carries this contact, and those whose encrypted text did not open. */
-function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">[]): { found_in: string[]; not_opened: string[] } {
+function documentsCarrying(db: DB, rows: Pick<ContactRow, "kind" | "value_norm">[]): { found_in: string[]; found_stopped: boolean; not_opened: string[] } {
   const live = rows.filter((r) => !r.value_norm.startsWith("erased:"));
   const found_in: string[] = [], not_opened: string[] = [];
-  if (!live.length) return { found_in, not_opened };
+  if (!live.length) return { found_in, found_stopped: false, not_opened };
   let ids: string[] = [];
   try { ids = (db.prepare("SELECT id FROM ap_invoices ORDER BY id").all() as { id: string }[]).map((r) => r.id); } catch { /* no invoices yet */ }
   for (const id of ids) {
-    if (found_in.length >= FOUND_MAX) break;
+    if (found_in.length >= FOUND_MAX) return { found_in, found_stopped: true, not_opened };
     let text: string;
     try { text = textOfSource(db, id); } catch { not_opened.push(id); continue; }
     if (live.some((r) => textCarries(text, r))) found_in.push(id);
   }
-  return { found_in, not_opened };
+  return { found_in, found_stopped: false, not_opened };
 }
 
 export function contactPerson(db: DB, contactId: string): ContactPerson | null {
@@ -312,7 +316,7 @@ export function contactPerson(db: DB, contactId: string): ContactPerson | null {
   return { contacts: rows.map((r) => ({ contact_id: r.contact_id, vendor: r.vendor, kind: r.kind, value: r.value, source: r.source, source_ref: r.source_ref, added_at: r.added_at, status: r.status })), callbacks: tasks, ...documentsCarrying(db, rows), stays: [...CONTACT_STAYS] };
 }
 
-export type ContactErasure = { ok: true; erased: string[]; found_in: string[]; stays: string[] } | { ok: false; code: "not_found" | "kept"; reason: string };
+export type ContactErasure = { ok: true; erased: string[]; found_in: string[]; found_stopped: boolean; not_opened: string[]; stays: string[] } | { ok: false; code: "not_found" | "kept" | "which"; reason: string };
 
 /**
  * Erases a contact person: every row with their number or address, in place (the value gone, the row kept retired, so
@@ -324,13 +328,17 @@ export type ContactErasure = { ok: true; erased: string[]; found_in: string[]; s
 export function eraseContactPerson(db: DB, contactId: string, by: string, now = new Date()): ContactErasure {
   const p = contactPerson(db, contactId);
   if (!p) return { ok: false, code: "not_found", reason: `no contact ${contactId}` };
+  // A number written without its country, on file beside the same digits with two countries: whose it is cannot be
+  // told, so nothing is erased until the owner names one (review a6246).
+  const countries = [...new Set(p.contacts.map((x) => (x.kind === "phone" && x.value !== "[erased]" ? wholeNumber(x.value) : null)).filter((x): x is string => !!x))];
+  if (countries.length > 1) return { ok: false, code: "which", reason: `which one? this number is on file with ${countries.length} countries (${p.contacts.filter((x) => x.value !== "[erased]" && wholeNumber(x.value)).map((x) => x.contact_id).join(", ")}): erase the contact whose country is written, so nothing of another person is erased` };
   if (p.callbacks.length) return { ok: false, code: "kept", reason: `kept: ${p.callbacks.length === 1 ? "a call-back names" : `${p.callbacks.length} call-backs name`} this contact (${p.callbacks.map((t) => t.task_id).join(", ")}); its outcome, signed with a passkey, covers the hash of this number or address and is checked again before every payment to that account, so it is kept with the books` };
   const ids = p.contacts.map((c) => c.contact_id);
   db.transaction(() => {
     for (const id of ids) db.prepare("UPDATE supplier_contacts SET value = '[erased]', value_norm = ?, source_ref = NULL, status = 'RETIRED' WHERE contact_id = ?").run(`erased:${id}`, id);
     audit(db, "human", "callback.contact_erased", ids[0]!, { contacts: ids.join(" "), by: by.slice(0, 120) }, now);
   }).immediate();
-  return { ok: true, erased: ids, found_in: p.found_in, stays: p.stays };
+  return { ok: true, erased: ids, found_in: p.found_in, found_stopped: p.found_stopped, not_opened: p.not_opened, stays: p.stays };
 }
 
 // --- the outcome, signed -------------------------------------------------------------------------------------------

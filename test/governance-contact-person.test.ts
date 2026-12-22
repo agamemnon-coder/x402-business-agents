@@ -55,6 +55,26 @@ describe("in the engine: a contact a call-back names is kept", () => {
     expect(contactPerson(db, be.contact_id)!.contacts[0]!.value).toBe("+32 113 555 0142");
   });
 
+  it("+31 (0)113 … is +31 113 …: one person at two suppliers, and a call-back on one keeps the other (review a6246)", () => {
+    const db = openDb(":memory:");
+    const a = addSupplierContact(db, { vendor: "Zeeland Verpakkingen B.V.", kind: "phone", value: PHONE, source: "contract", sourceRef: null }, "human");
+    const b = addSupplierContact(db, { vendor: "Kustwerk Logistiek B.V.", kind: "phone", value: "+31 (0)113 555 0142", source: "contract", sourceRef: null }, "human");
+    expect(contactPerson(db, b.contact_id)!.contacts.map((x) => x.contact_id)).toEqual([a.contact_id, b.contact_id]);
+    db.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES ('T-0001', ?, ?, '3000', 'C-1', ?, ?, 'u1', ?, 'CONFIRMED')")
+      .run(a.vendor, "c".repeat(64), "2026-12-01T00:00:00Z", a.contact_id, "2026-12-01T00:00:00Z");
+    expect(eraseContactPerson(db, b.contact_id, "u_owner")).toMatchObject({ ok: false, code: "kept" });
+    expect(contactPerson(db, b.contact_id)!.contacts.map((x) => x.value)).toEqual([PHONE, "+31 (0)113 555 0142"]);
+  });
+
+  it("a number without its country, on file with two countries, is refused with the question which one", () => {
+    const db = openDb(":memory:");
+    const nl = addSupplierContact(db, { vendor: "Zeeland Verpakkingen B.V.", kind: "phone", value: PHONE, source: "contract", sourceRef: null }, "human");
+    addSupplierContact(db, { vendor: "Schelde Karton NV", kind: "phone", value: "+32 113 555 0142", source: "contract", sourceRef: null }, "human");
+    const local = addSupplierContact(db, { vendor: "Kustwerk Logistiek B.V.", kind: "phone", value: "0113-5550142", source: "contract", sourceRef: null }, "human");
+    expect(eraseContactPerson(db, local.contact_id, "u_owner")).toMatchObject({ ok: false, code: "which", reason: expect.stringMatching(/^which one\? this number is on file with 2 countries/) });
+    expect(contactPerson(db, nl.contact_id)!.contacts.map((x) => x.value)).toEqual([PHONE, "0113-5550142"]);
+  });
+
   it("the export names where it came from and the invoices that carry it; the erasure says what stays", () => {
     const db = openDb(":memory:");
     const a = addSupplierContact(db, { vendor: "Zeeland Verpakkingen B.V.", kind: "phone", value: PHONE, source: "contract", sourceRef: "framework 2025" }, "human");
@@ -63,9 +83,9 @@ describe("in the engine: a contact a call-back names is kept", () => {
     const p = contactPerson(db, a.contact_id)!;
     expect(p.contacts[0]).toMatchObject({ source: "contract", source_ref: "framework 2025" });
     expect(p.found_in).toEqual(["AP-0007"]);
-    expect(p.stays.join(" ")).toMatch(/invoices and documents that carry the number.*plain SHA-256.*can be guessed back.*payee\.change_verified/s);
+    expect(p.stays.join(" ")).toMatch(/invoices that carry the number.*the text read from it \(the invoice's reading\) is not.*plain SHA-256.*can be guessed back.*payee\.change_verified/s);
     const out = eraseContactPerson(db, a.contact_id, "u_owner");
-    expect(out).toMatchObject({ ok: true, found_in: ["AP-0007"] });
+    expect(out).toMatchObject({ ok: true, found_in: ["AP-0007"], found_stopped: false, not_opened: [] });
     // The invoice is bookkeeping: its reading is not changed.
     expect((db.prepare("SELECT reading_json FROM ap_invoices WHERE id = 'AP-0007'").get() as { reading_json: string }).reading_json).toContain("555 0142");
   });
@@ -104,6 +124,7 @@ describe("through the routes", () => {
     expect((await c.req("DELETE", `/v1/admin/tenants/${A.id}/legal-hold`, { key: ADMIN_TOKEN })).status).toBeLessThan(300);
     const er = await erase();
     expect(er.status, JSON.stringify(er.json)).toBe(200);
+    expect(er.json).toMatchObject({ erased: [id], found_in: [], found_stopped: false, not_opened: [], stays: expect.any(Array) });
     expect(((await c.req("GET", `/v1/engine/supplier-contacts/${id}/export`, { key: cfo.session })).json.contact_person as { contacts: { value: string }[] }).contacts[0]!.value).toBe("[erased]");
     const ev = (await c.req("GET", "/v1/security/events", { key: A.session })).json.items as { kind: string }[];
     expect(ev.map((e) => e.kind)).toContain("supplier_contact.erased");

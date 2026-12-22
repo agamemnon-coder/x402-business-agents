@@ -417,8 +417,8 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
   pilot_kyb: "the business identity check has its own retention, to 31 December of the seventh year after the check (keep_until), deleted by the daily job (pruneKyb)",
   security_log: "the platform's own security log, kept a year by a database trigger and pruned by the daily job (pruneSecurityLog), never per company",
   pilot_end: "the days an ended pilot was told, closed and deleted, and the receipt its owners check the deletion with: no name, address or figure of the company; it is the proof of the purge",
-  try_companies: "the hands-on demo's made-up companies, wiped by their own sweep after 24 hours (sweepTry); never a real company",
-  try_resv: "the hands-on demo's reservations, counts only, swept with the demo (sweepTry); never a real company",
+  try_companies: "a test company's record (the demo, the pilot in 5 minutes): its data wiped by their own sweep at its end, 24 hours for the demo and up to 7 days for a pilot in 5 minutes (sweepTry); the record stays, marked wiped; never a real company",
+  try_resv: "a test company's spend reservations (an amount and a time, no name), marked expired and kept as counts (cloud/src/engine/spend.ts); never a real company",
 };
 
 /**

@@ -56,7 +56,8 @@ describe("the facts, from the code's own sources", () => {
   it("an erasure keeps the signed terms, the hash chains, a name where it signed and the bookkeeping, and says how long", () => {
     const k = erasureKeeps();
     expect(k.map((x) => x.what)).toEqual(["The terms a person signed and their signature", "The hash-chained audit log and ledger", "A name where it signed: the engine's approvals, a payment's reasons (payment.rationale), signed_by in the monthly reports", `The bookkeeping (${STATUTORY_TABLES.length} kinds of record)`]);
-    expect(k[2]!.why).toBe("The signature covers that name; only the person's account becomes a pseudonym");
+    expect(k[2]!.why).toMatch(/^The name is part of the record of who approved \(the passkey signs the terms' hash; the name is kept beside it\), and the audit rows are hash-chained/);
+    expect(JSON.stringify(erasureKeeps()) + JSON.stringify(erasureKeeps(true))).not.toMatch(/signature covers|handtekening dekt/i);
     expect(k[3]!.how_long).toContain(`${ARCHIVE_YEARS} years`);
     expect(erasureKeeps(true)).toHaveLength(4);
   });
@@ -67,6 +68,8 @@ describe("the facts, from the code's own sources", () => {
       expect(tables).toEqual(Object.keys(KEPT_PAST_PURGE).sort());
     }
     expect(retention().find((r) => r.table === "pilot_kyb")!.how_long).toBe("To 31 December of the seventh year after the check");
+    // A pilot in 5 minutes is a test company that lasts up to 7 days, not 24 hours.
+    expect(retention().find((r) => r.table === "try_companies")!.how_long).toBe("Its data: 24 hours for the demo, up to 7 days for a pilot in 5 minutes");
   });
 
   it("what is encrypted with the company's own key, what is not, and what the purge does with the keys", async () => {
@@ -74,7 +77,10 @@ describe("the facts, from the code's own sources", () => {
     for (const t of ["tenant_deks", "sealed_files", "engine_file_keys", "bank_files", "filed_payouts"]) expect(all).toContain(t);
     for (const t of FILE_KEY_TABLES.filter((x) => x !== "file_seal_state")) expect(all).toContain(t);
     expect(s.find((x) => x.what.startsWith("Bank files"))).toMatchObject({ sealed: false, how: expect.stringMatching(/^Not encrypted by Purser/) });
-    expect(s[0]!.purge).toMatch(/^Their keys first/);
+    expect(s[0]!.purge).toMatch(/^Their keys first.*once the backups' 30 days are over$/);
+    // The text read from an invoice is not encrypted, the whole of it, full IBAN included.
+    expect(s.find((x) => x.what.startsWith("What was read"))).toMatchObject({ sealed: false, what: expect.stringContaining("the full IBAN") });
+    expect(all).not.toContain("last four");
     expect(SEALED_SAID.en).toBe("Encrypted with your company's own key; Purser can open them to do its work; not end to end.");
     expect(all).not.toMatch(/end-to-end/i);
     expect(sealedData(true)).toHaveLength(s.length);
