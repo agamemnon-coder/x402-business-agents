@@ -70,10 +70,10 @@ main.sk .awc .sum li, main.sk .awc .hashes { background: var(--card); border-col
 .tv { align-items: stretch; } .tv-f { margin: 0; padding: 18px 20px; border-radius: 20px; display: grid; gap: 10px; align-content: start; min-width: 0; }
 .tv-f figcaption { color: var(--muted); font-size: 14px; }
 svg.tv-s { display: block; width: 100%; height: auto; overflow: visible; }
-.tb-l { fill: #c6d3ec; font-size: 28px; } .tb-v { fill: var(--text); font-size: 28px; }
+.tb-l { fill: #e2eaec; font-size: 28px; } .tb-v { fill: var(--text); font-size: 28px; }
 .tb-b { fill: var(--muted); }
 .tl-a { stroke: var(--line); stroke-width: 1.5; }
 .tl-d { fill: var(--raise); stroke: var(--muted); stroke-width: 1.2; }
-.tl-t { fill: #c6d3ec; font-size: 24px; }
+.tl-t { fill: #e2eaec; font-size: 24px; }
 
 `;

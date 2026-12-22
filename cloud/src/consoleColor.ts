@@ -8,8 +8,8 @@
 // to k9 costs). Coloured text on its own tint is the hue mixed 82% with the text colour: at least 5.2:1 in both themes
 // (light: 700 to 800 shades; dark: 300 to 400). Motion only without prefers-reduced-motion; nothing here moves.
 
-const DARK = "--sky:#38bdf8;--ind:#818cf8;--g0:#818cf8;--g1:#2dd4bf;--g2:#60a5fa;--g3:#fbbf24;--g4:#f472b6;--g5:#94a3b8;"
-  + "--m0:#aacbff;--m1:#7dd3fc;--m2:#6ee7b7;--m3:#fcd34d;--m4:#fda4af;--m5:#a5b4fc;--m6:#5eead4;--m7:#f0abfc";
+const DARK = "--sky:#38bdf8;--ind:#3fd0bf;--g0:#3fd0bf;--g1:#2dd4bf;--g2:#a5b8c5;--g3:#fbbf24;--g4:#f472b6;--g5:#94a3b8;"
+  + "--m0:#3fd0bf;--m1:#7dd3fc;--m2:#6ee7b7;--m3:#fcd34d;--m4:#fda4af;--m5:#a5b8c5;--m6:#5eead4;--m7:#f0abfc";
 
 // The icons a state carries in every pill (lucide's, as CSS masks in the text's own colour: no image of their own).
 const mask = (paths: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'>${paths}</svg>`)}")`;
@@ -173,7 +173,7 @@ ol.stepper li:not(.now):not(.done) .n{background:transparent;box-shadow:inset 0 
 `;
 
 export const COLOR_CSS = `
-:root{--sky:#0369a1;--ind:#356fcd;--g0:#4382e8;--g1:#0f766e;--g2:#1d4ed8;--g3:#b45309;--g4:#be185d;--g5:#475569;--m0:#246bdd;--m1:#0369a1;--m2:#047857;--m3:#92400e;--m4:#be123c;--m5:#356fcd;--m6:#0f766e;--m7:#a21caf}
+:root{--sky:#0369a1;--ind:#007f78;--g0:#007f78;--g1:#0f766e;--g2:#46596a;--g3:#b45309;--g4:#be185d;--g5:#475569;--m0:#007f78;--m1:#0369a1;--m2:#047857;--m3:#92400e;--m4:#be123c;--m5:#46596a;--m6:#0f766e;--m7:#a21caf}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}
 :root[data-theme="dark"]{${DARK}}
 ${hues("m", "h", 8)}${hues("g", "ag", 6)}.gi{--ag:var(--accent)}

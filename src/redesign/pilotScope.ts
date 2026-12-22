@@ -158,7 +158,7 @@ ul.ps-sc li{display: flex;align-items: center;gap: 12px;padding: 14px 16px;borde
 .ps .ps-c{display: grid;grid-template-columns: 18px 1fr;gap: 12px;align-items: center;padding: 10px 12px;border: 1px solid var(--border);border-radius: 10px;color: var(--text);font-size: 14px;cursor: pointer;transition: border-color .15s,background .15s;}
 .ps .ps-c:hover{border-color: color-mix(in srgb,var(--accent,var(--muted)) 35%,var(--border));}
 .ps .ps-c:has(input:checked){border-color: color-mix(in srgb,var(--accent,var(--muted)) 55%,transparent);background: color-mix(in srgb,var(--accent,var(--muted)) 8%,transparent);}
-.ps .ps-c input{width: 16px;height: 16px;margin: 0;accent-color: var(--accent,#7cc4ff);}
+.ps .ps-c input{width: 16px;height: 16px;margin: 0;accent-color: var(--accent,#3fd0bf);}
 .ps .ps-row{display: grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,110px);gap: 10px;}
 .ps-side{position: sticky;top: 88px;display: grid;gap: 12px;min-width: 0;}
 .ps-side .ps-h{color: var(--faint);font-size: 14px;}

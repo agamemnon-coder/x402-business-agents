@@ -10,7 +10,7 @@
 
 export const AWX_CSS = `
 .awx dl.read dd.mono { word-break: break-all; }
-.awx .badge-awx { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #1d3f8f; }
+.awx .badge-awx { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #132536; }
 .awx .badge-sim { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f2f4f7; color: #344054; }
 .awx .idrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .awx .idrow code { font-size: 12px; word-break: break-all; }

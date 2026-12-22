@@ -169,7 +169,7 @@ ${KIT_CSS}
 main.bkp.sk .bk-card, main.bkp.sk .bk-kpi a, main.bkp.sk .bk-doc { background: var(--card); border-color: var(--line); border-radius: 20px; }
 main.bkp.sk .bk-kpi b { font-size: 28px; letter-spacing: -.03em; }
 main.bkp.sk .bk-card h2 { font-size: 18px; letter-spacing: -.02em; }
-main.bkp.sk .lgd-bars rect.l { fill: #2c5aa8; } main.bkp.sk .lgd-bars rect.e { fill: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
+main.bkp.sk .lgd-bars rect.l { fill: #007f78; } main.bkp.sk .lgd-bars rect.e { fill: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
 main.bkp.sk .bk-chart .area { fill: var(--raise); } main.bkp.sk .bk-chart .ln { stroke: var(--muted); } main.bkp.sk .bk-chart .pt { fill: var(--muted); }
 main.bkp.sk .bk-bar .bar { fill: var(--muted); } main.bkp.sk .bk-inv .chip.ai { background: var(--raise); color: var(--muted); }
 main.bkp.sk .sk-hero { padding-bottom: 8px; }

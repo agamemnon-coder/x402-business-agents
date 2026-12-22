@@ -47,9 +47,9 @@ describe("visual files", () => {
     const light = palette("light"), dark = palette("dark");
     // 21 Nov, redesign: the tokens are written without a space after the colon; the visuals read them the same way.
     const tok = (k: string, v: string) => new RegExp(`--${k}:\\s*${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")};`).test(TOKENS);
-    // 21 Dec 2026: the pictures' accent is the site's cobalt (its own accent is teal since 22 Dec); a picture carries the colour itself, never a name it cannot resolve.
-    expect(tok("cobalt", light.accent)).toBe(true);
-    expect(tok("cobalt", dark.accent)).toBe(true);
+    // 22 Dec 2026: the pictures' accent is the site's own, its teal (--accent is var(--ok)); a picture carries the colour itself, never a name it cannot resolve.
+    expect(tok("ok", light.accent)).toBe(true);
+    expect(tok("ok", dark.accent)).toBe(true);
     for (const v of [...Object.values(light), ...Object.values(dark)]) expect(v).toMatch(/^#[0-9a-f]{6}$/);
     expect(files["docs/assets/architecture-wide-dark.svg"]).toContain(`--bg:${dark.bg}`);
     expect(files["docs/assets/architecture-wide-light.svg"]).toContain(`--bg:${light.bg}`);
