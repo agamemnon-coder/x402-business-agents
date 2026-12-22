@@ -299,8 +299,9 @@ async function invoiceView(id){
   const back=el('a','back',[ic('arrow-left'),' '+pmw('all')]);back.href='#/invoices';
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
+  // Not for a payment that is signed and did not go through (./consolePilotOps.ts): it no longer waits for a signature.
   // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
-  const steps=()=>{const b=trailBar(cur0,entries);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
+  const steps=()=>{const b=trailBar(cur0,entries);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||!!(req&&req.again)||['paid','rejected'].includes(cur0.status);return b};
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
   let top=detailTop(i,req,held(),bank),trail=steps(),paper=invoiceDoc(i,null);
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
