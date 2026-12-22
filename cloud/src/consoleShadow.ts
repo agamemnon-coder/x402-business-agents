@@ -123,8 +123,8 @@ const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at)
 const vxReleased=(P)=>{const r=P.practice_released;return r?vfw(r.not_filed?'released_nf':'released',{r:r.released,total:P.total,f:r.filed,nf:r.not_filed}):''};
 // A CSV file picked and sent as text (at most 200 KB): the route reads every cell as text and refuses a file that does not read.
 function vxCsv(label,go,path,done,after){const f=el('input','field');f.type='file';f.accept='.csv,text/csv';const b=btn(go,'','file-check');const said=el('div','');said.setAttribute('role','status');
-  b.onclick=async()=>{const file=f.files&&f.files[0];said.replaceChildren();if(!file)return;if(file.size>200000){said.replaceChildren(note('200 KB','bad'));return}
-    b.disabled=true;try{const r=await api(path,{method:'POST',body:{csv:await file.text()}});said.replaceChildren(note(done(r),'ok'));if(after)setTimeout(after,900)}
+  b.onclick=async()=>{const file=f.files&&f.files[0];said.replaceChildren();if(!file)return;const live=running();if(file.size>200000){said.replaceChildren(note('200 KB','bad'));return}
+    b.disabled=true;try{const r=await api(path,{method:'POST',body:{csv:await file.text()}});said.replaceChildren(note(done(r),'ok'));if(after)setTimeout(()=>{if(live())after()},900)}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
   return el('div','vx-csv',[el('div','vx-tools',[fld(label,f),b]),said])}
 const vxWriter=(m)=>!!m&&((m.scopes||[]).includes('ap')||(m.scopes||[]).includes('admin'));

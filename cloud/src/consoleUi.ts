@@ -306,11 +306,11 @@ function wouldCard(v,may){const w=v&&v.would;if(!w)return null;const c=v.practic
 function copyCard(v){const c=v&&v.practice_copy;if(!c||!c.of)return null;const a=el('a','',t('cs.copy.of'));a.href='#/invoices/'+encodeURIComponent(c.of);
   return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a])])}
 async function invoiceView(id){
-  title(t('cs.invoice'));
+  const live=running();title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
   const eng=await engineStatus();let engNow=eng;
   let bank=null;const readBank=async()=>{bank=eng?bankOf(await awxView(true),id):null};
-  const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);
+  const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);if(!live())return;
   title((i.vendor||t('cs.invoice'))+' '+(i.invoice_no||i.id));
   const back=el('a','back',[ic('arrow-left'),' '+pmw('all')]);back.href='#/invoices';
   let cur0=i,entries=null;
@@ -336,7 +336,7 @@ async function invoiceView(id){
   const noteAt=el('div','note-at');noteAt.hidden=true;
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p)return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
-  const who=await me();
+  const who=await me();if(!live())return;
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
   // Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
   // While nobody knows whether it was paid, "Why it was not paid" stays away.
