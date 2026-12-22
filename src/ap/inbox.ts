@@ -28,7 +28,7 @@ import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
-import { invoiceCase, statusOf, type CheckContext } from "./checks.js";
+import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
@@ -406,9 +406,10 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // A credit note by any sign (the model's label, its own words, or a total written negative, in brackets or with CR)
   // is stored as one (red team round 4: a negative total kept the "invoice" kind and counted as money owed).
   const kind = findings.some((x) => x.code === "credit_note") && (cls.kind === "invoice" || cls.kind === "credit_note") ? "credit_note" : cls.kind;
-  // Read again: every column as the document reads now, and the note about the unread one gone.
+  // Read again: every column as the document reads now, and the note about the unread one gone. When it came in stays as
+  // it was (finding 49): what came in after it is no earlier invoice, and what it copies is kept with its finding.
   if (again) db.prepare("UPDATE ap_invoices SET review_note = NULL, review_by = NULL WHERE id = ?").run(again);
-  db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.slice(1).map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
+  db.prepare(`INSERT INTO ap_invoices (${INVOICE_COLUMNS.join(", ")}) VALUES (${INVOICE_COLUMNS.map(() => "?").join(", ")})${again ? ` ON CONFLICT (id) DO UPDATE SET ${INVOICE_COLUMNS.filter((k) => k !== "id" && k !== "received_at").map((k) => `${k} = excluded.${k}`).join(", ")}` : ""}`)
     .run(id, sha, kind, cls.by, reading.vendor, reading.invoice_no, reading.issue_date, reading.due_date, reading.currency, reading.subtotal, reading.tax, reading.total,
       reading.iban.slice(-4), reading.bic, JSON.stringify(reading), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
       periodOf(checkText), checkText ? JSON.stringify(itemLines(checkText)) : null);
@@ -479,7 +480,8 @@ function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" |
 /**
  * After holds ended (third review F2, F3): a payment the CFO signed before the match was known no longer runs on that
  * signature (NEEDS_REAPPROVAL: the CFO signs again, once the invoice is filed again), and the held invoices are checked
- * again, so one that went back to a person after its payment expired is not left stuck.
+ * again, so one that went back to a person after its payment expired is not left stuck. The same for a payment that
+ * failed before anything of it could reach the bank; one that may be there stays open, to be looked up and adopted.
  */
 async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, ended: readonly CloneHold[], now: Date): Promise<void> {
   for (const h of ended) {
@@ -556,11 +558,11 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path), db) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
-    if (!text && !scanned) { out.push(inv); continue; }
+    if (!text && !scanned) { out.push(await recheckClones(db, deps, inv, now)); continue; }
     const wasBookable = bookable(inv);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
-      const c = invoiceCase(db, inv.reading, scanned ? scanned.transcription ?? "" : text, { docSha: inv.doc_sha256, now, selfId: inv.id });
+      const c = invoiceCase(db, inv.reading, scanned ? scanned.transcription ?? "" : text, { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) });
       const findings = [...codeFindings(c)];
       // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
       if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
@@ -609,6 +611,24 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     out.push(needsNote(next) ? await writeReviewNote(db, deps.reader, next.id, now) : next);
   }
   return out;
+}
+
+/**
+ * An invoice checked again while its document cannot be read now (a busy isolate, a PDF that does not open): the match
+ * with another supplier's invoice needs only what was read before and what is on file, so it is looked for all the same
+ * (joined review of 22 Dec, finding 29: the first of two copies stayed ready to pay). Every other finding stays as it
+ * was found; nothing else is cleared or added.
+ */
+async function recheckClones(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "coder" | "agents">, inv: ApInvoiceRow, now: Date): Promise<ApInvoiceRow> {
+  const clones = codeFindings(invoiceCase(db, inv.reading, "", { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings) })).filter((x) => x.other_supplier);
+  const names = (f: readonly Finding[]) => f.filter((x) => x.other_supplier && x.of).map((x) => x.of!).sort().join(",");
+  if (names(clones) === names(inv.findings)) return inv;
+  const wasBookable = bookable(inv);
+  const findings = [...inv.findings.filter((x) => !x.other_supplier), ...clones];
+  const next = setStatus(db, inv.id, statusOf(findings), "system", { findings, reason: "checked again for copies on what was read before; its document could not be read now" }, now);
+  if (!wasBookable) await book(db, deps, next);
+  holdFiledClones(db, next.id, next.findings, now);
+  return apInvoice(db, next.id) ?? next;
 }
 
 /**
@@ -676,13 +696,15 @@ export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "s
 
 /**
  * After an invoice is rejected (second review B2): it no longer copies anything, so the holds that name it end and the
- * invoices whose clone finding names it are checked again. Called by rejectApInvoice and syncPayments (src/ap/pay.ts).
+ * invoices whose clone finding names it are checked again; so is one of the same supplier that was blocked or held as
+ * its copy (joined review of 22 Dec, finding 49), which then goes to a person as a copy of a rejected invoice
+ * (rejected_before), never back to ready by itself. Called by rejectApInvoice and syncPayments (src/ap/pay.ts).
  */
 export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, rejected: string, by: string): Promise<void> {
   const now = (deps.now ?? (() => new Date()))();
   const ended = releaseCloneHolds(db, { invoiceId: rejected, by, how: `${rejected} was rejected` }, now);
   await endedHolds(db, deps, ended, now);
-  const naming = apInvoices(db, {}).filter((x) => x.id !== rejected && x.findings.some((f) => f.other_supplier && f.of === rejected)).map((x) => x.id);
+  const naming = apInvoices(db, {}).filter((x) => x.id !== rejected && (x.findings.some((f) => f.other_supplier && f.of === rejected) || sameSupplierCopies(x.findings).includes(rejected))).map((x) => x.id);
   await recheckUnsent(db, deps, naming);
 }
 

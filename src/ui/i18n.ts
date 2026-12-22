@@ -5371,6 +5371,7 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
     ["^no payables invoice (.+)$", "geen factuur $1"],
     ["^the payment could not be planned: (.+)$", "de betaling kon niet worden ingepland: $1"],
     ["^checked again$", "opnieuw gecontroleerd"],
+    ["^checked again for copies on what was read before; its document could not be read now$", "opnieuw gecontroleerd op kopieën, met wat eerder is gelezen; het document kon nu niet worden gelezen"],
     ["^payment filed for the CFO's Face ID$", "betaling klaargezet voor de Face ID van de CFO"],
     ["^paid under (.+)$", "betaald onder $1"],
     ["^rejected on the payables page: (.+)$", "afgewezen op de crediteurenpagina: $1"],

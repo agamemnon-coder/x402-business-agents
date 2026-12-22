@@ -19,6 +19,7 @@ import { cloneHoldRefusal, cloneHoldWarnings, openCloneHolds } from "../src/poli
 import { createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import type { Asker } from "../src/ap/read.js";
+import { PdfNotRead, usePdfReader } from "../src/ap/pdfText.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -452,4 +453,25 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
     await executeInvoicePayment(db, awx, awx, again);
     expect(awx.transfers).toHaveLength(1);
   });
+
+  for (const how of ["is not got to", "does not open"] as const) {
+    it(`the first invoice's PDF ${how} when its clone arrives: it is held all the same, and freed again when the clone goes (joined review, finding 29)`, async () => {
+      const genuine = await add(EN, "bergtex.pdf");
+      expect(apInvoice(db, genuine)!.status).toBe("ready");
+      const first = apInvoice(db, genuine)!.findings;
+      // The clone itself is read; every read after it fails, as on a busy isolate.
+      let reads = 0;
+      const { readPdfInline } = await import("../src/ap/pdfTextInline.js");
+      usePdfReader(async (...a) => { if (reads++ === 0) return readPdfInline(...a); throw how === "is not got to" ? new PdfNotRead("other PDFs were being read for 30 s; this one was not read", false) : new Error("the PDF could not be opened"); });
+      try {
+        const clone = await add(CLONE, "weber.pdf");
+        expect(reads).toBeGreaterThan(1);
+        expect(apInvoice(db, clone)!.status).toBe("needs_review");
+        expect(apInvoice(db, genuine)).toMatchObject({ status: "needs_review", findings: [...first, expect.objectContaining({ code: "possible_duplicate", level: "review", of: clone, other_supplier: true })] });
+        await expect(payApInvoice(db, awx, genuine, now)).rejects.toThrow(/not ready to pay/);
+        await rejectApInvoice(db, clone, "a copy under another name", {}, now, { person: "a person", stepUp: () => {} });
+        expect(apInvoice(db, genuine)).toMatchObject({ status: "ready", findings: first });
+      } finally { usePdfReader(null); }
+    });
+  }
 });

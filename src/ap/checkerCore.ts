@@ -123,6 +123,13 @@ export interface InvoiceCase {
     noText?: string;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
+    /**
+     * Read for the first time only now (receivedAt null), though its document came in then: an invoice that came in after
+     * it and is blocked is no earlier one (joined review of 22 Dec, finding 49: a forged copy blocked the genuine one).
+     */
+    firstReceivedAt?: string;
+    /** The same supplier's invoices it was found to be a copy of before: they stay the earlier ones, whenever they came in. */
+    copyOf?: string[];
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
     accountSha256: string | null;
   };
@@ -468,9 +475,13 @@ function examine(c: InvoiceCase): Examined {
   if (r.invoice_no) {
     const key = invoiceKey(r.invoice_no);
     const self = c.invoice.id !== null ? c.invoice.receivedAt : null;
+    const known = new Set(c.invoice.copyOf ?? []);
+    const first = c.invoice.firstReceivedAt ?? self;
     const earlier = others
       .filter((x) => x.state !== "rejected")
-      .filter((x) => !self || x.receivedAt < self || (x.receivedAt === self && x.id < c.invoice.id!))
+      .filter((x) => !self || known.has(x.id) || x.receivedAt < self || (x.receivedAt === self && x.id < c.invoice.id!))
+      // One that came in later and is blocked cannot be paid as it is: it never stops the one that came first.
+      .filter((x) => !first || x.receivedAt <= first || x.state !== "blocked")
       .filter((x) => !x.blockedAsDuplicate)
       .filter(sameParty);
     const same = earlier.find((x) => invoiceKey(x.invoiceNo) === key);
@@ -500,7 +511,7 @@ function examine(c: InvoiceCase): Examined {
     // one line more, it came back ready to pay as if never rejected).
     if (!same && !f.some((x) => x.code === "duplicate")) {
       const rejected = others
-        .filter((x) => x.state === "rejected" && (!self || x.receivedAt <= self))
+        .filter((x) => x.state === "rejected" && (!self || known.has(x.id) || x.receivedAt <= self))
         .filter(sameParty)
         .find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       if (rejected) {
