@@ -12,7 +12,7 @@ import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 type Row = { at: string; b: string; s: string; bad: boolean };
 type Top = { open: { k: string; h?: string; p?: string; href?: string; at?: string }[]; sign: { h: string; p: string; on: boolean | null }[]; watch: { h: string; p: string; on: boolean | null; said?: string | null }[]; h: string; p: string };
 interface Page {
-  payState(i: object, p: object | null): string; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
+  payState(i: object, p: object | null, twin?: boolean, bank?: string | null): string; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
   homeCount(m: object, items: object[]): { k: string | null; n: number }; securityTopOf(m: object, o: object): Top;
 }
 const page = (nl = false): Page => runInNewContext(
@@ -25,7 +25,7 @@ const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH",
 
 describe("where the money is, in one sentence", () => {
   it("a sent payment is not a paid one, and an approved one waits", () => {
-    expect(P.payState(inv({ status: "paid", paid_at: "2026-12-21T21:53:00Z" }), null)).toMatch(/^Paid on .*stand-in bank inside Purser\.$/);
+    expect(P.payState(inv({ status: "paid", paid_at: "2026-12-21T21:53:00Z" }), null, false, "simulated")).toMatch(/^Paid on .*stand-in bank inside Purser\.$/);
     const sent = P.payState(inv({ status: "waiting_cfo" }), { status: "EXECUTED" });
     expect(sent).toMatch(/Sent, waiting for the bank/);
     expect(sent).not.toMatch(/\bPaid\b/);

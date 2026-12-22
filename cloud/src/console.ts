@@ -1220,14 +1220,14 @@ function proofCard(i0){
     if(byId.length)return byId.pop();
     const sure=same.filter((x)=>x.status==='PAID'&&x.currency===i.currency&&toCents(x.amount)===toCents(i.total));
     return sure.length===1?sure[0]:null}
-  function paid(i,ps,txs){
+  function paid(i,ps,txs,bank){
     if(ps.e)return block('paid wait','clock',t('cs.eng.paid_h'),'',[failed(ps.e)]);
     const p=paymentOf(i,ps,txs);
     if(!p)return waiting('paid',t('cs.eng.paid_h'),t('cs.eng.paid_wait'));
     const tx=txs.v?txs.v.find((x)=>x.id==='transfer:'+p.id):null;
     const fm=/^([A-Z]{3,4}) (\d+\.\d{2})$/.exec(String(p.fee_actual||''));const fee=fm?ma(fm[1],fm[2]):tx&&tx.fee?ma(tx.fee.currency,tx.fee.amount):'';
     // "Paid" is said once; another answer from the bank is said in its own words.
-    const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(AWX_ON?'pf_awx':'pf_bank')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
+    const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(bank==='airwallex'?'pf_awx':bank==='simulated'?'pf_bank':'pf_test')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
     b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t('cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
       [t('cs.eng.transfer_ref'),p.transfer_id||(tx&&tx.proof)||'','mono'],[t('cs.eng.payment_id'),p.id,'mono']])]));
     if(txs.e)b.append(failed(txs.e));
@@ -1267,11 +1267,11 @@ function proofCard(i0){
   // One read at a time; one more if asked meanwhile.
   let busy=null,more=false,inv=i0,seen='';
   async function load(){
-    const [ps,txs,es,vs]=await Promise.all([get(everyPage('/v1/payments')),get(everyPage('/v1/transactions?rail=airwallex_transfer')),get(everyPage('/v1/ledger/entries')),get(api('/v1/engine/vault'))]);
+    const [bank,ps,txs,es,vs]=await Promise.all([awxView(true).then((v)=>bankOf(v,inv.id)),get(everyPage('/v1/payments')),get(everyPage('/v1/transactions?rail=airwallex_transfer')),get(everyPage('/v1/ledger/entries')),get(api('/v1/engine/vault'))]);
     if(seen&&!box.isConnected)return;
     // Drawn again only when an answer changed, so an open fold or file stays open while the engine carries on.
-    const sig=JSON.stringify([inv.status,inv.invoice_no,inv.vendor,inv.doc_sha256,ps,txs,es,vs]);if(sig===seen)return;seen=sig;
-    box.replaceChildren(el('h2','',t('cs.eng.proof_h')),paid(inv,ps,txs),booked(inv,ps,txs,es),archived(inv,vs))}
+    const sig=JSON.stringify([inv.status,inv.invoice_no,inv.vendor,inv.doc_sha256,bank,ps,txs,es,vs]);if(sig===seen)return;seen=sig;
+    box.replaceChildren(el('h2','',t('cs.eng.proof_h')),paid(inv,ps,txs,bank),booked(inv,ps,txs,es),archived(inv,vs))}
   box.refresh=(j)=>{if(j)inv=j;if(busy){more=true;return busy}
     busy=(async()=>{try{do{more=false;await load()}while(more)}catch(e){if(!(e instanceof Expired))box.append(note(e.message,'bad'))}finally{busy=null}})();return busy};
   box.refresh();
@@ -1334,7 +1334,8 @@ function payCard(o){
   const box=el('section','card panel pay');box.id='pay';
   const said=el('div','');said.setAttribute('role','status');
   // The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign.
-  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng):null);seal.dataset.sha=p.terms_sha256}return seal};
+  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}return seal};
+  const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   const draw=(kids)=>box.replaceChildren(el('h2','',t('cs.eng.pay_h')),...kids.filter(Boolean));
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
     try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
@@ -1356,14 +1357,18 @@ function payCard(o){
     // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in: the security key is next.
     const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
     const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'sign','key-round'):btn(t('cs.eng.approve'),'sign','scan-face')):btn(t('cs.eng.setup'),'sign','key-round');
-    if(mine)act(b,async()=>{const z=sealOf(p);z.to('signing');try{await approve(p)}finally{if(z.dataset.state==='signing')z.to('ask')}});
+    if(mine)act(b,async()=>{const z=sealOf(p),was=z.dataset.state;z.to('signing');
+      // Only a prompt or a request that failed before anything was stored leaves it signing: then it stands as it stood.
+      try{await approve(p)}finally{if(z.dataset.state==='signing')z.to(was)}});
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     // Whatever a signer should know first stands above the button: what Purser warns about, a key that still cools off, the
     // terms and the fold with the rest of them. What only explains comes after it, so the button is in the first screen.
-    // Held as a possible copy (./consoleHolds.ts): the executor refuses it whoever signs, so nobody is asked to.
-    const held=!!(i.same_invoice&&i.same_invoice.held);if(held)b.disabled=true;
+    // Held as a possible copy (./consoleHolds.ts): the engine takes no signature on it (409 copy_held), so nobody is asked.
+    const held=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held));if(held)b.disabled=true;
+    // This person signed already and a second one signs next (four eyes): nothing more to press here.
+    if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,awxBankNote(i.id),print(p)]);return}
     draw([sealOf(p),held?note(pmw('twin_btn'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),el('p','fine',t('cs.eng.signs')),
-      el('div','acts',[b,mine?trustedLink(p):null].filter(Boolean)),said,awxBankNote(i.id),o.ownerApproves?el('p','fine',t('cs.eng.owner_approves')):null,mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,
+      el('div','acts',[b,mine&&!held?trustedLink(p):null].filter(Boolean)),said,awxBankNote(i.id),o.ownerApproves?el('p','fine',t('cs.eng.owner_approves')):null,mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,
       mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,whyFaceId(),print(p),held?null:signBar(p,b,!!mine)])}
   // "Why Face ID?" (16 Dec 2026): a person who has never approved with a passkey can open, on the card itself, why this
   // payment waits for them and what the signature covers; closed by default, so the terms stay first.
@@ -1392,13 +1397,17 @@ function payCard(o){
     const x=await sendApproval({send:()=>engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body}),
       read:async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
       checking:(why)=>said.replaceChildren(note(why==='lost'?t('cs.eng.lost_check'):t('cs.eng.already_check'),'info'))});
+    const z=sealOf(p),st=sealAfter(x,p,myIds());if(st!=='signed')z.to(st,x.answer&&x.answer.terms_sha256);
+    if(!x.answer&&['cosigned','key'].includes(st)){said.replaceChildren();proposal(x.proposal);return}
     if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
       draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
     const r=x.answer;
     // One key of a high-risk payment: the page says why and asks for the other one.
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
+    // The first of two people: their signature is stored, and the card says who is next, not that it was refused.
+    if(st==='cosigned'){proposal(Object.assign({},p,{cosigned_by:(p.cosigned_by||[]).concat(c.id)}));said.replaceChildren(note(r.message,'info'));return}
     // The engine's own words, for a refusal as for an approval.
-    if(r.status!=='approved'){sealOf(p).to('refused',r.terms_sha256);said.replaceChildren(note(r.message,'bad'));return}
+    if(r.status!=='approved'){said.replaceChildren(note(r.message,'bad'));return}
     // Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment.
     const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
     sealOf(p).to('signed',null,noteSigs(nt));
@@ -2462,6 +2471,8 @@ async function route(){
     view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]));
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
+    const sp=/^\/suppliers\/([^/]+)$/.exec(path);
+    if(sp)return await payeeView(decodeURIComponent(sp[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
     const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
@@ -2471,8 +2482,6 @@ async function route(){
   // its page is not overwritten by this one's failure.
   }catch(e){if(e instanceof Expired||!S)return;
     const again=btn(t('cs.state.retry'),'primary r','arrow-right');again.onclick=()=>route();
-    const sp=/^\/suppliers\/([^/]+)$/.exec(path);
-    if(sp)return await payeeView(decodeURIComponent(sp[1]));
     const home=el('a','btn',[t('cs.state.home')]);home.href='#/overview';
     view().replaceChildren(stateBox('bad','triangle-alert',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home]))}
 }

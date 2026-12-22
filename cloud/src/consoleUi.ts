@@ -279,8 +279,8 @@ function invoiceDoc(i,entries){
 const whyHas=(i)=>{const w=i.rationale;return w&&w.funding&&w.rail&&w.rule?w:null};
 function whyCard(i){const why=whyHas(i);if(!why)return null;const paid=i.status==='paid',o=why.outcome,bad=o!=='executed';
   return el('div','card panel why',[el('h2','',[pmw(bad&&!paid?'w_h_not':'w_h'),...(paid?[]:[' ',el('span','pill',pmw(o==='executed'?'w_sent':o==='failed'?'w_failed':'w_stopped'))])]),dl(whyOf(why))])}
-function whyRecord(i){const why=whyHas(i);if(!why)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
-  return el('div','card panel why-rec',[el('h2','',pmw('w_rec')),dl([[W.funding,ww.funding],[W.rail,AWX_ON?ww.rail:String(ww.rail).replace(/\bAirwallex\b/g,pmw('w_bank'))],
+function whyRecord(i,bank){const why=whyHas(i);if(!why)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
+  return el('div','card panel why-rec',[el('h2','',pmw('w_rec')),dl([[W.funding,ww.funding],[W.rail,bank==='airwallex'?ww.rail:String(ww.rail).replace(/\bAirwallex\b/g,pmw(bank==='simulated'?'w_bank':'w_bank_any'))],
     [W.rule,cap(ww.rule)+(why.rule.policy_version!=null?' · '+W.policy+why.rule.policy_version:'')],[W.approval,why.approval?cap(ww.approval)+' · '+stamp(why.approval.at):W.none],[W.replaced,cap(ww.replacement)],[W.refused,cap(ww.refused)]])])}
 // What Purser would do (18 Dec 2026): a pilot company's own invoice, blocked only because its bank account is real (the
 // sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
@@ -293,7 +293,8 @@ async function invoiceView(id){
   title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
   const eng=await engineStatus();
-  const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null]);
+  let bank=null;const readBank=async()=>{bank=eng?bankOf(await awxView(true),id):null};
+  const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,readBank()]);
   title((i.vendor||t('cs.invoice'))+' '+(i.invoice_no||i.id));
   const back=el('a','back',[ic('arrow-left'),' '+pmw('all')]);back.href='#/invoices';
   let cur0=i,entries=null;
@@ -301,15 +302,15 @@ async function invoiceView(id){
   // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
   const steps=()=>{const b=trailBar(cur0,entries);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
-  let top=detailTop(i,req,held()),trail=steps(),paper=invoiceDoc(i,null);
-  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req})))};
+  let top=detailTop(i,req,held(),bank),trail=steps(),paper=invoiceDoc(i,null);
+  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req,held()),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
+  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await drawNote();redraw();readJournal();drawHap(true).catch(()=>{});
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();redraw();readJournal();drawHap(true).catch(()=>{});
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}
@@ -335,7 +336,7 @@ async function invoiceView(id){
   // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
   // one fold at the end.
   stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
-  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
+  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
   view().replaceChildren(...[back,kept,top,trail,noteAt,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
   readJournal();drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});

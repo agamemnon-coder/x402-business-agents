@@ -1,13 +1,12 @@
 // The payment page of the portal and what goes with it (22 Dec 2026): which keys sign, said from the engine's own list; an
-// invoice held as a possible copy, both side by side, with one passkey confirmation for one act; the admin's form for the
-// business identity check; the freeze line. Refusals first: a payment held as a copy is not offered for signing, a
-// statement the server changed is never signed, nothing is sent unticked, and nobody learns who froze the platform or why.
-import { createHash, webcrypto } from "node:crypto";
+// invoice held as a possible copy, both side by side (the acts on it: ./cloud-hold-actions-page.test.ts); what the seal says after an approval; the admin's
+// form for the business identity check; the freeze line. Refusals first: a payment held as a copy is not offered for
+// signing, a stored signature is never called missing, nothing is sent unticked, and nobody learns who froze the platform or why.
 import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { HOLD_WORDS, HOLDS_JS } from "../cloud/src/consoleHolds.js";
 import { KYB_JS, KYB_WORDS } from "../cloud/src/consoleKyb.js";
-import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
+import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
+import { PAYMENT_JS, PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { KybBody } from "../cloud/src/pilotKyb.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
@@ -16,7 +15,6 @@ import { pdfOf } from "./fakes/pdf.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { ORIGIN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-const sha = (...parts: (string | Uint8Array)[]) => { const h = createHash("sha256"); for (const p of parts) h.update(p); return h; };
 const en = { L: { lang: "en", m: MESSAGES.en, data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) };
 
 describe("which keys sign, in the engine's own state", () => {
@@ -43,43 +41,68 @@ describe("which keys sign, in the engine's own state", () => {
   });
 });
 
-describe("one passkey confirmation for one act (cloud/src/consoleHolds.ts)", () => {
-  const TAG = "purser/hold-action/v1", NONCE = Buffer.alloc(32, 7).toString("base64url");
-  // The same statement by node's own hashing, as docs/security/fraud-defense.md describes it.
-  const statement = (s: { action: string; company: string; other: string | null; target: string }, bound: string) =>
-    sha(TAG, Uint8Array.of(0), JSON.stringify({ action: s.action, company: s.company, other: s.other, target: s.target, text_sha256: sha(bound).digest("hex"), v: 1 })).digest("hex");
-  type Sent = { path: string; body: Record<string, unknown> };
-  const load = (serverSha: (body: Record<string, string>) => string) => {
-    const signed: Uint8Array[] = [], sent: Sent[] = [];
-    const page = runInNewContext(`${HOLDS_JS};({holdStatement,holdChallenge,holdConfirm})`, {
-      NL: false, TextEncoder, Uint8Array, crypto: webcrypto, CFG: { rpId: "cloud.test" }, t: (k: string) => k, hasPasskeys: () => true, me: async () => ({ tenant: { id: "t_a" } }),
-      fromB64u: (s: string) => new Uint8Array(Buffer.from(s, "base64url")), b64u: (u: Uint8Array) => Buffer.from(u).toString("base64url"), assertionOf: () => ({ signature: "s" }),
-      navigator: { credentials: { get: async (o: { publicKey: { challenge: Uint8Array; userVerification: string } }) => { expect(o.publicKey.userVerification).toBe("required"); signed.push(o.publicKey.challenge); return { rawId: Uint8Array.of(1, 2) }; } } },
-      api: async (path: string, o: { body: Record<string, string> }) => { sent.push({ path, body: { ...o.body } }); return { challenge_id: "h1", statement_sha256: serverSha(o.body), nonce: NONCE }; },
-    }) as { holdStatement(s: object): Promise<string>; holdConfirm(a: string, target: string, other: string | null, text: string): Promise<object> };
-    return { page, signed, sent };
+describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
+  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${TODAY_JS};${PAYMENT_JS}`;
+  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean } } };
+  const { sealAfter, sealStateOf, sendApproval } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval})`, { ...en }) as {
+    sealAfter(x: object, p: P, ids: string[]): string; sealStateOf(p: P, ids: string[]): string; sendApproval(a: object): Promise<object>;
   };
-  it("the page works out the same statement as the documented one; an IBAN is bound without spaces, in capitals", async () => {
-    const { page } = load(() => "");
-    expect(await page.holdStatement({ action: "reject", company: "t_a", target: "AP-2", other: null, text: "  a copy " })).toBe(statement({ action: "reject", company: "t_a", other: null, target: "AP-2" }, "a copy"));
-    expect(await page.holdStatement({ action: "ask_bank", company: "t_a", target: "ben_1", other: null, text: "nl02 abna 0123 4567 89" })).toBe(statement({ action: "ask_bank", company: "t_a", other: null, target: "ben_1" }, "NL02ABNA0123456789"));
+  const waits: P = { status: "PENDING_APPROVAL" }, mine = ["k1", "k2"], factor = (passkey: boolean, security_key: boolean) => ({ second_key: { signed: { passkey, security_key } } });
+  const lost = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
+  const said = async (send: () => Promise<object>, read: () => Promise<P>, p: P = waits) => sealAfter(await sendApproval({ send, read, wait: async () => undefined, quiet: () => false, checking: () => undefined }), p, mine);
+  const answers = (status: string) => async () => ({ status, message: "" });
+
+  it("red, 'Not signed', only for a refusal and for a signature that came too late", async () => {
+    for (const s of ["refused", "too_late"]) expect(await said(answers(s), async () => waits), s).toBe("refused");
+    for (const s of ["approved", "cosigned", "second_key", "something new"]) expect(await said(answers(s), async () => waits), s).not.toBe("refused");
+    expect(PAYMENT_WORDS.en.seal_refused).toMatch(/^Not signed/);
+    for (const k of ["seal_cosigned", "seal_second", "seal_key", "seal_unknown", "seal_signed"] as const) { expect(PAYMENT_WORDS.en[k], k).not.toMatch(/not signed/i); expect(PAYMENT_WORDS.nl[k], k).not.toMatch(/niet getekend/i); }
   });
-  it("a statement about another invoice, company, act or text is never signed", async () => {
-    const right = { action: "release_copy", company: "t_a", other: "AP-2", target: "AP-1" };
-    for (const bad of [statement({ ...right, target: "AP-9" }, "called both"), statement({ ...right, company: "t_b" }, "called both"), statement({ ...right, action: "reject" }, "called both"), statement(right, "something else"), ""]) {
-      const { page, signed } = load(() => bad);
-      await expect(page.holdConfirm("release_copy", "AP-1", "AP-2", "called both")).rejects.toThrow(HOLD_WORDS.en.e_statement);
-      expect(signed).toEqual([]);
+  it("the first of two people signed: 'Signed by you. A second person signs next.'", async () => {
+    expect(await said(answers("cosigned"), async () => waits)).toBe("cosigned");
+    expect(PAYMENT_WORDS.en.seal_cosigned).toBe("Signed by you. A second person signs next.");
+    // Also when that person's other key is refused, when the answer said "already", and on the next visit.
+    expect(await said(answers("refused"), async () => waits, { ...waits, cosigned_by: ["k2"] })).toBe("cosigned");
+    expect(await said(answers("already"), async () => ({ ...waits, cosigned_by: ["k1"] }))).toBe("cosigned");
+    expect(sealStateOf({ ...waits, cosigned_by: ["k1"] }, mine)).toBe("cosigned");
+    expect(sealStateOf({ ...waits, cosigned_by: ["someone else's"] }, mine)).toBe("second");
+  });
+  it("Face ID is in and the security key signs next", async () => {
+    expect(await said(answers("second_key"), async () => waits)).toBe("key");
+    expect(sealStateOf({ ...waits, ...factor(true, false) }, mine)).toBe("key");
+    expect(sealStateOf({ ...waits, ...factor(false, false) }, mine)).toBe("ask");
+  });
+  it("an answer that was lost: what the engine has now when that settles it, else that we do not know yet", async () => {
+    const fails = async () => { throw lost; };
+    expect(await said(fails, async () => { throw lost; })).toBe("unknown");
+    expect(await said(fails, async () => waits)).toBe("unknown");
+    expect(await said(fails, async () => ({ ...waits, cosigned_by: ["k1"] }))).toBe("cosigned");
+    expect(await said(fails, async () => ({ ...waits, ...factor(true, false) }))).toBe("key");
+    for (const status of ["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]) expect(await said(fails, async () => ({ status })), status).toBe("signed");
+    // Closed since: the card is drawn again with those words and no seal; nothing says this person's signature was refused.
+    for (const status of ["EXPIRED", "REJECTED", "CANCELLED"]) expect(await said(fails, async () => ({ status })), status).toBe("unknown");
+    expect(PAYMENT_WORDS.en.seal_unknown).toMatch(/^We do not know yet/);
+  });
+  it("the platform freeze is an answer, not a lost one: nothing is read again and nothing is unknown", async () => {
+    let reads = 0;
+    const frozen = Object.assign(new Error("frozen by its operator"), { status: 503, code: "platform_frozen" });
+    await expect(said(async () => { throw frozen; }, async () => { reads++; return waits; })).rejects.toThrow("frozen by its operator");
+    expect(reads).toBe(0);
+  });
+});
+
+describe("where a payment ran, from its own record", () => {
+  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${TODAY_JS};${PAYMENT_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
+  const i = { id: "AP-1", status: "paid", currency: "EUR", total: "1.00", findings: [], paid_at: "2026-12-21T10:00:00Z" };
+  it("names the bank of that payment whether Airwallex is on now or not, and none when the record has none", () => {
+    for (const on of [true, false]) {
+      const P = load(on);
+      expect(P.payState(i, null, false, "airwallex")).toMatch(/in the Airwallex sandbox\.$/);
+      expect(P.payState(i, null, false, "simulated")).toMatch(/on the stand-in bank inside Purser\.$/);
+      expect(P.payState(i, null, false, null)).not.toMatch(/Airwallex|stand-in/);
+      expect(P.bankOf({ invoices: [{ invoice_id: "AP-2", bank: "airwallex" }] }, "AP-1")).toBeNull();
+      expect(P.bankOf(null, "AP-1")).toBeNull();
     }
-  });
-  it("the right one is signed once, in its own domain, and goes to no other route", async () => {
-    const s = statement({ action: "release_copy", company: "t_a", other: "AP-2", target: "AP-1" }, "called both");
-    const { page, signed, sent } = load(() => s);
-    expect({ ...(await page.holdConfirm("release_copy", "AP-1", "AP-2", "called both")) }).toMatchObject({ challenge_id: "h1", credential_id: "AQI" });
-    expect(signed.map((u) => Buffer.from(u).toString("hex"))).toEqual([sha(TAG, Uint8Array.of(1), Buffer.from(s, "hex"), Buffer.from(NONCE, "base64url")).digest("hex")]);
-    expect(sent).toEqual([{ path: "/v1/engine/hold-actions/challenge", body: { action: "release_copy", target: "AP-1", other: "AP-2", text: "called both" } }]);
-    // The five-minute step-up covers any act in its window: this card never asks for it.
-    expect(HOLDS_JS).not.toMatch(/stepUp|step-up'|\/approve|\/pay'/);
   });
 });
 
