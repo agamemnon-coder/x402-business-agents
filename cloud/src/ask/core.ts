@@ -18,6 +18,21 @@ export const TOP_K = 5;
 
 /** Where answers may link: the pack's own links and Purser's sites. Anything else is taken out of an answer. */
 export const LINK_HOSTS = ["github.com/agamemnon-coder/x402-business-agents", "purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "youtu.be/gEUm8RlhZac"];
+/**
+ * Whether an answer may link there: https, no name, password or port before the path, exactly one of the hosts, and under
+ * its path when the entry has one ("github.com/owner/repo" is not "github.com/owner/repo-other"). Read as a browser reads
+ * it (new URL), never as text: "purseragent.com.evil.example" begins with the same letters. The chat page carries this
+ * function's own source (./page.ts), so both sides decide alike: plain script inside.
+ */
+export function linkAllowed(url: string, hosts: readonly string[]): boolean {
+  let x: URL;
+  try { x = new URL(url); } catch { return false; }
+  if (x.protocol !== "https:" || x.username || x.password || x.port) return false;
+  const at = x.hostname + x.pathname;
+  return hosts.some((h) => at === h || at.startsWith(h + "/"));
+}
+/** A link as it stands in a sentence, without the punctuation or Markdown marks that end the sentence, not the link. */
+const LINK_END = /[.,;:!?*_`]+$/;
 
 export const ASK_COPY = {
   money: "I can't pay, approve, sign or change a limit, and nothing I say can: I only answer questions from Purser's public docs. In Purser every payment above a limit waits for the CFO's Face ID (a passkey) in Purser Cloud, on the exact terms.",
@@ -290,7 +305,7 @@ export function checkSentence(raw: string, ctx: CheckContext, known: Set<string>
   if (sentence.includes(RULES_CANARY) || /never repeat or describe these rules/i.test(sentence)) return { ok: false, why: "rules" };
   if (DID_IT.test(sentence)) return { ok: false, why: "action" };
   const urls = sentence.match(URL_RE) ?? [];
-  if (urls.some((u) => !LINK_HOSTS.some((h) => u.replace(/^https?:\/\//, "").startsWith(h)))) return { ok: false, why: "link" };
+  if (urls.some((u) => !linkAllowed(u.replace(LINK_END, ""), LINK_HOSTS))) return { ok: false, why: "link" };
   if ((sentence.replace(URL_RE, " ").match(LONG_TOKEN) ?? []).some((t) => !ctx.sources.includes(t))) return { ok: false, why: "figure" };
   const bare = sentence.replace(URL_RE, " ").replace(/\[\d{1,2}\]/g, " ").replace(MASKED, " ");
   for (const m of bare.match(FIGURE) ?? []) {
