@@ -655,8 +655,21 @@ async function engineStop(E: EnginePass) {
   await p.goto(`${E.origin}/#/settings?at=estop`);
   await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
   ok(/Emergency stop on/.test((await p.textContent("#estop")) ?? "") && (await p.textContent("#estop-ask"))?.trim() === "Lift the stop", "emergency stop: on, Settings offers \"Lift the stop\"");
+  // The engine falls silent right after the signature: the card says what was signed, never that nothing changed.
+  const errorsNow = E.errors.length;
+  await p.route("**/v1/engine/proposals/*/approve", async (r) => { const done = await r.fetch(); await p.route(engine, (x) => x.abort()); await r.fulfill({ response: done }); });
   await p.click("#estop-ask");
   await p.click("#estop-yes");
+  await p.waitForSelector("#estop #estop-again", { timeout: 20_000 });
+  const dark = (await p.textContent("#estop")) ?? "";
+  ok(/emergency stop is lifted/.test(dark) && !/nothing was changed/i.test(dark) && await p.isHidden("#stopbar"), `emergency stop: lifted, then no answer: the card says it is lifted and that the state now is not read (${dark.slice(0, 200)})`);
+  await engineShot(E, "03-emergency-stop-signed-no-answer", 390, "light");
+  await p.unroute("**/v1/engine/proposals/*/approve");
+  await p.unroute(engine);
+  E.errors.splice(errorsNow, E.errors.length, ...E.errors.slice(errorsNow).filter((e) => !/ERR_FAILED/.test(e)));
+  await p.click("#estop #estop-again");
+  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
+  ok(/Payments running/.test((await p.textContent("#estop")) ?? ""), "emergency stop: once the engine answers, the real card is back, running");
   await p.waitForSelector("#stopbar", { state: "hidden", timeout: 20_000 });
   ok(await stopOn() === false, "emergency stop: lifted through the same signed path, the banner gone");
 }

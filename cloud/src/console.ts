@@ -900,7 +900,8 @@ function spendBars(D){
 const ENG={token:null,p:null,down:false,last:null,t:0,n:0};
 function engineStatus(){
   // The demo company has no engine (its guests only read): it is never asked, so no 404 lands in the browser's console.
-  if(!CFG.engine||!S||S.guest)return Promise.resolve(null);
+  // What it knew of the company signed in before goes with it: no banner of that company's stop over the demo.
+  if(!CFG.engine||!S||S.guest){Object.assign(ENG,{token:null,p:null,down:false,last:null,n:0});return Promise.resolve(null)}
   if(ENG.token!==S.token)Object.assign(ENG,{token:S.token,p:null,down:false,last:null,n:0});
   if(!ENG.p){const token=S.token,mine=()=>ENG.token===token;
     const p=ENG.p=api('/v1/engine',{bg:ENG.n>0}).then((st)=>{if(mine()){ENG.down=false;ENG.last=st}return st},(e)=>{if(e instanceof Expired)throw e;
@@ -1718,12 +1719,17 @@ function securityKeyCard(){const [add,keyMsg]=securityKeyButton();return setting
 // The CFO's emergency stop (POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts): pulled or lifted by one policy
 // change, signed here with the CFO's passkey (Face ID); nothing stops or restarts before that signature. Only who may
 // approve asks (the route's approve scope); the others read the state.
-/** The card while the engine does not answer: it says so, never "running" or "stopped", with a button that asks again. */
-function stopLost(){const card=el('div','card panel set-card estop');card.id='estop';
+/** The card while the engine does not answer: it says so, never "running" or "stopped", with a button that asks again.
+ *  said: what was signed just now and ran; then the card says that, and that the state now is not read yet. */
+function stopLost(said){const card=el('div','card panel set-card estop');card.id='estop';card.lost=true;
   const again=btn(sw('stop_again'),'primary');again.id='estop-again';
-  again.onclick=async()=>{again.disabled=true;engineStale();const next=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return stopLost()});stopBar(await engineStatus());
+  again.onclick=async()=>{again.disabled=true;engineStale();const next=await stopSoon(said);stopBar(ENG.last);
     if(next){card.replaceWith(next);const f=next.querySelector('button');if(f)f.focus()}else{const d=card.closest('dialog');if(d)d.close();else card.remove()}};
-  const say=el('span','',sw('stop_lost'));say.setAttribute('role','status');card.append(settingsRow(t('cs.stop.h'),say,again));return card}
+  const say=el('span','',said?said+' '+sw('stop_unread'):sw('stop_lost'));say.setAttribute('role','status');card.append(settingsRow(t('cs.stop.h'),say,again));return card}
+/** The card, or after 8 seconds without an answer the one that says so: nobody waits for a browser to give up. */
+function stopSoon(said){let open=true;
+  return Promise.race([stopCard().then((c)=>{open=false;return c&&c.lost?stopLost(said):c},(e)=>{open=false;if(e instanceof Expired)throw e;return stopLost(said)}),
+    new Promise((r)=>setTimeout(()=>{if(open){ENG.down=true;r(stopLost(said))}},8000))])}
 async function stopCard(){
   const eng=await engineStatus();if(!eng&&ENG.down)return stopLost();const st=eng&&eng.emergency_stop;if(!st)return null;
   const m=await me();const on=!!st.on;
@@ -1742,10 +1748,17 @@ async function stopCard(){
     try{const mine=eng.my_passkey;if(!mine)throw new Error(t('cs.sec.passkey_first'));
       const p=(await engineCall('/v1/engine/emergency-stop',{method:'POST',body:{on:!on}})).proposal;
       const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000,extensions:pqExt()}});
-      const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
-      if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
-      // The approval is in: if the engine then does not answer, what was just signed is the last known state.
-      engineStale();const st2=await engineStatus();if(ENG.down)ENG.last={...eng,emergency_stop:{on:!on}};stopBar(st2);const next=await stopCard();if(next){next.append(note(t(on?'cs.stop.done_off':'cs.stop.done_on'),'ok'));card.replaceWith(next)}}
+      const body=await approvalBody(c,p);let a=null,why='';
+      // No answer (the network, a 5xx) is not a no: the signature may have arrived, so the engine's own state decides below.
+      try{a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body})}catch(e){if(e instanceof Expired||(e.status>=400&&e.status<500))throw e;why=e.message}
+      if(a&&a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
+      if(a&&a.settled&&a.settled.error)why=a.settled.error;
+      // Done only when the engine reads so; without its answer, only when the approval said it also ran (then that is the last known state).
+      engineStale();let next=await stopSoon();const live=ENG.down?null:ENG.last&&ENG.last.emergency_stop,said=t(on?'cs.stop.done_off':'cs.stop.done_on');
+      const done=live?!!live.on!==on:!!(ENG.down&&a&&a.settled&&!why);
+      if(done&&ENG.down)ENG.last={...eng,emergency_stop:{on:!on}};stopBar(ENG.last);if(!next)return;
+      if(done&&next.lost)next=stopLost(said);else if(done)next.append(note(said,'ok'));else if(why&&(a||!next.lost))next.append(note(why,'bad'));
+      card.replaceWith(next)}
     catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{yes.disabled=no.disabled=false}};
   card.replaceChildren(settingsRow(t('cs.stop.h'),desc,[state,ask]),confirmBox,msg);
   return card}
@@ -2075,7 +2088,7 @@ async function settingsView(q){
   const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const you=youCard(m),access=accessCard(m),fb=feedbackCard(m),danger=dangerCard(m);
   if(you&&langMe)you.append(langMe,langMeMsg);
-  const estop=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return stopLost()});
+  const estop=await stopSoon();
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
   const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).

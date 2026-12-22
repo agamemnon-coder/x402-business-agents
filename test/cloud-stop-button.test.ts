@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { SHELL_WORDS } from "../cloud/src/consoleShell.js";
+import { t as words, type Key } from "../src/ui/i18n.js";
 
 const html = consolePage("n", { origin: "https://purser.example", rpId: "purser.example", mailDomain: "", engine: true });
 /** The script's text from one marker to the next: the functions as the page carries them. */
@@ -149,4 +150,108 @@ describe("the stop button while the engine does not answer", () => {
     await open;
     expect(x.said()).toContain("Purser did not answer");
   });
+
+  it("Try again gives up after the same 8 seconds, so its button is never left dead", async () => {
+    const x = page();
+    await x.P.openStop();
+    x.gives(() => new Promise(() => {}));
+    const again = x.find("estop-again").onclick!();
+    await later();
+    x.timers.filter((t) => t.ms === 8000).at(-1)!.f();
+    await again;
+    expect(x.said()).toContain("Purser did not answer");
+    expect(x.find("estop-again").disabled).toBeFalsy();
+  });
+
+  it("the demo's guest in the same tab sees nothing of the company before: no banner, no question", async () => {
+    const x = page();
+    x.gives(() => Promise.resolve(STOPPED));
+    x.P.engineLook();
+    await later();
+    x.gives(() => Promise.reject(answer(502)));
+    x.P.engineStale();
+    x.P.engineLook();
+    await later();
+    expect(x.bar.hidden).toBe(false);
+    x.S.token = "demo";
+    x.S.guest = true;
+    const asked = x.asks(), waiting = x.timers.length;
+    x.P.engineLook();
+    await later();
+    expect([x.bar.hidden, x.button.hidden]).toEqual([true, true]);
+    expect([x.asks(), x.timers.length]).toEqual([asked, waiting]);
+  });
+});
+
+// The review of this branch: right after a signed stop or lift the card may not say "nothing was changed", and it says
+// "on" or "lifted" only when the engine reads so, or approved it and ran it. The card's own code, from its first line to its last.
+describe("a stop or a lift signed while the engine then falls silent", () => {
+  const CARD = [
+    cut("const ENG={", "// The company switcher's workspace line"),
+    cut("/** The card while the engine does not answer", "// The platform freeze ("),
+    cut("function stopBar(", "// The pilot sandbox's page"),
+    cut("function stopSync(", "{const b=$('#stopbtn')"),
+  ].join("\n");
+  type N = Node & { tag: string; cls: string };
+  const RAN = { status: "approved", message: "approved", settled: { error: null } };
+
+  function card(nl: boolean, on: boolean, o: { approve: () => Promise<unknown>; after: () => Promise<unknown> }) {
+    const lang = nl ? "nl" : "en", w = SHELL_WORDS[lang] as Record<string, string>;
+    const node = (tag: string, cls = "", kids: unknown = []): N => {
+      const n = { tag, cls, id: "", hidden: false, on: [], kids: [kids].flat() } as unknown as N;
+      return Object.assign(n, { setAttribute: () => {}, focus: () => {}, append: (...k: unknown[]) => n.kids.push(...k), replaceChildren: (...k: unknown[]) => { n.kids = k; }, querySelector: () => null,
+        closest: () => null, remove: () => {}, replaceWith: (x: N) => { shown = x; } });
+    };
+    let shown: N;
+    let engine: () => Promise<unknown> = () => Promise.resolve({ emergency_stop: { on, since: null }, my_passkey: { credential_id: "k" } });
+    const bar = { hidden: true };
+    const ctx = {
+      CFG: { engine: true, rpId: "purser.example" }, S: { token: "t1" }, Expired, sw: (k: string) => w[k] ?? `?${k}`, t: (k: string, v?: Record<string, string>) => words(lang, k as Key, v), stamp: String,
+      el: node, btn: (s: string, cls: string) => node("button", cls, s), note: (s: string, cls = "") => node("p", `note ${cls}`, s), settingsRow: (...k: unknown[]) => node("div", "row", k.flat()),
+      me: () => Promise.resolve({ kind: "session", scopes: ["approve"] }), engineChip: () => {}, setTimeout: () => 0, clearTimeout: () => {},
+      api: () => engine(), engineCall: (path: string) => { if (!path.endsWith("/approve")) return Promise.resolve({ proposal: { id: "P-1", challenge: "c" } }); engine = o.after; return o.approve(); },
+      navigator: { credentials: { get: () => Promise.resolve({}) } }, fromB64u: () => new Uint8Array(1), myAllow: () => [], pqExt: () => ({}), approvalBody: () => Promise.resolve({}),
+      $: () => bar, document: { querySelectorAll: () => [] },
+    };
+    const P = runInNewContext(`${CARD};({stopCard})`, ctx) as { stopCard(): Promise<N> };
+    const texts = (n: unknown): string => (typeof n === "string" ? n : n && typeof n === "object" && !(n as N).hidden ? (n as N).kids.map(texts).join(" ") : "");
+    const find = (n: unknown, id: string): N | null => { if (!n || typeof n !== "object") return null; if ((n as N).id === id) return n as N; for (const k of (n as N).kids) { const x = find(k, id); if (x) return x; } return null; };
+    return { bar, sign: async () => { shown = await P.stopCard(); await find(shown, "estop-yes")!.onclick!(); return texts(shown); }, again: async (f: () => Promise<unknown>) => { engine = f; await find(shown, "estop-again")!.onclick!(); return texts(shown); } };
+  }
+  const silent = () => Promise.reject(new TypeError("Failed to fetch"));
+  const reads = (on: boolean) => () => Promise.resolve({ emergency_stop: { on, since: null }, my_passkey: { credential_id: "k" } });
+  const UNCHANGED = /nothing was changed|niets veranderd/i;
+
+  for (const nl of [false, true]) for (const on of [false, true]) {
+    const lang = nl ? "nl" : "en", done = words(lang, on ? "cs.stop.done_off" : "cs.stop.done_on"), lost = SHELL_WORDS[lang].stop_lost, what = `${on ? "lift" : "stop"} (${lang})`;
+
+    it(`${what}: approved, then no answer: says what was signed, never that nothing changed`, async () => {
+      const x = card(nl, on, { approve: () => Promise.resolve(RAN), after: silent });
+      const said = await x.sign();
+      expect(said).toContain(done);
+      expect(said).toContain(SHELL_WORDS[lang].stop_again);
+      expect(said).not.toMatch(UNCHANGED);
+      expect(said).not.toContain(lost);
+      expect(x.bar.hidden).toBe(on);
+      // Asked again and still silent: the same words, not the general card.
+      expect(await x.again(silent)).toContain(done);
+      expect(await x.again(reads(!on))).toContain(words(lang, on ? "cs.stop.is_off" : "cs.stop.is_on"));
+    });
+
+    it(`${what}: the approval itself got no answer: what the engine then reads decides`, async () => {
+      expect(await card(nl, on, { approve: silent, after: reads(!on) }).sign()).toContain(done);
+      const not = await card(nl, on, { approve: silent, after: reads(on) }).sign();
+      expect(not).not.toContain(done);
+      expect(not).toContain("Failed to fetch");
+      const dark = await card(nl, on, { approve: silent, after: silent }).sign();
+      expect(dark).toContain(lost);
+      expect(dark).not.toContain(done);
+      expect(dark).not.toMatch(UNCHANGED);
+    });
+
+    it(`${what}: approved but it did not run: never told as done`, async () => {
+      const failed = () => Promise.resolve({ ...RAN, settled: { error: "the policy change did not run" } });
+      for (const after of [silent, reads(on)]) expect(await card(nl, on, { approve: failed, after }).sign()).not.toContain(done);
+    });
+  }
 });
