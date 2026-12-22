@@ -10,11 +10,15 @@
 import { icon } from "../redesign/ui.js";
 import { GROWTH_PATH } from "../growth/api.js";
 
+const NIGHT = "--gb: #07121d; --gc: #0e1d2b; --gr: #152a3c; --gl: #24394d; --gt: #eef4f6; --gm: #a5b8c5; --ga: #8ea2ff; --gw: #ff7a52; --gi: #60798c;";
+const PAPER = "--gb: #eef3f4; --gc: #fff; --gr: #fff; --gl: #c5d1d6; --gt: #0b1c2c; --gm: #46596a; --ga: #1f3fd6; --gw: #d1320a; --gi: #7b8d99;";
 export const GROWTH_CSS = `
-body { --gb: #07121d; --gc: #0e1d2b; --gr: #152a3c; --gl: #24394d; --gt: #eef4f6; --gm: #a5b8c5; --ga: #8ea2ff; --gw: #ff7a52; --gi: #60798c; }
-:root[data-theme="light"] body { --gb: #eef3f4; --gc: #fff; --gr: #fff; --gl: #c5d1d6; --gt: #0b1c2c; --gm: #46596a; --ga: #1f3fd6; --gw: #d1320a; --gi: #7b8d99; }
+/* Light unless the system is dark, as the rest of the site; data-theme, when set, wins (22 Dec 2026: it was dark cards on light paper for whoever has a light system). */
+body { ${PAPER} }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { ${NIGHT} } }
+:root[data-theme="dark"] body { ${NIGHT} }
 /* All of /inbox on that palette: the requests beside this desk read the same tokens. The header does not stick here. */
-:root[data-theme] body:has(.ib-wrap) { background: var(--gb); } body:has(.ib-wrap)::before, body:has(.ib-wrap)::after { display: none; } header.top { position: static; background: var(--gb); border-color: var(--gl); }
+:root:root body:has(.ib-wrap) { background: var(--gb); } body:has(.ib-wrap)::before, body:has(.ib-wrap)::after { display: none; } header.top { position: static; background: var(--gb); border-color: var(--gl); }
 .ib-wrap { --text: var(--gt); --muted: var(--gm); --border: var(--gl); --glass-line: var(--gl); --bg: var(--gb); color: var(--gt); }
 .ib-wrap .btn, .ib-wrap .ib-tabs, .ib-wrap .ib-tab, .ib-wrap .ib-item, .ib-wrap .ib-stat, .ib-wrap .ib-key, .ib-wrap .ib-empty { border-radius: 12px; }
 .ib-wrap .ib-item, .ib-wrap .ib-stat, .ib-wrap .ib-key, .ib-wrap .ib-chan, .ib-wrap .ib-tabs, .ib-wrap .ib-empty { background: var(--gc); box-shadow: none; } .ib-wrap .btn:not([aria-pressed="true"]), .ib-wrap .ib-search, .ib-wrap .ib-key input { background: var(--gc); box-shadow: none; } .ib-wrap .ib-search { border-color: var(--gi); }

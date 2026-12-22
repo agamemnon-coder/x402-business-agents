@@ -93,7 +93,7 @@ export const COMPANIES_JS = `
     var more = el("div", "gw-card"); more.style.marginTop = "28px";
     more.append(coPart("add", cw("add"), function (d) { d.append(coAdd()); }), coPart("out", cw("outAll"), function (d) {
       var ok = !!coList.out_until; d.append(el("p", "gw-sub", cw(ok ? "outNow" : "outWhy")));
-      if (ok) d.append(gwActs(gwB("CSV", function () { coDo({ action: "out", format: "csv" }); }), gwB("JSON", function () { coDo({ action: "out", format: "json" }); }))); else { var a = el("a", "gw-b", cw("signOut")); a.href = "/cdn-cgi/access/logout"; d.append(gwActs(a)); }
+      if (ok) d.append(gwActs(gwB("CSV", function () { coDo({ action: "out", format: "csv" }); }), gwB("JSON", function () { coDo({ action: "out", format: "json" }); }))); else { var a = el("a", "gw-b", cw("signOut")); a.href = "/inbox?out"; d.append(gwActs(a)); }
       if (coList.audit.length) { d.append(el("h3", "", cw("audit"))); d.lastChild.style.marginTop = "20px"; coList.audit.forEach(function (x) { d.append(el("p", "gw-sub", (CO_AUDIT[x.what] || [x.what, x.what])[tdLang === "nl" ? 1 : 0] + ", " + tdDate(x.at, true))); }); }
     }));
     box.append(more); if (coList.unreadable) box.append(el("p", "gw-sub", cw("unread"))); if (focus) $("co-q").focus();

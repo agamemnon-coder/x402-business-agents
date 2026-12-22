@@ -22,6 +22,10 @@ import { deadlinesText } from "../scripts/company-deadlines.js";
 import { UPTIME_TARGETS } from "../src/ops/uptime.js";
 import { drawing, HUB_DIR, HUB_PAGE, hubHtml, hubPage, QUESTIONS, WAYS } from "../scripts/innovationhub.js";
 import type { CompanyOptions } from "../worker/src/companyDesk.js";
+import { growthSender } from "../worker/src/growthDesk.js";
+import { GROWTH_PATH } from "../src/growth/api.js";
+import { CRM_FILE_PATH, CRM_PATH } from "../src/company/crm.js";
+import { PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { TODAY_HTML, TODAY_JS } from "../src/ops/inboxToday.js";
 
@@ -132,12 +136,13 @@ describe("Watch", () => {
     expect(r.items[0]!.also).toMatchObject({ do: "copy", text: expect.stringContaining("npx wrangler secret put PILOT_TICKET_KEY") });
   });
 
-  it("says who else can open the desk: whoever Access lets through, and the relay token", () => {
+  it("says that nobody signs in without the list, and what stays shut without a key", () => {
     const of = (env: Record<string, unknown>) => { const s = settingsFrom({ PILOT_SEAL_KEY: "x", PURSER_LEGAL_ENTITY: "x", PILOT_TICKET_KEY: "x", ...env }, 1, inboxDoors(env)); return { missing: s.missing.map((m) => m.name), rows: setupRows(s.doors!, null) }; };
     const access = { ACCESS_TEAM_DOMAIN: "made-up.cloudflareaccess.com", ACCESS_AUD: "a".repeat(64) }, key = { PILOT_INBOX_KEY: INBOX };
     const open = of({ ...access, PILOT_INBOX_KEY: "too-short" });
     expect(open.missing).toEqual(["PILOT_INBOX_KEY", "PILOT_OWNER_EMAILS"]);
-    expect(open.rows).toMatchObject([{ id: "owners", ok: false, says: { en: expect.stringContaining("Everyone Cloudflare Access lets through counts as you") }, command: "npx wrangler secret put PILOT_OWNER_EMAILS" }, { id: "key", ok: false, says: { en: expect.stringContaining("the relay token opens it") }, command: "npx wrangler secret put PILOT_INBOX_KEY" }]);
+    expect(open.rows).toMatchObject([{ id: "owners", ok: false, says: { en: expect.stringContaining("Nobody can sign in through Access until you set this") }, command: "npx wrangler secret put PILOT_OWNER_EMAILS" }, { id: "key", ok: false, says: { en: expect.stringContaining("the relay token opens the pilot requests") }, command: "npx wrangler secret put PILOT_INBOX_KEY" }]);
+    expect(of({ ...access, ...key, PILOT_OWNER_EMAILS: " , " }).missing).toEqual(["PILOT_OWNER_EMAILS"]);
     const shut = of({ ...access, ...key, PILOT_OWNER_EMAILS: "owner@purser.example" });
     expect([shut.missing, shut.rows.map((r) => r.ok)]).toEqual([[], [true, true]]); expect(JSON.stringify(shut)).not.toContain("owner@");
     // Without Access nobody signs in, so there is no list to miss.
@@ -292,9 +297,37 @@ describe("the desk", () => {
     expect((await s.raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: "https://evil.example" }, body: '{"action":"look"}' })).status).toBe(403);
     expect((await s.raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "text/plain" }, body: "x" })).status).toBe(415);
     expect((await s.raw({ method: "DELETE", headers: { authorization: `Bearer ${INBOX}` } })).status).toBe(405);
-    const cookie = (await mintSession(INBOX, NOW)).split(";")[0]!, r = await inboxSessionRequest(new Request(`${BASE}${COMPANY_PATH}`, { headers: { cookie } }), { PILOT_INBOX_KEY: INBOX }, NOW);
+    const cookie = (await mintSession(INBOX, NOW, { email: "owner@purser.example", signedInAt: NOW })).split(";")[0]!, r = await inboxSessionRequest(new Request(`${BASE}${COMPANY_PATH}`, { headers: { cookie } }), { PILOT_INBOX_KEY: INBOX, PILOT_OWNER_EMAILS: "owner@purser.example" }, NOW);
     expect(r.headers.get("authorization")).toBe(`Bearer ${INBOX}`);
     expect((await new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token-for-tests", inboxKey: INBOX }).fetch(new Request(`${BASE}${COMPANY_PATH}`, { headers: { authorization: `Bearer ${INBOX}` } }))).status).toBe(404);
+  });
+
+  it("has its own header: the mark, Lock and Sign out, and nothing of the site's menu", () => {
+    const top = /<header[\s\S]*?<\/header>/.exec(INBOX_PAGE)![0];
+    expect(INBOX_PAGE.match(/<header class="top/g)).toHaveLength(1);
+    expect(top).not.toMatch(/Try your invoices|<nav|Pricing|Log in/);
+    expect([...top.matchAll(/ (?:id|href)="([^"]+)"/g)].map((m) => m[1])).toEqual(["#main", "/inbox", "ib-lock", "ib-lock-w", "/inbox?out", "ib-signout"]);
+  });
+
+  it("follows the system's light or dark without data-theme, which nothing on the page sets", () => {
+    const at = (rule: string) => INBOX_PAGE.slice(INBOX_PAGE.indexOf(rule), INBOX_PAGE.indexOf(rule) + rule.length + 20);
+    expect(INBOX_PAGE).toMatch(/\nbody \{ --gb: #eef3f4;/);
+    expect(at('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body {')).toContain("--gb: #07121d");
+    expect(at(':root[data-theme="dark"] body {')).toContain("--gb: #07121d");
+  });
+
+  it("stays shut for the relay token on a desk without an inbox key, with Growth and the records, and says what to set", async () => {
+    const s = setup(), bare = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token-for-tests", sealKey: "s".repeat(40), now: () => new Date(NOW), log: () => {},
+      growth: { agents: "off", page: async () => ({ ok: false, why: "x" }), sender: growthSender({}), work: [] },
+      company: { get: fakeGet(), uptime: async () => null, settings: { missing: [], off: [] }, deadlines: [] } } as unknown as ConstructorParameters<typeof PilotDesk>[1]);
+    const ask = (path: string) => bare.fetch(new Request(`${BASE}${path}`, { headers: { authorization: "Bearer relay-token-for-tests" } }));
+    for (const path of [COMPANY_PATH, GROWTH_PATH, CRM_PATH, `${CRM_FILE_PATH}?id=FI-ABCDEFGH`]) {
+      const r = await ask(path);
+      expect([path, r.status, ((await r.json()) as { code: string }).code]).toEqual([path, 403, "inbox_key_missing"]);
+    }
+    // The pilot requests still open with it, so a deployment without a key loses none.
+    expect((await ask(PILOT_REQUESTS_ADMIN_PATH)).status).toBe(200);
+    expect(s.asked).toEqual([]);
   });
 
   it("looks by itself every hour, puts an item off and brings it back, and shows the worse one at once", async () => {
