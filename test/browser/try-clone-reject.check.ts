@@ -60,7 +60,7 @@ async function visitor(prf = false) {
   page.on("pageerror", (e) => errors.push(String(e)));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, ...(prf ? { ctap2Version: "ctap2_1", hasPrf: true } : {}) } as Parameters<typeof cdp.send<"WebAuthn.addVirtualAuthenticator">>[1]["options"] });
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, ...(prf ? { ctap2Version: "ctap2_1", hasPrf: true } : {}) } });
   // Today's devices make ES256 passkeys. Chromium's newest virtual device would take the page's first choice, ML-DSA, and
   // such a passkey is post-quantum by itself (the engine asks no second key of it): this one knows ES256 only.
   if (prf) await page.addInitScript(() => {

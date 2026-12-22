@@ -2408,13 +2408,17 @@ const TRY_RUN_CSS = `
 :root body:has(.screen.start) main#main > h1 { margin: 0 !important; font-size: 40px; line-height: 1.06; letter-spacing: -.03em; }
 @media (min-width: 760px) { :root body:not(.present) main#main { padding-top: 40px !important; } :root body:has(.screen.start) main#main > h1 { font-size: 60px; } }
 body:not(.present) .pv-rail { margin: 0 0 16px; }
-:root .btn { border-radius: 22px; border: 0; background: var(--raise); color: var(--text); }
-:root .btn.primary { background: var(--text); color: var(--bg); }
+:root .btn { border-radius: 12px; border: 0; background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px currentColor; }
+:root .btn.primary { background: var(--text); color: var(--bg); box-shadow: none; }
 :root .btn.primary:disabled { opacity: .6; }
 :root :is(.card, .receipt, .panel) { border-radius: 18px; }
 /* The step's chip and the rail's dots: text on the ground's colour, or the ground on the text's. */
 :root .pv-cap { border-color: var(--line); background: var(--card); } :root .pv-cap .k { background: var(--raise) !important; color: var(--text) !important; }
 :root .pv-stages :is(li.on, li.done) > :first-child { background: var(--text); color: var(--bg); border-color: var(--text); }
+/* The site's headline, plain zeros (Mona Sans has slashed ones among its tabular figures), and "Your passkey" whole on a phone. */
+:root body:not(.present) main#main > h1 { font-stretch: 112%; font-weight: 720; letter-spacing: -.045em; text-wrap: balance; }
+:root body, :root body * { font-variant-numeric: normal !important; }
+@media (max-width: 480px) { ol.vflow .vl { letter-spacing: -.02em; overflow-wrap: normal; } }
 `;
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {

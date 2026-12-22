@@ -2929,7 +2929,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
   }
   const localFont = /^\/assets\/(inter|mona-sans)\.woff2$/.test(url.pathname) ? localAsset(url.pathname) : null;
-  if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(url.pathname.slice("/assets/".length)), "x-content-type-options": "nosniff" } });
+  if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(url.pathname === "/assets/inter.woff2" ? "inter.woff2" : "mona-sans.woff2"), "x-content-type-options": "nosniff" } });
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.
   // The Airwallex logo of the "Built on" badge, from this origin (17 Nov: from the live site, it made every page's load wait
