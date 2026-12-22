@@ -13,6 +13,7 @@ import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { HOLD_WORDS, HOLDS_JS } from "../cloud/src/consoleHolds.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import type { DB } from "../src/db/open.js";
+import { openCloneHolds } from "../src/policy/cloneHold.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -135,6 +136,24 @@ describe("what stops an act, with nothing changed", () => {
     const there = p.reject(copy, [copy, ...(await held(copy))], undefined, copy);
     expect([...(await there.ask(REASON))!.frees!].sort()).toEqual([genuine, third].sort());
     expect((await there.confirm()).done).toBeTruthy();
+    later(6); // the confirmations asked for here run out
+  });
+
+  it("two findings name one invoice that names nobody: its own page shows both, and the rejection works there", async () => {
+    const db = ledgers.get(A.id)!, third = await upload(bill("Duinzicht Handel B.V.", `ZV-${5000 + n}`, "NL75 RABO 0123 4567 89"));
+    // The state as it can be left: no hold stands, the genuine invoice and the third each carry a finding that names the copy.
+    const clone = (of: string | null) => JSON.stringify(of ? [{ code: "invoice_clone", level: "review", detail: "the same number and total", of, other_supplier: true }] : []);
+    expect([genuine, copy, third].flatMap((id) => openCloneHolds(db, id))).toEqual([]);
+    for (const [id, of] of [[genuine, copy], [third, copy], [copy, null]] as const) db.prepare("UPDATE ap_invoices SET findings_json = ?, status = 'needs_review' WHERE id = ?").run(clone(of), id);
+    expect(await held(genuine)).toEqual([copy]);
+    // From the genuine invoice's page it is refused, for the third is not on it; the page leads to the copy's own.
+    const p = page(s1, A.ownerPasskey), e = await p.reject(copy, [genuine, copy], undefined, genuine).ask(REASON).then(() => null, (x: Error & { open?: string }) => x);
+    expect([e!.open, p.asked(), p.acts()]).toEqual([copy, 0, []]);
+    expect((await held(copy)).sort()).toEqual([genuine, third].sort());
+    const there = p.reject(copy, [copy, ...(await held(copy))], undefined, copy);
+    expect([...(await there.ask(REASON))!.frees!].sort()).toEqual([genuine, third].sort());
+    expect((await there.confirm()).done).toBeTruthy();
+    expect((await item(copy)).status).toBe("rejected");
     later(6); // the confirmations asked for here run out
   });
 

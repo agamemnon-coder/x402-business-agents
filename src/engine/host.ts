@@ -881,11 +881,11 @@ export class EngineHost {
       status_words: t(this.deps.company.lang, `status.${inv.status}`), iban_last4: inv.iban_last4, payee: p ? { beneficiary_id: p.beneficiary_id, iban_last4: p.iban_last4 } : null };
   }
 
-  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on. */
+  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on: at least every one a rejection of it sets free (freedBy). */
   private sameInvoice(inv: ApInvoiceRow): NonNullable<InvoiceView["same_invoice"]> | null {
     if (inv.status === "rejected") return null;
     const db = this.deps.db, holds = openCloneHolds(db, inv.id);
-    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...holdsNaming(db, inv.id).map((h) => h.invoice_id)]);
+    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id)]);
     ids.delete(inv.id);
     const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
     return others.length ? { held: holds.length > 0, mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
