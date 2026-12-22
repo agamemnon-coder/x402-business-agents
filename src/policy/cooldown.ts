@@ -23,6 +23,7 @@ import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { blockedApprovals } from "./blocked.js";
+import { practiceNowIfSigned, practiceNowStands, type PracticeNow } from "./practiceNow.js";
 import { POLICY_METHOD } from "./signedApproval.js";
 import { cooldownMinutes } from "./cooldownRule.js";
 import type { Confirmation, ConfirmedLine } from "./confirmText.js";
@@ -49,6 +50,15 @@ export function windowToRecord(db: DB, kind: string, method: string, now: Date):
   return minutes > 0 ? { minutes, not_before: new Date(now.getTime() + minutes * 60_000).toISOString() } : null;
 }
 
+/**
+ * What an approval's audit row records beside its window when the payment goes out at once (./practiceNow.ts): a practice
+ * payment of an invoice Purser made, on the simulated bank. Null: it waits its window. Only a window has something to pass
+ * over, and only a person's passkey does it.
+ */
+export function atOnceToRecord(db: DB, proposalId: string, method: string, window: { minutes: number } | null, now: Date): PracticeNow | null {
+  return window && method === "passkey" ? practiceNowIfSigned(db, proposalId, now) : null;
+}
+
 export interface CancelWindow { proposal_id: string; kind: string; approved_at: string; minutes: number; not_before: string }
 
 /** The kind inside the signed terms (the hash covers it), else the column's. */
@@ -61,7 +71,9 @@ function kindOf(p: { kind: string; terms_json: string }): string {
 
 /**
  * The cancel window of an approved payment, or null when it has none: not a payment, not approved, approved by code
- * within the limit to pay alone, or no window recorded and none set now. Read as the execution guard reads it.
+ * within the limit to pay alone, no window recorded and none set now, or a practice payment whose approval recorded that
+ * it goes out at once while every reason for that still holds (./practiceNow.ts; any doubt, and its window is back).
+ * Read as the execution guard reads it.
  */
 export function cancelWindowOf(db: DB, proposalId: string): CancelWindow | null {
   const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
@@ -71,23 +83,24 @@ export function cancelWindowOf(db: DB, proposalId: string): CancelWindow | null 
   if (!COOLDOWN_KINDS.has(kind) && !COOLDOWN_KINDS.has(p.kind)) return null;
   const a = db.prepare("SELECT method, created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { method: string; created_at: string } | undefined;
   if (!a) return null;
-  const rec = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'proposal.approved' AND subject = ? ORDER BY seq DESC LIMIT 1").get(proposalId) as { ts: string; payload_json: string } | undefined;
-  const recorded = (() => {
-    try {
-      const m = (JSON.parse(rec?.payload_json ?? "{}") as { cancel_window?: { minutes?: unknown } }).cancel_window?.minutes;
-      return typeof m === "number" && Number.isSafeInteger(m) && m > 0 ? m : 0;
-    } catch { return 0; }
-  })();
+  const rec = db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = 'proposal.approved' AND subject = ? ORDER BY seq DESC LIMIT 1").get(proposalId) as { seq: number; ts: string; payload_json: string } | undefined;
+  const said = (() => { try { return JSON.parse(rec?.payload_json ?? "{}") as { cancel_window?: { minutes?: unknown }; practice_now?: unknown }; } catch { return {}; } })();
+  const m = said.cancel_window?.minutes, recorded = typeof m === "number" && Number.isSafeInteger(m) && m > 0 ? m : 0;
   // Code's own approval within the limit to pay alone: no person signed, so no signature to swap; it does not wait,
   // unless its audit row says a window was started.
   if (a.method === POLICY_METHOD && recorded === 0) return null;
   const minutes = Math.max(recorded, cooldownMinutes(db));
   if (minutes <= 0) return null;
+  if (rec && said.practice_now && practiceNowStands(db, proposalId, said.practice_now, rec.seq)) return null;
   const times = [Date.parse(a.created_at), Date.parse(rec?.ts ?? "")].filter((t) => Number.isFinite(t));
   const approved = times.length ? Math.max(...times) : Number.POSITIVE_INFINITY;
   if (!Number.isFinite(approved)) return { proposal_id: proposalId, kind, approved_at: "unknown", minutes, not_before: "unknown" };
   return { proposal_id: proposalId, kind, approved_at: new Date(approved).toISOString(), minutes, not_before: new Date(approved + minutes * 60_000).toISOString() };
 }
+
+/** Whether this approval recorded that it goes out at once: with no window left, that is why. */
+const practiceOnce = (db: DB, proposalId: string): boolean =>
+  !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'proposal.approved' AND subject = ? AND json_extract(payload_json, '$.practice_now') IS NOT NULL LIMIT 1").get(proposalId);
 
 /** Why an approved payment may not run yet (it is in its cancel window), or null. Never recorded as a block. */
 export function cooldownRefusal(db: DB, proposalId: string, now: Date): string | null {
@@ -162,7 +175,7 @@ export function confirmationOf(db: DB, proposalId: string): Confirmation | null 
   const kind = String(t.kind);
   if (!COOLDOWN_KINDS.has(kind)) return null;
   const w = cancelWindowOf(db, proposalId);
-  const base = { kind, terms_sha256: p.terms_sha256, approver: a.approver, approved_at: w?.approved_at ?? a.created_at, minutes: w?.minutes ?? 0, not_before: w?.not_before ?? null, expires_at: String(t.expires_at ?? "") };
+  const base = { ...(w || !practiceOnce(db, proposalId) ? {} : { practice: true as const }), kind, terms_sha256: p.terms_sha256, approver: a.approver, approved_at: w?.approved_at ?? a.created_at, minutes: w?.minutes ?? 0, not_before: w?.not_before ?? null, expires_at: String(t.expires_at ?? "") };
   if (kind === BATCH_KIND) {
     const lines = (Array.isArray(t.lines) ? (t.lines as T[]) : []).map((l) => lineOf(String(l.proposal_id ?? ""), (l.terms ?? {}) as T));
     const totals = Object.entries((t.totals ?? {}) as Record<string, string>);

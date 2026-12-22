@@ -2,8 +2,10 @@
 // else to sign too. Three short walks on a phone, each its own company:
 //   reload   the invite, a payment put to her and a payment signed: reloaded, each stands where it stood.
 //   tabs     the same payment open twice: signed in one, the other says so and nothing is signed or paid twice.
+//   quick    a tap on an invoice while Home is still loading: the invoice stays on the screen.
+//   changed  a payment drawn while it would wait, that goes out at once by the time she presses: said, and pressed anew.
 //   second   a second person invited to sign: their own phone, their own passkey, who confirms the new key, and the wait.
-// Fakes only: no network, test money. Run: npx tsx test/browser/pilot-breaks.check.ts [reload|tabs|second ...]   (NL=1)
+// Fakes only: no network, test money. Run: npx tsx test/browser/pilot-breaks.check.ts [reload|tabs|quick|changed|second ...]   (NL=1)
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -14,7 +16,7 @@ import { MESSAGES } from "../../src/ui/i18n.js";
 import { testCloud } from "../support/cloud.js";
 
 const asked = process.argv.slice(2), nl = process.env.NL === "1";
-const W = nl ? { passkey: "Maak mijn passkey", generate: "Genereer" } : { passkey: "Make my passkey", generate: "Generate" };
+const W = nl ? { passkey: "Maak mijn passkey" } : { passkey: "Make my passkey" };
 let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 const flat = (x: string) => x.replace(/\s+/g, " ").trim();
@@ -82,21 +84,22 @@ async function company(slug: string) {
     await p.page.waitForSelector("#start-name");
   };
   const enter = async (p: Phone) => { await p.page.check("#privacy-ok"); await p.page.click(`text=${W.passkey}`); await p.page.waitForSelector("#first-5", { timeout: 30_000 }); };
-  const practice = async (p: Phone) => {
-    await go(p.page, "sandbox", `button:has-text('${W.generate}')`);
-    const made = answer(p.page, /\/v1\/sandbox\/generate$/); await p.page.click(`button:has-text('${W.generate}')`); await made;
-    await p.page.waitForSelector(".note-ok", { timeout: 60_000 });
-    return (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = 'ready' ORDER BY id LIMIT 1", [t.id]))!.id;
+  /** An invoice typed in: signed it waits, as every payment does but a practice one (which is paid at once). */
+  const typed = async (p: Phone) => {
+    const key = await p.page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);
+    const r = await c.req("POST", "/v1/sandbox/invoices", { key, headers: { origin: ORIGIN }, body: { supplier: { name: "Bergtex Textil GmbH", iban: "DE89370400440532013000", bic: "COBADEFFXXX", language: "nl" }, invoice_no: "TYP-2026-7", issue_date: new Date().toISOString().slice(0, 10), due_date: new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10), currency: "EUR", lines: [{ description: "Linnen, 10 m", quantity: 1, unit_price: "120.00" }] } });
+    if (r.status !== 201) throw new Error(`the typed invoice was refused: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
+    return (r.json.invoice as { id: string }).id;
   };
   const put = async (p: Phone, invoice: string) => {
     await go(p.page, `invoices/${invoice}`, "#pay .btn");
     const filed = answer(p.page, /\/pay$/); await p.page.click("#pay .btn"); await filed;
-    await p.page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 });
+    await p.page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   };
   const setUp = async (p: Phone) => { const key = answer(p.page, /\/v1\/engine\/passkey\/finish$/); await p.page.locator("#pay .btn:visible").first().click(); await key; await p.page.waitForTimeout(1200); };
   const sign = async (p: Phone) => { const said = answer(p.page, /\/approve$/); await p.page.locator("#pay .btn:visible").first().click(); const r = await said; await p.page.waitForTimeout(1500); return await r.json() as { status: string; settled: unknown; cooldown_until?: string; message: string }; };
   const close = () => { ok(errors.length === 0, `no console error ${errors.slice(0, 3).join(" | ").slice(0, 400)}`); ok(!calls.some((x) => x.startsWith("5")), `no answer of 5xx ${calls.filter((x) => x.startsWith("5")).slice(0, 3).join(" | ")}`); server.close(); c.close(); };
-  return { c, t, ORIGIN, later, phone, tab, text, go, answer, count, paid, start, enter, practice, put, setUp, sign, calls, close };
+  return { c, t, ORIGIN, later, phone, tab, text, go, answer, count, paid, start, enter, typed, put, setUp, sign, calls, close };
 }
 
 async function copyKeys(from: Phone, to: Phone) {
@@ -113,16 +116,16 @@ const walks: Record<string, () => Promise<void>> = {
     const after = await w.text(p.page);
     ok(!p.page.url().includes("pck_") && after.length > 40, `the invite reloaded half way: ${after.slice(0, 160)}`);
     await w.start(p); await w.enter(p); ok(true, "the invite link opens again, and her passkey is made");
-    const invoice = await w.practice(p);
+    const invoice = await w.typed(p);
     await w.put(p, invoice);
     const before = w.calls.filter((x) => x.endsWith("/pay")).length;
-    await p.page.reload(); await p.page.waitForSelector("#pay details.why-faceid", { timeout: 20_000 });
+    await p.page.reload(); await p.page.waitForSelector("#pay details.about-sign", { timeout: 20_000 });
     ok(w.calls.filter((x) => x.endsWith("/pay")).length === before, "a payment waiting for her, reloaded: still the same one, not filed again");
     await w.setUp(p); const a = await w.sign(p);
     ok(a.status === "approved" && !!a.cooldown_until && await w.paid() === 0, "signed, and it waits");
     await p.page.reload(); await p.page.waitForSelector("#held-look", { timeout: 20_000 });
     const card = flat(await p.page.locator("#pay").innerText());
-    ok(await p.page.locator("#pay details.why-faceid").count() === 0, `signed and reloaded: not asked to sign again: ${card.slice(0, 160)}`);
+    ok(await p.page.locator("#pay details.about-sign").count() === 0, `signed and reloaded: not asked to sign again: ${card.slice(0, 160)}`);
     // Half way letting it go: the second button is open, and a reload closes it again. Nothing went out.
     await p.page.click("#held-look"); await p.page.reload(); await p.page.waitForSelector("#held-look", { timeout: 20_000 });
     ok(await p.page.locator("#held-yes:visible").count() === 0 && await w.paid() === 0, "reloaded before the last tap: nothing went out, and it asks again");
@@ -132,7 +135,7 @@ const walks: Record<string, () => Promise<void>> = {
   async tabs() {
     const w = await company("bakkerij-tweemaal"), p = await w.phone();
     await w.start(p); await w.enter(p);
-    const invoice = await w.practice(p);
+    const invoice = await w.typed(p);
     await w.put(p, invoice); await w.setUp(p);
     const q = await w.tab(p);
     await q.page.goto(`${w.ORIGIN}/#/invoices/${invoice}`); await q.page.waitForTimeout(1500);
@@ -142,7 +145,7 @@ const walks: Record<string, () => Promise<void>> = {
       await w.go(q.page, `invoices/${invoice}`, "#pay");
       ok(true, "the second tab signs in with the same passkey");
     }
-    await q.page.waitForSelector("#pay details.why-faceid", { timeout: 20_000 });
+    await q.page.waitForSelector("#pay details.about-sign", { timeout: 20_000 });
     ok(true, "the same payment waits for her in both tabs");
     const a = await w.sign(p); ok(a.status === "approved", "signed in the first tab");
     const b = await w.sign(q), said = flat(await q.page.locator("#pay").innerText());
@@ -161,10 +164,43 @@ const walks: Record<string, () => Promise<void>> = {
     w.close(); await p.ctx.close();
   },
 
+  async quick() {
+    const w = await company("bakkerij-snel"), p = await w.phone(); await w.start(p); await w.enter(p);
+    const key = await p.page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);
+    await w.c.req("POST", "/v1/sandbox/generate", { key, headers: { origin: w.ORIGIN }, body: { pack: "mixed", n: 5, seed: "quick-1" } });
+    const invoice = (await w.c.req("GET", "/v1/engine", { key, headers: { origin: w.ORIGIN } })).json.practice_first as string;
+    await p.ctx.route((u) => u.pathname === "/v1/home", async (r) => { await new Promise((ok) => setTimeout(ok, 4_000)); await r.continue(); });
+    const late = p.page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/home", { timeout: 30_000 });
+    await p.page.goto(`${w.ORIGIN}/#/overview`); await p.page.reload(); await p.page.waitForTimeout(1_500);
+    await p.page.evaluate((h) => { location.hash = h; }, `#/invoices/${invoice}`);
+    await p.page.locator("#pay").waitFor({ timeout: 20_000 }); await late; await p.page.waitForTimeout(1_500);
+    ok(await p.page.locator("#pay").count() === 1 && await p.page.locator("#td-held, #td-try").count() === 0, "Home's late answer does not draw over the invoice she opened meanwhile");
+    w.close(); await p.ctx.close();
+  },
+
+  async changed() {
+    const w = await company("bakkerij-anders"), p = await w.phone(), words = MESSAGES[nl ? "nl" : "en"];
+    await w.start(p); await w.enter(p);
+    const key = await p.page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session")!) as { token: string }).token);
+    await w.c.req("POST", "/v1/sandbox/generate", { key, headers: { origin: w.ORIGIN }, body: { pack: "mixed", n: 5, seed: "changed-1" } });
+    const invoice = (await w.c.req("GET", "/v1/engine", { key, headers: { origin: w.ORIGIN } })).json.practice_first as string;
+    // Drawn as while a stop was on: every answer but the reading right before the prompt leaves "at once" out.
+    await p.ctx.route((u) => /\/v1\/engine\/invoices/.test(u.pathname), async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replaceAll(',"practice_now":true', "") }); });
+    await w.put(p, invoice); await w.setUp(p);
+    const pay = p.page.locator("#pay"), promise = words["cs.eng.practice_now"]!;
+    ok(!(await pay.innerText()).includes(promise), "drawn while it would wait: the page does not say at once");
+    await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(2500);
+    const now = flat(await pay.innerText());
+    ok(!w.calls.some((x) => x.endsWith("/approve")) && await w.paid() === 0, "it changed since: nothing was signed or sent on that press");
+    ok(now.includes(flat(promise)) && now.includes(flat(words["cs.eng.timing_changed"]!)), `and the page says so, and how it is now: ${now.slice(0, 200)}`);
+    const a = await w.sign(p); ok(a.status === "approved" && !a.cooldown_until && await w.paid() === 1, "a new press signs it, and it is paid");
+    w.close(); await p.ctx.close();
+  },
+
   async second() {
     const w = await company("bakkerij-samen"), p = await w.phone();
     await w.start(p); await w.enter(p);
-    const invoice = await w.practice(p);
+    const invoice = await w.typed(p);
     await w.put(p, invoice); await w.setUp(p);
     p.page.on("dialog", (d) => void d.accept());
     await w.go(p.page, "settings?at=people", "table.ppl");

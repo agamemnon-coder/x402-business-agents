@@ -1,6 +1,6 @@
 // The pilot from its first page to the export, on a phone, as the owner of a small Dutch firm walks it (22 Dec 2026):
-// the invite, one passkey, her own invoice, practice invoices, a held one, a payment signed with the passkey and its
-// waiting time, a question to Ask Purser, the payment paid, the books, the report, and all her data in one file.
+// the invite, one passkey, her own invoice, practice invoices, a held one, a practice payment paid right after her
+// passkey (with the time from the invite to PAID on the page), an invoice she typed in signed and its waiting time, a question to Ask Purser, the payment paid, the books, the report, and all her data in one file.
 // It fails on a console error, an answer of 4xx or 5xx nobody asked for, a page wider than the phone, and on a page that
 // says something was paid when the ledger does not. Fakes only: no network, test money.
 // Run: npx tsx test/browser/pilot-whole.check.ts [screenshot dir]   (NL=1 for Dutch, DARK=1 for dark)
@@ -12,6 +12,7 @@ import { chromium } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { pdfOf } from "../../src/e2e/documents.js";
+import { MESSAGES } from "../../src/ui/i18n.js";
 import { testCloud } from "../support/cloud.js";
 
 const shots = process.argv[2] ?? "", nl = process.env.NL === "1", dark = process.env.DARK === "1", began = performance.now();
@@ -44,7 +45,9 @@ const server = createServer(async (req, res) => {
   const r = await handle(new Request(`${ORIGIN}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), c.env);
   const said = r.status >= 400 ? (await r.clone().text()).slice(0, 160) : "";
   // Asked for: letting a held payment go, and her data going out, ask the passkey again, and the page then asks once more.
-  if (r.status >= 400 && !(r.status === 403 && said.includes("step_up_required"))) bad.push(`(${at}) ${r.status} ${req.method} ${req.url!.split("?")[0]} ${said}`);
+  // An invoice with no payment yet has no dossier: the page asks, and shows no card (cloud/src/consoleDossier.ts).
+  const noDossier = r.status === 404 && /^\/v1\/engine\/proposals\/AP-\d+\/dossier$/.test(req.url!) && said.includes('"no payment"');
+  if (r.status >= 400 && !noDossier && !(r.status === 403 && said.includes("step_up_required"))) bad.push(`(${at}) ${r.status} ${req.method} ${req.url!.split("?")[0]} ${said}`);
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done()));
@@ -59,6 +62,7 @@ const cdp = await ctx.newCDPSession(page);
 await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 
+const flat = (x: string) => x.replace(/\s+/g, " ").trim();
 const paidInLedger = async () => Number((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM invoices WHERE tenant_id = ? AND status = 'paid'", [t.id]))!.n);
 /** Every page of the walk: it fits the phone, and it says "paid" only when the ledger does. */
 const seen = async (name: string) => {
@@ -80,6 +84,7 @@ try {
   // 1. The invite and one passkey.
   await page.goto(`${ORIGIN}/#/start?c=bakkerij-vos&k=${t.starter}`);
   await page.waitForSelector("#start-name");
+  const invited = performance.now();
   ok(!page.url().includes("pck_"), "the invite's key leaves the address bar");
   // English comes first (the owner, 27 Nov); a Dutch owner takes the link under the card.
   if (nl) { await page.click("text=Nederlands"); await page.waitForSelector(`text=${W.passkey}`); ok(await page.locator("#start-name").count() === 1, "in Dutch, the invite is still there"); }
@@ -103,24 +108,53 @@ try {
   const made = answer(/\/v1\/sandbox\/generate$/); await page.click(`button:has-text('${W.generate}')`);
   ok((await made).ok(), "practice invoices are made");
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
+  // The page, and Home, send her to the one invoice her first signature pays at once.
+  const start = await page.locator("#sbx-first").getAttribute("href");
+  await go("overview", "#td-try"); await seen("04a-home-start");
+  ok(!!start && await page.locator("#td-try a").getAttribute("href") === start && await page.locator(`main a.td-m[href='${start}']`).count() === 0, `after generating, and on Home, the first one to sign is the same one: ${start}`);
   await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
   const held = await one("needs_review");
   if (held) { await go(`invoices/${held}`, "main .card"); await seen("05-held"); }
 
-  // 4. A payment, signed with the passkey. No alert channel is set, so it is held: said before and after the signature.
-  const ready = (await one("ready"))!;
+  // 4. A practice payment: the page says it goes out at once, and why, before she signs. After her passkey it is paid.
+  await go("overview", "#td-try"); await page.click("#td-try .btn"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
+  const put = answer(/\/pay$/); await page.click("#pay .btn"); ok((await put).ok(), "a practice payment is put to her");
+  await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
+  const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await first).ok(), "this phone can sign");
+  await page.waitForTimeout(1200);
+  const promise = MESSAGES[nl ? "nl" : "en"]["cs.eng.practice_now"]!.replace(/\s+/g, " "), before = (await seen("05a-practice-to-sign")).replace(/\s+/g, " ");
+  ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);
+  ok(await paidInLedger() === 0, "nothing is paid before she signs");
+  // What only explains is in one closed fold; amount, payee, terms, the sentence, the button and the bank stand in that order.
+  const inSight = await page.evaluate(`(() => { const card = document.querySelector("#pay"), said = [...card.querySelectorAll("p")].find((x) => x.checkVisibility() && x.innerText.includes(${JSON.stringify(promise.slice(0, 30))}));
+    return { order: [card.querySelector("dl.facts"), said, card.querySelector(".acts .btn"), card.querySelector("#pay-bank"), card.querySelector("#about-sign")].map((e) => (e ? e.getBoundingClientRect().top + scrollY : -1)), text: card.innerText }; })()`) as { order: number[]; text: string };
+  ok(inSight.order.every((y, k, all) => y >= 0 && (k === 0 || y > all[k - 1]!)) && !/PRF|SHA|Secure Payment|classical|klassiek/i.test(inSight.text), `the card on the phone, in order, with nothing technical in sight: ${inSight.order.map(Math.round).join(" ")}`);
+  await page.click("#about-sign > summary"); await seen("05a2-about-open"); await page.click("#about-sign > summary");
+  const now_ = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
+  const at_once = await (await now_).json() as { status: string; settled: { invoice_status: string } | null; cooldown_until?: string };
+  ok(at_once.status === "approved" && at_once.settled?.invoice_status === "paid" && !at_once.cooldown_until, "signed, and paid at once");
+  await page.waitForFunction((w) => new RegExp(w, "i").test((document.querySelector("main") as HTMLElement | null)?.innerText ?? ""), nl ? "Betaald op \\d" : "Paid on \\d", { timeout: 20_000 });
+  const toPaid = Math.round((performance.now() - invited) / 1000);
+  ok(await paidInLedger() === 1, `the page says it is paid, ${toPaid} seconds after the invite opened`);
+  console.log(`      ${flat(await page.locator("main").innerText()).slice(0, 200)}`);
+  await seen("05b-practice-paid");
+
+  // 4b. An invoice she typed in herself. No alert channel is set, so it is held: said before and after the signature.
+  const typed = await c.req("POST", "/v1/sandbox/invoices", { key: await token(), headers: { origin: ORIGIN }, body: { supplier: { name: "Bergtex Textil GmbH", iban: "DE89370400440532013000", bic: "COBADEFFXXX", language: "nl" }, invoice_no: "TYP-2026-7", issue_date: new Date().toISOString().slice(0, 10), due_date: new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10), currency: "EUR", lines: [{ description: "Linnen, 10 m", quantity: 1, unit_price: "120.00" }] } });
+  ok(typed.status === 201, `she types an invoice in: ${typed.status}`);
+  const ready = (typed.json.invoice as { id: string }).id;
   await go(`invoices/${ready}`, "#pay .btn");
   const filed = answer(/\/pay$/); await page.click("#pay .btn"); ok((await filed).ok(), "the payment is put to her");
-  await page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 }); await seen("06-to-sign");
-  const key = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await key).ok(), "this phone can sign");
+  await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 }); await seen("06-to-sign");
+  ok(!flat(await page.locator("#pay").innerText()).includes(promise), "of this one the page does not say that it goes out at once");
   await page.waitForTimeout(1200); ok(W.tap.test(await page.locator("#pay").innerText()), "before she signs, the card says it will wait for one more confirmation");
   const signed = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
   const answered = await signed, id = /proposals\/([^/]+)\/approve/.exec(answered.url())![1]!;
   const a = await answered.json() as { status: string; settled: unknown; cooldown_until?: string };
   ok(a.status === "approved" && !a.settled && !!a.cooldown_until, "signed, and it waits so she can still cancel");
   await page.waitForSelector("#held-look", { timeout: 20_000 }); ok(W.tap.test(await seen("07-signed")), "after she signed, it says so again");
-  ok(await paidInLedger() === 0, "nothing is paid in the waiting time");
+  ok(await paidInLedger() === 1, "it is not paid in the waiting time");
   await go("overview", "main .card, main h1"); await seen("08-home");
   const row = page.locator("#td-need .td-r", { has: page.locator(`a[href='#/invoices/${ready}']`) });
   ok(await row.count() === 1 && W.tap.test(await row.innerText()), "home asks for it, and says it is signed");
@@ -131,7 +165,7 @@ try {
   await f.locator("#q").fill(W.ask); await f.locator("#q").press("Enter");
   await f.locator(".msg.bot:not([aria-busy]) .meta").first().waitFor({ timeout: 20_000 });
   const said = await f.locator(".msg.bot").first().innerText();
-  ok(!/Northwind/i.test(said) && said.length > 20 && !W.paid.test(said), `Ask Purser answers from her own books: ${said.replace(/\s+/g, " ").slice(0, 120)}`);
+  ok(!/Northwind/i.test(said) && said.length > 20, `Ask Purser answers from her own books: ${said.replace(/\s+/g, " ").slice(0, 120)}`);
   await seen("09-ask"); await f.locator(".cx, #x, button[aria-label]").last().press("Escape").catch(() => {});
 
   // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
@@ -143,16 +177,16 @@ try {
   await page.waitForTimeout(900);
   const asked = answer(/\/release$/), let_ = page.waitForResponse((r) => /\/release$/.test(new URL(r.url()).pathname) && r.request().method() === "POST" && r.status() !== 403, { timeout: 60_000 }); await page.click("#held-yes");
   ok((await asked).status() === 403, "a tap alone lets nothing go: her passkey is asked again");
-  ok(((await (await let_).json()) as { status: string }).status === "waits_in_window" && await paidInLedger() === 0, "let go, and it still waits its time out");
+  ok(((await (await let_).json()) as { status: string }).status === "waits_in_window" && await paidInLedger() === 1, "let go, and it still waits its time out");
   await page.waitForTimeout(900); await seen("11-let-go");
   later(Date.parse(a.cooldown_until!) - Date.now() + 5_000);
   for (const want of [200, 409]) {
     const r = await c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: await token(), headers: { origin: ORIGIN } });
-    if (want === 200) ok(r.status === 200, `the payment goes out: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`); else ok(r.status !== 200 || await paidInLedger() === 1, "asked again, it is not paid again");
+    if (want === 200) ok(r.status === 200, `the payment goes out: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`); else ok(r.status !== 200 || await paidInLedger() === 2, "asked again, it is not paid again");
   }
-  ok(await paidInLedger() === 1, `after the waiting time one invoice is paid (${await paidInLedger()})`);
+  ok(await paidInLedger() === 2, `after the waiting time it is paid too (${await paidInLedger()})`);
   await page.goto(`${ORIGIN}/#/overview`); await page.reload();
-  await go(`invoices/${ready}`, "main .card");
+  await go(`invoices/${ready}`, "a.back[href='#/invoices']");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
   await go("transactions", "main .card"); await seen("13-payments");

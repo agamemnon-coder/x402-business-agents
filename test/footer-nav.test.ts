@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
-import { FOOTER_COLUMNS, FOOTER_NAV_CSS, footerNavHtml } from "../src/ui/footerNav.js";
+import { FOOTER_COLUMNS, FOOTER_NAV_CSS, FOOTER_NL, footerNavHtml } from "../src/ui/footerNav.js";
 import { footer } from "../src/redesign/ui.js";
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { PILOT_PATH, PURSER_CLOUD_URL } from "../src/ui/more.js";
@@ -19,6 +19,15 @@ describe("the footer navigation", () => {
     expect(nav).toMatch(/^<nav class="fnav" aria-label="Footer">/);
     for (const c of FOOTER_COLUMNS) expect(nav).toContain(`<h2 class="fh" id="f-${c.id}">${c.title}</h2><ul aria-labelledby="f-${c.id}">`);
     expect(nav).not.toMatch(/\sstyle="/);
+  });
+
+  it("in Dutch has the same links, each label in Dutch but a name's", () => {
+    const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), nl = footerNavHtml("nl"), whole = footer("x", ["y"], [], "", "z", "nl");
+    expect(hrefs(nl)).toEqual(hrefs(footerNavHtml()));
+    const NAMES = ["Purser Cloud", "Airwallex", "Alta", "Visa", "Claude", "llms.txt", "Agent card", "MCP card", "GitHub", "security.txt"];
+    for (const [href, label] of FOOTER_COLUMNS.flatMap((c) => c.links)) if (!NAMES.includes(label)) expect(FOOTER_NL[href], `${href} ${label}`).toBeTruthy();
+    for (const x of [">Security<", ">Legal<", ">For companies<", ">Proof and trust<", ">Press<", "All pages", "What's real?", ">What isn't finished<", ">For AI agents<"]) expect(whole, x).not.toContain(x);
+    expect(whole).toContain("Alle pagina's");
   });
 
   it("links only to addresses the site serves (each answers 200), or to Purser Cloud and the repository", () => {

@@ -133,10 +133,12 @@ function ovNet(){
   a.href='#/connections';a.title=sw('net_to');return a}
 function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ovn-b", maxR: 52, places: [[4.9, 52.37, "", true]], view: [-6, 34, 12], links: ".ovn-d", labels: false }) + String.raw`}
 async function overviewNext(){
-  title(t('cs.nav.overview'));
+  const here=location.hash;title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
   const [H,pilot,eng]=await Promise.all([soft('/v1/home'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
+  // Another page was opened while these were read: this one is not drawn over it (22 Dec 2026).
+  if(location.hash!==here)return;
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
   const gone={has:(id)=>TD_ON.includes(((H&&H.stands)||{})[id])},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
@@ -146,7 +148,7 @@ async function overviewNext(){
   // its globe, goes below the invoices to act on and the figures; wider, it stays beside the header.
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
-  const today1=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng)});
+  const today1=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first});
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.

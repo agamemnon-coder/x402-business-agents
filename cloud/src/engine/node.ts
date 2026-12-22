@@ -124,6 +124,8 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,
+    // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
+    planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
