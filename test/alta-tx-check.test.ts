@@ -10,7 +10,7 @@ import { readRecord } from "../src/anchor/anchor.js";
 import { anchorCalldata, computeAnchorHead } from "../src/anchor/head.js";
 import { ALTA_TX_PATH, AltaTxDesk, LOCAL_TX_REASON, altaTxHashOf, altaTxOff, localAltaTx, readOf, type AltaTxAnswer, type AltaTxTarget } from "../worker/src/altaTx.js";
 import { MANDATE_REFUSED_TOPIC } from "../worker/src/metalInspector.js";
-import { CHAIN_CHECK_CORE, anchorChecks, chainChecks } from "../src/redesign/chainCheck.js";
+import { CHAIN_CHECK_CORE, anchorChecks, chainCheckHtml, chainChecks, restartedSince } from "../src/redesign/chainCheck.js";
 import { loadRecord } from "../src/redesign/run.js";
 import { ALTA_TX_TARGETS, PROOF_CSP, PROOF_PAGE } from "../src/servers/dashboard.js";
 
@@ -83,6 +83,13 @@ describe("the Worker's transaction desk", () => {
     expect((await get(localAltaTx([target]))).body.reason).toBe(LOCAL_TX_REASON);
     expect(altaTxOff(undefined, " OFF ")).toBe(true);
     expect(altaTxOff("on", undefined)).toBe(false);
+  });
+
+  it("marks only the transactions made before the testnet's first block, as the dated read has it", () => {
+    const { record, file } = loadRecord(), checks = chainChecks(record, file);
+    expect(checks.length).toBeGreaterThanOrEqual(3); expect(checks.map((c) => c.restarted)).toEqual(checks.map(() => "15 December 2026"));
+    expect(chainCheckHtml(checks).match(/data-restarted="15 December 2026"/g)).toHaveLength(checks.length);
+    expect(restartedSince("2026-12-15T07:21:36Z")).toBe("15 December 2026"); expect(restartedSince("2026-12-15T07:21:38Z")).toBeUndefined(); expect(restartedSince("not a date")).toBeUndefined();
   });
 
   it("says when the chain does not know the hash, and keeps a failed read a short while only", async () => {
@@ -159,6 +166,12 @@ describe("the page's transactions and its verdict", () => {
     expect(ccxVerdict(d, answer({ ...tx, block: (c.expect.block ?? 0) + 1 })).match).toBe(false);
     expect(ccxVerdict(d, answer({ ...tx, status: "reverted" })).match).toBe(false);
     expect(ccxVerdict(d, answer(null)).match).toBe(false);
+    // 22 Dec 2026: Alta started its testnet again on 15 December, so it cannot know an older transaction. That says nothing
+    // about the record: no "Does not match", and no mark against it. A newer one it does not know stays a mismatch (above).
+    const gone = ccxVerdict({ ...d, restarted: "15 December 2026" }, answer(null));
+    expect(gone.match).toBeNull(); expect(gone.rows.every((r) => r[2] === null)).toBe(true);
+    expect(gone.rows.map((r) => r.join(" ")).join(" ")).toMatch(/first block is dated 15 December 2026.*Not compared/);
+    expect(ccxVerdict({ ...d, restarted: "15 December 2026" }, answer({ ...tx, status: "reverted" })).match).toBe(false);
     // Not read: no verdict at all, only what the site said.
     expect(ccxVerdict(d, { source: "unavailable", says: "Not read from the chain: switched off.", tx: null })).toEqual({ rows: [["Source", "Not read from the chain: switched off.", null]], match: null });
   });
