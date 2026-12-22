@@ -33,6 +33,7 @@ import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/bra
 import { TRY_URL, esc, icon, page } from "./ui.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { webMcpJs } from "./webMcp.js";
+import { DIALOG_CSS, DONE_COPY, DONE_TRY, PASS_JS, PILOT_ALREADY, PILOT_OFFLINE, PILOT_TOO_MANY, PILOT_WITH_MAIL, pilotPassHtml } from "./pilotPass.js";
 
 /** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there; 11 Dec 2026
  * (the owner: "far less text") two words. */
@@ -144,7 +145,8 @@ export const STARTER_KEY_LABEL = "Have a starter key?";
 export const PILOT_APPLY = "Request a pilot";
 /** 30 Nov (the owner): the form sends the request itself; the note says where it goes, what is kept and for how long. */
 // 20 Dec 2026 (the owner: one line): what a sign-in shares (data minimisation) and how long a request is kept.
-export const PILOT_FORM_NOTE = `Name and email only, kept ${PILOT_RETENTION_WORDS}.`;
+// 22 Dec 2026 (the pilot pass): one spelling in the dialog, "e-mail"; the line follows what is added (./pilotPass.ts KEEP_WORDS).
+export const PILOT_FORM_NOTE = `Name and e-mail only, kept ${PILOT_RETENTION_WORDS}.`;
 /** What the visitor fills in: the name and the work e-mail, and since 15 Dec (the owner) three optional fields. */
 export interface PilotForm { name: string; email: string; phone?: string; residence?: string; comments?: string }
 export const PILOT_FILE_TOO_BIG = "That PDF is over 2 MB. Please send a smaller one, or none.";
@@ -154,7 +156,8 @@ export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want t
  * What follows a sent request (20 Dec 2026, the owner: "too much text"): 15 Dec's animated route beside the form is gone;
  * three tiny steps show only on the received screen, words only of what is built.
  */
-export const PILOT_NEXT: readonly string[] = [`A person replies within ${PILOT_REPLY_WORKING_DAYS} working days`, "We set up your sandbox company", "Face ID for the CFO, test money"];
+// 22 Dec 2026 (the pilot pass): three sentences, the last one said in full.
+export const PILOT_NEXT: readonly string[] = [`A person replies within ${PILOT_REPLY_WORKING_DAYS} working days.`, "We set up your sandbox company.", "You sign your first test payment with Face ID."];
 /** The popover's title and its one line (20 Dec 2026, the owner: "a tight screen, as little text as possible"). */
 export const PILOT_TITLE = "Book a pilot";
 export const PILOT_LEAD = "Free 30-day pilot. Test money only.";
@@ -221,6 +224,9 @@ export const PILOT_JS = `(function () {
   var busy = false, done = false;
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
+  // What the pilot pass beside the form hears (22 Dec 2026, ./pilotPass.ts PASS_JS): which sign-ins are shown and the
+  // request's states. Events on the form only, words and the reference only; nothing of them leaves the page.
+  function emit(n, d) { try { if (form.dispatchEvent && typeof CustomEvent === "function") form.dispatchEvent(new CustomEvent(n, { detail: d })); } catch (x) {} }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
   // The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the
   // request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes.
@@ -253,7 +259,7 @@ export const PILOT_JS = `(function () {
   })();
   if (sso) {
     PROVIDERS.forEach(function (p) { var a = document.getElementById("pilot-" + p); if (a && a.addEventListener) a.addEventListener("click", function () { mark(p); }); });
-    if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad");
+    if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) { say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad"); emit("pilot:state", { state: "signin-failed" }); }
     fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
       if (!b || !Array.isArray(b.providers)) return;
       var any = false;
@@ -277,6 +283,7 @@ export const PILOT_JS = `(function () {
         else if (terms && !terms.checked) say(${JSON.stringify(PILOT_TERMS_TICK)}, "wait");
       }
       sso.hidden = !any;
+      emit("pilot:providers", { any: any });
     }).catch(function () {});
   }
   // The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the
@@ -306,8 +313,14 @@ export const PILOT_JS = `(function () {
     if (busy || done) return;
     form.classList.add("tried");
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
-    busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
-    function failed() { busy = false; if (btn) btn.disabled = false; say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
+    busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait"); emit("pilot:state", { state: "sending" });
+    // Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays.
+    function failed(x) {
+      busy = false; if (btn) btn.disabled = false;
+      var why = x === "offline" ? "offline" : x && x.s === 429 ? "toomany" : "failed";
+      say(why === "toomany" ? ${JSON.stringify(PILOT_TOO_MANY)} : why === "offline" ? ${JSON.stringify(PILOT_OFFLINE)} : ${JSON.stringify(PILOT_FAILED)}, "bad");
+      emit("pilot:state", { state: why });
+    }
     // The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB.
     function file() {
       var f = form.elements.namedItem("invoice"), x = f && f.files && f.files[0];
@@ -325,17 +338,22 @@ export const PILOT_JS = `(function () {
     var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
     if (terms) sent[${JSON.stringify(TERMS_FIELD)}] = terms.checked ? terms.value : "";
     fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
-      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, s: r.status, b: b }; }, function () { return { ok: false, s: r.status, b: null }; }); })
       .then(function (x) {
         // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
         if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
-        if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed(); return; }
-        busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(x.b.message, "ok");
+        if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed({ s: x.s }); return; }
+        // 200: the Worker's first answer to this same request again (its key or the same two fields); 201: stored now.
+        var again2 = x.s === 200;
+        busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(again2 ? ${JSON.stringify(PILOT_ALREADY)} : x.b.message, "ok");
+        emit("pilot:state", { state: again2 ? "already" : "sent", reference: x.b.reference });
         if (pop) pop.classList.add("sent");
         // The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference.
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
+        var fh = document.getElementById("pilot-done-h");
+        if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};
         if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); }
-      }, failed);
+      }, function () { failed("offline"); });
     }
     file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
   });
@@ -350,73 +368,7 @@ export const PILOT_JS = `(function () {
 export const BUSINESS_WEBMCP_JS = webMcpJs({ tools: ["request_pilot", "simulate_policy", "get_facts"] });
 
 /** /business's own style: the parts, then the pilot request's form in its dialog. */
-export const PAGE_CSS = `${PARTS_CSS}
-/* The request form, opened over the page (a popover: no script needed to open it). */
-#pilot[popover] { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: inherit; text-align: left; }
-#pilot[popover]::backdrop { background: rgba(0, 0, 0, .55); }
-.bzf { position: relative; }
-button.bzx { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 22px; background: transparent; color: var(--muted); cursor: pointer; }
-button.bzx:hover { color: var(--text); background: var(--raise); }
-.pr-form { padding: 26px 24px 22px; min-width: 0; }
-.pr-form > h2 { font-size: 24px; padding-right: 48px; }
-.pr-form > p.pr-lead { margin: 6px 0 0; color: var(--muted); }
-/* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts). */
-.pr-sso { display: grid; gap: 8px; margin: 20px 0 0; }
-.pr-sso[hidden], .pr-sso a[hidden], .pr-who[hidden] { display: none; }
-.pr-sso a { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 48px; border-radius: 24px; background: var(--raise); color: var(--text); font-weight: 600; text-decoration: none; }
-.pr-sso svg { position: absolute; left: 18px; width: 20px; height: 20px; }
-p.pr-or { display: flex; align-items: center; gap: 12px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
-p.pr-or::before, p.pr-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-p.pr-sso-note { margin: 4px 0 0; font-size: 14px; text-align: center; color: var(--muted); }
-p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 14px; }
-form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.bzf-g label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
-.bzf-g label > span { font-weight: 600; } .bzf-g label small, details.pr-more small { font-weight: 400; font-size: 14px; color: var(--muted); }
-.bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]), .bzf-g textarea { width: 100%; min-height: 48px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); }
-.bzf-g textarea { min-height: 88px; resize: vertical; }
-.bzf-g ::placeholder { color: var(--muted); opacity: 1; }
-.bzf-g.tried :invalid, .bzf-g :user-invalid { border-color: var(--warn); }
-/* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */
-.bzf-g .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
-label.pr-terms { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); cursor: pointer; }
-label.pr-terms input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); } label.pr-terms a { color: var(--text); }
-form.tried label.pr-terms input:invalid { outline: 2px solid var(--warn); outline-offset: 2px; }
-.pr-two { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-details.pr-more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
-details.pr-more > summary::-webkit-details-marker { display: none; }
-details.pr-more > summary::before { content: "+"; width: 16px; text-align: center; font-size: 18px; line-height: 1; } details.pr-more[open] > summary::before { content: "\\2212"; }
-/* Folded means not there, in every browser: Firefox keeps the boxes of a closed details (content-visibility), so say it. */
-details.pr-more:not([open]) > .pr-mb { display: none; }
-.pr-mb { display: grid; gap: 14px; padding: 6px 0 4px; }
-small.pr-n { justify-self: end; }
-/* The sample invoice: one quiet row; a click or a dropped file lands in the input that covers it. */
-.pr-drop { position: relative; display: block; }
-.pr-drop .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.pr-drop label { position: absolute; inset: 0; z-index: 2; }
-.pr-drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.pr-drop.has label, .pr-drop.has input[type="file"] { pointer-events: none; }
-.pr-dz, .pr-pick { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--track); }
-.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: var(--track); }
-.pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; min-width: 0; }
-.pr-dz b, .pr-pick b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-dz small, .pr-pick small { color: var(--muted); font-size: 14px; }
-.pr-dzi { flex: none; display: grid; place-items: center; color: var(--muted); }
-.pr-drop.has .pr-dz, .pr-pick[hidden] { display: none; }
-.pr-pick { position: relative; z-index: 3; border-style: solid; }
-.pr-fx { margin-left: auto; flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; display: grid; place-items: center; background: var(--raise); color: var(--text); cursor: pointer; }
-.bzf-g .act { display: grid; gap: 10px; margin-top: 2px; }
-.bzf-g .act .btn { width: 100%; height: auto; min-height: 52px; padding: 13px 22px; border-radius: 26px; white-space: normal; }
-.bzf-g .act p { margin: 0; text-align: center; font-size: 14px; color: var(--muted); } .bzf-g .act a { color: var(--text); }
-.bzf-st { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; background: var(--raise); }
-.bzf-st.bad { color: var(--warn); } .bzf-st[hidden] { display: none; }
-/* Received: the reference, and three steps. */
-.pr-done { display: grid; gap: 8px; }
-.pr-done[hidden], #pilot-form[hidden], .pr-form.sent > h2, .pr-form.sent > .pr-lead, .pr-form.sent > .pr-sso, .pr-form.sent > .pr-who { display: none; }
-.pr-done h3 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
-.pr-done-ref { font-family: var(--mono); font-size: 14px; }
-ol.pr-next { counter-reset: pr-n; list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
-ol.pr-next li { counter-increment: pr-n; display: flex; align-items: center; gap: 10px; }
-ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 13px; font-size: 14px; font-weight: 600; background: var(--raise); }
+export const PAGE_CSS = `${PARTS_CSS}${DIALOG_CSS}
 .end h2 { font-size: 64px; } .end p { margin: 18px 0 0; max-width: 30em; }
 @media (max-width: 820px) { .end h2 { font-size: 42px; } }
 `;
@@ -481,6 +433,9 @@ const PROVIDER_MARK: Record<SigninProvider, string> = {
   microsoft: `<svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#F25022" d="M1 1h10v10H1z"/><path fill="#7FBA00" d="M12 1h10v10H12z"/><path fill="#00A4EF" d="M1 12h10v10H1z"/><path fill="#FFB900" d="M12 12h10v10H12z"/></svg>`,
 };
 
+/** The sign-in buttons' order (22 Dec 2026, the owner): Google, Microsoft, GitHub, as on the portal's login. */
+const SSO_ORDER: readonly SigninProvider[] = ["google", "microsoft", "github"];
+
 export function businessPage(): string {
   // 22 Nov (Max: "far too much text"): the question, one line, one visual and the form. 26 Nov, evening: one screen that
   // is the registration, over a calm sky (./businessVisuals.ts). 30 Nov (the owner): the pilot's outcome as the headline,
@@ -504,13 +459,14 @@ ${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", su
 ${proofPart()}
 ${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows: RAILS_ROW.map((r) => ({ title: r.name, text: r.what, href: r.href })) })}
 <div class="bzr" id="pilot" popover>
+${pilotPassHtml(PILOT_NEXT)}
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
-<div class="pr-sso" id="pilot-sso" hidden>${SIGNIN_PROVIDERS.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><p class="pr-or">${esc("or")}</p></div>
+<div class="pr-sso" id="pilot-sso" hidden>${SSO_ORDER.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form">${esc(PILOT_WITH_MAIL)}</button></div>
 <p class="pr-who" id="pilot-who" role="status" hidden>${icon("check", 16)}<span id="pilot-who-t"></span></p>
 <form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
 ${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
-${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
+${field("email", "Work e-mail", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
 <details class="pr-more"><summary>${esc(PILOT_MORE)} <small>${esc("optional")}</small></summary><div class="pr-mb">
 <div class="pr-two">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
 ${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, NL"`)}</div>
@@ -523,19 +479,19 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 <input type="hidden" name="signin" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
 ${legalRegion("consent")}
-<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
+<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}</button><p><span id="pilot-keep">${esc(PILOT_FORM_NOTE)}</span> <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form>
 <div class="pr-done" id="pilot-done" hidden>
-<h3>${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p>
+<h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p>
 <ol class="pr-next">${PILOT_NEXT.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
-<button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div>
+<div class="pr-done-act"><a class="btn primary" href="${PILOT_PATH}">${esc(DONE_TRY)}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div></div>
 </section>
 </div>
 </main>
 <section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}\nfooter.foot .frow > :first-child { flex-basis: 100%; }`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
+    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}\nfooter.foot .frow > :first-child { flex-basis: 100%; }`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${PASS_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,
