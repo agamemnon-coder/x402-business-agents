@@ -44,6 +44,20 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   if (JSON.stringify(order) !== JSON.stringify(HOME_SECTIONS)) fail(`the sections are ${JSON.stringify(order)}`);
   const r = redTeamRun(), att = squash(await page.locator("#security h2").innerText());
   if (!att.startsWith(`${r.all ? r.run : r.stopped}`) || (await page.locator("#h-att-list li").count()) !== r.run) fail(`the attacks are not the newest record's (${att})`);
+  // Walked from the first attack to the last, the wall moves nothing on the page, and its button covers none of the words.
+  await page.locator("#h-att-cv").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => !(document.getElementById("h-att-go") as HTMLElement).hidden, null, { timeout: 60_000 });
+  for (const width of o.width >= 1100 ? [o.width, 1024] : [o.width]) {
+    if (width !== o.width) await page.setViewportSize({ width, height: o.height });
+    const wall = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s), high = new Set(), sec = q("#security");
+      for (let i = q("#h-att-list").children.length; i > 0; i--) { q("#h-att-next").click(); high.add(sec.offsetHeight + "/" + Math.round(q("#h-att").getBoundingClientRect().top - sec.getBoundingClientRect().top)); }
+      return { high: [...high], room: Math.round(q(".att-all summary").getBoundingClientRect().top - q(".att-by").getBoundingClientRect().bottom) };
+    })()`) as { high: string[]; room: number };
+    if (wall.high.length !== 1) fail(`at ${width} px the wall of attacks moves the page from one attack to the next (height/heading ${wall.high.join(", ")})`);
+    if (wall.room < 12) fail(`at ${width} px the button under the attacks stands ${wall.room}px from the words above it`);
+    if (width !== o.width) await page.setViewportSize({ width: o.width, height: o.height });
+  }
   // The limit, by the keyboard alone: at either end the page says another decision.
   const slider = page.locator("#how input[type=range]").first();
   await slider.scrollIntoViewIfNeeded();

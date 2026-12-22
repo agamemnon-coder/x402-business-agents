@@ -105,7 +105,7 @@ export const HOME_COPY = {
     { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
     { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
   ], more: "What is kept, where, and for how long" },
-  attacks: { lead: "Fake invoices, a swapped bank account, a stolen phone, a changed amount. We attack Purser ourselves and publish every try.", by: "in our own tests. No outside firm has tested Purser yet.", stopped: "Stopped.", list: "The seals, one for each attack" },
+  attacks: { lead: "Fake invoices, a swapped bank account, a stolen phone, a changed amount. We attack Purser ourselves and publish every try.", by: "in our own tests. No outside firm has tested Purser yet.", stopped: "Stopped", prev: "Previous attack", next: "Next attack", list: "The seals, one for each attack" },
   built: { head: "Built on names you know." },
   // 21 Dec (the owner): the company's legal form and number stand on /privacy only; no name takes their place here.
   who: { head: "A person answers.", person: "Ask us", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
@@ -135,12 +135,15 @@ export function whoHtml(): string {
   ], "", "src/business/pilotRequest.ts");
 }
 
+/** The longest of some texts: it holds the room for all of them. */
+const longest = (all: readonly string[]): string => all.reduce((a, b) => (b.length > a.length ? b : a), "");
 /** The attacks: one broken seal each on the canvas; the same names stand as a list under it, open without a script too. */
 export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
-  const A = HOME_COPY.attacks;
+  const A = HOME_COPY.attacks, a0 = r.attacks[r.first]!, arrow = (id: string, label: string, d: string) => `<button type="button" id="${id}" aria-label="${esc(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
   return `<section class="night" id="security" aria-labelledby="h-att" data-rec="${esc(r.file)}"><div class="wrap"><div class="att"><div><h2 id="h-att">${r.all ? `${r.run} attacks. <br>All stopped.` : `${r.stopped} of ${r.run} attacks stopped.`}</h2><p>${esc(A.lead)}</p><p class="att-by">Run on ${esc(r.day)}, ${esc(A.by)}</p></div>
-<div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="1" aria-valuetext="${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}"></canvas><p id="h-att-name" aria-hidden="true">${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}</p></div></div>
-<details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li>${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
+<div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="${r.first + 1}" aria-valuetext="${esc(`${a0.name}. ${A.stopped}: ${a0.why}.`)}"></canvas>
+<div class="att-say"><i class="att-room" aria-hidden="true" data-name="${esc(longest(r.attacks.map((a) => `${a.name}.`)))}" data-why="${esc(longest(r.attacks.map((a) => `${A.stopped}: ${a.why}.`)))}"></i><p id="h-att-name"><b>${esc(a0.name)}.</b> <span>${esc(`${A.stopped}: ${a0.why}.`)}</span></p><div class="att-go" id="h-att-go" hidden>${arrow("h-att-prev", A.prev, "m14.5 5-7 7 7 7")}${arrow("h-att-next", A.next, "m9.5 5 7 7-7 7")}</div></div></div></div>
+<details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li data-why="${esc(a.why)}">${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
 }
 export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}.</p>
 <ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span>${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
@@ -174,8 +177,12 @@ export const HOME_CSS = `
 #note { padding-bottom: 136px; }
 .att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
 .att p { color: var(--night-soft); font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }
-#h-att-cv { width: 100%; aspect-ratio: 9 / ${Math.ceil(redTeamRun().run / 9)}; display: block; cursor: crosshair; border-radius: 12px; } .att #h-att-name { color: var(--on-night); font-size: 19px; font-weight: 600; min-height: 56px; margin: 18px 0 0; max-width: none; }
-.att-all { position: relative; margin-top: -58px; } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
+#h-att-cv { width: 100%; aspect-ratio: 9 / ${Math.ceil(redTeamRun().run / 9)}; display: block; cursor: crosshair; border-radius: 12px; } .att-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; align-items: start; margin-top: 18px; } .att #h-att-name { font-size: 18px; margin: 0; max-width: none; } #h-att-name b { display: block; color: var(--on-night); font-size: 20px; font-weight: 640; }
+/* The room the longest name and the longest reason take at this width, so that nothing moves from one attack to the next: the text lies over it. */
+.att-room, .att #h-att-name { grid-area: 1 / 1; } .att-room { visibility: hidden; font-style: normal; font-size: 18px; line-height: 1.45; } .att-room::before, .att-room::after { display: block; content: attr(data-why); } .att-room::before { content: attr(data-name); font-size: 20px; font-weight: 640; }
+.att-go { grid-area: 1 / 2; display: flex; gap: 8px; } .att-go[hidden] { display: none; } .att-go button { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 1.5px solid var(--night-soft); border-radius: 12px; background: none; color: var(--on-night); cursor: pointer; } .att-go button:hover { border-color: var(--on-night); } .att-go svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* The button stands under the words on the left. Where they are as tall as the wall, they keep room for it. */
+.att-all { position: relative; margin-top: -58px; } @media (min-width: 821px) and (max-width: 1240px) { .att { grid-template-columns: 6fr 7fr; gap: 48px; } .att > div:first-child { padding-bottom: 82px; } } @media (min-width: 821px) and (max-width: 959px) { .att h2 { font-size: 52px; } } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
 .att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
 .night :focus-visible { outline-color: var(--on-night); }
 .lines { display: grid; grid-template-columns: 5fr 7fr; gap: 60px; position: relative; margin-top: 136px; padding-top: 104px; }
@@ -193,8 +200,11 @@ export const HOME_CSS = `
 @media (max-width: 820px) {
   .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }
   .part { padding-top: 76px; }
-  .sum { grid-template-columns: 1fr; gap: 10px; margin-top: 28px; } .sum .ring { width: 78%; margin: 0 auto; } .sum .op { margin: 14px 0 0; }
-  #note { padding-bottom: 76px; } .att { grid-template-columns: minmax(0, 1fr); gap: 40px; } .att p { font-size: 18px; margin-top: 16px; } .att .att-by { font-size: 16px; } .att #h-att-name { font-size: 17px; min-height: 76px; } .att-all { margin-top: 26px; } .att-all ol { columns: 1; }
+  /* One seal, the whole one, and what its colours stand for; the same words as on a wide screen. */
+  .sum { grid-template-columns: minmax(0, 1fr); margin-top: 28px; } .sum .op, .sum > div:not(:last-child) .ring { display: none; } .sum > div:last-child { display: contents; } .sum .ring { order: -1; width: 82%; margin: 0 auto 20px; }
+  .sum h3 { text-align: left; margin-top: 18px; font-size: 21px; } .sum p { text-align: left; max-width: none; margin: 2px 0 0; } .sum > div:not(:last-child) h3::before { content: ""; display: inline-block; vertical-align: .16em; width: 34px; height: 9px; margin-right: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--k)); } .sum > div:first-child { --k: #1f3fd6, #7429cf, #cc1f73; } .sum > div:nth-of-type(2) { --k: #007f78, #0e8fb3, #1f3fd6; }
+  :root[data-theme="dark"] .sum > div:first-child { --k: #7d95ff, #b184ff, #ff6fb0; } :root[data-theme="dark"] .sum > div:nth-of-type(2) { --k: #2fd0c0, #4cc4ee, #7d95ff; }
+  #note { padding-bottom: 76px; } .att { grid-template-columns: minmax(0, 1fr); gap: 40px; } .att p { font-size: 18px; margin-top: 16px; } .att .att-by { font-size: 16px; } .att-say { grid-template-columns: minmax(0, 1fr); gap: 14px; } .att-go { grid-area: 1 / 1; } .att-room, .att #h-att-name { grid-area: 2 / 1; font-size: 17px; } #h-att-name b, .att-room::before { font-size: 18px; } .att-all { margin-top: 26px; } .att-all ol { columns: 1; }
   .nt { grid-template-columns: 1fr; margin-bottom: 30px; } .nt-foot { margin-top: 22px; } .nt-foot p { flex-basis: 100%; }
   .lines { grid-template-columns: 1fr; gap: 28px; margin-top: 76px; padding-top: 56px; } .lines + .lines { margin-top: 26px; } .lines:last-child { margin-bottom: 60px; }
 }
@@ -224,12 +234,15 @@ const NOTE_JS = `(() => {
   by("h-note-print").addEventListener("click", () => { if (note) note.print(); });
   proofBtn.addEventListener("click", () => { if (own && own.proof) save(new Blob([JSON.stringify(own.proof, null, 2)], { type: "application/json" }), "purser-proof.json"); });
   // The attacks: each seal is drawn from the SHA-256 of the attack's name in the list below it.
-  const cv = by("h-att-cv"), names = [...by("h-att-list").children].map((x) => x.textContent), said = by("h-att-name");
+  const cv = by("h-att-cv"), rows = [...by("h-att-list").children], names = rows.map((x) => x.textContent), said = by("h-att-name"), arrows = by("h-att-go");
   if (window.crypto && crypto.subtle) late(by("security"), async () => {
     const enc = new TextEncoder(), shas = await Promise.all(names.map(async (n) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(n)))].map((b) => b.toString(16).padStart(2, "0")).join("")));
     const wall = PurserSeal.broken(cv, shas); let i = 0;
-    const go = (n) => { if (n < 0 || n >= names.length) return; i = n; wall.hot(n); said.textContent = names[n] + ${JSON.stringify(`. ${HOME_COPY.attacks.stopped}`)}; cv.setAttribute("aria-valuenow", n + 1); cv.setAttribute("aria-valuetext", said.textContent); };
-    go(0);
+    const go = (n) => { if (n < 0 || n >= names.length) return; i = n; wall.hot(n); const why = ${JSON.stringify(`${HOME_COPY.attacks.stopped}: `)} + rows[n].dataset.why + "."; said.firstChild.textContent = names[n] + "."; said.lastChild.textContent = why; cv.setAttribute("aria-valuenow", n + 1); cv.setAttribute("aria-valuetext", names[n] + ". " + why); };
+    go(cv.getAttribute("aria-valuenow") - 1); arrows.hidden = false;
+    for (const [id, by1] of [["h-att-prev", -1], ["h-att-next", 1]]) by(id).addEventListener("click", () => { said.setAttribute("aria-live", "polite"); go((i + by1 + names.length) % names.length); });
+    // The arrows are heard through the words; the wall itself, a slider, says its own.
+    cv.addEventListener("focus", () => said.setAttribute("aria-live", "off"));
     const point = (e) => { const b = cv.getBoundingClientRect(), n = wall.at((e.clientX - b.left) * cv.clientWidth / b.width, (e.clientY - b.top) * cv.clientHeight / b.height); if (n >= 0 && n !== i) go(n); };
     cv.addEventListener("pointermove", point); cv.addEventListener("pointerdown", point);
     cv.addEventListener("keydown", (e) => { const n = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: Math.min(i + 9, names.length - 1), ArrowUp: Math.max(i - 9, 0), Home: 0, End: names.length - 1 }[e.key]; if (n === undefined) return; e.preventDefault(); go(n); });
