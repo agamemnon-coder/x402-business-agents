@@ -16,6 +16,7 @@ import { AuthError, companyHasCfo, deviceOfAttestKey, hasScope, type Caller } fr
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
+import { HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
@@ -173,9 +174,11 @@ const CallbackOutcomeBody = z.object({
 
 // A person ends a possible invoice clone's hold, or asks the payee's bank again after a "no match" (round 7,
 // docs/security/fraud-defense.md "6. The same invoice under another supplier"). Each loosens what holds a payment.
-const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
-const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500) }).strict();
-const BankAgain = z.object({ iban: z.string().trim().min(15).max(42) }).strict();
+// Each takes the person's passkey over a one-time challenge bound to the action, the company, the invoice or payee and
+// the text (../holdActions.ts, POST /v1/engine/hold-actions/challenge), not a five-minute step-up.
+const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300), ...HoldProof }).strict();
+const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500), ...HoldProof }).strict();
+const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldProof }).strict();
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
@@ -183,7 +186,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
-  "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
+  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -357,13 +360,27 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     const g = kit.guard ? await kit.guard(c, route, proposal) : null;
     return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
   };
-  /** The signed-in owner behind a route that loosens a hold, after a fresh passkey assertion; never a key or a federated sign-in. */
-  const ownerStepUp = async (c: C, what: string): Promise<string> => {
+  /** The signed-in owner behind a route that loosens a hold; never a key, an agent or a federated sign-in. */
+  const holdOwner = (c: C, what: string): string => {
     const who = c.caller!;
     if (who.kind !== "session" || !who.user) throw new AuthError(403, `only a signed-in owner ${what}; a key, an agent or a model cannot`);
     if (who.via) throw new AuthError(403, `a Google, Microsoft or Apple sign-in reads only: sign in with your passkey first (only a signed-in owner ${what})`);
-    if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
     return who.user;
+  };
+  /**
+   * The person's passkey over this exact action's one-time challenge (../holdActions.ts): bound to the action, the
+   * company, the invoice or payee, the other invoice and the text; used once. Throws the refusal as a 403.
+   */
+  const proveHoldAction = async (c: C, person: string, statement: Omit<HoldStatement, "company">, proof: { challenge_id: string; credential_id: string; assertion: { authenticatorData: string; clientDataJSON: string; signature: string } }): Promise<void> => {
+    if (!c.env.sql || !c.db) throw new AuthError(403, "this cloud cannot check a passkey confirmation");
+    const cred = await c.db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: proof.credential_id });
+    const user = cred ? await c.db.one<{ erased_at: string | null }>("users", { id: cred.user_id }) : null;
+    const out = await takeHoldAction(c.env.sql, {
+      tenantId: c.caller!.tenantId, user: person, statement: { ...statement, company: c.caller!.tenantId }, challengeId: proof.challenge_id, assertion: proof.assertion,
+      signer: cred && user ? { ...cred, erased_at: user.erased_at } : null, origin: c.env.origin, rpId: c.env.rpId, now: c.now,
+      bump: async (counter) => { await c.db!.apply([c.db!.update("credentials", { credential_id: proof.credential_id, counter: { op: "<=", v: counter } }, { counter })]); },
+    });
+    if (!out.ok) throw new AuthError(out.status === 429 ? 403 : out.status, out.reason);
   };
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
@@ -444,28 +461,44 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       await kit.tellOwners?.(c, "supplier_contact.added", { person: who.user, vendor: out.contact.vendor.slice(0, 120), kind: out.contact.kind, source: out.contact.source, contact: out.contact.contact_id });
       return json(201, { contact: out.contact });
     }) },
-    // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again. A signed-in owner only, after a
-    // fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key, an agent or a model;
-    // the caller's own company's engine; refused while the platform freeze stands (the router). Every owner is told.
-    { method: "POST", path: "/v1/engine/invoices/{id}/rejection", summary: "Reject an invoice (a signed-in owner, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { reason }. When another supplier's invoice is held as a possible copy of this one (the same number and total), the rejection ends that hold; a payment the CFO signed before is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when it is refused (an invoice waiting for the CFO, paid, or not this company's).", need: "admin", run: on(async (c, e) => {
-      const person = await ownerStepUp(c, "rejects an invoice");
-      const b = await kit.body(c, InvoiceRejection, 2_000);
-      const out = await e.rejectInvoice({ person, invoice_id: c.params[0]!, reason: b.reason });
+    // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again. A signed-in owner only, with
+    // their passkey over that one action's bound, one-time confirmation (../holdActions.ts; no five-minute step-up),
+    // never a key, an agent or a model; the caller's own company's engine; refused while the platform freeze stands (the
+    // router). Every owner is told.
+    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold (a signed-in owner; never a key): { action (reject, release_copy or ask_bank), target (the invoice, AP-…, or the payee's id), other (release_copy: the other invoice), text (the reason, the note, or the IBAN) }. Answers 200 { challenge_id, statement_sha256, nonce }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
+      const person = holdOwner(c, "confirms an action that ends a hold");
+      if (!c.env.sql) return err(404, "this cloud cannot issue a passkey confirmation");
+      const b = await kit.body(c, HoldChallengeBody, 2_000);
+      // A rejection is bound to the invoices it sets free, as the engine holds them now (sixth review, item 2): never a
+      // list the page sends. They are answered, so the page can say which.
+      if (b.action === "reject" && b.other !== undefined) return err(400, "a rejection takes no other invoice: the invoices it sets free are bound to it");
+      const frees = b.action === "reject" ? await e.rejectionFrees(b.target) : null;
+      const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: frees ? frees.join(",") || null : b.other ?? null, text: b.text }, now: c.now });
+      return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, ...(frees ? { frees } : {}) }) : err(r.status, r.reason);
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/rejection", summary: "Reject an invoice (a signed-in owner, with their passkey over this exact action's one-time confirmation: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge; never a key, an agent or a model): { reason }. When another supplier's invoice is held as a possible copy of this one (the same number and total), the rejection ends that hold; a payment the CFO signed before is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when it is refused (an invoice waiting for the CFO, paid, or not this company's).", need: "admin", run: on(async (c, e) => {
+      const person = holdOwner(c, "rejects an invoice");
+      const b = await kit.body(c, InvoiceRejection, 16_000);
+      const frees = await e.rejectionFrees(c.params[0]!);
+      await proveHoldAction(c, person, { action: "reject", target: c.params[0]!, other: frees.join(",") || null, text: b.reason }, b);
+      const out = await e.rejectInvoice({ person, invoice_id: c.params[0]!, reason: b.reason, frees });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "invoice.rejected", { person, invoice: out.invoice.id });
       return json(200, { invoice: out.invoice });
     }) },
-    { method: "POST", path: "/v1/engine/invoices/{id}/release-copy", summary: "Release two suppliers' invoices with the same number and total as both genuine, after checking both suppliers on contacts already on file (a signed-in owner, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { other (the other invoice, AP-…), note (how both were checked) }. Recorded both ways; a payment the CFO signed before the match was known is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when the two are not held as copies of each other.", need: "admin", run: on(async (c, e) => {
-      const person = await ownerStepUp(c, "releases two invoices held as possible copies");
-      const b = await kit.body(c, CopyRelease, 2_000);
+    { method: "POST", path: "/v1/engine/invoices/{id}/release-copy", summary: "Release two suppliers' invoices with the same number and total as both genuine, after checking both suppliers on contacts already on file (a signed-in owner, with their passkey over this exact action's one-time confirmation: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge; never a key, an agent or a model): { other (the other invoice, AP-…), note (how both were checked) }. Recorded both ways; a payment the CFO signed before the match was known is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when the two are not held as copies of each other.", need: "admin", run: on(async (c, e) => {
+      const person = holdOwner(c, "releases two invoices held as possible copies");
+      const b = await kit.body(c, CopyRelease, 16_000);
+      await proveHoldAction(c, person, { action: "release_copy", target: c.params[0]!, other: b.other, text: b.note }, b);
       const out = await e.releaseCopyMatch({ person, invoice_id: c.params[0]!, other_id: b.other, note: b.note });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "invoice.copy_released", { person, invoice: out.invoice.id, other: b.other });
       return json(200, { invoice: out.invoice });
     }) },
-    { method: "POST", path: "/v1/engine/payees/{id}/ask-bank", summary: "After a Verification of Payee \"no match\", ask the payee's bank again about the account on file of one payee (a signed-in owner, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { iban (the payee's account on file; another is refused, nothing asked) }. Answers 200 { check_id, result (match, close_match, no_match, not_possible), matched_name }: only a match lets a payment to the account run again. 409 with the reason when it is refused (no provider set up, another account).", need: "admin", run: on(async (c, e) => {
-      const person = await ownerStepUp(c, "asks the payee's bank again");
-      const b = await kit.body(c, BankAgain, 1_000);
+    { method: "POST", path: "/v1/engine/payees/{id}/ask-bank", summary: "After a Verification of Payee \"no match\", ask the payee's bank again about the account on file of one payee (a signed-in owner, with their passkey over this exact action's one-time confirmation: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge; never a key, an agent or a model): { iban (the payee's account on file; another is refused, nothing asked) }. Answers 200 { check_id, result (match, close_match, no_match, not_possible), matched_name }: only a match lets a payment to the account run again. 409 with the reason when it is refused (no provider set up, another account).", need: "admin", run: on(async (c, e) => {
+      const person = holdOwner(c, "asks the payee's bank again");
+      const b = await kit.body(c, BankAgain, 16_000);
+      await proveHoldAction(c, person, { action: "ask_bank", target: c.params[0]!, other: null, text: b.iban }, b);
       const out = await e.askPayeeBank({ person, beneficiary_id: c.params[0]!, iban: b.iban });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "payee.bank_asked_again", { person, payee: c.params[0]!.slice(0, 80), result: out.result });

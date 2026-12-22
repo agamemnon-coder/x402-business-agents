@@ -632,9 +632,11 @@ describe("signing and paying, in the page's own script", () => {
     expect([...script.matchAll(/'\/pay',(\w+)\)/g)].map((m) => m[1])).toEqual(["body"]);
     expect(script).toContain("const v=values();");
     expect(script).toContain("const body=payBody(T.terms,v,cred);");
-    // The credential goes to approve and to pay only (the new passkey's registration goes to finish).
+    // The credential goes to approve and to pay only (the new passkey's registration goes to finish), and, round 7, the
+    // demo passkey's signature over one rejection's own challenge to that rejection (passkey_needed).
     const sends = [...script.matchAll(/credential:([A-Za-z.()]+)/g)].map((m) => m[1]);
-    expect(sends.sort()).toEqual(["credential", "registrationOf(made)", "signed"].sort()); // credential: payBody's own, with the kept one
+    expect(sends.sort()).toEqual(["cred", "credential", "registrationOf(made)", "signed"].sort()); // credential: payBody's own, with the kept one
+    expect(script).toMatch(/'\/reject',\{credential:cred\}/);
     expect(script).toMatch(/'\/approve',\{terms_sha256:[^,]+,credential:signed\}/);
   });
 

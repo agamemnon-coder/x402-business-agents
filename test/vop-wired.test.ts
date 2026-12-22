@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
-import { FakePayeeNames } from "../src/airwallex/payeeName.js";
+import { FakePayeeNames, type PayeeNameVerifier } from "../src/airwallex/payeeName.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
@@ -218,13 +218,35 @@ function markPaid(db: DB): void {
 // ── The provider on Airwallex's account verification ──
 
 describe("vopProviderFromNames", () => {
-  it("reads the payee's bank answer as the EPC outcomes, and labels a stand-in's answer as a stand-in's", async () => {
+  /** The in-memory bank as if Airwallex answered (its source "airwallex"), for the mapping. */
+  const asAirwallex = (names: FakePayeeNames): PayeeNameVerifier => ({ source: "airwallex", verifyAccount: (a) => names.verifyAccount(a) });
+
+  it("a stand-in's answer is never the payee's bank's: recorded as not possible, never a match (fifth review, item 3)", async () => {
+    const names = new FakePayeeNames();
+    names.accounts.set(IBAN, { name: "Bergtex Textil GmbH", entity: "COMPANY", bank: "Postbank" });
+    const p = vopProviderFromNames(names);
+    expect(await p.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "not_possible", reason: "BANK_NOT_ASKED" });
+    expect(p.id).toBe("stand-in");
+    // A verifier that falls back to a stand-in after it was asked (the engine's, with no gateway) is read after the call.
+    const fallback = { source: "airwallex" as "airwallex" | "stand-in", async verifyAccount(a: Parameters<PayeeNameVerifier["verifyAccount"]>[0]) { this.source = "stand-in"; return names.verifyAccount(a); } };
+    const q = vopProviderFromNames(fallback);
+    expect(await q.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "not_possible" });
+    expect(q.id).toBe("stand-in");
+    // So a no match on record stands: the stand-in's question lifts nothing.
+    const db = ledger();
+    const id = signedPayment(db);
+    await ask(db, "Jan Kowalski");
+    await runVop(db, q, { vendor: VENDOR, iban: IBAN, beneficiaryId: "ben_btx" }, "treasury", at(3));
+    expect(() => beginExecution(db, id, () => {}, at(4))).toThrow(/answered no match \(V-0001/);
+  });
+
+  it("reads Airwallex's answer as the EPC outcomes", async () => {
     const names = new FakePayeeNames();
     names.accounts.set(IBAN, { name: "Bergtex Textil GmbH", entity: "COMPANY", bank: "Postbank" });
     names.accounts.set("DE89370400440532013000", { name: "Bergtex Textil Handels GmbH", entity: "COMPANY", bank: "Commerzbank" });
     names.accounts.set("DE75512108001245126199", { name: "Jan Kowalski", entity: "PERSONAL", bank: "Bank" });
-    const p = vopProviderFromNames(names);
-    expect(p.id).toBe("stand-in");
+    const p = vopProviderFromNames(asAirwallex(names));
+    expect(p.id).toBe("airwallex");
     expect(await p.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "match" });
     expect(await p.verify({ name: "Bergtex Textil", iban: "DE89370400440532013000", bic: null })).toMatchObject({ result: "close_match", matchedName: "Bergtex Textil Handels GmbH" });
     expect(await p.verify({ name: VENDOR, iban: "DE75512108001245126199", bic: null })).toMatchObject({ result: "no_match" });
@@ -233,7 +255,56 @@ describe("vopProviderFromNames", () => {
     expect(await p.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "not_possible", reason: "EXTERNAL_SERVICE_UNAVAILABLE" });
     // The provider's reference never carries the IBAN or the name.
     const ref = ((await p.verify({ name: VENDOR, iban: IBAN, bic: null })) as { providerRef: string }).providerRef;
-    expect(ref).toMatch(/^stand-in:[0-9a-f]{24}$/);
+    expect(ref).toMatch(/^airwallex:[0-9a-f]{24}$/);
+  });
+});
+
+describe("a stand-in's not possible is no answer (sixth review, item 1)", () => {
+  /** A first payment filed (not signed): what code may approve alone. */
+  const filedFirst = (db: DB) => {
+    const id = nextProposalId(db);
+    const terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "900.00", currency: "EUR", vendor: VENDOR, beneficiary_name: VENDOR, beneficiary_id: "ben_btx" } as Terms;
+    createProposal(db, { terms, createdBy: "treasury" }, at(1));
+    return { id, row: db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string } };
+  };
+  const names = () => { const n = new FakePayeeNames(); n.accounts.set(IBAN, { name: VENDOR, entity: "COMPANY", bank: "Postbank" }); return n; };
+  /** Airwallex's verifier as the engine wires it: it answers, or falls back to a stand-in (switched off, missing, an error). */
+  const engineVerifier = (n: FakePayeeNames, works: () => boolean) => ({ source: "stand-in" as "airwallex" | "stand-in", async verifyAccount(a: Parameters<PayeeNameVerifier["verifyAccount"]>[0]) { this.source = works() ? "airwallex" : "stand-in"; return n.verifyAccount(a); } });
+
+  for (const why of ["a stand-in (no gateway, Airwallex switched off)", "a failed call that fell back"] as const) {
+    it(`${why}: held under "allow" too, and the bank is asked again next time`, async () => {
+      const db = ledger();
+      set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+      const provider = why.startsWith("a stand-in") ? vopProviderFromNames(names()) : vopProviderFromNames(engineVerifier(names(), () => false));
+      const { id, row: p } = filedFirst(db);
+      expect(await vopBeforePaying(db, provider, { proposalId: id, iban: IBAN }, "treasury", at(2))).toMatchObject({ result: "not_possible", reason: "BANK_NOT_ASKED", provider: "stand-in" });
+      expect(vopHold(db, p, at(3))).toMatch(/the payee's bank was not asked/);
+      // Next time it is asked again, not taken as answered.
+      expect(await vopBeforePaying(db, provider, { proposalId: id, iban: IBAN }, "treasury", at(4))).not.toBeNull();
+    });
+  }
+
+  it("the gateway back: Airwallex's own answer counts again", async () => {
+    const db = ledger();
+    set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+    let up = false;
+    const provider = vopProviderFromNames(engineVerifier(names(), () => up));
+    const { id, row: p } = filedFirst(db);
+    await vopBeforePaying(db, provider, { proposalId: id, iban: IBAN }, "treasury", at(2));
+    expect(vopHold(db, p, at(3))).toMatch(/not asked/);
+    up = true;
+    expect(await vopBeforePaying(db, provider, { proposalId: id, iban: IBAN }, "treasury", at(4))).toMatchObject({ result: "match", provider: "airwallex" });
+    expect(vopHold(db, p, at(5))).toBeNull();
+  });
+
+  it("a real bank's not possible under \"allow\" still passes, as the CFO allowed", async () => {
+    const db = ledger();
+    set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+    const { id, row: p } = filedFirst(db);
+    await vopBeforePaying(db, new FakeVop({ [IBAN]: { holder: VENDOR, reachable: false } }), { proposalId: id, iban: IBAN }, "treasury", at(2));
+    expect(vopHold(db, p, at(3))).toBeNull();
+    set(db, VOP_NOT_POSSIBLE_KEY, "hold", T0);
+    expect(vopHold(db, p, at(3))).toMatch(/verification check not possible/);
   });
 });
 
