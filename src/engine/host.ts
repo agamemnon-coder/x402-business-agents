@@ -62,7 +62,7 @@ import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityC
 import type { MoneySli } from "../ops/moneySli.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
-import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked } from "../policy/blocked.js";
+import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, NEVER_ANEW } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptionRefused } from "../payouts/adoptable.js";
 import { secureTimes } from "../time/secureClock.js";
@@ -143,6 +143,8 @@ export interface EngineDeps {
   /** Brings the cloud's read model up to the ledger (src/engine/feed.ts); null: nothing is fed. */
   feed: ((db: DB, now: Date) => Promise<unknown>) | null;
   now?: () => Date;
+  /** Why nothing may be paid now, or null: a pilot past its last day (cloud/src/pilotWindow.ts pilotOver). Asked before a retry and a resume begin a payment. */
+  over?: () => Promise<string | null>;
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
   samples?: readonly Sample[];
   /** At most this many documents in the company's ledger, whatever route brings them (8 for a try company); absent: no limit. */
@@ -294,8 +296,9 @@ export interface ProposalView {
    */
   loosens?: boolean;
   /**
-   * A signed payment that did not go through, and what a person can do about it (22 Dec 2026, the payment's page):
-   *   not_started  signed, and its run never began (the bank could not be read, say): nothing left; try again
+   * An approved payment that did not go through, and what a person can do about it (22 Dec 2026, the payment's page).
+   * `by`: a person's passkey signature, or Purser's code within the limit to pay alone; `check`: which check refused it.
+   *   not_started  approved, and its run never began (the bank could not be read, say): nothing left; try again
    *   stopped      a check refused it before it began (`why`): nothing left; try again once the cause is gone
    *   dead         a check refused it that these signed terms can never pass (`why`): cancel it, sign a new one
    *   expired      its time to pay passed: nothing left; a new signature
@@ -306,7 +309,7 @@ export interface ProposalView {
   again?: PaymentAgain;
 }
 
-export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch"; why?: string }
+export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch"; by?: "person" | "code"; check?: string; why?: string }
 
 /** The kinds that pay: only these are tried again. */
 const PAYS = new Set(["invoice_payment", "supplier_payment", "payment_batch"]);
@@ -1006,10 +1009,16 @@ export class EngineHost {
       return row?.status === "SUBMITTING" && row.transfer_id === null ? { state: adoptionRefused(db, rid!) ? "mismatch" : "unknown" } : null;
     }
     if (p.status !== "APPROVED" || this.heldForPay(proposalId) || signedBatchOf(db, proposalId)) return null;
-    if (this.pastItsTime(proposalId, now)) return { state: "expired" };
+    if (this.pastItsTime(proposalId, now)) {
+      // Too late does not undo what a check found: an invoice paid already is not "payable again", nor one whose record is off.
+      const last = lastBlock(db, proposalId);
+      return last && NEVER_ANEW.has(last.check) ? { state: "dead", check: last.check, why: last.reason } : { state: "expired" };
+    }
+    const method = (db.prepare("SELECT method FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { method: string } | undefined)?.method;
+    const by = method === "passkey" ? { by: "person" as const } : method === "policy" ? { by: "code" as const } : {};
     const blocked = blockedApprovals(db, now).find((b) => b.proposal_id === proposalId);
-    if (blocked) return { state: CANNOT_RUN_AS_SIGNED.has(blocked.check) ? "dead" : "stopped", why: blocked.reason };
-    return this.resumeHold(proposalId, now) === null ? { state: "not_started" } : null;
+    if (blocked) return { state: CANNOT_RUN_AS_SIGNED.has(blocked.check) ? "dead" : "stopped", ...by, check: blocked.check, why: blocked.reason };
+    return this.resumeHold(proposalId, now) === null ? { state: "not_started", ...by } : null;
   }
 
   /** Whether the time inside the signed terms (or the proposal's own, when earlier) is over, as the execution guard reads it. */
@@ -1916,12 +1925,15 @@ export class EngineHost {
     return this.act(async () => {
       const p = this.deps.db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string } | undefined;
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
+      // A pilot past its last day pays nothing more, whatever was signed before it (cloud/src/pilotWindow.ts).
+      const over = await this.deps.over?.();
+      if (over) return { status: "nothing_to_retry", message: over, settled: null };
       const open = PAYS.has(p.kind) ? payoutUnderWay(this.deps.db, proposalId) : null;
       if (o.neverLeft && open && p.status !== "EXECUTED") return { status: "nothing_to_retry", message: `${proposalId} is ${p.status} and its payout may be at the bank: it is looked up there, and only exactly that payout is booked; nothing was sent`, settled: null };
-      const over = p.status === "APPROVED" && PAYS.has(p.kind) && this.pastItsTime(proposalId, this.now());
-      if (over || (p.status === "EXPIRED" && PAYS.has(p.kind) && !open)) {
+      const late = p.status === "APPROVED" && PAYS.has(p.kind) && this.pastItsTime(proposalId, this.now());
+      if (late || (p.status === "EXPIRED" && PAYS.has(p.kind) && !open)) {
         // Marked expired and its invoice set free now (settle), so the next step is there: a new proposal to sign.
-        if (over) await this.settle(null);
+        if (late) await this.settle(null);
         return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: it needs a new signature (pay the invoice again); nothing was paid`, settled: null };
       }
       if (p.status === "FAILED" && p.kind === "invoice_payment" && !open && !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE proposal_id = ?").get(proposalId)) {
@@ -1983,6 +1995,8 @@ export class EngineHost {
       const { db, rails } = this.deps;
       const now = this.now();
       for (const id of this.approvedIds()) if (this.resumeHold(id, now)?.lost) this.holdLostConfirmation(id, now);
+      // Past a pilot's last day nothing approved is begun; one already under way is still looked up and finished.
+      const over = await this.deps.over?.();
       const failed: string[] = [];
       const resumed = await resumeInterrupted(db, async (d, id) => {
         try {
@@ -1990,7 +2004,7 @@ export class EngineHost {
         } finally {
           try { this.deps.afterMoney?.(); } catch (e) { failed.push(`after the payment: ${message(e)}`); }
         }
-      }, now, (id) => this.resumeHold(id, now)?.why ?? null);
+      }, now, (id) => over ?? this.resumeHold(id, now)?.why ?? null);
       let settled: Settled | null = null;
       if (resumed.length) {
         const s = await this.settle(null);

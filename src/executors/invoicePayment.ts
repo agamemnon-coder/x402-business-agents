@@ -298,7 +298,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   // the EUR floor check). A new proposal, with its own request_id and Face ID, pays the invoice.
   if (existing?.status === "CANCELLED") throw new Error(`the payout ${t.transfer_request_id} was refused by Airwallex and closed; nothing is sent again under it, a new proposal is needed`);
   // Written before the call but never answered (a crash in between): Airwallex may have it; adopt it, never resend blind.
-  const listed = existing ? await rail.findTransferByRequestId(t.transfer_request_id) : undefined;
+  // Strict: a list that is not filtered, or not whole, is no answer, and "nothing there" is never read from it.
+  const listed = existing ? await rail.findTransferByRequestIdStrict(t.transfer_request_id) : undefined;
   const found = listed && await withPayee(rail, listed);
   const made = found && sameTransfer(found, req(t, sha)) ? found : undefined;
   if (found && !made) throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout; nothing is sent, a person checks it`);

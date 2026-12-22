@@ -5,10 +5,12 @@
 // the server refuses what the page should not have offered.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { extendPilotWindow, pilotWindow } from "../cloud/src/pilotWindow.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { listedSession, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-interface Proposal { id: string; status: string; terms_sha256: string; challenge: string; again?: { state: string; why?: string } }
+interface Proposal { id: string; status: string; terms_sha256: string; challenge: string; again?: { state: string; by?: string; check?: string; why?: string } }
 type Fake = Record<string, (...a: unknown[]) => unknown>;
 const fake = FakeAirwallex.prototype as unknown as Fake;
 const real = { balances: fake.balances!, createConversion: fake.createConversion!, createTransfer: fake.createTransfer! };
@@ -53,7 +55,7 @@ async function notStarted(): Promise<string> {
 describe("a signed payment that never began", () => {
   it("says so, runs once more on the same signature, is paid once and booked; then there is nothing to try again", async () => {
     const id = await notStarted(), sha = (await proposal(id)).terms_sha256;
-    expect((await proposal(id)).again).toEqual({ state: "not_started" });
+    expect((await proposal(id)).again).toEqual({ state: "not_started", by: "person" });
     expect(await invoice()).toMatchObject({ status: "waiting_cfo", payable: false });
     const r = await again(id);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
@@ -102,6 +104,35 @@ describe("a signed payment that never began", () => {
     expect((await c.req("POST", `/v1/engine/proposals/${id}/retry`, { body: { never_left: true } })).status).toBe(401);
     expect(sent).toBe(0);
     expect((await proposal(id)).status).toBe("APPROVED");
+  });
+
+  it("while the platform freeze stands it is refused, whoever asks and however; lifted, it pays once", async () => {
+    const id = await notStarted();
+    await setFreeze(c.env.sql, { on: true, by: "ops", reason: "a drill", now: c.clock.now });
+    for (const f of [again, plain]) expect(await f(id)).toMatchObject({ status: 503, json: { code: "platform_frozen" } });
+    expect(sent).toBe(0);
+    expect((await proposal(id)).status).toBe("APPROVED");
+    await setFreeze(c.env.sql, { on: false, by: "ops", reason: "over", now: c.clock.now });
+    expect((await again(id)).json).toMatchObject({ status: "retried", settled: { invoice_status: "paid" } });
+    expect(sent).toBe(1);
+  });
+
+  it("after a pilot's last day it is refused on the test bank too, in the pilot's own words; with more days it pays once", async () => {
+    // No business identity check here: the mode alone is what this test is about.
+    await c.env.sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, set_by, set_at) VALUES (?, 'main', 1, 1, 'platform:test', ?)", [A.id, c.clock.now.toISOString()]);
+    await pilotWindow(c.env.sql, A.id, c.clock.now);
+    const id = await notStarted();
+    await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(c.clock.now.getTime() - 60_000).toISOString(), A.id]);
+    for (const f of [again, plain]) {
+      const r = await f(id);
+      expect(r.status).toBe(409);
+      expect(r.json.error).toMatch(/pilot ended on .*no payment was filed or sent.*Everything stays readable/i);
+    }
+    expect(sent).toBe(0);
+    expect((await proposal(id)).status).toBe("APPROVED");
+    await extendPilotWindow(c.env.sql, A.id, { days: 5, invoices: 0 }, "platform:test", c.clock.now);
+    expect((await again(id)).json).toMatchObject({ status: "retried", settled: { invoice_status: "paid" } });
+    expect(sent).toBe(1);
   });
 
   it("the ask is never_left: true or nothing; anything else in it is refused", async () => {
@@ -162,7 +193,7 @@ describe("a payment the engine stopped before it began", () => {
     const p = (await c.req("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: A.session })).json.proposal as Proposal;
     await ask(true);
     await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
-    expect((await proposal(p.id)).again).toMatchObject({ state: "stopped", why: expect.stringMatching(/emergency stop/) });
+    expect((await proposal(p.id)).again).toMatchObject({ state: "stopped", by: "person", check: "policy_hold", why: expect.stringMatching(/emergency stop/) });
     const still = await again(p.id);
     expect(still.json).toMatchObject({ settled: { error: expect.stringMatching(/emergency stop/) } });
     expect(sent).toBe(0);
