@@ -417,6 +417,7 @@ export const WHY = {
     text_under_picture: { head: "Flagged: the page is a picture with its text in a layer under it.", rule: "What was read is the layer; what a person sees is the picture. The agent never pays it alone: the CFO compares the terms with the page." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
+    bic_unclear: { head: "Held: the bank code on the invoice is not clearly the one on file.", rule: "A person compares it with the supplier's bank details; once released, the CFO signs it." },
     bank_change_language: { head: "Held: the invoice asks to be paid to another account.", rule: "A person confirms the account with the supplier on a number already on file; once released, the CFO signs it." },
     // 19 Nov (adversarial eval v2): what the screen flags in the words holds the invoice for a person, below the limit too.
     // Second round (eval v3): words of speed alone are only shown; secrecy, another channel or approval claimed from outside hold it.

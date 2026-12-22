@@ -73,7 +73,8 @@ as off. Nothing of a call that was not sent is counted as spent.
 **Other fields a model reads.** A printed BIC of another bank than the one on file blocks the invoice, also when the
 model writes the BIC on file or none. Every BIC printed behind a label is compared
 (`src/ap/bic.ts`), and the one on file must be among them. One printed only as a correspondent bank's, or that may be a
-plain word, holds the invoice for a person; it is never passed over. The reading itself takes a BIC only from the
+plain word, holds the invoice for a person (`bic_unclear`); it is never passed over, and a release a person gave for other
+words does not cover it. The reading itself takes a BIC only from the
 supplier's own bank's label. A payment reference goes to the bank only when a line of the document has it;
 otherwise the invoice number goes. An invoice that was ready before 22 December 2026 is checked once more at Pay.
 

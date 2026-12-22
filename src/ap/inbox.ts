@@ -26,7 +26,7 @@ import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } 
 import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
-import { codeFindings, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
+import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { invoiceCase, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
@@ -743,6 +743,8 @@ export function releaseFlaggedWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"
   if (words.length === 0) throw new Error(`${id} is not held for its words`);
   if (inv.status !== "needs_review") throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not waiting for a person`);
   const now = (deps.now ?? (() => new Date()))();
-  audit(db, "human", "ap.words_released", id, { by: who, note, findings: words.map((x) => x.code) }, now);
+  // What it said about the bank code goes with the release, which covers that and no later doubt (checkerCore.ts wordsFinding).
+  const bic = words.find((x) => x.code === "bic_unclear")?.detail.replace(WAITS_FOR_READER, "");
+  audit(db, "human", "ap.words_released", id, { by: who, note, findings: words.map((x) => x.code), ...(bic ? { bic } : {}) }, now);
   return recheck(db, deps, [id]).then(([next]) => next ?? apInvoice(db, id)!);
 }

@@ -180,7 +180,7 @@ export interface InvoiceCase {
    * after reading it (src/ap/inbox.ts releaseFlaggedWords): the words then hold it no longer, and the CFO signs it.
    * Absent or null: none.
    */
-  released?: { by: string; note: string; at: string } | null;
+  released?: { by: string; note: string; at: string; /** What it was told about the bank code (bic_unclear), when it was held for that. */ bic?: string } | null;
 }
 
 // ── Code's checks ──
@@ -409,18 +409,21 @@ const FIELD_WORDS: Record<string, string> = { reference: "the payment reference"
 /** The most other invoices a possible split names one by one. */
 const SPLIT_SHOWN = 6;
 
+/** The end of a held words finding. */
+export const WAITS_FOR_READER = "; a person reads it before anything is paid";
 /** What the screen flags in an invoice's words, as code's own findings: held for a person, never only shown. */
-export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim"] as const;
+export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim", "bic_unclear"] as const;
 
 /**
  * A finding of the screen on the invoice's words: review (a person reads it before anything is paid), or, once a person
  * released it after reading it (c.released), a warning that says so; codeRequires then sends it to the CFO.
  */
 function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FINDINGS)[number]; detail: string }): Finding {
-  const rel = c.released;
+  // A release given for other words says nothing about a bank code nobody mentioned then (22 Dec 2026).
+  const rel = code === "bic_unclear" && c.released?.bic !== detail ? null : c.released;
   return rel
     ? { code, level: "warn", detail: `${detail}; released by ${rel.by} after review (${rel.note}): the CFO signs it, the agent never pays it alone` }
-    : { code, level: "review", detail: `${detail}; a person reads it before anything is paid` };
+    : { code, level: "review", detail: `${detail}${WAITS_FOR_READER}` };
 }
 
 /** The checks, with what they worked out on the way (the tools show it). */
@@ -714,8 +717,9 @@ function examine(c: InvoiceCase): Examined {
     const disagree = bankLinesDisagree(r, text, known && !fraud.signals.some((s) => s.code === "bank_details_changed") ? onFile : undefined);
     if (disagree?.block) {
       f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${disagree.said}. Nothing is paid until a person checks with the supplier on a number already on file`, signals: [{ code: "bank_details_changed", detail: disagree.said }] });
-    } else if (disagree && !f.some((x) => x.code === "bank_change_language")) {
-      f.push(wordsFinding(c, { code: "bank_change_language", detail: disagree.said }));
+    } else if (disagree) {
+      // Its own finding, beside any other about the account: a person who releases the hold was told of each.
+      f.push(wordsFinding(c, { code: "bic_unclear", detail: disagree.said }));
     }
   }
 

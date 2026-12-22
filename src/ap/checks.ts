@@ -165,11 +165,11 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
 }
 
 /** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. */
-export function releasedWords(db: DB, id: string): { by: string; note: string; at: string } | null {
-  const row = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' ORDER BY seq DESC LIMIT 1").get(id) as { ts: string; payload_json: string } | undefined;
-  if (!row) return null;
-  const p = JSON.parse(row.payload_json) as { by?: unknown; note?: unknown };
-  return typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: row.ts } : null;
+export function releasedWords(db: DB, id: string): { by: string; note: string; at: string; bic?: string } | null {
+  const rows = (db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' ORDER BY seq DESC").all(id) as { ts: string; payload_json: string }[])
+    .map((x) => ({ at: x.ts, ...(JSON.parse(x.payload_json) as { by?: unknown; note?: unknown; bic?: unknown }) }));
+  const p = rows[0], bic = rows.find((x) => typeof x.bic === "string")?.bic as string | undefined;
+  return p && typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: p.at, ...(bic ? { bic } : {}) } : null;
 }
 
 export function evaluate(db: DB, r: ApReading, text: string, ctx: CheckContext): { status: ApStatus; findings: Finding[] } {
