@@ -1,9 +1,10 @@
 // /try's Reject of an invoice that another supplier's invoice names as a possible copy (round 7, the sixth review's
-// item 3), in Chromium with a CDP virtual passkey, on the real cloud with a real engine in this process (test money on
-// the stand-in bank, no network beyond localhost). The visitor creates the demo passkey on a first payment, then two
-// suppliers' invoices with the same number and total come in; on the held one, Reject answers passkey_needed and the
-// page signs that one rejection's challenge with the demo passkey and sends it: the invoice is rejected, the words say
-// so, no terminal code is ever shown, and no console error.
+// item 3; the seventh's items 4 and 5), in Chromium with a CDP virtual passkey, on the real cloud with a real engine in
+// this process (test money on the stand-in bank, no network beyond localhost). Two suppliers' invoices with the same
+// number and total come in; on the held one, Reject answers passkey_needed: the page shows the words first (what the
+// rejection sets free) and a second button, "Confirm with Face ID", that opens the prompt on its own tap and sends the
+// demo passkey's signature over that one rejection's challenge. With no passkey yet, it offers to create one first, on
+// its own tap. No terminal code is ever shown, and no console error.
 // npx tsx test/browser/try-clone-reject.check.ts [screenshot dir]
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -49,7 +50,9 @@ await new Promise<void>((r) => server.listen(PORT, r));
 
 const errors: string[] = [];
 const browser = await chromium.launch();
-try {
+
+/** A visitor's tab with its own virtual passkey device; the console watched. */
+async function visitor() {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
   const page = await ctx.newPage();
   // The first Reject's 409 (passkey_needed) is the answer the page acts on; the browser logs it as a failed load.
@@ -58,45 +61,72 @@ try {
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-
   await page.goto(`${ORIGIN}/try?v=1`);
   await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
-  // A supplier's invoice, paid with the demo passkey created on the way: the company now has its passkey.
-  await page.locator(".samples .btn:not(.skel)").first().waitFor();
-  await page.getByRole("button", { name: "A supplier's invoice", exact: true }).click();
-  await page.getByRole("button", { name: "File this invoice" }).click();
-  await page.locator(".result .btn.primary").waitFor({ timeout: 30_000 });
-  await page.getByRole("button", { name: WORK.pay }).click();
-  await page.getByRole("button", { name: APPROVE.create }).click();
-  const approve = page.getByRole("button", { name: /^Approve EUR [\d,.]+ with/ });
-  await approve.waitFor({ timeout: 30_000 });
-  ok(true, "the demo passkey is created");
+  return { ctx, page };
+}
 
-  // Two suppliers' invoices with the same number and total, written in the visitor's company (as "Write your own" does).
+/** Two suppliers' invoices with the same number and total, written in the visitor's company; then its work screen shows the last. */
+async function twoCopies(page: Awaited<ReturnType<typeof visitor>>["page"], no: string): Promise<{ ids: string[]; call: (m: string, p: string, b?: unknown) => Promise<Response> }> {
   const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem("purser.try") ?? "{}").session as string);
   const call = (method: string, path: string, body?: unknown) => fetch(`${ORIGIN}${path}`, { method, headers: { authorization: `Bearer ${session}`, "content-type": "application/json", origin: ORIGIN }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const sup = ((await (await call("GET", "/v1/engine/suppliers")).json()) as { items: { key: string; iban: string }[] }).items;
   const day = (o: number) => new Date(Date.now() + o * 86_400_000).toISOString().slice(0, 10);
   const ids: string[] = [];
-  for (const s of sup.slice(0, 2)) {
-    const r = (await (await call("POST", "/v1/engine/compose", { supplier_key: s.key, invoice_no: "DUP-8801", amount: "640.00", issue_date: day(0), due_date: day(14), iban: s.iban })).json()) as { invoice?: { id: string } };
-    ids.push(r.invoice!.id);
-  }
-  ok(ids.length === 2, `two invoices with the same number and total (${ids.join(", ")})`);
-
-  // Back to the work screen with no invoice named: the page shows the company's last one, the held copy.
+  for (const s of sup.slice(0, 2)) ids.push(((await (await call("POST", "/v1/engine/compose", { supplier_key: s.key, invoice_no: no, amount: "640.00", issue_date: day(0), due_date: day(14), iban: s.iban })).json()) as { invoice: { id: string } }).invoice.id);
   await page.evaluate(() => { history.pushState({ screen: "work", arg: null }, ""); history.pushState({ screen: "invoice", arg: null }, ""); history.back(); });
-  const reject = page.getByRole("button", { name: WORK.reject });
-  await reject.waitFor({ timeout: 30_000 });
-  await reject.click();
-  await page.getByText(WORK.rejected).waitFor({ timeout: 30_000 });
-  const text = await page.locator("main").innerText();
-  ok(text.includes(WORK.rejected), "Reject goes through with the demo passkey: the invoice is rejected");
-  ok(!/terminal|code shown/i.test(text), "no terminal code is ever asked of the visitor");
-  const items = ((await (await call("GET", "/v1/engine/invoices")).json()) as { items: { id: string; status: string }[] }).items;
-  ok(items.find((x) => x.id === ids[1])?.status === "rejected", `${ids[1]} is rejected in the engine`);
-  if (shots) await page.screenshot({ path: join(shots, "try-clone-reject.png"), fullPage: true });
+  return { ids, call };
+}
+
+try {
+  // 1. A company with its demo passkey (made on a first payment): the words first, then "Confirm with Face ID".
+  {
+    const { ctx, page } = await visitor();
+    await page.locator(".samples .btn:not(.skel)").first().waitFor();
+    await page.getByRole("button", { name: "A supplier's invoice", exact: true }).click();
+    await page.getByRole("button", { name: "File this invoice" }).click();
+    await page.locator(".result .btn.primary").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: WORK.pay }).click();
+    await page.getByRole("button", { name: APPROVE.create }).click();
+    await page.getByRole("button", { name: /^Approve EUR [\d,.]+ with/ }).waitFor({ timeout: 30_000 });
+    ok(true, "1: the demo passkey is created on a first payment");
+    const { ids, call } = await twoCopies(page, "DUP-8801");
+    await page.getByRole("button", { name: WORK.reject }).click();
+    const confirm = page.getByRole("button", { name: WORK.confirmReject });
+    await confirm.waitFor({ timeout: 30_000 });
+    let text = await page.locator("main").innerText();
+    ok(/Another invoice has the same number and total\. Rejecting AP-\d+ lets AP-\d+ be paid/.test(text), "1: the words come first, naming what the rejection sets free");
+    ok(!text.includes(WORK.rejected), "1: nothing is rejected before the second tap");
+    await confirm.click();
+    await page.getByText(WORK.rejected).waitFor({ timeout: 30_000 });
+    text = await page.locator("main").innerText();
+    ok(!/terminal|code shown/i.test(text), "1: no terminal code is ever asked of the visitor");
+    const items = ((await (await call("GET", "/v1/engine/invoices")).json()) as { items: { id: string; status: string }[] }).items;
+    ok(items.find((x) => x.id === ids[1])?.status === "rejected", `1: ${ids[1]} is rejected in the engine, on the second tap`);
+    if (shots) await page.screenshot({ path: join(shots, "try-clone-reject-1.png"), fullPage: true });
+    await ctx.close();
+  }
+  // 2. A company with no passkey yet: offered one first, on its own tap; then the confirmation on another.
+  {
+    const { ctx, page } = await visitor();
+    const { ids, call } = await twoCopies(page, "DUP-8802");
+    await page.getByRole("button", { name: WORK.reject }).click();
+    const make = page.getByRole("button", { name: WORK.makePasskey });
+    await make.waitFor({ timeout: 30_000 });
+    ok((await page.locator("main").innerText()).includes(WORK.noPasskeyYet), "2: with no passkey yet, the page says so and offers to create one");
+    ok(!(await page.getByRole("button", { name: WORK.confirmReject }).isVisible()), "2: no confirmation is asked for a passkey that does not exist");
+    await make.click();
+    const confirm = page.getByRole("button", { name: WORK.confirmReject });
+    await confirm.waitFor({ timeout: 30_000 });
+    ok(true, "2: the passkey is created; the confirmation is offered on its own tap");
+    await confirm.click();
+    await page.getByText(WORK.rejected).waitFor({ timeout: 30_000 });
+    const items = ((await (await call("GET", "/v1/engine/invoices")).json()) as { items: { id: string; status: string }[] }).items;
+    ok(items.find((x) => x.id === ids[1])?.status === "rejected", `2: ${ids[1]} is rejected with the new passkey`);
+    if (shots) await page.screenshot({ path: join(shots, "try-clone-reject-2.png"), fullPage: true });
+    await ctx.close();
+  }
   ok(errors.length === 0, `no console error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 } finally {
   await browser.close();

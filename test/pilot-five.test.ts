@@ -3,12 +3,12 @@
 // changes, a shared report behind a signed link, and everything erased on delete. Through HTTP on the cloud with the
 // Node engine (test money, a simulated bank) and a software authenticator; the sign-in's ticket is made here with the
 // shared secret, as the site's Worker makes it (src/business/pilotTicket.ts). Nothing reaches the network.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pdfOf } from "../src/e2e/documents.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { identityHash, openPilotTicket, PILOT_TICKET_TTL_MS, sealPilotTicket } from "../src/business/pilotTicket.js";
 import { sweepTry } from "../cloud/src/try/sweep.js";
-import { openShareToken, PILOT_FIVE_STARTS, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
+import { deletePilotFive, KEPT_WORDS, openShareToken, PILOT_FIVE_STARTS, sharedReport, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
 import { PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PrfAuthenticator } from "./support/prfAuthenticator.js";
@@ -405,6 +405,28 @@ describe("the shared report", () => {
     try { expect((await c.fetch(`${ORIGIN}${path}`)).status).toBe(404); } finally { c.clock.now = later; }
   });
 
+  it("a new link ends the one before: the old report is ended, not deleted (the sweep erases it with the company)", async () => {
+    const r = await c.req("POST", "/v1/pilot/share", { key: A.session });
+    expect(r.status).toBe(200);
+    const fresh = r.json.path as string;
+    expect((await c.fetch(`${ORIGIN}${path}`)).status).toBe(404);
+    expect((await c.fetch(`${ORIGIN}${fresh}`)).status).toBe(200);
+    expect(await c.env.sql.first("SELECT COUNT(*) AS n FROM pilot_five_reports WHERE tenant_id = ?", [A.tenant])).toEqual({ n: 2 });
+    path = fresh;
+  });
+
+  it("the sweep logs a report pruning that fails, with no id of a person and no content", async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((l: unknown) => { lines.push(String(l)); });
+    try {
+      const sql = { ...c.env.sql, run: async (q: string, p?: unknown[]) => { if (/DELETE FROM pilot_five_reports/.test(q)) throw new Error("D1_ERROR: no answer"); return c.env.sql.run(q, p as never); } } as typeof c.env.sql;
+      await sweepTry({ sql, blobs: c.env.blobs, now: c.clock.now, batch: 0 });
+    } finally { spy.mockRestore(); }
+    const line = lines.find((l) => l.includes("try_report_prune_failed"));
+    expect(line).toBeDefined();
+    expect(JSON.parse(line!)).toEqual({ ts: expect.any(String), level: "error", event: "try_report_prune_failed", error: "D1_ERROR: no answer" });
+  });
+
   it("ends with the trial: its link expires when the trial does, and the sweep erases the report with the company", async () => {
     const exp = Number(path.split(".")[1]);
     expect(exp * 1000).toBe(Date.parse(A.expires_at));
@@ -702,22 +724,30 @@ describe("the re-review: a legal hold keeps a trial's data, in Delete now and in
   it("Delete now under a hold: the trial is closed, nothing is erased, and the answer says why; once released, the sweep erases it", async () => {
     const A = await trial("held-trial-account");
     expect((await upload(A.session, invoiceText({ no: "HOLD-2026-1", iban: ON_FILE, total: "150.00" }))).status).toBe(200);
+    const link = (await c.req("POST", "/v1/pilot/share", { key: A.session })).json.path as string;
+    const token = link.slice("/pilot/r/".length);
+    expect(await sharedReport(c.env.sql, SHARE_KEY, token, c.clock.now)).not.toBeNull();
     const before = await kept(A.tenant);
     await hold(A.tenant);
     const r = await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } });
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ deleted: false, closed: true, kept: "legal_hold" });
-    expect(String(r.json.message)).toMatch(/legal hold/);
+    expect(String(r.json.message)).toMatch(/a legal hold stands on it/);
+    // Its public report link stops at once; the report itself is kept (ended, not deleted), also through the sweep.
+    expect(await sharedReport(c.env.sql, SHARE_KEY, token, c.clock.now)).toBeNull();
+    expect(await c.env.sql.first("SELECT COUNT(*) AS n FROM pilot_five_reports WHERE tenant_id = ?", [A.tenant])).toEqual({ n: 1 });
     expect(await kept(A.tenant)).toEqual({ ...before, swept: false });
     expect(before.invoices).toBeGreaterThan(0);
     // Closed: its session goes no further, its engine does not open.
     expect((await c.req("GET", "/v1/pilot/state", { key: A.session })).status).toBe(410);
-    // The sweep passes it by while the hold stands, and erases it once the hold is released.
+    // The sweep passes it by while the hold stands (its report too), and erases it once the hold is released.
     expect((await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, now: c.clock.now })).swept).not.toContain(A.tenant);
     expect((await kept(A.tenant)).pilot).toBe(true);
+    expect(await c.env.sql.first("SELECT COUNT(*) AS n FROM pilot_five_reports WHERE tenant_id = ?", [A.tenant])).toEqual({ n: 1 });
     await release(A.tenant);
     expect((await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, now: c.clock.now })).swept).toContain(A.tenant);
     expect(await kept(A.tenant)).toMatchObject({ pilot: false, swept: true, invoices: -1 });
+    expect(await c.env.sql.first("SELECT COUNT(*) AS n FROM pilot_five_reports WHERE tenant_id = ?", [A.tenant])).toEqual({ n: 0 });
   });
 
   it("a hold set after the sweep chose the trial, or one that cannot be read, still keeps it: nothing is wiped", async () => {
@@ -745,6 +775,42 @@ describe("the re-review: a legal hold keeps a trial's data, in Delete now and in
       await release(A.tenant);
       await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } });
     }
+  });
+
+  it("Delete now when the hold cannot be read: closed, kept, and it says the hold could not be checked, not that one stands", async () => {
+    const A = await trial("unreadable-hold-account");
+    expect((await upload(A.session, invoiceText({ no: "UNR-2026-1", iban: ON_FILE, total: "170.00" }))).status).toBe(200);
+    const sql = { ...c.env.sql, first: async (q: string, p?: unknown[]) => { if (/legal_holds/.test(q)) throw new Error("D1_ERROR: no answer"); return c.env.sql.first(q, p as never); } } as typeof c.env.sql;
+    const wiped: string[] = [];
+    const out = await deletePilotFive({ sql, blobs: c.env.blobs, engine: (t) => ({ ...c.env.engine!(t), wipe: async () => { wiped.push(t); } }), tenantId: A.tenant, now: c.clock.now });
+    expect(out).toEqual({ deleted: false, kept: "hold_unreadable" });
+    expect(wiped).toEqual([]);
+    expect(KEPT_WORDS.hold_unreadable).toMatch(/could not check whether/);
+    expect(KEPT_WORDS.hold_unreadable).not.toMatch(/a legal hold stands/);
+    expect(await c.env.sql.first("SELECT 1 AS x FROM pilot_five WHERE tenant_id = ?", [A.tenant])).toEqual({ x: 1 });
+    await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } });
+  });
+
+  it("Delete now ends the report link in the same write that closes the trial: an engine wipe that fails after it leaves the link ended", async () => {
+    const A = await trial("link-ends-first-account");
+    expect((await upload(A.session, invoiceText({ no: "LNK-2026-1", iban: ON_FILE, total: "180.00" }))).status).toBe(200);
+    const token = ((await c.req("POST", "/v1/pilot/share", { key: A.session })).json.path as string).slice("/pilot/r/".length);
+    expect(await sharedReport(c.env.sql, SHARE_KEY, token, c.clock.now)).not.toBeNull();
+    await expect(deletePilotFive({ sql: c.env.sql, blobs: c.env.blobs, engine: (t) => ({ ...c.env.engine!(t), wipe: async () => { throw new Error("object away"); } }), tenantId: A.tenant, now: c.clock.now })).rejects.toThrow("object away");
+    expect(await sharedReport(c.env.sql, SHARE_KEY, token, c.clock.now)).toBeNull();
+    await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, now: c.clock.now });
+  });
+
+  it("a hold that lands after the engine was wiped: says the engine's part is erased and the rest kept", async () => {
+    const A = await trial("hold-after-wipe-account");
+    expect((await upload(A.session, invoiceText({ no: "HAW-2026-1", iban: ON_FILE, total: "190.00" }))).status).toBe(200);
+    const out = await deletePilotFive({ sql: c.env.sql, blobs: c.env.blobs, engine: (t) => ({ ...c.env.engine!(t), wipe: async () => { await c.env.engine!(t).wipe(); await hold(t); } }), tenantId: A.tenant, now: c.clock.now });
+    expect(out).toEqual({ deleted: false, kept: "legal_hold_after_wipe" });
+    expect(KEPT_WORDS.legal_hold_after_wipe).toMatch(/already erased/);
+    expect(KEPT_WORDS.legal_hold_after_wipe).toMatch(/kept while the hold stands/);
+    expect(await c.env.sql.first("SELECT 1 AS x FROM pilot_five WHERE tenant_id = ?", [A.tenant])).toEqual({ x: 1 });
+    await release(A.tenant);
+    await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, now: c.clock.now });
   });
 
   it("an ordinary company's POST /v1/pilot/delete during a freeze: 404, and nothing changes", async () => {

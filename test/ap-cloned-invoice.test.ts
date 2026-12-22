@@ -425,4 +425,31 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
     await releaseCloneMatch(db, deps, clone, genuine, { by: "max", note: "called both suppliers on our contract numbers", actor: "human" });
     expect(apInvoice(db, genuine)!.status).toBe("needs_review");
   });
+
+  it("three copies, rejected one by one: the genuine invoice stays held until the last is gone, then is signed again (seventh review, item 3)", async () => {
+    const genuine = await add(EN, "bergtex.pdf");
+    const proposal = await file(genuine);
+    approve(proposal);
+    const CLONE3 = CLONE.replace("Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin", "Hanse Tuchhandel GmbH\nHafen 2, 20457 Hamburg").replace("IBAN: DE02 1203 0000 0000 2020 51", "IBAN: DE44 5001 0517 5407 3249 31");
+    const copies = [await add(CLONE, "weber.pdf"), await add(CLONE2, "faber.pdf"), await add(CLONE3, "hanse.pdf")];
+    expect(openCloneHolds(db, genuine)).toHaveLength(3);
+    const person = { person: "max", stepUp: () => {} };
+    for (const [i, c] of copies.entries()) {
+      await rejectApInvoice(db, c, "a copy under another name", {}, now, person);
+      await syncPayments(db, { now: () => now });
+      const left = copies.length - i - 1;
+      expect(openCloneHolds(db, genuine), `after ${i + 1} rejected`).toHaveLength(left);
+      // The signature given before the match never runs.
+      expect(status(proposal)).toBe("NEEDS_REAPPROVAL");
+      if (left) {
+        expect(apInvoice(db, genuine)!.status, `after ${i + 1} rejected`).toBe("needs_review");
+        await expect(payApInvoice(db, awx, genuine, now)).rejects.toThrow();
+      }
+    }
+    expect(apInvoice(db, genuine)!.status).toBe("ready");
+    const again = await file(genuine);
+    approve(again);
+    await executeInvoicePayment(db, awx, awx, again);
+    expect(awx.transfers).toHaveLength(1);
+  });
 });

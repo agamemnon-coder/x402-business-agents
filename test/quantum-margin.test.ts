@@ -115,6 +115,7 @@ const ALLOWED: Allowed[] = [
   // Identifiers, not secrets: guessing one gives nothing.
   { file: "src/audit/seal.ts", rule: "short-random", line: /rec:\$\{secureRandomHex\(12\)/, reason: "a sealed record's id (96 bits), not key material; the sealing key and IV are separate" },
   { file: "cloud/src/try/start.ts", rule: "short-random", line: /getRandomValues\(new Uint8Array\(8\)\)/, reason: "a /try demo world's display id, not a secret" },
+  { file: "cloud/src/try/pilotFive.ts", rule: "short-random", line: /const hex = \[\.\.\.crypto\.getRandomValues\(new Uint8Array\(8\)\)\]/, reason: "a trial's company id (t_try_<16 hex>), as a /try company's: not a secret: its sessions are signed by the cloud's key" },
   { file: "scripts/engine-smoke.ts", rule: "short-random", line: /smoke-\$\{randomBytes\(5\)/, reason: "a smoke test's tenant slug" },
   { file: "src/agents/loop.ts", rule: "short-random", line: /run-\$\{spec\.agent\}/, reason: "an agent run's id in logs" },
   { file: "src/approve/client.ts", rule: "short-random", line: /getRandomValues\(new Uint8Array\(4\)\)/, reason: "a client-side display id" },

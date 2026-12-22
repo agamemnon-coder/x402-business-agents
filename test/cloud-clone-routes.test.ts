@@ -171,6 +171,15 @@ describe("the confirmation's own limits (sixth review, items 2 and 5)", () => {
     expect((await c.req("POST", `/v1/engine/invoices/${third}/rejection`, { key: s1, body: { reason: "a third copy", ...t } })).status).toBe(200);
   });
 
+  it("the engine itself refuses a rejection with an old list of what it sets free, and one with no list at all (seventh review, item 2)", async () => {
+    const engine = c.env.engine!(A.id);
+    const old = await engine.rejectInvoice({ person: "u_owner", invoice_id: copy, reason: "a copy", frees: ["AP-9999"] });
+    expect(old).toMatchObject({ ok: false, reason: expect.stringMatching(/the invoices this rejection sets free changed since you confirmed it/) });
+    const none = await engine.rejectInvoice({ person: "u_owner", invoice_id: copy, reason: "a copy" } as unknown as Parameters<typeof engine.rejectInvoice>[0]);
+    expect(none).toMatchObject({ ok: false, reason: expect.stringMatching(/the invoices it sets free are not named/) });
+    expect(row(copy).status).not.toBe("rejected");
+  });
+
   it("an expired confirmation is refused", async () => {
     const proof = await confirm(s1, A.ownerPasskey, { action: "reject", target: copy, text: "a copy" });
     c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);

@@ -62,7 +62,7 @@ export const NO_APPROVAL = "Nothing sent over A2A approves, proposes or pays. Pu
 /** The one answer when an invoice is not taken (a cap, the quota, the pilot): the detail stays with the company. */
 export const NOT_TAKEN = "The company cannot take this invoice over A2A right now; nothing was filed. Send the same message again later, or send the invoice to the company another way.";
 /** When Purser cannot tell whether the engine filed it (a lost answer, a crash): never "nothing was filed". */
-export const UNSURE = "Purser cannot tell yet whether this invoice was filed. Send the same message again with the same messageId, or ask with tasks/get: it is never filed twice.";
+export const UNSURE = "Purser cannot tell yet whether this invoice was filed. To finish it, send the same message again with the same messageId: that is safe, it finishes this task, and the invoice is never filed twice. tasks/get finds an invoice that was filed, and files nothing.";
 
 /** A2A 0.3's own error codes (JSON-RPC 2.0 -32000 to -32099), and the standard ones used here. notTaken: JSON-RPC's server error. */
 export const A2A_ERRORS = { parse: -32700, invalidRequest: -32600, methodNotFound: -32601, invalidParams: -32602, notTaken: -32000, taskNotFound: -32001, taskNotCancelable: -32002, pushNotSupported: -32003, unsupportedOperation: -32004 } as const;
@@ -298,12 +298,18 @@ async function attempt(c: CounterpartyCtx, engine: EngineApi, row: TaskRow, inv:
 async function readHeld(c: CounterpartyCtx, engine: EngineApi, row: TaskRow): Promise<Record<string, unknown>> {
   try {
     const out = await engine.readFiled(row.doc_sha256);
-    await engine.sync().catch(() => undefined);
+    if (out.filed) await engine.sync().catch(() => undefined);
     if (out.filed && !out.invoice && out.kind !== "duplicate_document") await move(c, row.id, "filing", { state: "filed", invoice_id: null, filed_kind: out.kind.slice(0, 40) });
     return await taskView(c, await reread(c, row.id));
   } catch (e) {
     return unsure(c, row, e);
   }
+}
+
+/** tasks/get and invoice_status: a task not filed yet whose document the engine holds is read, if it was not, and adopted. Files nothing. */
+async function askedAgain(c: CounterpartyCtx, row: TaskRow): Promise<Record<string, unknown>> {
+  const engine = row.state === "filed" ? undefined : c.env.engine?.(c.db!.tenantId);
+  return engine ? readHeld(c, engine, row) : taskView(c, row);
 }
 
 /**
@@ -411,13 +417,13 @@ export async function counterpartyA2a(c: CounterpartyCtx, b: z.infer<typeof Coun
         }
         const ask = CounterpartySkill.safeParse(data);
         if (!ask.success) return fail(A2A_ERRORS.invalidParams, "unknown_skill", `one data part naming a skill: ${[...COUNTERPARTY_SKILLS, ...A2A_SKILLS].join(", ")}, with its arguments. No skill approves, proposes or pays`);
-        if (ask.data.skill === "invoice_status") return ok(await taskView(c, await ownTask(c, supplier, ask.data.task_id)));
+        if (ask.data.skill === "invoice_status") return ok(await askedAgain(c, await ownTask(c, supplier, ask.data.task_id)));
         return ok(await submit(c, supplier, p.data.message.messageId, ask.data.invoice));
       }
       case "tasks/get": {
         const q = TaskQuery.safeParse(b.params);
         if (!q.success) return fail(A2A_ERRORS.invalidParams, "invalid_params", "params: { id }");
-        return ok(await taskView(c, await ownTask(c, supplier, q.data.id)));
+        return ok(await askedAgain(c, await ownTask(c, supplier, q.data.id)));
       }
       case "tasks/cancel": {
         const q = TaskQuery.safeParse(b.params);

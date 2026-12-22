@@ -8,6 +8,7 @@
 
 import Database from "better-sqlite3";
 import { existsSync } from "node:fs";
+import { oneNameOnly } from "../db/fileId.js";
 import { checkpointSigner, CHECKPOINT_ENV } from "../audit/checkpointer.js";
 import { buildComplianceEvidence, evidenceSummaryLines, writeComplianceEvidence } from "../compliance/evidence.js";
 import { DEFAULT_LEDGER, type DB } from "../db/open.js";
@@ -23,6 +24,7 @@ if (!existsSync(ledger)) fail(`no ledger at ${ledger} (KIT11_DB)`, 2);
 let signer;
 try { signer = checkpointSigner(); } catch (e) { fail((e as Error).message, 2); }
 if (!signer) fail(`no signing key: set ${CHECKPOINT_ENV.keyFile} to the audit checkpoint key (npm run verify-audit -- keygen --out <file>, outside this repository)`, 2);
+try { oneNameOnly(ledger); } catch (e) { fail((e as Error).message, 1); }
 const db = new Database(ledger, { readonly: true, fileMustExist: true }) as unknown as DB;
 let ev;
 try { ev = buildComplianceEvidence(db, { from: from!, to: to! }, signer!); } catch (e) { fail(`REFUSED  ${(e as Error).message}`, /not a day|ends .* before/.test((e as Error).message) ? 2 : 1); }

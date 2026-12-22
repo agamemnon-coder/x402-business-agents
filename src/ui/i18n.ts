@@ -116,6 +116,8 @@ const EN = {
   "finding.new_supplier": "a supplier that is not on file yet",
   "finding.no_bank_details": "no bank details on the invoice",
   "finding.no_text": "the document has no text to read (a scan): a person reads it",
+  "finding.not_read_again": "the PDF was not read yet. Purser reads this again by itself at {at}",
+  "finding.not_read_last": "the PDF was not read. Purser will not read this again by itself: a person reads it",
   "finding.not_an_invoice": "this is not a supplier invoice",
   "finding.overdue": "past its due date",
   "finding.payee_blocked": "this supplier is blocked in the CFO's policy",
@@ -1797,6 +1799,7 @@ const EN = {
   "cs.eng.ev.ap.received_why": "An invoice of {money} came in and was checked: {status}. Found: {why}.",
   "cs.eng.ev.ap.received": "An invoice of {money} came in and was checked: {status}.",
   "cs.eng.ev.ap.received_plain": "A document came in and was read and checked.",
+  "cs.eng.ev.ap.received_reread": "An invoice of {money} was read now and checked: {status}.",
   "cs.eng.ev.ap.status": "The invoice is now: {status}.",
   "cs.eng.ev.ap.status_plain": "The invoice changed status.",
   "cs.eng.ev.ap.duplicate_document": "The same file came in again. It was already filed, so nothing was added.",
@@ -1810,6 +1813,7 @@ const EN = {
   "cs.eng.ev.ap.reading_escalated_plain": "A model's reading did not match the document, so a stronger model read it again.",
   "cs.eng.ev.ap.scan_read": "{model} read the scanned invoice.",
   "cs.eng.ev.ap.hidden_text": "The PDF holds text a person does not see on the page. It was not read, and the invoice waits for a person.",
+  "cs.eng.ev.ap.read_again": "A PDF that was not read the first time is being read again.",
   "cs.eng.ev.ap.scan_read_plain": "A model read the scanned invoice.",
   "cs.eng.ev.ap.sink_failed": "The entry could not be sent to the bookkeeping package.",
   "cs.eng.ev.ap.attachment_refused": "An e-mail attachment was refused and not filed.",
@@ -1843,6 +1847,7 @@ const EN = {
   "cs.eng.ev.passkey.refused": "A passkey's signature was refused. Nothing was approved.",
   "cs.eng.ev.passkey.enrol_refused": "Setting up a passkey was refused.",
   "cs.eng.ev.passkey.enrol_conflict": "Two passkeys came in for one setup. Both were dropped; start again.",
+  "cs.eng.ev.pq_leg.signed": "The post-quantum key signed the same exact terms. Its signature was checked and kept.",
   "cs.eng.ev.proposal.created": "A request was filed for approval. Nothing happens before a person approves it.",
   "cs.eng.ev.proposal.approved": "The exact terms were approved {method}.",
   "cs.eng.ev.proposal.approved_plain": "The exact terms were approved.",
@@ -2629,6 +2634,8 @@ const NL: { readonly [K in Key]: string } = {
   "finding.new_supplier": "een leverancier die nog niet bekend is",
   "finding.no_bank_details": "geen bankgegevens op de factuur",
   "finding.no_text": "het document heeft geen tekst (een scan): een mens leest het",
+  "finding.not_read_again": "de pdf is nog niet gelezen. Purser leest dit vanzelf opnieuw op {at}",
+  "finding.not_read_last": "de pdf is niet gelezen. Purser leest dit niet vanzelf opnieuw: een mens leest het",
   "finding.not_an_invoice": "dit is geen leveranciersfactuur",
   "finding.overdue": "over de vervaldatum",
   "finding.payee_blocked": "deze leverancier is geblokkeerd in het beleid van de CFO",
@@ -4290,6 +4297,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.ap.received_why": "Een factuur van {money} kwam binnen en is gecontroleerd: {status}. Gevonden: {why}.",
   "cs.eng.ev.ap.received": "Een factuur van {money} kwam binnen en is gecontroleerd: {status}.",
   "cs.eng.ev.ap.received_plain": "Een document kwam binnen en is gelezen en gecontroleerd.",
+  "cs.eng.ev.ap.received_reread": "Een factuur van {money} is nu gelezen en gecontroleerd: {status}.",
   "cs.eng.ev.ap.status": "De factuur is nu: {status}.",
   "cs.eng.ev.ap.status_plain": "De status van de factuur is gewijzigd.",
   "cs.eng.ev.ap.duplicate_document": "Hetzelfde bestand kwam nog een keer binnen. Het was al opgeslagen, dus er is niets toegevoegd.",
@@ -4303,6 +4311,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.ap.reading_escalated_plain": "De lezing door een model paste niet bij het document; een sterker model heeft het opnieuw gelezen.",
   "cs.eng.ev.ap.scan_read": "{model} las de gescande factuur.",
   "cs.eng.ev.ap.hidden_text": "De pdf bevat tekst die een mens niet op de pagina ziet. Die is niet gelezen, en de factuur wacht op een mens.",
+  "cs.eng.ev.ap.read_again": "Een pdf die de eerste keer niet is gelezen, wordt opnieuw gelezen.",
   "cs.eng.ev.ap.scan_read_plain": "Een model las de gescande factuur.",
   "cs.eng.ev.ap.sink_failed": "De boeking kon niet naar het boekhoudpakket worden gestuurd.",
   "cs.eng.ev.ap.attachment_refused": "Een bijlage van een e-mail is geweigerd en niet opgeslagen.",
@@ -4336,6 +4345,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.eng.ev.passkey.refused": "Een handtekening van een passkey is geweigerd. Er is niets goedgekeurd.",
   "cs.eng.ev.passkey.enrol_refused": "Het instellen van een passkey is geweigerd.",
   "cs.eng.ev.passkey.enrol_conflict": "Er kwamen twee passkeys binnen bij één instelling. Beide zijn weggegooid; begin opnieuw.",
+  "cs.eng.ev.pq_leg.signed": "De post-kwantumsleutel tekende dezelfde exacte voorwaarden. De handtekening is gecontroleerd en bewaard.",
   "cs.eng.ev.proposal.created": "Er is een verzoek klaargezet ter goedkeuring. Er gebeurt niets voordat een mens het goedkeurt.",
   "cs.eng.ev.proposal.approved": "De exacte voorwaarden zijn goedgekeurd {method}.",
   "cs.eng.ev.proposal.approved_plain": "De exacte voorwaarden zijn goedgekeurd.",
@@ -5225,7 +5235,7 @@ const day=(iso)=>{const m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(iso||'');return m?(
 const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(iso)+', '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC'};
 const cap=(s)=>s?String(s).charAt(0).toUpperCase()+String(s).slice(1):'';
 const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').replace(/_/g,' '));
-const finding=(f)=>NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'');
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'');
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};

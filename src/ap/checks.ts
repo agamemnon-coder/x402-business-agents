@@ -32,6 +32,8 @@ export interface CheckContext {
   now: Date;
   /** The invoice being checked again, so it is not its own duplicate. */
   selfId?: string;
+  /** With selfId: read for the first time now, so every invoice already there came before it, whenever its file came in. */
+  arrivesNow?: boolean;
   /** Set when the document had no text to read: why. */
   noText?: string;
   /** The company the invoice is read under, when it is not the runner's own (a /try test company, 20 Nov). */
@@ -108,7 +110,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: self?.received_at ?? null, accountSha256 },
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256 },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),

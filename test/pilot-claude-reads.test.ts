@@ -171,7 +171,7 @@ describe("the 101st invoice at the engine", () => {
     const kept = new Map<string, Buffer>();
     return { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
   }
-  const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", spend: async () => {}, release: async () => {} };
+  const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", sendable: async () => undefined, spend: async () => {}, release: async () => {} };
 
   it("names a practice invoice's reads as practice and any other's as the company's own; a document that is not the one written down is not filed", async () => {
     const db = openDb(":memory:"), tasks: string[] = [];

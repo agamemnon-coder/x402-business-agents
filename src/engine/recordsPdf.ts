@@ -86,7 +86,7 @@ const EVENT_WORDS: Record<string, string> = {
 };
 export const eventWords = (r: AuditRow): string => {
   const p = payload(r);
-  const base = EVENT_WORDS[r.event] ?? r.event.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const base = r.event === "ap.received" && p.read_again === true ? "An invoice not read before was read and checked" : EVENT_WORDS[r.event] ?? r.event.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
   const to = typeof p.to === "string" ? p.to : typeof p.status === "string" && /^(ap\.received|transfer\.status)$/.test(r.event) ? p.status : "";
   return to && /^[a-z_A-Z]{1,24}$/.test(to) ? `${base}: ${to.replace(/_/g, " ").toLowerCase()}` : base;
 };
@@ -167,7 +167,8 @@ export function recordsPdf(x: CompanyExport, site: string): Promise<Buffer> {
     const pid = b.proposal_id ?? null;
     const created = pid ? r.audit.find((a) => a.event === "proposal.created" && a.subject === pid) : undefined;
     const approved = pid ? r.audit.find((a) => a.event === "proposal.approved" && a.subject === pid) : undefined;
-    const received = r.audit.find((a) => a.event === "ap.received" && a.subject === inv.id);
+    // The last: an invoice whose PDF was read later has two, and was checked then.
+    const received = r.audit.filter((a) => a.event === "ap.received" && a.subject === inv.id).at(-1);
     const booked = r.entries.filter((e) => e.source_key === `ap-accrual|${inv.id}` || (pay && e.source_key.startsWith(`transfer|${pay.id}|`)));
     const findings = (b.findings ?? []).map((f) => f.detail).filter(Boolean);
     // Paid without a payment of its own: the engine's reason, as its log has it (a test company starts with one invoice

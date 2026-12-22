@@ -29,6 +29,7 @@ import Database from "better-sqlite3";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { oneNameOnly } from "../db/fileId.js";
 import { runAgent } from "../agents/loop.js";
 import { claudeClient } from "../claude/reader.js";
 import type { IdentityKeyRow } from "../crypto/steward/facts.js";
@@ -53,6 +54,7 @@ const opt = (argv: string[], name: string): string | undefined => {
 const OUTSIDE = ["--osv", "--kev", "--epss", "--guards", "--signals", "--checkpoints", "--checkpoint-keys", "--ledger", "--runs"];
 
 function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } {
+  oneNameOnly(path);
   const db = new Database(path, { readonly: true, fileMustExist: true });
   try {
     const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'principal_identity_keys'").get();

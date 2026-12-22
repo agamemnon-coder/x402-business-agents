@@ -22,7 +22,7 @@ function memoryDocs(): DocStore {
   const kept = new Map<string, Buffer>();
   return { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
 }
-const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", spend: async () => {}, release: async () => {} };
+const openGuard: ActGuard = { blocked: async () => "Airwallex is off in this test: the simulated bank pays", sendable: async () => undefined, spend: async () => {}, release: async () => {} };
 
 /** A sandbox company's engine on the simulated bank, its CFO's approval key set up. */
 async function sandbox() {

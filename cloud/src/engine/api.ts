@@ -206,7 +206,7 @@ export interface EngineApi {
    */
   agreed(input: ComposeInput, facts: NegotiatedFacts): Promise<{ ok: true; invoice: InvoiceView; superseded: InvoiceView | null } | { ok: false; code: "not_recorded" | "not_ready"; reason: string; invoice?: InvoiceView } | ComposeRefusal>;
   /** A signed-in owner's rejection of an invoice, which may end a possible clone's hold (src/engine/host.ts rejectInvoice). */
-  rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees?: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** The invoices a rejection of this one would set free, sorted (src/engine/host.ts rejectionFrees). */
   rejectionFrees(invoiceId: string): Promise<string[]>;
   /** A signed-in owner releases two suppliers' invoices held as possible copies (src/engine/host.ts releaseCopyMatch). */

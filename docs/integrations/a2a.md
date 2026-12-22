@@ -92,13 +92,16 @@ is always safe); the same messageId with anything changed (one cent) is refused,
 a new messageId. The task row is written before the engine is called, so two copies at once file one invoice, and the
 task's document carries the task's own key, so the engine holds at most one document per task.
 
-After a lost answer or a crash, send the same message again (the same messageId), or ask with `tasks/get`: the invoice
-the engine filed is found and adopted. The task row keeps the SHA-256 of the document the engine files for it (the bytes
+A task that reads `submitted` is finished by sending the same message again, with the same messageId. That is always safe:
+it files the invoice when it was not filed, finds it when it was, and never files it twice. `tasks/get` (or
+`invoice_status`) also finds an invoice the engine filed, and reads its document when a stop came in between, but files
+nothing: a task whose invoice never reached the engine stays `submitted` until the message is sent again. An invoice
+found this way is adopted. The task row keeps the SHA-256 of the document the engine files for it (the bytes
 are the same every time, and only this task's document carries its key), and an invoice is adopted only when it was read
 from exactly that document, never by its number or the supplier's name. A task still filing is looked for before any
 quota or pilot check, so a full quota or an ended pilot never turns a filed invoice into `failed`; such a refusal on a
 later try leaves it `submitted`. A document filed but not yet read (the engine stopped in between) is read on the next
-try, never answered as rejected. A task reads `submitted` while Purser cannot tell whether it was filed, and `failed`
+try or question, never answered as rejected. A task reads `submitted` while Purser cannot tell whether it was filed, and `failed`
 only when its first try was refused before the engine was asked, the engine, asked again just before, does not hold its
 document, and no other copy of the message was let through to try it; the same message again then tries once more under the
 same task, reserved again against today's and this period's caps. The document carries the company's name: when that

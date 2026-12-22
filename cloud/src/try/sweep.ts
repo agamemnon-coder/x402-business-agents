@@ -14,12 +14,12 @@ import { dropOldSalts } from "./start.js";
 import { LAZY_TENANT_TABLES, legalHold } from "../privacy.js";
 
 /**
- * Whether a test company's data must be kept (re-review, 22 Dec 2026): a legal hold stands on it (POST
- * /v1/admin/tenants/{id}/legal-hold promises no one's data is erased while it stands), or the hold cannot be read (fail
- * closed: kept). Asked just before every wipe, by the sweep and by "Delete now" (./pilotFive.ts).
+ * Why a test company's data must be kept (re-review, 22 Dec 2026), or null: "legal_hold" when a hold stands on it (POST
+ * /v1/admin/tenants/{id}/legal-hold promises no one's data is erased while it stands), "hold_unreadable" when whether one
+ * stands cannot be read (fail closed: kept). Asked just before every wipe, by the sweep and by "Delete now" (./pilotFive.ts).
  */
-export async function keptByHold(sql: Sql, id: string): Promise<boolean> {
-  try { return (await legalHold(sql, id)) !== null; } catch { return true; }
+export async function keptByHold(sql: Sql, id: string): Promise<"legal_hold" | "hold_unreadable" | null> {
+  try { return (await legalHold(sql, id)) !== null ? "legal_hold" : null; } catch { return "hold_unreadable"; }
 }
 
 /**
@@ -59,9 +59,16 @@ export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; no
   ]);
 }
 
-/** Shared trial reports past their end (./pilotFive.ts): deleted. */
+/**
+ * Shared trial reports past their end (./pilotFive.ts): deleted, except a company's under a legal hold (its link was
+ * revoked, its report kept). The holds unreadable: the whole delete fails and nothing is deleted (fail closed).
+ */
 async function pruneReports(sql: Sql, now: Date): Promise<number> {
-  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ?", [now.toISOString()])).changes; } catch { return 0; }
+  try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [now.toISOString()])).changes; } catch (e) {
+    // Logged without an id of a person or a report's content: the store's own words only, cut short.
+    logEvent("error", "try_report_prune_failed", { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+    return 0;
+  }
 }
 
 export const SWEEP_BATCH = 50;
