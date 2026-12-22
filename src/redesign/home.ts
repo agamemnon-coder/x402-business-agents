@@ -12,7 +12,7 @@
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
-import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, CLOSING, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import type { Awx1Record } from "../awx/scenario.js";
 import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";
@@ -70,7 +70,8 @@ export function whyCompanyHtml(): string {
 export const homeHeadingHtml = (): string => `<h1>${esc(HERO)}</h1>`;
 /** The README's opening sentence (test/first-screen.test.ts holds the two equal). */
 export const HOME_SUB = IDEA;
-export const HOME_LEAD = "Purser reads your supplier invoices and pays the small ones. Anything bigger waits until you sign with Face ID.";
+/** Why, in two sentences, with both limits of the claim: above the limit, and the exact amount. */
+export const HOME_LEAD = "AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount with Face ID.";
 export const HOME_CTA = PILOT_LABEL;
 /** The award, as the committed record of Airwallex's announcement has it (./awards.ts): the count in words, the event's name. */
 const COUNT_WORDS = ["", "One award", "Two awards", "Three awards", "Four awards", "Five awards"];
@@ -143,7 +144,8 @@ export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; }
 .hero-t { position: relative; z-index: 3; padding-top: 84px; }
-.hero-t h1 { font-size: min(82px, 5.7vw); line-height: .96; }
+.hero-t h1 { font-size: min(72px, 5vw); line-height: .98; text-wrap: balance; }
+.close { text-align: center; padding: 40px 0 120px; } .home .close h2 { font-size: clamp(42px, 7vw, 104px); line-height: .96; max-width: none; margin: 0 0 34px; }
 .hero-t .l { font-size: 21px; line-height: 1.45; color: var(--muted); margin: 30px 0 34px; max-width: 21em; }
 .acts { display: flex; gap: 14px; flex-wrap: wrap; }
 .award { margin: 32px 0 0; font-size: 15px; color: var(--muted); text-wrap: balance; max-width: 24em; } .award a { text-underline-offset: 3px; }
@@ -184,7 +186,7 @@ export const HOME_CSS = `
 .lines a { color: var(--text); text-underline-offset: 3px; }
 @media (max-width: 1080px) {
   .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
-  .hero-t { padding-top: 22px; } .hero-t h1 { font-size: 54px; max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
+  .hero-t { padding-top: 22px; } .hero-t h1 { font-size: min(54px, 13.4vw); max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
   .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
   .hero .demo { width: 532px; margin: -2px calc((100% - 532px) / 2) 0; }
 }
@@ -283,7 +285,7 @@ export const HOME_FAQ: readonly (readonly [string, string])[] = [
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: HOME_LEAD, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
     // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
     // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
@@ -321,6 +323,7 @@ ${globeHtml()}
 ${builtHtml()}
 ${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
 ${whoHtml()}
+<section class="close" aria-labelledby="h-close"><div class="wrap"><h2 id="h-close">${esc(CLOSING)}</h2><a class="btn primary" href="${PILOT_PATH}">${esc(HOME_CTA)}</a></div></section>
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.

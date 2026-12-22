@@ -25,7 +25,7 @@ export const GRID = 4;
 export const inks = (theme: Theme): Inks => (theme === "dark" ? SEAL.DARK : SEAL.LIGHT);
 
 /** How far a drawn line may stand from the site's, in pixels: a slow wave needs few curves, a quick one many. */
-const OFF = 0.25;
+const OFF = 0.15;
 type Pt = [number, number];
 const at = (g: Ring, i: number, r: number, t: number): Pt => { const rr = r * SEAL.radius(g, i, t); return [rr * Math.cos(t), rr * Math.sin(t)]; };
 /** A third of the way a line runs in one step h from t: where the curve's handles stand. */
@@ -42,18 +42,18 @@ function curvesFor(g: Ring, r: number): number {
     }
     return worst;
   };
-  return [30, 60, 90, 120, 150, 180].find((n) => off(n) <= OFF) ?? 210;
+  return [30, 60, 90, 120, 150, 180, 210, 240, 300].find((n) => off(n) <= OFF) ?? 360;
 }
 
-/** Sector k (clockwise from the top) of a hash's seal of radius r: each family's lines as one path of smooth curves. */
-export function sectorPaths(sha: string, r: number, k: number, signatures = "passkey,pq"): { ink: Family; d: string }[] {
+/** Sector k (clockwise from the top) of a hash's seal of radius r: each family's lines (or one in every few, for a small one) as one path of smooth curves. */
+export function sectorPaths(sha: string, r: number, k: number, signatures = "passkey,pq", every = 1): { ink: Family; d: string }[] {
   const h = SEAL.bytes(sha);
   if (!h) throw new Error("a seal is drawn from 64 hex digits");
   const q = (v: number) => Math.round(v * GRID), out: Record<Family, string> = { a: "", b: "" };
   const list = (vs: number[]) => vs.map((v, i) => (i && v >= 0 ? ` ${v}` : String(v))).join("");
   for (const g of SEAL.rings(h, SEAL.families(signatures))) {
     const n = curvesFor(g, r), per = n / SECTORS, step = TAU / n;
-    for (let i = 0; i < g.lines; i++) {
+    for (let i = 0; i < g.lines; i += every) {
       const t0 = (k / SECTORS) * TAU - TAU / 4, p0 = at(g, i, r, t0), u = third(g, i, r, t0, step);
       let px = q(p0[0]), py = q(p0[1]), d = `M${list([px, py])}c${list([q(u[0]), q(u[1])])}`;
       for (let j = 1; j <= per; j++) {
@@ -72,8 +72,16 @@ export const sectorInk = (theme: Theme, ink: Family, k: number, refused = false)
   return SEAL.mix(refused ? (ink === "a" ? I.badA : I.badB) : I[ink], (k + 0.5) / SECTORS - 0.25);
 };
 
-/** What stands there before anyone signed: plain rings, one for every four lines of the seal that would come. */
-export function blankRings(cx: number, cy: number, r: number, theme: Theme, signatures = "passkey,pq"): string {
-  const h = SEAL.bytes("0".repeat(64))!, n = SEAL.rings(h, SEAL.families(signatures)).reduce((s, g) => s + g.lines, 0) / 4, [from, to] = SEAL.kit.blank, I = inks(theme);
+/** What stands there before anyone signed: plain rings, one for every four lines of the seal that would come (fewer in a small one). */
+export function blankRings(cx: number, cy: number, r: number, theme: Theme, signatures = "passkey,pq", every = 4): string {
+  const h = SEAL.bytes("0".repeat(64))!, n = SEAL.rings(h, SEAL.families(signatures)).reduce((s, g) => s + g.lines, 0) / every, [from, to] = SEAL.kit.blank, I = inks(theme);
   return `<g fill="none" stroke="${I.blank}" stroke-width=".9" opacity="${I.blankA}">${Array.from({ length: n }, (_, k) => `<circle cx="${cx}" cy="${cy}" r="${(r * (from + ((to - from) * k) / (n - 1))).toFixed(1)}"/>`).join("")}</g>`;
+}
+
+/** A small still seal, for a card: one line in three, its colours turning as the big one's do. */
+export function smallSeal(o: { sha: string; cx: number; cy: number; r: number; theme: Theme; signatures?: string; refused?: boolean; from?: number; to?: number; every?: number; stroke?: number }): string {
+  const { sha, cx, cy, r, theme, signatures = "passkey,pq", refused = false, from = 0, to = SECTORS, every = 3, stroke = 0.9 } = o;
+  let body = "";
+  for (let k = from; k < to; k++) for (const f of sectorPaths(sha, r, k, signatures, every)) body += `<path stroke="${sectorInk(theme, f.ink, k, refused)}" d="${f.d}"/>`;
+  return `<g transform="translate(${cx} ${cy})scale(${1 / GRID})" fill="none" stroke-width="${stroke * GRID}">${body}</g>`;
 }

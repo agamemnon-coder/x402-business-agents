@@ -19,7 +19,7 @@ Moved from the [README](../README.md) on 15 November, to keep it short.
 <tr><td width="50%" align="center"><a href="https://purser-try.max-31b.workers.dev/"><img src="assets/readme/cloud-guest.webp" alt="Purser Cloud as a guest: the demo company's overview, made-up data, test money"></a><br><b>Purser Cloud as a guest</b>: the demo company, made-up data, test money</td><td width="50%" align="center"><a href="https://purseragent.com/security"><img src="assets/readme/security.webp" alt="/security: the layers a payment must pass"></a><br><b>/security</b>: the layers a payment must pass</td></tr>
 </table>
 
-<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp"><img src="assets/readme/hero-light.webp" alt="Purser's Home page: AI pays your invoices. You hold the pen. The live demo beside it: EUR 1,850.00 to Bergtex Textil GmbH, waiting for a signature. Test money." width="100%"></picture></a>
+<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp"><img src="assets/readme/hero-light.webp" alt="Purser's Home page: AI pays your invoices. Your Face ID signs the big ones. The live demo beside it: EUR 1,850.00 to Bergtex Textil GmbH, waiting for a signature. Test money." width="100%"></picture></a>
 
 *Home, light or dark as your GitHub is: one sample invoice from Read to Paid.*
 

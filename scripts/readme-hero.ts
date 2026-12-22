@@ -25,6 +25,9 @@ const ROUND = 18, AT = { engrave: 2.2, change: 9.2, fade: 16.4 } as const;
 const STEP = 0.06;
 const pct = (s: number) => `${((s / ROUND) * 100).toFixed(1)}%`;
 
+/** What signed the recorded payment: a passkey alone. The seal is drawn, and its line written, from that and claims no more. */
+const SIGNATURES = "passkey";
+
 /** The seal's two hashes, from the recorded payment: what was signed, and what was asked with one cent more. */
 export function heroHashes(): { signed: string; asked: string } {
   const f = demoFigures(), cents = (s: string) => Math.round(Number(s.replace(/,/g, "")) * 100);
@@ -58,20 +61,20 @@ export const HERO_SAYS = `Purser. ${HERO} ${HOME_LEAD} Beside it, moving: a paym
 /** The hero, one theme and one layout; still: the signed seal alone, for a reader who asks for less motion. */
 export function heroSvg(theme: Theme, layout: Layout, still = false): string {
   const c = C[theme], I = inks(theme), h = heroHashes(), wide = layout === "wide", dark = theme === "dark";
-  const W = wide ? 1280 : 760, H = wide ? 606 : 1366, R = wide ? 226 : 270, cx = wide ? 976 : W / 2, cy = wide ? 280 : 916;
-  const half = SECTORS / 2, wait = DEMO_COPY.idle.map((l) => l.replace("{limit}", `€${DEMO_LIMIT.start}`)), signedSay = DEMO_COPY.signedBoth, refusedSay = DEMO_COPY.refusedSay.map((l) => l.replace("{amount}", euros(SIGNED.cents)));
+  const W = wide ? 1280 : 760, H = wide ? 606 : 1440, R = wide ? 226 : 270, cx = wide ? 976 : W / 2, cy = wide ? 280 : 990;
+  const half = SECTORS / 2, wait = DEMO_COPY.idle.map((l) => l.replace("{limit}", `€${DEMO_LIMIT.start}`)), signedSay = ["Signed with your passkey."], refusedSay = DEMO_COPY.refusedSay.map((l) => l.replace("{amount}", euros(SIGNED.cents)));
 
   // ---- the seal: every sector's lines once, then shadow, ink and light from the same lines ----
   const defs: string[] = [], shadow: string[] = [], ink: string[] = [], light: string[] = [], red = { shadow: [] as string[], ink: [] as string[], light: [] as string[] };
   const use = (id: string, more = "") => `<use href="#${id}"${more}/>`;
   for (let k = 0; k < SECTORS; k++) {
-    const p = sectorPaths(h.signed, R, k), cls = k < half ? "r" : "s", d = ` style="animation-delay:${(k * STEP).toFixed(2)}s"`;
+    const p = sectorPaths(h.signed, R, k, SIGNATURES), cls = k < half ? "r" : "s", d = ` style="animation-delay:${(k * STEP).toFixed(2)}s"`;
     defs.push(...p.map((f) => `<path id="${f.ink}${k}" d="${f.d}"/>`));
     shadow.push(`<g class="${cls}"${d}>${p.map((f) => use(`${f.ink}${k}`)).join("")}</g>`);
     ink.push(`<g class="${cls}"${d}>${p.map((f) => use(`${f.ink}${k}`, ` stroke="${sectorInk(theme, f.ink, k)}"`)).join("")}</g>`);
     light.push(`<g class="${cls}"${d}><g class="l" style="animation-delay:${(-ROUND / 2 + (k / SECTORS) * (ROUND / 2)).toFixed(2)}s">${p.map((f) => use(`${f.ink}${k}`)).join("")}</g></g>`);
     if (k >= half || still) continue;
-    const q = sectorPaths(h.asked, R, k);
+    const q = sectorPaths(h.asked, R, k, SIGNATURES);
     defs.push(...q.map((f) => `<path id="${f.ink}x${k}" d="${f.d}"/>`));
     red.shadow.push(`<g class="x"${d}>${q.map((f) => use(`${f.ink}x${k}`)).join("")}</g>`);
     red.ink.push(`<g class="x"${d}>${q.map((f) => use(`${f.ink}x${k}`, ` stroke="${sectorInk(theme, f.ink, k, true)}"`)).join("")}</g>`);
@@ -81,7 +84,7 @@ export function heroSvg(theme: Theme, layout: Layout, still = false): string {
   const S = dark ? { shadow: "#000", so: 0.75, light: "#ffffff", lo: 0.5 } : { shadow: "#0b1c2c", so: 0.3, light: "#ffffff", lo: 0.95 };
   const g = (dx: number, dy: number, w: number, more: string, body: string) => `<g transform="translate(${cx + dx} ${cy + dy})scale(${1 / GRID})" stroke-width="${w * GRID}"${more}>${body}</g>`;
   const relief = (o: { shadow: string[]; ink: string[]; light: string[] }, lo = S.lo) =>
-    g(0.9, 1.2, 0.9, ` stroke="${S.shadow}" opacity="${S.so}"`, o.shadow.join("")) + g(0, 0, 0.85, "", o.ink.join("")) + g(-0.5, -0.65, 0.4, ` stroke="${S.light}" opacity="${lo}"`, o.light.join(""));
+    g(0.9, 1.2, 0.9, ` stroke="${S.shadow}" opacity="${S.so}"`, o.shadow.join("")) + g(0, 0, 0.95, "", o.ink.join("")) + g(-0.5, -0.65, 0.4, ` stroke="${S.light}" opacity="${lo}"`, o.light.join(""));
 
   // ---- the words: the payee, the amount and one word in the middle; what it means under the seal, the demo's own line ----
   const big = wide ? 37 : 45, name = wide ? 16 : 22, word = wide ? 21 : 28, cap = wide ? 20 : 31, capY = cy + R * 1.13 + (wide ? 44 : 58);
@@ -97,9 +100,9 @@ export function heroSvg(theme: Theme, layout: Layout, still = false): string {
   const signedMicro = SEAL.micro({ ...say, amount: euros(SIGNED.cents) }), askedMicro = SEAL.micro({ ...say, amount: euros(SIGNED.cents + 1) });
 
   // ---- the headline ----
-  const x = wide ? 64 : 52, hs = wide ? 84 : 94, lead = wide ? 23 : 33, brandY = wide ? 78 : 84, m = wide ? 38 : 48, heads = ["AI pays your", "invoices. You", "hold the pen."];
-  if (heads.join(" ") !== HERO) throw new Error("HERO changed: break its new words over the hero's three lines");
-  const h0 = wide ? 196 : 214, l0 = h0 + hs * 2 + (wide ? 62 : 72), leads = wrap(HOME_LEAD, lead, "text", wide ? 500 : W - 2 * x);
+  const x = wide ? 64 : 52, hs = wide ? 70 : 88, lead = wide ? 23 : 33, brandY = wide ? 78 : 84, m = wide ? 38 : 48, heads = ["AI pays your", "invoices. Your", "Face ID signs", "the big ones."];
+  if (heads.join(" ") !== HERO) throw new Error("HERO changed: break its new words over the hero's four lines");
+  const h0 = wide ? 184 : 208, l0 = h0 + hs * 3 + (wide ? 62 : 72), leads = wrap(HOME_LEAD, lead, "text", wide ? 500 : W - 2 * x);
   const left = `<g transform="translate(${x} ${brandY - m * 0.76})"><rect width="${m}" height="${m}" rx="${m * 0.3}" fill="${dark ? "#eef4f6" : c.title}"/><g transform="translate(${m * 0.233} ${m * 0.233})scale(${(m / 45).toFixed(3)})" fill="none" stroke="${dark ? c.bg : "#fff"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${FEATHER}"/></g></g>` +
     line("Purser", x + m + 13, brandY, { size: m * 0.72, cut: "display", fill: c.title }) +
     heads.map((t, i) => line(t, x - hs * 0.05, h0 + i * hs, { size: hs, cut: "display", fill: c.title, track: -45 })).join("") +
@@ -139,7 +142,7 @@ ${left}
 <ellipse cx="${cx + 9}" cy="${cy + 16}" rx="${(R * 1.24).toFixed(1)}" ry="${(R * 1.24).toFixed(1)}" fill="url(#ds)"/>
 ${still ? "" : `<circle class="dn" cx="${cx + 20}" cy="${cy + 20}" r="${(R * 1.2).toFixed(1)}" fill="url(#ds)"/>
 `}<circle cx="${cx}" cy="${cy}" r="${(R * 1.13).toFixed(1)}" fill="url(#dg)" stroke="url(#dr)" stroke-width="1.6"/>
-${still ? "" : `<g class="b">${blankRings(cx, cy, disc, theme)}</g>`}
+${still ? "" : `<g class="b">${blankRings(cx, cy, disc, theme, SIGNATURES)}</g>`}
 <g fill="none">${relief({ shadow, ink, light }, still ? S.lo * 0.4 : S.lo)}</g>
 <g class="s" style="animation-delay:.9s">${round[0]}</g><g class="r">${round[1]}</g>
 ${still ? "" : `<g class="up"><g class="x">${plate}</g><g fill="none">${relief(red, S.lo * 0.55)}</g><g class="x" style="animation-delay:.4s">${round[2]}</g></g>`}

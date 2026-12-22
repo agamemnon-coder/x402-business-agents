@@ -163,7 +163,8 @@ export function outline(svg: string): string {
     return kept || drawn.length > 1 ? `<g${kept} aria-label="${said}">${drawn.join("")}</g>` : drawn[0]!.replace("<g ", `<g aria-label="${said}" `);
   });
   if (!defs.size) return body;
-  return body.replace(/<\/defs>/, `${[...defs.values()].map((e) => `<path id="${e.id}" d="${e.d}"/>`).join("")}</defs>`);
+  const glyphs = [...defs.values()].map((e) => `<path id="${e.id}" d="${e.d}"/>`).join("");
+  return body.includes("</defs>") ? body.replace("</defs>", () => `${glyphs}</defs>`) : body.replace(/^<svg [^>]*>/, (open) => `${open}\n<defs>${glyphs}</defs>`);
 }
 /** What a picture says: its aria-labels and, where words are still text, the text (for the tests that read a picture). */
 export const words = (svg: string): string => [...svg.matchAll(/<g[^>]* aria-label="([^"]*)"|<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1] ?? m[2]!.replace(/<[^>]+>/g, "")).join("\n");
