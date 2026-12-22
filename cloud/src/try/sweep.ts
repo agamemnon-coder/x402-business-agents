@@ -11,7 +11,7 @@ import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES } from "../tenant.js";
 import { pruneFeedback } from "./feedback.js";
 import { dropOldSalts } from "./start.js";
-import { LAZY_TENANT_TABLES, legalHold } from "../privacy.js";
+import { EDGE_TENANT_TABLES, LAZY_TENANT_TABLES, legalHold, PURGE_ACCESS_TABLES, PURGE_BY_TENANT_COLUMN } from "../privacy.js";
 
 /**
  * Why a test company's data must be kept (re-review, 22 Dec 2026), or null: "legal_hold" when a hold stands on it (POST
@@ -27,7 +27,10 @@ export async function keptByHold(sql: Sql, id: string): Promise<"legal_hold" | "
  * have one yet). The pilot in 5 minutes' (./pilotFive.ts) rows too, its shared report included: a report's link ends
  * with its trial (pruneReports deletes one whose own end passed first).
  */
-const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", ...LAZY_TENANT_TABLES];
+const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", ...LAZY_TENANT_TABLES,
+  // 22 Dec 2026: and every other table a real company's purge empties (../privacy.ts), the uploads' counts among them:
+  // "the engine and every row go" (docs/privacy/retention.md). test/pilot-five.test.ts reads the whole database after it.
+  ...EDGE_TENANT_TABLES, ...PURGE_ACCESS_TABLES];
 
 /**
  * One test company erased: its documents and archive out of the document store, its rows out of every tenant table and
@@ -47,8 +50,8 @@ export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; no
   // checkpoint resets and keys, and any waiting alert target; each one on its own. Only a table that does not exist yet
   // is passed by; any other failure stops here, before the company is marked swept, so the next sweep tries again
   // (money-path review, M3).
-  for (const table of [...new Set(SIDE_TABLES)]) {
-    try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch (e) {
+  for (const table of [...new Set([...SIDE_TABLES, ...PURGE_BY_TENANT_COLUMN])]) {
+    try { await sql.run(`DELETE FROM ${table} WHERE ${(PURGE_BY_TENANT_COLUMN as readonly string[]).includes(table) ? "tenant" : "tenant_id"} = ?`, [id]); } catch (e) {
       if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     }
   }
