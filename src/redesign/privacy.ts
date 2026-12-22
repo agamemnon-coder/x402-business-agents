@@ -260,7 +260,7 @@ export const TRIAL_PRIVACY_LINES: readonly string[] = [
   `What we keep: at most ${TRIAL_INVOICES} invoices (PDF) you add, what Purser reads in them, the company name you type, your limit and your signatures. Of your sign-in only a sealed fingerprint of the account's number, never your e-mail address.`,
   `How long: ${TRIAL_DAYS} days, or until you press Delete now. A legal hold can keep it longer. Cloudflare's own backups of the database last up to 30 days more.`,
   "Who reads them: Claude (Anthropic, United States), unless you choose Read without AI; then no invoice text goes to Anthropic.",
-  "Where: in the demo's database. Western Europe is asked for, not guaranteed.",
+  "Where: in the demo's database (western Europe is asked for, not guaranteed) and in the trial's own engine, a separate store made in the EU.",
   "Once the nightly off-site copy is switched on, a sealed copy is kept at a second place too. Purser's code never deletes that copy, and how long it stays is not fixed yet.",
 ];
 /**
@@ -271,7 +271,7 @@ export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
   "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
-  `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. De database van de proef is aangevraagd in West-Europa, zonder garantie.`,
+  `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
   "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",

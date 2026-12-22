@@ -802,7 +802,7 @@ Two layers, different purposes.
   (both chains of every company and every table's rows checked), then load the SQL into a new D1 database
   (`npx wrangler d1 execute <new> --remote --file <the opened SQL>`, from `worker/`'s wrangler).
 - **One company** (its rows are wrong or gone): its export.
-  1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into R2 in parts behind 15-minute
+  1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into the document store (D1 today) in parts behind 15-minute
      signed links; download the manifest and each part, and each document from `/v1/documents/{sha256}`. Check each
      part against the SHA-256 in the manifest. (Small companies: `GET /v1/export` in one response.)
   2. Join a staged export back with `joinStagedExport` (`cloud/src/restore.ts`) into the one-object form.
@@ -810,7 +810,7 @@ Two layers, different purposes.
      writing anything. Owners then make new API keys and set the webhook again (secrets are never in an export).
   Tested: `test/cloud-restore.test.ts`, `test/cloud-export-staging.test.ts`, on SQLite and on local D1. **No route or
   command runs a restore in production yet**: it needs a one-off Worker or a script with the D1 binding.
-- **Documents in R2** are written once under their SHA-256 and never changed; the export lists them, so a lost
+- **Documents** (in D1 today) are written once under their SHA-256 and never changed; the export lists them, so a lost
   document is found by its hash in any earlier download.
 
 ### Restore drill

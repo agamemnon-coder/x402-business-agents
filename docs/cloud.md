@@ -25,8 +25,7 @@ before real money: [go-live.md](go-live.md).
 ```mermaid
 flowchart LR
   subgraph PC["Purser Cloud (Worker)"]
-    D1[("D1 (EU)<br/>data")]
-    R2[("R2 (EU)<br/>documents, e-mails")]
+    D1[("D1 (EU)<br/>data, documents, e-mails")]
   end
   M["Suppliers' e-mail"] --> ER["Cloudflare<br/>Email Routing"] --> PC
   APPS["Apps, accountant,<br/>ERP connectors"] -->|"API keys / passkeys"| PC
@@ -686,8 +685,8 @@ at once all read the final total and every one was refused; it now counts and re
 - **Export:** `GET /v1/export` returns every table and the list of documents to fetch; no secret leaves, not even a
   key's or an enrolment's hash. Documents come one by one, so no response has to hold a large company's files at once.
 - **Staged export** (for a large company, and for a browser download): `POST /v1/export/staged` builds the same export
-  into R2 under `exports/<company>/<id>/`, one table's rows per part (2,000 rows a part), each part with its SHA-256 in
-  a manifest. The answer is a link to the manifest, signed (HMAC with the session secret) for that part of that export
+  into the document store (D1 today, there is no R2 bucket yet) under `exports/<company>/<id>/`, one table's rows per
+  part (2,000 rows a part), each part with its SHA-256 in a manifest. The answer is a link to the manifest, signed (HMAC with the session secret) for that part of that export
   of that company, valid 15 minutes, good once and needing no key; the manifest carries a signed link per part. A
   program sends the signature in the `x-purser-export-link` header to a URL that holds nothing secret (`manifest_link`,
   each part's `link`); a browser, which cannot add a header to a download, uses the query form (`manifest_url`, each
