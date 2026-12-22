@@ -13,7 +13,7 @@ type Row = { at: string; b: string; s: string; bad: boolean };
 type Top = { open: { k: string; h?: string; p?: string; href?: string; at?: string }[]; sign: { h: string; p: string; on: boolean | null }[]; watch: { h: string; p: string; on: boolean | null; said?: string | null }[]; h: string; p: string };
 interface Page {
   payState(i: object, p: object | null, twin?: boolean, bank?: string | null): string; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
-  homeCount(m: object, items: object[], signed?: string[]): { k: string | null; n: number }; securityTopOf(m: object, o: object): Top;
+  homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number }; securityTopOf(m: object, o: object): Top;
 }
 const page = (nl = false): Page => runInNewContext(
   `${I18N_JS};const readIsAi=(r)=>/^claude/.test(String(r||''));const toCents=(v)=>Math.round(Number(v)*100);
@@ -94,7 +94,7 @@ describe("Home's one number", () => {
   const items = [inv({ status: "waiting_cfo" }), inv({ status: "waiting_cfo" }), inv({ status: "blocked" }), inv(), inv({ status: "paid" })];
   it("is what this person can act on: signing first, then the held ones, then the ready ones", () => {
     expect(P.homeCount({ scopes: ["admin", "ap"], approves: true }, items)).toMatchObject({ k: "sign", n: 2 });
-    expect(P.homeCount({ scopes: ["admin", "ap"], approves: true }, [inv({ id: "AP-1", status: "waiting_cfo" }), inv({ id: "AP-2", status: "waiting_cfo" })], ["AP-1"]), "one already signed is not asked again").toMatchObject({ k: "sign", n: 1 });
+    expect(P.homeCount({ scopes: ["admin", "ap"], approves: true }, [inv({ id: "AP-1", status: "waiting_cfo" }), inv({ id: "AP-2", status: "waiting_cfo" })], { "AP-1": "signed" }), "one already signed is not asked again").toMatchObject({ k: "sign", n: 1 });
     expect(P.homeCount({ scopes: ["ap"] }, items), "who may not approve is not asked to sign").toMatchObject({ k: "held", n: 1 });
     expect(P.homeCount({ scopes: ["read"] }, items), "who only reads has nothing to do").toMatchObject({ k: null, n: 0 });
     expect(P.homeCount({ scopes: ["admin"], approves: true }, [])).toMatchObject({ k: null, n: 0 });

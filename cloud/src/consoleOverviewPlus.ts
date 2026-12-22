@@ -138,7 +138,7 @@ async function overviewNext(){
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
   const [H,pilot,eng]=await Promise.all([soft('/v1/home'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
-  const gone=new Set((H&&H.signed)||[]),wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
+  const gone={has:(id)=>TD_ON.includes(((H&&H.stands)||{})[id])},wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
   const sumOf=(xs)=>xs.reduce((n,i)=>n+toCents(i.total),0);
   // The header: the page's name, the company and the day its figures stand at (the demo's own end, else today).
@@ -192,7 +192,7 @@ async function overviewNext(){
   const ags=agentStrip(AG&&AG.agents);
   const agents=cardLink(el('section','card dcard rise ov-ag',[el('div','dh',[el('h2','',sw('ag_h')),el('p','',sw('ag_sub'))]),ags||chartEmpty(t('cs.agents.no_decisions'))]),'#/agents',sw('to_agents'));
   // The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names).
-  navCount(m,pilot&&pilot.ended==='days'?[]:items,H&&H.signed);
+  navCount(m,pilot&&pilot.ended==='days'?[]:items,H&&H.stands);
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
   const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
@@ -209,7 +209,7 @@ async function overviewNext(){
   if(phone){const off=wgState(m).hidden;dash.append(...W.filter((w)=>!off.includes(w[0])).map((w)=>w[1]),...(net?[net]:[]))}
   else{wgMount(dash,m,W);if(net)dash.append(net)}
   // What was on this page before stays, folded under its own line: open or closed as this person left it.
-  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),dash,awlOverview()]):dash;
+  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),dash,/* A sandbox company never reads Airwallex's account (it would be refused): no card for it. */m.sandbox&&m.sandbox.on?null:awlOverview()]):dash;
   if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
   view().replaceChildren(...today1,rest);PurserSeal.slots(view());
   // The small Earth measures its card, so it is drawn once the card shows.

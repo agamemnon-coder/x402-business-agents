@@ -30,16 +30,50 @@ export function heldCode(findings: readonly { code?: unknown; level?: unknown; s
 interface Paid { id: string; at: string; payee: string; amount: string; currency: string; invoice_id: string | null; by: "alone" | "signed"; settled: boolean; terms_sha256: string | null; signatures: "passkey" | "passkey,pq" | null }
 
 /**
- * The invoices whose payment a person has signed and that is still on its way out (its waiting time, or the bank): the
- * list calls them waiting_cfo until they are paid, but nothing is asked of anybody (22 Dec 2026). From the audit log: the
- * newest decision about the payment is an approval. A signature that no longer counts (needs_reapproval) asks again.
+ * Where the payment of an invoice that is not paid yet stands, once somebody decided on it (22 Dec 2026); the list calls
+ * all of these waiting_cfo. From the audit log alone. An invoice not in the answer still needs its signature.
+ *   signed       a person signed it (proposal.approved) and it is on its way out: its waiting time, or the bank
+ *   alone        Purser pays it alone, within the company's limit: nobody signed it, and it is never called signed
+ *   no_channel   signed, and held: no alert channel could tell what was signed. The approver lets it go once more
+ *   guard        held by Sentinel Guard: an owner decides in the security centre
+ *   unfinished   sending it failed, or its answer was lost: whether it left is not certain
  */
-export async function signedOnTheWay(db: TenantDb, waiting: readonly { id: string; body_json: string }[]): Promise<string[]> {
+export type Stand = "signed" | "alone" | "no_channel" | "guard" | "unfinished";
+const STAND_EVENTS = ["proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.resumed", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
+  "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted"];
+
+/** Rows about many proposals, some at a time: D1 takes at most 100 values in one query. */
+async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []; for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
+  return out;
+}
+
+export async function paymentStands(db: TenantDb, waiting: readonly { id: string; body_json: string }[]): Promise<Map<string, Stand>> {
   const pids = new Map<string, string>(); for (const w of waiting) { const p = str(obj(w.body_json).proposal_id); if (p) pids.set(p, w.id); }
-  if (!pids.size) return [];
-  const rows = await db.select<{ event: string; subject: string }>("audit_rows", { event: { in: ["proposal.approved", "proposal.executing", "proposal.executed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected"] }, subject: { in: [...pids.keys()] } }, { order: ["seq"] });
-  const last = new Map<string, string>(); for (const r of rows) last.set(r.subject, r.event);
-  return [...last].filter(([, e]) => e === "proposal.approved" || e === "proposal.executing" || e === "proposal.executed").map(([p]) => pids.get(p)!);
+  const out = new Map<string, Stand>(); if (!pids.size) return out;
+  const rows = await ofSubjects([...pids.keys()], (subject) => db.select<{ event: string; subject: string }>("audit_rows", { event: { in: STAND_EVENTS }, subject }, { order: ["seq"] }));
+  const fresh = () => ({ signed: false, alone: false, run: false, failed: false, untold: false });
+  const of = new Map<string, ReturnType<typeof fresh>>(), guarded = new Set<string>();
+  for (const { event, subject } of rows) {
+    if (event === "guard.hold_set") { guarded.add(subject); continue; }
+    if (event === "guard.hold_lifted") { guarded.delete(subject); continue; }
+    const s = of.get(subject) ?? fresh();
+    if (event === "proposal.approved") s.signed = true;
+    else if (event === "proposal.within_limit") s.alone = true;
+    else if (event === "payment.held_unconfirmed") s.untold = true;
+    else if (event === "payment.hold_released") s.untold = false;
+    else if (event === "proposal.failed") s.failed = true;
+    else if (["proposal.executing", "proposal.resumed", "proposal.executed"].includes(event)) { s.run = true; s.failed = false; }
+    // Decided against, or a signature that no longer counts: it starts over.
+    else Object.assign(s, fresh());
+    of.set(subject, s);
+  }
+  for (const [p, s] of of) {
+    if (!s.signed && !s.alone && !s.run) continue;
+    const left = s.run && !s.failed;
+    out.set(pids.get(p)!, !left && guarded.has(p) ? "guard" : !left && s.untold ? "no_channel" : s.failed ? "unfinished" : s.signed ? "signed" : "alone");
+  }
+  return out;
 }
 
 export async function homeFigures(db: TenantDb, now: Date) {
@@ -66,9 +100,9 @@ export async function homeFigures(db: TenantDb, now: Date) {
 
   // The hash of the terms each waiting payment asks a person to sign, and which signatures a paid one carries: the audit
   // log's own rows (proposal.created; pq_leg.signed over the same terms).
-  const waiting = await db.select<{ id: string; body_json: string }>("invoices", { status: "waiting_cfo" }, { order: ["due_date"], limit: 20 });
+  const waiting = await db.select<{ id: string; body_json: string }>("invoices", { status: "waiting_cfo" }, { order: ["due_date"], limit: 200 });
   const pids = new Map<string, string>(); for (const w of waiting) { const p = str(obj(w.body_json).proposal_id); if (p) pids.set(p, w.id); }
-  const asks = pids.size ? await db.select<{ subject: string; payload_json: string }>("audit_rows", { event: "proposal.created", subject: { in: [...pids.keys()] } }, { order: ["seq"] }) : [];
+  const asks = await ofSubjects([...pids.keys()], (subject) => db.select<{ subject: string; payload_json: string }>("audit_rows", { event: "proposal.created", subject }, { order: ["seq"] }));
   const terms: Record<string, string> = {}; for (const a of asks) { const h = str(obj(a.payload_json).terms_sha256); if (HEX.test(h)) terms[pids.get(a.subject)!] = h; }
 
   const last = out.filter((t) => t.b.invoice || sub(t.b.approval).required === true).slice(0, 5);
@@ -84,7 +118,7 @@ export async function homeFigures(db: TenantDb, now: Date) {
     currency, from: start, as_of: now.toISOString(), weeks, totals: { alone: sum("alone"), alone_cents: sum("alone_cents"), signed: sum("signed"), signed_cents: sum("signed_cents") },
     other_currencies: [...n.keys()].filter((c) => c && c !== currency),
     held: { total: held.length, waiting: held.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)).length, paid: held.filter((i) => i.status === "paid").length, reasons: [...why.entries()].sort((a, b) => b[1] - a[1]).map(([code, count]) => ({ code, count })) },
-    terms, signed: await signedOnTheWay(db, waiting), paid,
+    terms, stands: Object.fromEntries(await paymentStands(db, waiting)), paid,
   };
 }
 
@@ -119,7 +153,7 @@ interface HomeCtx { db: TenantDb | null; url: URL; now: Date }
 /** `asOf`: the day the figures stand at (the demo company's own end; now for every other). */
 export function portalHomeRoutes<C extends HomeCtx>(kit: { json(status: number, body: unknown): Response; asOf(c: C): Date }): { method: "GET"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/home", need: "read", summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only.",
+    { method: "GET", path: "/v1/home", need: "read", summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `stands` (where a payment somebody decided on stands, by invoice: signed, alone (Purser pays it within the limit, nobody signed), no_channel (signed, held until the approver lets it go), guard (held by Sentinel Guard) or unfinished; an invoice not in it still needs its signature); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only.",
       run: async (c) => kit.json(200, await homeFigures(c.db!, kit.asOf(c))) },
     { method: "GET", path: "/v1/search", need: "read", summary: "Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only.",
       run: async (c) => { const items = await searchRows(c.db!, c.url.searchParams.get("q") ?? ""); return items ? kit.json(200, { items }) : kit.json(400, { error: "search for 2 to 80 characters", code: "bad_query" }); } },

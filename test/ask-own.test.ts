@@ -129,7 +129,8 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     await c.env.sql.run("DELETE FROM payments WHERE tenant_id = ? AND id = 'pay-ask'", [A.id]);
     if (o.payout) await c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'pay-ask', ?, ?, ?, 1, '{}', '')", [A.id, aId, o.payout, NOW.toISOString()]);
     await c.env.sql.run("DELETE FROM audit_rows WHERE tenant_id = ? AND seq >= 900000", [A.id]);
-    if (o.event) await audit(o.event, PID, {});
+    // A payment that ran was approved first.
+    if (o.event) for (const e of o.event === "proposal.executed" ? ["proposal.approved", o.event] : [o.event]) await audit(e, PID, {});
   }
   let seq = 900000;
   const audit = (event: string, subject: string, payload: object, tenant = A.id) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'system', ?, ?, ?, '', '')", [tenant, ++seq, NOW.toISOString(), event, subject, JSON.stringify(payload)]);
@@ -194,6 +195,28 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     const en = (await own("Who can see my invoices?")).text, nl = (await own("Wie kan mijn facturen zien?")).text;
     for (const t of [en, nl]) { expect(t).not.toMatch(/Gone Person|Erased Person|Berend Zeeman/); expect(t).toContain("Kim Invoer"); expect(t).not.toMatch(/: clerk/); }
     expect(en).toMatch(/adds invoices, can't sign/); expect(nl).toMatch(/voert facturen in, tekent niet/);
+  });
+
+  it("A and B. a held payment waits for a person and says why; one Purser pays alone is never called signed; a lost answer is not on its way", async () => {
+    const cases: [string[], string, RegExp, RegExp, RegExp | null][] = [
+      [["proposal.approved", "payment.held_unconfirmed"], "no_channel", /no alert channel/i, /geen meldkanaal/i, /One payment is held/],
+      [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
+      [["proposal.approved", "guard.hold_set"], "guard", /held by Purser's guard.*owner decides/i, /bewaker.*eigenaar beslist/i, /One payment is held/],
+      [["proposal.approved", "guard.hold_set", "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
+      [["proposal.within_limit", "proposal.executing", "proposal.executed"], "alone", /Purser pays alone, within your limit/i, /Purser zelf betaalt, binnen je limiet/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /did not finish/i, /niet afgemaakt/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
+    ];
+    for (const [events, stand, en, nl, waits] of cases) {
+      await state({ status: "waiting_cfo" }); for (const e of events) await audit(e, PID, {});
+      const home = (await c.req("GET", "/v1/home", { key: A.session })).json as { stands: Record<string, string> };
+      expect(home.stands[aId] ?? "", events.join()).toBe(stand);
+      const one = (await own(`Is ${aId} paid?`)).text, een = (await own(`Is ${aId} betaald?`)).text;
+      expect(one, events.join()).toMatch(en); expect(een, events.join()).toMatch(nl);
+      if (stand === "alone") { expect(one).not.toMatch(/\bsigned\b/i); expect(een).not.toMatch(/getekend/i); expect((await own("Which invoices are overdue?")).text).not.toMatch(/already signed/); }
+      const list = (await own("What is waiting for me?")).text;
+      if (waits) expect(list, events.join()).toMatch(waits); else if (stand) expect(list, events.join()).not.toContain(aVendor);
+    }
   });
 
   it("an invoice that is signed never waits for a signature, and is paid only when the bank paid it", async () => {

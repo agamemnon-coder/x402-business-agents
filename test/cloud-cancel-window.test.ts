@@ -62,11 +62,11 @@ describe("the cancel window in Purser Cloud", () => {
     const a = await approve(p);
     expect(a.json).toMatchObject({ status: "approved", settled: null });
     expect(Date.parse(a.json.cooldown_until as string) - t0).toBeGreaterThanOrEqual(10 * 60_000);
-    // Home no longer asks for a signature it has (22 Dec 2026); the invoice is on its way until its waiting time is over.
-    await c.env.engine!(A.id).sync();
-    const home = async () => ((await c.req("GET", "/v1/home", { key: A.session })).json as { signed: string[] }).signed;
+    // Home no longer asks for a signature it has (22 Dec 2026); the invoice is on its way until its waiting time is over,
+    // at once: nobody asks the engine to sync in between.
+    const home = async () => ((await c.req("GET", "/v1/home", { key: A.session })).json as { stands: Record<string, string> }).stands;
     const invoiceId = ((await c.req("GET", "/v1/invoices?status=waiting_cfo", { key: A.session })).json.items as { id: string; proposal_id: string }[]).find((i) => i.proposal_id === p.id)!.id;
-    expect(await home()).toEqual([invoiceId]);
+    expect(await home()).toEqual({ [invoiceId]: "signed" });
     const mail = mails.find((m) => m.text.includes(p.id))!;
     expect(mail.to).toBe(EMAIL);
     expect(mail.subject).toMatch(new RegExp(`^\\[TEST MONEY\\] You approved [A-Z]{3} [\\d,]+\\.\\d{2} to .+ \\(${p.id}\\)$`));
@@ -75,8 +75,7 @@ describe("the cancel window in Purser Cloud", () => {
     expect(whatsapp.some((w) => w.includes(p.id) && w.includes(p.terms_sha256.slice(0, 12)))).toBe(true);
     // Cancelled within its window: nothing is paid, and the next tests start with nothing waiting.
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: A.session })).status).toBe(200);
-    await c.env.engine!(A.id).sync();
-    expect(await home()).toEqual([]);
+    expect(await home()).toEqual({});
   });
 
   it("is set only by a policy change the CFO signs with the passkey", async () => {
