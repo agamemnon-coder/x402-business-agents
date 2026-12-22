@@ -28,7 +28,9 @@ import { postEntry } from "../src/ledger/core.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, stepUpHeaders, testCloud, twoRecoveryAdmins, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { holdChallengeOf } from "../cloud/src/holdActions.js";
+import type { DB } from "../src/db/open.js";
+import { addPerson, cloudAssertion, stepUpHeaders, testCloud, twoRecoveryAdmins, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -44,6 +46,10 @@ let bSnapshot: string;
 let bEngine: string;
 /** Everything A may call with: a label and its request options. */
 let creds: { label: string; key: string; headers: Record<string, string> }[] = [];
+/** Each company's engine ledger, as the Node engine opens it. */
+const ledgers = new Map<string, DB>();
+/** Bergtex's bill re-issued under another company's name and account: in B's engine, a possible copy of B's bill. */
+const CLONE = EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001");
 
 async function company(text: string, key: string, sub: string, ledgerWords: string) {
   const db = openDb(":memory:");
@@ -72,7 +78,9 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/passkey/pq/recovery/", "R-00000000000000b0"],
       // A lost laptop's re-enrolment (P07-020): an id of its form; B's engine holds none, so it answers like a missing one.
       ["/v1/engine/notary/devices/reenrolments/", "rbravoBRAVObravoBRAVObr"], ["/v1/engine/proposals/", b.proposal!], ["/v1/engine/invoices/", b.engineInvoice!],
-      ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/engine/payees/", "ben_bravo_0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
+      // Round 7: asking the payee's bank again names B's payee (its engine's beneficiary on file).
+      ["/v1/engine/payees/", b.payee!],
+      ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
@@ -108,7 +116,7 @@ const walked = () => ROUTES.filter((r) => r.need !== "platform");
 
 beforeAll(async () => {
   // Many refusals from one address in a minute are the point here: the failed-auth limit is lifted for the walk.
-  c = testCloud({ engine: true, rate: { perMinute: 1_000_000, signInPerMinute: 1_000_000, failedAuthPerMinute: 1_000_000 } });
+  c = testCloud({ engine: true, rate: { perMinute: 1_000_000, signInPerMinute: 1_000_000, failedAuthPerMinute: 1_000_000 }, onLedger: (t, db) => { ledgers.set(t, db); } });
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-tenm-"));
   A = await c.tenant("alpha");
   B = await c.tenant("bravo");
@@ -122,6 +130,10 @@ beforeAll(async () => {
   const engineInvoice = (up.json.invoice as { id: string }).id;
   const filed = await c.req("POST", `/v1/engine/invoices/${engineInvoice}/pay`, { key: B.key });
   if (filed.status !== 200) throw new Error(`B's engine: ${JSON.stringify(filed.json)}`);
+  // Round 7: a copy of B's bill arrives in B's engine, so B's filed payment is held as a possible clone.
+  const cloneUp = await c.req("POST", "/v1/engine/documents", { key: B.key, body: { filename: "b-clone.pdf", base64: (await pdfOf(CLONE)).toString("base64") } });
+  const engineClone = (cloneUp.json.invoice as { id: string }).id;
+  const payee = (ledgers.get(B.id)!.prepare("SELECT beneficiary_id FROM beneficiaries WHERE name = 'Bergtex Textil GmbH' AND status = 'ACTIVE'").get() as { beneficiary_id: string }).beneficiary_id;
   // B's staged export, alert target, pending change (a key proposes a key), a session's id, a document and a recovery.
   const staged = await c.req("POST", "/v1/export/staged", { key: B.key });
   if (staged.status >= 300) throw new Error(`B's staged export: ${JSON.stringify(staged.json)}`);
@@ -136,7 +148,7 @@ beforeAll(async () => {
   const asked = await c.req("POST", `/v1/admin/tenants/${B.id}/recovery`, { key: admins.first, body: { owner_id: B.owner, check: "video_call" } });
   if (asked.status !== 202) throw new Error(`B's recovery request: ${JSON.stringify(asked.json)}`);
   b = {
-    invoice: "AP-BRAVO-1", key: bKey, mail: "m_bravo", engineInvoice, proposal: (filed.json.proposal as { id: string }).id,
+    invoice: "AP-BRAVO-1", key: bKey, mail: "m_bravo", engineInvoice, engineClone, payee, proposal: (filed.json.proposal as { id: string }).id,
     staged: String((staged.json as { id?: string; export?: { id: string } }).id ?? (staged.json as { export?: { id: string } }).export?.id),
     target: String((target.json as { id?: string; target?: { id: string } }).id ?? (target.json as { target?: { id: string } }).target?.id),
     change: (change.json.change as { id: string }).id,
@@ -154,6 +166,40 @@ beforeAll(async () => {
   bEngine = await engineSnapshot();
 }, 120_000);
 afterAll(() => { c?.close(); rmSync(dir, { recursive: true, force: true }); });
+
+describe("round 7's routes that end a hold: A's owner, with a correctly bound passkey confirmation, against B's objects", () => {
+  /** A's owner's passkey over one action's one-time challenge, bound to A's company and the target named. */
+  const bound = async (b0: { action: string; target: string; text: string; other?: string }) => {
+    const r = await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: b0 });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    return { challenge_id: r.json.challenge_id as string, credential_id: A.ownerPasskey.credential_id, assertion: cloudAssertion(A.ownerPasskey, holdChallengeOf(r.json.statement_sha256 as string, r.json.nonce as string)) };
+  };
+  const bHold = () => (ledgers.get(B.id)!.prepare("SELECT hold_id, invoice_id, other_invoice_id, released_at FROM ap_clone_holds ORDER BY hold_id").all());
+  const bState = () => JSON.stringify([bHold(), ledgers.get(B.id)!.prepare("SELECT id, status, findings_json FROM ap_invoices ORDER BY id").all(), ledgers.get(B.id)!.prepare("SELECT proposal_id, status FROM proposals ORDER BY proposal_id").all(), ledgers.get(B.id)!.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'vop_checks'").get()]);
+  const nothingOfB = (json: unknown) => { const t = JSON.stringify(json); for (const m of [B.id, "Bergtex", "Weber", "ZV-4471", "BTX-2026-21"]) expect(t, m).not.toContain(m); };
+
+  it("B's filed payment is held as a possible copy (before the walk)", () => {
+    expect(bHold()).toEqual([expect.objectContaining({ invoice_id: b.engineInvoice, other_invoice_id: b.engineClone, released_at: null })]);
+  });
+
+  it("rejecting B's copy, releasing B's pair and asking B's payee's bank are refused; nothing of B is answered; B's hold and state are unchanged", async () => {
+    const before = bState();
+    const reject = await c.req("POST", `/v1/engine/invoices/${b.engineClone!}/rejection`, { key: A.session, body: { reason: "a copy under another name", ...(await bound({ action: "reject", target: b.engineClone!, text: "a copy under another name" })) } });
+    expect(reject.status, JSON.stringify(reject.json)).toBe(409);
+    nothingOfB(reject.json);
+    const release = await c.req("POST", `/v1/engine/invoices/${b.engineInvoice!}/release-copy`, { key: A.session, body: { other: b.engineClone!, note: "called both suppliers on our contract numbers", ...(await bound({ action: "release_copy", target: b.engineInvoice!, other: b.engineClone!, text: "called both suppliers on our contract numbers" })) } });
+    expect(release.status, JSON.stringify(release.json)).toBe(409);
+    nothingOfB(release.json);
+    const ask = await c.req("POST", `/v1/engine/payees/${b.payee!}/ask-bank`, { key: A.session, body: { iban: "DE89 3704 0044 0532 0130 00", ...(await bound({ action: "ask_bank", target: b.payee!, text: "DE89 3704 0044 0532 0130 00" })) } });
+    expect(ask.status, JSON.stringify(ask.json)).toBe(409);
+    nothingOfB(ask.json);
+    expect(bState()).toBe(before);
+    expect(bHold()).toEqual([expect.objectContaining({ invoice_id: b.engineInvoice, other_invoice_id: b.engineClone, released_at: null })]);
+    // B's own engine still reads its held payment, with the match where B's CFO signs.
+    const view = await c.req("GET", `/v1/engine/proposals/${b.proposal!}`, { key: B.key });
+    expect(JSON.stringify(view.json)).toContain("Another invoice has the same number and total. Check both before you sign.");
+  });
+});
 
 describe("the isolation matrix: every route of the router, every role, B's objects in every parameter", () => {
   it("has B's objects to name and a credential for every role", () => {

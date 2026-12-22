@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f983d0e6-aed2-5edd-b563-12c45f89456c",
+  "serialNumber": "urn:uuid:a674b45e-aa8c-5430-abde-a163e736ff35",
   "version": 1,
   "metadata": {
     "component": {
@@ -162,6 +162,9 @@
             "location": "src/bankkey/format.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/cli/frost.ts"
           },
           {
@@ -280,6 +283,9 @@
           },
           {
             "location": "src/engine/callbacks.ts"
+          },
+          {
+            "location": "src/engine/host.ts"
           },
           {
             "location": "src/erp/businessCentral.ts"
@@ -690,6 +696,9 @@
             "location": "cloud/src/console.ts"
           },
           {
+            "location": "cloud/src/consoleHolds.ts"
+          },
+          {
             "location": "cloud/src/consolePassports.ts"
           },
           {
@@ -720,6 +729,9 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/holdActions.ts"
+          },
+          {
             "location": "cloud/src/keyLogView.ts"
           },
           {
@@ -748,6 +760,9 @@
           },
           {
             "location": "cloud/src/try/botCheck.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFive.ts"
           },
           {
             "location": "cloud/src/vaultView.ts"
@@ -1276,6 +1291,9 @@
             "location": "src/awx/standIn.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/chaos/money.ts"
           },
           {
@@ -1337,6 +1355,9 @@
           },
           {
             "location": "cloud/src/monitor.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFive.ts"
           },
           {
             "location": "worker/src/core.ts"
@@ -3883,6 +3904,9 @@
             "location": "src/business/pilotRequest.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/chaos/money.ts"
           },
           {
@@ -3956,6 +3980,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/engine/host.ts"
           },
           {
             "location": "src/erp/auth.ts"
@@ -4219,6 +4246,9 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/holdActions.ts"
+          },
+          {
             "location": "cloud/src/oidc.ts"
           },
           {
@@ -4244,6 +4274,12 @@
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFive.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFivePage.ts"
           },
           {
             "location": "cloud/src/try/stage.ts"

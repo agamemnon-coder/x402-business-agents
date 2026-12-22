@@ -145,20 +145,26 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv",
   // The company's supplier list (./valueRoutes.ts, 12 Dec): a signed-in person's (owner or AP clerk), with a fresh
   // assertion (a stolen session must not plant the account an invoice is then said to match); a key is refused.
-  "POST /v1/suppliers/import",
-  // Ending a possible invoice clone's hold, or asking the payee's bank again (round 7): each loosens what holds a payment.
-  "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
-  // Ending a possible invoice clone's hold, or asking the payee's bank again (round 7): a stolen session must not lift a
-  // hold on a fraudster's copy.
-  "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank"]);
-/** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank"]);
+  "POST /v1/suppliers/import"]);
+/**
+ * Step-up routes a key may not call at all: a signed-in owner only. Round 7's three routes that end a hold (an invoice's
+ * rejection, a copy's release, the payee's bank asked again) are here and on no five-minute step-up list: each takes the
+ * person's passkey over that one action's one-time confirmation instead (./holdActions.ts), checked in the route.
+ */
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
  * in its own process, and its payments file. They record a statement of a person and never move money, approve,
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import"]);
+/**
+ * Round 7 (./holdActions.ts): the routes that end a possible invoice clone's hold or ask the payee's bank again, and
+ * the one-time confirmation they take. Session-only, an owner's (admin); instead of a five-minute step-up, each action
+ * takes the person's passkey over that one action's bound, one-time challenge, checked in the route. The router refuses
+ * a key here too (requireStepUp).
+ */
+export const BOUND_ACTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/hold-actions/challenge", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank"]);
 /** Whether no key may call a route at all: a session-only step-up route or a session write. */
 export const sessionOnly = (routeKey: string): boolean => SESSION_ONLY_ROUTES.has(routeKey) || SESSION_WRITE_ROUTES.has(routeKey);
 /**
@@ -262,6 +268,7 @@ export const CONTROL_APPROVER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/e
  */
 export async function requireStepUp(sql: Sql, secret: string, routeKey: string, req: Request, caller: Caller, now: Date): Promise<void> {
   if (SESSION_WRITE_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in person records this; a key cannot");
+  if (BOUND_ACTION_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in owner changes this, with their passkey; a key cannot");
   const always = ALWAYS_STEP_UP_ROUTES.has(routeKey) || (CONTROL_APPROVER_ROUTES.has(routeKey) && caller.kind === "session" && !caller.tenantId.startsWith(TRY_TENANT_PREFIX));
   if (!STEP_UP_ROUTES.has(routeKey) && !always) return;
   if (caller.kind === "key") {

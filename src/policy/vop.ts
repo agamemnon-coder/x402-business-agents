@@ -157,16 +157,31 @@ function beneficiaryOf(db: DB, kind: string, t: Record<string, unknown>): { who:
   return { who, ben: b ?? null };
 }
 
-/** The latest answer on record for this name and account, or undefined. */
+/**
+ * A row in which the payee's bank was never asked (sixth review, item 1): a stand-in answered (no gateway, Airwallex
+ * switched off or missing, or its call failed and the verifier fell back), recorded as not possible, BANK_NOT_ASKED.
+ * It is no answer: it never counts as the bank's "not possible" (which the CFO may allow), so it holds whatever
+ * payee.vop_not_possible says and the bank is asked again next time.
+ */
+const NOT_ASKED = "(provider = 'stand-in' OR COALESCE(reason, '') = 'BANK_NOT_ASKED')";
+
+/** The latest answer of the payee's bank on record for this name and account (a row where it was not asked is none), or undefined. */
 function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
   ensureVopTables(db);
-  return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
+  return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
 }
 
-/** The latest match or no match on record for this name and account (the answers that settle whose the account is), or undefined. */
+/** The latest row in which the payee's bank was not asked, newer than its latest answer, or undefined. */
+function notAskedSince(db: DB, name: string, ibanSha256: string, answer: VopCheckRow | undefined): VopCheckRow | undefined {
+  ensureVopTables(db);
+  const r = db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
+  return r && (!answer || r.checked_at > answer.checked_at || (r.checked_at === answer.checked_at && r.check_id > answer.check_id)) ? r : undefined;
+}
+
+/** The latest match or no match of the payee's bank on record for this name and account (the answers that settle whose the account is), or undefined. */
 function lastConclusive(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
   ensureVopTables(db);
-  return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
+  return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
 }
 
 /** Whether the answer on record is current for this account: there, younger than the policy allows, and not from before a change. */
@@ -206,7 +221,12 @@ export function vopHold(db: DB, p: { kind: string; terms_json: string }, now = n
   }
   const last = lastAnswer(db, target.name, target.ibanSha256);
   const first = target.since ? "the first payment since the account changed" : "the first payment to this account";
-  if (!current(db, last, target.since, now)) return `Verification of Payee: ${first} (…${target.ibanLast4}) has no current answer from the payee's bank on record, so the CFO signs it`;
+  if (!current(db, last, target.since, now)) {
+    const notAsked = notAskedSince(db, target.name, target.ibanSha256, last);
+    return notAsked
+      ? `Verification of Payee: ${first} (…${target.ibanLast4}): the payee's bank was not asked (${notAsked.check_id}: Airwallex was switched off, missing, or gave an error), so there is no answer and the CFO signs it`
+      : `Verification of Payee: ${first} (…${target.ibanLast4}) has no current answer from the payee's bank on record, so the CFO signs it`;
+  }
   if (last.result === "match") return null;
   if (last.result === "close_match") return `Verification of Payee: close match (${last.check_id}): the payee's bank holds …${target.ibanLast4} as "${last.matched_name}", not "${target.name}"; the CFO decides`;
   if (last.result === "no_match") return `Verification of Payee: no match (${last.check_id}): the payee's bank says …${target.ibanLast4} is not "${target.name}"'s; ${NO_MATCH_NEXT}`;
@@ -239,12 +259,17 @@ export async function vopBeforePaying(db: DB, provider: VopProvider, a: { propos
  * vopFromAirwallex. A stand-in verifier (a test world's bank) is recorded as "stand-in", never as Airwallex.
  */
 export function vopProviderFromNames(verifier: PayeeNameVerifier): VopProvider {
-  const id = verifier.source === "stand-in" ? "stand-in" : "airwallex";
+  // Read after each call: a verifier that falls back (src/engine/awxActions.ts ActVerifier) says which answered.
+  const idNow = () => (verifier.source === "stand-in" ? "stand-in" : "airwallex");
   return {
-    id,
+    get id() { return idNow(); },
     async verify(r: VopRequest): Promise<unknown> {
       const c = await verifier.verifyAccount({ name: r.name, entity: "COMPANY", country: r.iban.slice(0, 2), currency: "EUR", iban: r.iban });
-      return vopFromAirwallex(c, `${id}:${createHash("sha256").update(`${r.name}\n${r.iban}`).digest("hex").slice(0, 24)}`);
+      const ref = `${idNow()}:${createHash("sha256").update(`${r.name}\n${r.iban}`).digest("hex").slice(0, 24)}`;
+      // A stand-in's answer (a test world's bank, or a fallback when Airwallex was not asked) is never the payee's bank's:
+      // recorded as not possible, so it never counts as a match nor lifts a no match.
+      if (idNow() === "stand-in") return { result: "not_possible", matchedName: null, reason: "BANK_NOT_ASKED", providerRef: ref };
+      return vopFromAirwallex(c, ref);
     },
   };
 }

@@ -11,7 +11,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { d1Sql, type D1Like, type Sql } from "../cloud/src/store.js";
 import { EngineClosed, openableCompany } from "../cloud/src/engine/openable.js";
-import { closeTenant } from "../cloud/src/privacy.js";
+import { closeTenant, purgeExpired } from "../cloud/src/privacy.js";
+import { sqlBlobs } from "../cloud/src/blobsSql.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -123,3 +124,20 @@ describe("openableCompany", () => {
   });
 });
 
+
+describe("the purge and an engine opened while it runs (re-review, 22 Dec 2026)", () => {
+  it("wipes the engine before it deletes, and once more after the [purged] mark: an engine opened in between is wiped too", async () => {
+    const sql = sqliteSql(":memory:");
+    await ensureSchema(sql);
+    await sql.run("INSERT INTO tenants (id, slug, name, language, created_at, closed_at, purge_after) VALUES (?, ?, 'Gone Co', 'en', '2026-01-01', '2026-02-01', '2026-03-01')", [ORD, ORD]);
+    const seen: string[] = [];
+    const engine = () => ({ wipe: async () => { seen.push((await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [ORD]))!.name); } });
+    expect(await purgeExpired(sql, sqlBlobs(sql), NOW, engine)).toEqual([ORD]);
+    expect(seen).toEqual(["Gone Co", "[purged]"]);
+    // A second wipe that fails is logged; the company stays purged (the mark is written) and is not purged again.
+    await sql.run("INSERT INTO tenants (id, slug, name, language, created_at, closed_at, purge_after) VALUES ('t_gonetoo0002', 't_gonetoo0002', 'Gone Too', 'en', '2026-01-01', '2026-02-01', '2026-03-01')");
+    let n = 0;
+    expect(await purgeExpired(sql, sqlBlobs(sql), NOW, () => ({ wipe: async () => { if (++n === 2) throw new Error("object away"); } }))).toEqual(["t_gonetoo0002"]);
+    expect(await sql.first("SELECT name FROM tenants WHERE id = 't_gonetoo0002'")).toEqual({ name: "[purged]" });
+  });
+});

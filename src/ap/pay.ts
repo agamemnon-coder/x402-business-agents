@@ -458,7 +458,7 @@ const REJECTABLE = new Set(["blocked", "needs_review", "needs_vendor", "ready"])
  */
 /** The invoices whose clone finding names this one (another supplier's invoice with the same number and total). */
 export function namingInvoices(db: DB, id: string): string[] {
-  return apInvoices(db, {}).filter((x) => x.id !== id && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
+  return apInvoices(db, {}).filter((x) => x.id !== id && x.status !== "rejected" && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
 }
 
 export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date(), by?: { person: string; stepUp: () => void }): Promise<ApInvoiceRow> {

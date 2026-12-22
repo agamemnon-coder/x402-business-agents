@@ -495,6 +495,14 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
       logEvent("error", "purge_company_failed", { tenant: t.id, error: e }, now);
       continue;
     }
+    // Re-review, 22 Dec 2026: a call between the first wipe and the mark could open the engine again (a closed company's
+    // still opens, ./engine/openable.ts); after the mark nothing opens it, so one more wipe leaves nothing behind. A
+    // failure here is logged: the company stays purged (the mark is written), and its engine cannot be opened again.
+    if (engine) {
+      try { await engine(t.id).wipe(); } catch (e) {
+        logEvent("error", "purge_engine_rewipe_failed", { tenant: t.id, error: e instanceof Error ? e.message : String(e) }, now);
+      }
+    }
     purged.push(t.id);
   }
   // Housekeeping: spent challenges and old rate windows.
