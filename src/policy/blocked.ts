@@ -49,8 +49,9 @@ export function blockedCheck(reason: string): string {
 const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]);
 
 /**
- * Another payment of the invoice exists, or could not be ruled out: paid, under way, a file for the company's own bank
+ * Another payment of the invoice exists: paid, under way, a file for the company's own bank
  * (src/payouts/outside.ts), or one at the bank the ledger no longer knows after a restore (src/payouts/bankFile.ts).
+ * Not payment_unchecked: that look-up gave no answer, nothing was found, and the same signed payment may be tried again.
  */
 export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"] as const;
 
@@ -81,6 +82,8 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
       // same words) is written, so /health shows the newest check (sentinel-notary).
       const code = check ?? blockedCheck(reason);
       if (last?.reason === reason.slice(0, 400) && last.check === code) return;
+      // A look-up that gave no answer takes nothing back: once another payment was found, or a tamper, that stays the last word.
+      if (code === "payment_unchecked" && last && NEVER_ANEW.has(last.check)) return;
       audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: code, terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {

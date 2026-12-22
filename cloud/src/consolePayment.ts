@@ -177,7 +177,7 @@ function payKeys(eng){const s=payKeysOf(eng);if(!s)return null;const p=el('p','m
  *  button below them. Face ID opens on that button only. Hidden while the card's button is on screen. */
 /** A payee's line with the account's ending kept whole: "IBAN …3000" never breaks between the dots and the digits. Pure but for its nodes. */
 const whole=(s)=>{const m=/^(.*?)((?:IBAN )?(?:…|\.{2,}|•+ ?)[0-9A-Za-z]{2,}\S*|(?:ending|eindigt op) [0-9A-Za-z]{4}\b)(.*)$/.exec(s);return m?[m[1],el('span','nb',m[2]),m[3]].filter(Boolean):s};
-function signBar(p,b,mine){const f=p.facts||[],go=el('button','btn sign',pmw(mine?'bar_read':'bar_set'));go.type='button';
+function signBar(p,b,mine){const f=factsIn(p).facts||[],go=el('button','btn sign',pmw(mine?'bar_read':'bar_set'));go.type='button';
   const say=(k)=>f[k]?String(f[k][1]):'',bar=el('div','signbar',[el('div','sb-t',[el('b','num',say(0)),el('span','m',whole(say(1)))]),go]);
   go.setAttribute('aria-label',[go.textContent,say(0),say(1)].filter(Boolean).join(', '));let read=false;
   go.onclick=()=>{const card=b.closest('.pay');if(!read&&card){read=true;card.scrollIntoView({block:'start'});return}b.scrollIntoView({block:'center'});b.focus({preventScroll:true})};

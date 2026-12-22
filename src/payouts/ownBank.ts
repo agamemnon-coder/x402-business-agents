@@ -128,7 +128,7 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });
   if (!rid.ok) return no(rid.reason);
   const before = await ownBankRefusal(outside, { requestId: rid.requestId, beneficiaryId });
-  if (before) return no(before);
+  if (before) return no(before.words);
 
   const sha = ibanSha(iban), doc = sha256Hex(documentText), read = JSON.stringify({ ...inv, iban });
   db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")
