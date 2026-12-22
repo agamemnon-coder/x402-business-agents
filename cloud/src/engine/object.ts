@@ -45,7 +45,8 @@ import { d1Sql } from "../store.js";
 export const FROZEN_RECHECK_MS = 5 * 60_000;
 
 /** retry_ms: the object asks to be read less often (its limit on the events); come back after that many milliseconds. */
-export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number };
+/** code file_unopenable: a document kept encrypted does not open, or none can be kept now (./fileKey.ts). */
+export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number; code?: "file_unopenable" };
 
 /** The engine as ./hostWorker.ts opens it: its actions, and a restart's resume with what it would find (open item A). */
 export interface EngineHandle {
@@ -157,7 +158,9 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       if (typeof until === "string" && typeof id === "string" && Number.isFinite(Date.parse(until))) await this.keepWindow(id, until);
       return { ok: true, value };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      // By its name (src/db/ledgerSeal.ts DocUnopenable, ../sealedFiles.ts): this file never loads the engine itself.
+      const unopenable = e instanceof Error && /^(?:DocUnopenable|FileUnopenable|FileDowngrade)$/.test(e.name);
+      return { ok: false, error: e instanceof Error ? e.message : String(e), ...(unopenable ? { code: "file_unopenable" as const } : {}) };
     }
   }
 

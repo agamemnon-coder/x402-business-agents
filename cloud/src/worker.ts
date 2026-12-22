@@ -9,20 +9,20 @@ import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
-import { fieldKeyring, resealAll, useFieldKey } from "./sealedFields.js";
+import { fieldKeyring, resealAll } from "./sealedFields.js";
+import { asSealedFiles, cloudBlobs } from "./sealedFiles.js";
+import { useSealingKeys } from "./sealingEnv.js";
 import { useCloudPqSecret } from "./pqSigning.js";
 import { loadCompositePq } from "../../src/crypto/compositeSig.js";
 import { loadXwing } from "../../src/crypto/xwingLean.js";
 import { runSecurityCheckpoints } from "./securityCheckpoints.js";
-import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek.js";
-import { useTenantKeys } from "./tenantKeys.js";
+import { hybridWrapDeks } from "./tenantDek.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
-import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
-import { sqlBlobs } from "./blobsSql.js";
+import { d1Sql, type D1Like, type R2Like } from "./store.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
 import { placementLookup, placementSetting } from "./engine/placement.js";
 import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
@@ -124,6 +124,11 @@ export interface Bindings {
   HANDS_ON?: string;
   /** "production": a deployment with no samples (ASVS V14.2.2; cloud/src/app.ts CloudEnv.production). */
   DEPLOYMENT?: string;
+  /**
+   * "1": no file that stands unencrypted is read, for any company, whatever the database says (./sealedFiles.ts, ./engine/
+   * fileKey.ts). Set by the owner once docs/security/key-management.md says every company's older files are encrypted.
+   */
+  PURSER_PLAIN_FILES_REFUSED?: string;
   /** "on": the engine may call Claude (with its key, under the demo's caps). */
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
@@ -339,23 +344,17 @@ function askModelOf(b: Bindings, key: string) {
 
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
-  // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
-  // Unset: nothing new of those is stored (the routes say which secret to set); rows written before still work.
-  useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
-  // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the hybrid wrap of each company's data keys, and the
-  // composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
-  useDekPqKey(b.PURSER_DEK_PQ_KEY ?? null, b.PURSER_DEK_PQ_KEY_PREVIOUS ?? null);
-  useDekClassicalRefused(b.PURSER_DEK_CLASSICAL_REFUSED === "1");
+  // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
   useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
-  // A company's own key (./tenantKeys.ts): which KMS this cloud reaches, with Purser's own credentials there.
-  const awsId = b.BYOK_AWS_ACCESS_KEY_ID, awsSecret = b.BYOK_AWS_SECRET_ACCESS_KEY;
-  useTenantKeys(sql, awsId && awsSecret ? { aws: { credentials: async () => ({ accessKeyId: awsId, secretAccessKey: awsSecret }) } } : {});
+  // The keys that seal the webhook secret, alert targets and chat hooks (./sealedFields.ts) and every company's files
+  // (./sealedFiles.ts) at rest: the tokens' key, its hybrid wrap, and which KMS a company's own key may be in.
+  useSealingKeys(b, sql);
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
@@ -524,6 +523,12 @@ export default {
       logEvent(r.unopenable ? "error" : "info", "tenant_deks_hybrid_wrapped", r);
       // A company just marked had its data keys rotated: its values move under the new ones now (./sealedFields.ts).
       if (r.rotated) await resealAll(env.sql, new Date());
+    });
+    // 22 Dec 2026: files stored before they were encrypted, a small batch a day, and every file's key under the key that is
+    // current now (./sealedFiles.ts). The engines encrypt their own as they are opened (./engine/fileKey.ts).
+    await edge("files_seal_failed", async () => {
+      const r = await asSealedFiles(env.blobs)!.seal();
+      logEvent(r.unopenable ? "error" : "info", "files_encrypted", { ...r });
     });
     // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
     await edge("security_checkpoints_failed", async () => {

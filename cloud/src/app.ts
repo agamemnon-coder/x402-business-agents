@@ -36,6 +36,8 @@ import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyA
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
 import { closeTenant, eraseUser, exportTenant, isTombstoneName, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
+import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
+import { filesAtRest } from "./sealedFilesView.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
@@ -846,8 +848,8 @@ export const ROUTES: Route[] = [
     if (removed) await tellWhoHears(c, "evidence_sink.removed", {}, true);
     return json(200, { removed });
   } },
-  { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always).", need: "admin", run: async (c) =>
-    json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId) }) },
+  { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; on by default since 5 Dec 2026, for new and existing companies; a key, person, payee, policy or limit change asks always); and files, how the company's invoice files are kept: state (encrypted: all of them, under the company's own key; partly; none; unopenable; off), how many wait to be encrypted and how many did not open. Encryption at rest: Purser opens them to do its work.", need: "admin", run: async (c) =>
+    json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId), files: await filesAtRest(c.env.sql, c.caller!.tenantId, { engine: !!c.env.engine, now: c.now }) }) },
   { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ step_up: z.boolean() }).strict(), 1_000);
     const out = await setStepUp(c.env.sql, c.caller!.tenantId, b.step_up, c.caller!.principal, c.now);
@@ -892,6 +894,8 @@ export const ROUTES: Route[] = [
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the company's own key, with their passkey");
     const b = await body(c, SetCustomerKey, 2_000);
     const out = await setCustomerKey(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, (id, at) => moveToCustomerKey(c.env.sql, id, at));
+    // Its files' keys too (./sealedFiles.ts), as many as fit in this request; the daily job wraps the rest again.
+    try { await rekeyFiles(c.env.sql, c.caller!.tenantId, 100, c.now); } catch (e) { logEvent("warn", "file_keys_wait", { tenant: c.caller!.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
     await tellWhoHears(c, "customer_key.set", { mode: out.mode, provider: out.provider, key: out.key_id, state: out.state }, true);
     return json(200, out);
   } },
@@ -2478,6 +2482,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof MonitorRefused) return err(400, e.message);
     // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.
     if (e instanceof FieldKeyMissing) return err(409, e.message);
+    // A file kept encrypted that does not open, or stands plain where only an encrypted one may (./sealedFiles.ts): never shown.
+    if (e instanceof FileUnopenable) return json(409, { error: e.message, code: e.code });
     // The company's own key (./tenantKeys.ts): a setting refused, or the key refusing Purser (revoked, access removed).
     if (e instanceof CustomerKeyRefused) return json(e.status, { error: e.message, code: e.code });
     if (e instanceof CustomerKeyUnavailable || e instanceof CustomerKeyDowngrade) return json(409, { error: e.message, code: e instanceof CustomerKeyUnavailable ? "customer_key_unavailable" : "customer_key_downgrade" });

@@ -15,6 +15,7 @@ import type { EngineApi } from "../../cloud/src/engine/api.js";
 import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
+import { sealedFiles } from "../../cloud/src/sealedFiles.js";
 import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
 import { randomToken, sha256Hex } from "../../cloud/src/crypto.js";
 import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
@@ -77,7 +78,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   const sql: Sql & { close(): void } = d1 ? { ...d1Sql(d1), close: () => {} } : sqliteSql(":memory:");
   const clock = { now: new Date("2026-11-08T12:00:00Z") };
   const env: CloudEnv = {
-    sql, blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "s".repeat(48),
+    sql, blobs: sealedFiles(dirBlobs(join(dir, "blobs")), sql), sessionSecret: "s".repeat(48),
     // The Worker's static assets (cloud/public after npm run cloud:pdfjs): here the console's font from the repository.
     asset: async (path: string) => (path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2")) : new Response("not found", { status: 404 })),
     adminTokenSha256: createHash("sha256").update(ADMIN_TOKEN).digest("hex"), rpId: RP, origin: ORIGIN, now: () => clock.now,

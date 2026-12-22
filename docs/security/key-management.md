@@ -128,6 +128,48 @@ Each key's crypto-period is in the inventory below. Rotating:
 - **A company's data key** (since 10 December; `cloud/src/tenantDek.ts` `rotateTenantDek`): the active DEK is retired and the next version, a new random key, seals from then on; the retired one still opens what it sealed. The daily job seals those values again under the active DEK, rotates any DEK older than a year (`DEK_MAX_AGE_DAYS`, `rotated`) and deletes a retired DEK a day after its retirement once no stored value names it (`destroyed`): what it sealed is gone with it. No route rotates one on demand yet: the platform calls `rotateTenantDek` (a suspected leak of one company's data key). Step by step in `docs/runbook.md` ("A leaked key, session or admin token"). Tested with made-up keys (`test/cloud-seal-rotation.test.ts`); not yet exercised on a deployment.
 - **Audit checkpoint secret** (`PURSER_CLOUD_CHECKPOINT_KEY`, since 30 November): never only replaced, or every company's engine refuses payments, loosening policy changes and key enrolments (`audit_checkpoint_mismatch`: its checkpoints are signed by the old key). Set the old value as `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` and the new one as `PURSER_CLOUD_CHECKPOINT_KEY` together; at each company engine's next start the old key signs a checkpoint that hands the company's chain to the new key (`cloud/src/engine/checkpoints.ts`), and `GET /v1/engine` shows the new `audit_checkpoints.key_id`. Delete `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` once every company's engine has started since **and** one daily run has logged `security_checkpoints` since the rotation (each company's newest security-event checkpoint is then under the new key; deleted earlier, a company whose newest is under the old key reads `not_own_key`, its chain stops and a false tamper alarm is raised); a company not started by then is refused until it is, with the previous secret set again.
 
+### The company's files
+
+Since 22 December 2026 every file Purser Cloud keeps for a company is encrypted at rest under a key of that company:
+documents, received mail, the archive and staged exports (`cloud/src/sealedFiles.ts`), and the documents its engine keeps
+in its Durable Object (`cloud/src/engine/fileKey.ts`). What is and is not covered, table by table:
+[data-inventory.md](../privacy/data-inventory.md#a-companys-data-at-rest-in-purser-cloud-what-purser-encrypts).
+
+- **The keys.** Each file has a random AES-256 key of its own. It is stored only wrapped, in the file's row
+  (`sealed_files`), under the company's `documents` data key (`v4`, wrapped by `OAUTH_TOKEN_KEY`, hybrid with
+  `PURSER_DEK_PQ_KEY`) or under the company's own KMS key (`v3`, [byok.md](byok.md)). The file format itself has no
+  algorithm of its own to choose: it opens only through a `v4` or `v3` value, so refusing one of those refuses the files
+  under it.
+- **The file.** Segments of 1 MiB, AES-256-GCM, a random nonce per object, bound to the company, the object's key, the
+  purpose, the file's id, its length and the segment's place. Copied to another company or another key, cut short,
+  reordered or changed by a byte, it does not open. After opening, its SHA-256 is compared with the one sealed beside its
+  key and the one in its name.
+- **Rotation.** Of `OAUTH_TOKEN_KEY`: the data keys are wrapped again, no file changes. Of a company's `documents` data key
+  (yearly, or on demand), or its move to its own KMS key: the daily job wraps each file's key again (200 a day per run), no file is
+  rewritten, and the retired data key is deleted only when no file names it.
+- **Files from before** are read as they are, and the daily job encrypts them, 15 files or 32 MB a day: the encrypted copy is
+  written beside the plain one, read back, opened and compared, and only then takes its place. An engine encrypts its own as
+  it is used, three a minute at most.
+- **Failing closed.** A file that does not open is not used, shown or paid on: the request answers 409
+  (`file_unopenable`), the company gets the security event `sealed.unopenable`, and Settings, Security says so. A received
+  e-mail waits, and is taken again the next day.
+- **No downgrade.** A plain file is refused (`file_downgrade`, event `sealed.downgrade_refused`) where the file's row says it was
+  encrypted; for a company with nothing plain left; and for every company with `PURSER_PLAIN_FILES_REFUSED` set to `1`, the
+  anchor outside the database. The owner sets that once every company's `file_seal_state` row has `plain_refused_at` set and
+  `engine_plain_left` 0.
+- **Without `OAUTH_TOKEN_KEY`**, production (`DEPLOYMENT` is `production`) stores no new file: an upload answers 409 and
+  names the secret, an e-mail is not accepted and its sender's server tries again. It must be set before this version is
+  deployed. The public demo (`purser-try`, made-up data) stores files plain as before, and its Security page says so: a
+  missing secret there should not take the demo down.
+- **Deletion.** The purge (and the demo's sweep) deletes the company's `documents` data keys, every file's wrapped key and
+  its engine's first, then the files: a copy that is left anywhere does not open. A company that revokes its own KMS key does the
+  same by itself.
+- **Restoring the database.** `tenant_deks`, `sealed_files` and `engine_file_keys` hold the only keys to the files. D1
+  restored to a moment before a file was stored has no key for it; restored to before a company's engine first encrypted, its
+  engine refuses its own documents until the row of `engine_file_keys` is put back. Keep those three tables when going back.
+- **What it is not.** The Worker opens the files to do its work, so this is not end-to-end encryption; and it does not
+  protect against someone who holds both the store and the Worker's secrets.
+
 ## Compromise
 
 On a suspected leak, the key is revoked first and investigated after (`docs/runbook.md`, "A key leaked"): revoke or delete at the source, set a new value, check the security log for its use (`GET /v1/admin/security-log`), and tell the people affected. A leaked session key: rotate it (every session ends). A leaked sealing key: rotate it as above, reconnect the partner accounts and have the owners set their webhooks again (new signing secrets). A leaked audit checkpoint secret: rotate it as above (the old key then signs nothing that verifies), and treat any company whose ledger may have been written while it leaked as one whose checkpoints prove nothing for that time. A lost one: recover it from its shares ([Splitting the root keys](#splitting-the-root-keys)); without them, every company's engine refuses until its checkpoints start afresh; for each company, after a person has checked its ledger, set its row in the D1 table `engine_checkpoint_anchors` to `n = 0` (its stored checkpoints are then dropped and the first new one is signed over the ledger as it stands). A share of a split root key that leaked or was lost: fewer than k shares reveal nothing, but rotate the key at the next opportunity and split the new one, since the old shares still recover the old key; k shares leaked: the key leaked.
@@ -170,7 +212,9 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_DEK_PQ_KEY` | Since 12 December: the X-Wing (X25519 + ML-KEM-768) decapsulation key of the data keys' inner wrap (`cloud/src/tenantDek.ts`, `w2`): with it set every company's data key is wrapped under both it and `OAUTH_TOKEN_KEY`, and a company whose keys are all hybrid refuses a classical-only wrapping (docs/security/post-quantum.md) | Worker secret | maintainer | 1 year, by `PURSER_DEK_PQ_KEY_PREVIOUS` and the daily job's re-wrap |
 | `PURSER_DEK_PQ_KEY_PREVIOUS` | The post-quantum key before a rotation, set only during one: it opens the inner wraps it made; the daily job (`hybridWrapDeks`) wraps every data key again under `PURSER_DEK_PQ_KEY` | Worker secret | maintainer | removed once no data key names it (`tenant_deks_hybrid_wrapped` logs none left) |
 | `PURSER_DEK_CLASSICAL_REFUSED` | Since 12 December: "1" refuses every data key wrapped classically only (`w1`), read or written, for every company: the no-downgrade anchor outside the database (the `tenant_pq_policy` row is defence in depth only). Set once the daily job logs `tenant_deks_hybrid_wrapped` with `classical_left` 0 | Worker setting | maintainer | stays set |
-| Each company's data keys (`tenant_deks`) | One AES-256-GCM key per company and purpose sealing its tokens and fields (`v4`); 32 random bytes, stored only wrapped by `OAUTH_TOKEN_KEY`, never exported or restored | D1, wrapped | the code (the daily job) | 1 year (`DEK_MAX_AGE_DAYS`), and on demand (`rotateTenantDek`); deleted when retired and unused, and with the company |
+| `PURSER_PLAIN_FILES_REFUSED` | Since 22 December: "1" refuses every company file that stands unencrypted, whatever the database says: the no-downgrade anchor outside it ([The company's files](#the-companys-files)). Set once every company's older files are encrypted | Worker setting | maintainer | stays set |
+| Each file's key (`sealed_files`) and each engine's (`engine_file_keys`) | Since 22 December: a random AES-256 key per file, and one per company for its engine's documents, stored only wrapped under the company's `documents` data key or its own KMS key | D1, wrapped | the code | the file's life; wrapped again when the data key is rotated; deleted with the company |
+| Each company's data keys (`tenant_deks`) | One AES-256-GCM key per company and purpose sealing its tokens, fields and, since 22 December, its files' keys (`v4`); 32 random bytes, stored only wrapped by `OAUTH_TOKEN_KEY`, never exported or restored | D1, wrapped | the code (the daily job) | 1 year (`DEK_MAX_AGE_DAYS`), and on demand (`rotateTenantDek`); deleted when retired and unused, and with the company |
 | `AIRWALLEX_OAUTH_CLIENT_SECRET` | Airwallex OAuth client secret (Connect Airwallex) | Worker secret | maintainer | 1 year, or as Airwallex requires |
 | `MONEYBIRD_OAUTH_CLIENT_SECRET` | Moneybird OAuth client secret (Connect Moneybird) | Worker secret | maintainer | 1 year |
 | `AIRWALLEX_PARTNER_WEBHOOK_SECRET` | Checks Airwallex platform webhooks' signatures | Worker secret | maintainer | 1 year, with Airwallex |

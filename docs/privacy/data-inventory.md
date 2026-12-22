@@ -121,7 +121,8 @@ Visitors' test companies hold made-up data only.
 Each company's engine runs in its own Cloudflare Durable Object, on its own SQLite database with the runner's ledger
 schema (below). It holds the same bookkeeping, plus the approval passkeys (their label is the person's name). Offboarding
 asks the engine to revoke every person's approval passkey first (`forgetPasskey`); the purge wipes the engine whole
-(`wipe`). Its documents live in R2 under `t/<company>/vault/`. Where the object lives (30 November, security review): a
+(`wipe`). Its documents are in the object, encrypted under the company's
+key since 22 December, and its archive in the cloud's store under `t/<company>/vault/`. Where the object lives (30 November, security review): a
 company made since then is recorded in D1 (`engine_placements`, jurisdiction `eu`) and its object created in the EU
 jurisdiction; a company made before has no row and keeps the object it has, outside any jurisdiction, until it is moved
 (an export into a new EU object; not done yet).
@@ -200,6 +201,54 @@ owners set their webhooks, alert targets and chat hooks again, as they connect t
 What sealing does not cover: someone who holds both the database and the Worker's secrets (the Cloudflare account)
 can open every value; the Worker opens them in memory to send; and Slack, Teams, Resend, Twilio and the company's own
 webhook receiver see what is sent to them.
+
+## A company's data at rest in Purser Cloud: what Purser encrypts
+
+Checked in the code on 22 December 2026. Cloudflare encrypts all of it at rest under its own keys (D1, R2, Durable
+Objects); this table is about what Purser adds, under a key of the company. Neither deployment binds an R2 bucket today
+(`cloud/wrangler.jsonc`, `cloud/wrangler.try.jsonc`), so the files are in D1 (`cloud/src/blobsSql.ts`); with `DOCS` bound
+they would be in R2. Both go through the same wrapper (`cloud/src/sealedFiles.ts`, `cloudBlobs`).
+
+| What | Where | Encrypted by Purser | By what |
+|---|---|---|---|
+| Supplier documents (PDF, XML) of the read model | `t/<company>/docs/<sha256>` in D1 `cloud_blob_parts` (or R2) | Yes, since 22 December | A key per file, wrapped in `sealed_files` under the company's `documents` data key, or its own KMS key |
+| Received e-mail, whole, attachments included | `t/<company>/mail/<sha256>.eml`, same store | Yes, since 22 December | The same |
+| The archive (documents, payment records, each year's index) | `t/<company>/vault/…`, same store | Yes, since 22 December | The same |
+| Staged exports, up to a day | `exports/<company>/…`, same store | Yes, since 22 December | The same |
+| Documents the engine keeps | Durable Object, `do_sealed_docs` (before: `do_doc_chunks`) | Yes, since 22 December | The company's engine file key (`engine_file_keys`, wrapped the same way), a derived key per document |
+| A scan's transcription (the text Claude read from the page) | Durable Object, `ap_scan_readings.transcription` | Yes, since 22 December | The engine file key, a derived key for text |
+| The models' prompts and words beside the audit chain | Durable Object, `audit_blobs` | Yes, a key per record; since 22 December that key (`audit_blob_keys.key`) is itself encrypted under the engine file key. Keys written before stay in clear beside them: the table refuses any update | AES-256-GCM (`src/audit/seal.ts`) |
+| OAuth tokens, webhook secrets, alert targets, chat hooks | D1, see above | Yes | The company's `oauth` and `fields` data keys, or its own KMS key |
+| **The fields read from an invoice** (supplier, invoice number, amounts, IBAN's last four and the account on file, lines) | D1 `invoices`, `vendors`, `payments`, `transactions`, `object_history`, `ledger_*`; Durable Object `ap_invoices` (`reading_json`, `findings_json`, `lines`), `ap_codings`, `beneficiaries`, `proposals` | **No** | Searched, joined and compared on; see the proposal below |
+| The agents' messages to each other | Durable Object `agent_messages.text`, `disputes`, `inbox`, `ai_provenance` | **No** | |
+| The audit chain's rows | Durable Object `audit_log`, D1 `audit_rows.payload_json` | **No** | Hash-chained; free text is sealed beside the chain (above) |
+| The simulated bank and the engine's marks | Durable Object `do_state` | **No** | Test money |
+| File names, object keys (an archive key spells the supplier's name), sizes | D1 `documents.filename`, `cloud_blobs.key`, `sealed_files.blob_key`; `ap_documents` | **No** | |
+| Answers kept for a repeated request (24 hours), changes waiting for an owner, a trial's report | D1 `idempotency_keys.body`, `pending_changes.body`, `pilot_five_reports.body_json` | **No** | |
+| What was sent to the model | Not kept, beyond the prompts beside the audit chain above | | |
+
+This is encryption at rest, not end-to-end encryption: the Worker opens the files to read, check and archive them, and
+whoever holds both the store and the Worker's secrets (the Cloudflare account) can open them. The SHA-256 of a document is
+its fingerprint, always over the plain bytes; it encrypts nothing. How it works, how it fails and how it is rotated:
+[docs/security/key-management.md](../security/key-management.md#the-companys-files).
+
+### Proposal: the searched columns
+
+Not built. Encrypting the supplier, invoice number, IBAN and amounts in `invoices`, `vendors`, `payments`, `transactions`
+and `object_history`, and `reading_json` in the engine, would take:
+
+1. A keyed fingerprint (HMAC-SHA-256 under a subkey of the company's data key) in a column of its own for each value that
+   is looked up exactly: invoice number with supplier (duplicates), IBAN (the account on file, copies across suppliers),
+   supplier key (joins). It shows which rows are equal, and nothing more.
+2. The value itself sealed as the other fields are (`cloud/src/sealedFields.ts`), opened after the query. Searching for a
+   part of a name, sorting by supplier and the register's filters then run in the Worker over the company's own rows, or
+   go: `cloud/src/read.ts` pages and sorts in SQL today.
+3. In the engine, `json_extract` over `reading_json` (`src/fraudintel/ledger.ts`) replaced by columns with fingerprints.
+4. The hashes of the sync batches, the audit rows and the terms still over the plain values, as now.
+5. A migration that writes both, compares, and only then drops the plain columns; a rotation of the HMAC key recomputes
+   every fingerprint.
+
+Amounts and dates would stay plain: the totals, ageing and VAT reports are sums in SQL.
 
 ## Pilot requests (the site's Worker)
 

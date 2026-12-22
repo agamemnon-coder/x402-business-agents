@@ -982,7 +982,7 @@ What the code does not do yet, and must be in place before a company's real data
   The automated tests run through the Worker's own handler over SQLite and a folder (`test/cloud-*.test.ts`) and on
   local D1 (`npm run test:d1`); none runs against a deployed copy.
 - The ERP connectors (`src/erp`, [erp.md](erp.md)) run on the company's runner, not in the cloud; the cloud only shows
-  where the accounting link stands (`GET /v1/integrations`). Billing, SSO and per-row encryption beyond D1's and R2's
+  where the accounting link stands (`GET /v1/integrations`). Billing, SSO and per-row encryption of the bookkeeping beyond D1's and R2's
   are not built.
 - Reports per company are read in one piece; very large companies would need streaming.
 

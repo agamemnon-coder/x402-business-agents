@@ -23,7 +23,7 @@ const IP = { "cf-connecting-ip": "198.51.100.7" };
 
 describe("A4f: step-up on by default", () => {
   it("is on for a new company, and an old 'off' (before the new default) reads as on", async () => {
-    expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toEqual({ step_up: true });
+    expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toMatchObject({ step_up: true });
     // A row written before 5 Dec that said off: the old default, read as on (the D1 migration 0021 writes it on too).
     await c.env.sql.run("INSERT INTO security_settings (tenant_id, id, step_up, updated_at, updated_by) VALUES (?, 'main', 0, '2026-11-20T00:00:00.000Z', 'u_old')", [t.id]);
     expect(await stepUpOn(c.env.sql, t.id)).toBe(true);

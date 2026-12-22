@@ -36,8 +36,11 @@ import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/stand
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
 // About 5.5 KB gzipped in the Worker's bundle (test/cloud-engine-bundle.test.ts; test/cloud-task-mandates.test.ts).
 import "../../../src/policy/taskMandates.js";
-import { sqlBlobs } from "../blobsSql.js";
-import { d1Sql, r2Blobs, type D1Like, type R2Like } from "../store.js";
+import { useLedgerSeal } from "../../../src/db/ledgerSeal.js";
+import { cloudBlobs, type FileStoreEnv } from "../sealedFiles.js";
+import { useSealingKeys, type SealingEnv } from "../sealingEnv.js";
+import { d1Sql, type D1Like } from "../store.js";
+import { engineFiles, withEngineFiles } from "./fileKey.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
@@ -49,7 +52,6 @@ import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
-import { docChunks } from "./docChunks.js";
 import { SAMPLES } from "./samples.gen.js";
 import { cloudTarget } from "./target.js";
 import { blobVault } from "./vaultR2.js";
@@ -73,9 +75,9 @@ import { openableCompany } from "./openable.js";
 /** What the host needs of the object: its storage (sync: the writes so far are on disk; absent in tests' storage). */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void>; sync?(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
-/** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
-export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
-  DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
+/** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them; encrypted, both, under the company's key (../sealedFiles.ts), with the Worker's own secrets for it (../sealingEnv.ts). */
+export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEnv, SealingEnv {
+  DB: D1Like; RP_ID: string; ORIGIN: string;
   /** The Worker's static files: the committed sanctions list is taken from there after a deploy (./sanctionsLoad.ts). */
   ASSETS?: { fetch(req: Request): Promise<Response> };
   /**
@@ -145,6 +147,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
+  // The keys files are encrypted with at rest: this object is an isolate of its own, so the Worker's own setting is not here.
+  await useSealingKeys(env, sql).ready();
   // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
   const company = await openableCompany(sql, tenantId, new Date());
 
@@ -172,18 +176,23 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
   const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
-  useDocStore(db, docChunks(storage));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
     set: (key: string, value: string): void => { storage.sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value); },
   };
+  // 22 Dec 2026: the documents it keeps, and the text read from them, encrypted under the company's file key (./fileKey.ts),
+  // which is fetched before each action; without it no document is filed, and none that is encrypted opens.
+  const companyFiles = engineFiles({ storage, sql, tenantId, state, production: env.DEPLOYMENT === "production", plainRefused: env.PURSER_PLAIN_FILES_REFUSED === "1" });
+  useDocStore(db, companyFiles.docs);
+  useLedgerSeal(db, companyFiles.seal);
+  await companyFiles.enter();
   // The stand-in bank: the one this object kept, when it has been here before; kept as it acts (2 Dec), so an object
   // that dies inside a payment comes back with the bank that did what the ledger recorded, as a bank outside would.
   const bankStore = { load: () => state.get("bank"), save: (text: string) => state.set("bank", text) };
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
-  const blobs = env.DOCS ? r2Blobs(env.DOCS) : sqlBlobs(sql);
+  const blobs = cloudBlobs(env, sql);
   const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
@@ -398,8 +407,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // After each action too, the key log's new heads go to the witness and D1, and its new events and alarms to the owners.
   // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
   // Every action, the resume and the reconciliation run after the sanctions list in force was checked (./sanctionsLoad.ts).
-  const screened = withSanctionsList(restart, sanctions);
-  return { api: withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
+  await companyFiles.leave();
+  const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

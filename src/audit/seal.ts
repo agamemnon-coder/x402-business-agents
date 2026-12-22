@@ -8,6 +8,7 @@
 
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { secureRandomBytes, secureRandomHex } from "../crypto/random.js";
+import { auditKeyAad, DocUnopenable, openLedgerText, sealLedgerText } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 
 /** What a row holds in place of the sealed text. */
@@ -35,10 +36,12 @@ export const sealedHash = (sealed: Buffer): string => createHash("sha256").updat
 export function sealText(db: DB, text: string, keyId: string | undefined, now: Date): ErasableRef {
   const id = keyId === undefined ? `rec:${secureRandomHex(12)}` : checkKeyId(keyId);
   const at = now.toISOString();
-  let key = (db.prepare("SELECT key FROM audit_blob_keys WHERE key_id = ?").get(id) as { key: string } | undefined)?.key;
+  // Where the ledger's process has a key for it (src/db/ledgerSeal.ts: Purser Cloud), the record's key is stored encrypted under that one.
+  const kept = (db.prepare("SELECT key FROM audit_blob_keys WHERE key_id = ?").get(id) as { key: string } | undefined)?.key;
+  let key = kept ? openLedgerText(db, kept, auditKeyAad(id)) : undefined;
   if (!key) {
     key = Buffer.from(secureRandomBytes(32)).toString("base64");
-    db.prepare("INSERT INTO audit_blob_keys (key_id, key, created_at) VALUES (?, ?, ?)").run(id, key, at);
+    db.prepare("INSERT INTO audit_blob_keys (key_id, key, created_at) VALUES (?, ?, ?)").run(id, sealLedgerText(db, key, auditKeyAad(id)), at);
   }
   const iv = secureRandomBytes(12); // 96-bit random nonce, new for every text sealed
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv, { authTagLength: 16 });
@@ -60,8 +63,13 @@ export function openText(db: DB, ref: string): Opened {
   if (!blob) return { status: "gone", keyId: null };
   const sealed = Buffer.from(blob.sealed, "base64");
   if (sealedHash(sealed) !== ref) return { status: "tampered", keyId: blob.key_id, why: "the blob does not hash to the reference the chain carries" };
-  const key = (db.prepare("SELECT key FROM audit_blob_keys WHERE key_id = ?").get(blob.key_id) as { key: string } | undefined)?.key;
-  if (!key) return { status: "gone", keyId: blob.key_id };
+  const kept = (db.prepare("SELECT key FROM audit_blob_keys WHERE key_id = ?").get(blob.key_id) as { key: string } | undefined)?.key;
+  if (!kept) return { status: "gone", keyId: blob.key_id };
+  let key: string;
+  try { key = openLedgerText(db, kept, auditKeyAad(blob.key_id)); } catch (e) {
+    if (!(e instanceof DocUnopenable)) throw e;
+    return { status: "tampered", keyId: blob.key_id, why: `its key does not open: ${e.message}` };
+  }
   try {
     // The tag length is fixed (16 bytes), so a shorter tag is never accepted (Semgrep gcm-no-tag-length).
     if (sealed.length < 12 + 16) return { status: "tampered", keyId: blob.key_id, why: "the blob is shorter than a nonce and a tag" };

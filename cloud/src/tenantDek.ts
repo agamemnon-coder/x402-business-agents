@@ -442,6 +442,7 @@ export async function hybridWrapDeks(sql: Sql, ring: SealKeyring, now = new Date
  */
 export async function openPlatform(sql: Sql, ring: SealKeyring, tenantId: string, purpose: SealPurpose, sealed: string, aad: string): Promise<string> {
   if (isDekSealed(sealed)) return openUnderDek(sql, ring, tenantId, purpose, sealed, aad);
+  if (purpose === "documents") throw new SealError("a file's key is sealed under the company's data key only");
   return unsealWith(ring, purpose, sealed, aad);
 }
 
@@ -518,6 +519,9 @@ export async function destroyRetiredDeks(sql: Sql, inUse: ReadonlySet<string>, n
   let n = 0;
   for (const r of rows) {
     if (inUse.has(`${r.tenant_id}|${r.id}`)) continue;
+    // A data key of files (./sealedFiles.ts) still wraps a file's key, or the engine's: kept until the daily job wrapped it again.
+    if (r.purpose === "documents" && (await sql.first<{ x: number }>("SELECT 1 AS x FROM sealed_files WHERE tenant_id = ? AND substr(wrapped, 1, ?) = ? UNION ALL SELECT 1 AS x FROM engine_file_keys WHERE tenant_id = ? AND substr(wrapped, 1, ?) = ? LIMIT 1",
+      [r.tenant_id, `v4.${r.id}.`.length, `v4.${r.id}.`, r.tenant_id, `v4.${r.id}.`.length, `v4.${r.id}.`]))) continue;
     const gone = (await sql.run("DELETE FROM tenant_deks WHERE tenant_id = ? AND id = ? AND state = 'retired'", [r.tenant_id, r.id])).changes;
     if (gone) { n++; logEvent("info", "tenant_dek_destroyed", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id }); }
   }

@@ -220,8 +220,16 @@ environment; AWS KMS cannot sign a manifest (its Ed25519 limit is 4,096 bytes).
 ## The sealing key `OAUTH_TOKEN_KEY` for Purser Cloud (30 November)
 
 Since 30 November the same Worker secret that seals the OAuth tokens also seals each company's webhook signing secret,
-alert targets and chat hooks; without it Purser Cloud stores none of them (it answers 409 and names the secret). The
-step, with what happens without it, is in the privacy checklist:
+alert targets and chat hooks; without it Purser Cloud stores none of them (it answers 409 and names the secret).
+
+Since 22 December every company's files are encrypted under it too
+([key-management.md](key-management.md#the-companys-files)):
+
+1. Set it on `purser-cloud` **before** the version with migration `0045` is deployed: without it production files nothing.
+2. Keep a second copy offline, as the root keys are kept. Lost, no company's files open again.
+3. Once every company's older files are encrypted, set `PURSER_PLAIN_FILES_REFUSED` to `1`.
+
+The step, with what happens without it, is in the privacy checklist:
 [owner-checklist.md](../privacy/owner-checklist.md#on-each-purser-cloud-deployment-purser-cloud-purser-try), step 8.
 
 ## A second platform admin key, for owner recoveries (20 November)

@@ -26,12 +26,8 @@ function toBase64(u: Uint8Array): string {
   return btoa(s);
 }
 
-function fromBase64(s: string): Uint8Array {
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
+/** Parts read at a time: the largest document's base64 text is never all in memory beside its bytes (a Worker has 128 MB). */
+const PARTS_PER_READ = 8;
 
 export function sqlBlobs(sql: Sql): Blobs {
   const header = async (key: string) => sql.first<{ parts: number; bytes: number }>("SELECT parts, bytes FROM cloud_blobs WHERE key = ?", [key]);
@@ -54,13 +50,21 @@ export function sqlBlobs(sql: Sql): Blobs {
       await tables(sql);
       const h = await header(key);
       if (!h) return null;
-      const rows = await sql.all<{ n: number; data: string }>("SELECT n, data FROM cloud_blob_parts WHERE key = ? ORDER BY n", [key]);
-      const pieces = rows.map((r) => fromBase64(r.data));
-      const total = pieces.reduce((a, p) => a + p.byteLength, 0);
-      if (rows.length !== h.parts || total !== h.bytes) throw new Error(`the document at ${key} is incomplete in the database`);
-      const out = new Uint8Array(total);
-      let at = 0;
-      for (const p of pieces) { out.set(p, at); at += p.byteLength; }
+      const incomplete = () => new Error(`the document at ${key} is incomplete in the database`);
+      const out = new Uint8Array(h.bytes);
+      let at = 0, n = 0;
+      for (;;) {
+        const rows = await sql.all<{ n: number; data: string }>("SELECT n, data FROM cloud_blob_parts WHERE key = ? AND n >= ? ORDER BY n LIMIT ?", [key, n, PARTS_PER_READ]);
+        for (const r of rows) {
+          const bin = atob(r.data);
+          if (r.n !== n || at + bin.length > h.bytes) throw incomplete();
+          for (let i = 0; i < bin.length; i++) out[at + i] = bin.charCodeAt(i);
+          at += bin.length;
+          n++;
+        }
+        if (rows.length < PARTS_PER_READ) break;
+      }
+      if (n !== h.parts || at !== h.bytes) throw incomplete();
       return out;
     },
     async delete(key) {
