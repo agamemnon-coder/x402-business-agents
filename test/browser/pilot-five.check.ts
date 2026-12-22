@@ -111,7 +111,8 @@ async function walk(width: number, prf: boolean, nl = false): Promise<void> {
   // The page's words in the language walked; an amount in its figures (€2,904.00, € 2.904,00).
   const W = nl ? COPY_NL : COPY, x = (s: string) => (nl ? nlText(s) : s), eur = (n: string) => (nl ? `€\u00a0${n.replace(/[.,]/g, (c) => (c === "," ? "." : ","))}` : `€${n}`);
   // In Dutch no English sentence is left on the page: these are words of ours only, never a supplier's or a name.
-  const dutch = async (step: string) => { if (!nl) return; const t = await page.locator("#main").innerText(); const en = t.match(/\b(?:the|your|you|was|with|under|above|paid|held|signed|invoices?)\b/gi); ok(!en, `${tag}: ${step} has no English left${en ? `: ${[...new Set(en)].join(", ")}` : ""}`); };
+  // "was" is not in the list: it is Dutch too ("een nummer dat al bekend was"). Every sentence is checked in test/pilot-five-nl.test.ts.
+  const dutch = async (step: string) => { if (!nl) return; const t = await page.locator("#main").innerText(); const en = t.match(/\b(?:the|your|you|with|under|above|paid|held|signed|invoices?)\b/gi); ok(!en, `${tag}: ${step} has no English left${en ? `: ${[...new Set(en)].join(", ")}` : ""}`); };
   const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: SCHEME, ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
   const page = await ctx.newPage();

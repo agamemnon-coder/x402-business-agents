@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { approveViewCsp, approveViewPage } from "../cloud/src/approveView.js";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
 import { checkServedPage, inlinePhonePage, normaliseConsole, RECORD_PATH, sha256Hex, shownBuild, verifyApprovalPages } from "../src/approve/integrity.js";
 import { approvalPageRecord, recordText } from "../src/approve/pageRecord.js";
@@ -132,6 +133,28 @@ describe("npm run verify-approval-page", () => {
     expect(changed).not.toBe(consolePage("bg==", cfg));
     expect(checkServedPage(record, `${CLOUD_ORIGIN}/`, changed, consoleCsp("bg==")).ok).toBe(false);
     expect(() => normaliseConsole("<html></html>", "")).toThrow(/not Purser Cloud's console/);
+  });
+
+  it("Purser Cloud's own approval screen (/approve/<proposal>), as the Worker serves it: as published; refused with a changed script, a looser CSP, or another origin", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const get = (path: string) => c.fetch(`${CLOUD_ORIGIN}${path}`);
+      const bare = await verifyApprovalPages([CLOUD_ORIGIN], record, (async (u: string | URL | Request) => get(new URL(String(u)).pathname)) as typeof fetch);
+      expect(bare.lines, "the cloud's bare address checks both pages").toEqual([expect.stringContaining(`${CLOUD_ORIGIN}/ `), expect.stringMatching(/^ok .*\/approve\/P-0001 {2}cloud-approve page.*as published$/)]);
+      const res = await get("/approve/P-0042"), html = await res.text(), csp = res.headers.get("content-security-policy")!, at = `${CLOUD_ORIGIN}/approve/P-0042`;
+      expect(checkServedPage(record, at, html, csp)).toMatchObject({ ok: true, page: "cloud-approve" });
+      const changed = html.replace("navigator.credentials.get", "navigator.credentials.get/*x*/");
+      expect(changed).not.toBe(html);
+      const bad: [string, string, string, string | null][] = [
+        ["script", at, changed, csp], ["words", at, html.replace(/(id="av-words"[^>]*>\{)/, "$1 "), csp], ["csp", at, html, csp.replace("script-src ", "script-src 'unsafe-inline' ")], ["no csp", at, html, null],
+        ["another origin", "https://elsewhere.test/approve/P-0042", html, csp], ["no config tag", at, html.replace("purser-approve", "purser-other"), csp],
+      ];
+      for (const [what, url, page, policy] of bad) expect({ what, ok: checkServedPage(record, url, page, policy).ok }).toEqual({ what, ok: false });
+    } finally { c.close(); }
+  });
+
+  it("the approval screen's record is what the page builds, whatever the nonce", () => {
+    for (const n of ["bm9uY2Ux", "c2Vjb25kbm9uY2U="]) expect(checkServedPage(record, `${CLOUD_ORIGIN}/approve/x`, approveViewPage(n, { origin: CLOUD_ORIGIN, rpId: CLOUD_RP }), approveViewCsp(n))).toMatchObject({ ok: true, page: "cloud-approve" });
   });
 });
 

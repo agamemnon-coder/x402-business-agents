@@ -90,6 +90,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   possible_fraud: "De bankgegevens lijken op een patroon dat Purser kent van factuurfraude",
   bank_details_changed: "De rekening is anders dan die van deze leverancier bekend is",
   bank_change_language: "De factuur vraagt om naar een nieuwe rekening te betalen",
+  bic_unclear: "De bankcode (BIC) is niet duidelijk die van deze leverancier",
   duplicate: "Deze factuur is al betaald",
   possible_duplicate: "Zelfde leverancier en bedrag als een andere factuur",
   rejected_before: "Een factuur met dit nummer is eerder afgewezen",
@@ -98,6 +99,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   pressure_language: "De factuur dringt aan op snel betalen",
   paid_claim: "De factuur zegt dat hij al goedgekeurd of betaald is",
   missing_fields: "Purser kon niet alles lezen wat nodig is",
+  reference_wrong: "Het betalingskenmerk klopt niet",
   no_bank_details: "Er staat geen bankrekening op de factuur",
   iban_invalid: "Het rekeningnummer klopt niet",
   bank_details_invalid: "De bankgegevens kloppen niet",
@@ -122,6 +124,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   ai_unavailable: "De lezer was niet beschikbaar: iemand controleert hem",
   lookalike_vendor: "De naam lijkt op een bekende leverancier, maar is het niet",
   account_name_mismatch: "De naam bij de rekening is niet die van de leverancier",
+  corrected: "Een mens heeft aangepast wat er gelezen was: eerst wordt het met het document vergeleken",
   mixed_scripts: "De naam mengt letters uit verschillende alfabetten, een truc om op een ander te lijken",
 };
 const NEXT_NL: Record<keyof typeof NEXT_WORDS, string> = {
@@ -133,6 +136,9 @@ const NEXT_NL: Record<keyof typeof NEXT_WORDS, string> = {
   rejected_before: "Iemand kijkt waarom de eerdere is afgewezen en beslist dan.",
   instructions_in_document: "Iemand leest hem. De tekst die Purser opdrachten geeft, verandert niets.",
   hidden_text: "Iemand leest de hele pdf en beslist dan.",
+  bic_unclear: "Iemand vergelijkt de bankcode met de bekende gegevens van de leverancier. Tot die tijd wordt er niets betaald.",
+  reference_wrong: "Iemand vergelijkt het betalingskenmerk met het document en typt het opnieuw als het verkeerd gelezen is.",
+  corrected: "Iemand vergelijkt wat er is ingetypt met het document en beslist dan.",
 };
 
 /** A whole English sentence of the page or the server, and its Dutch. */
@@ -141,6 +147,9 @@ export const NL_TRY_EXACT: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.entries(NEXT_WORDS).map(([k, en]) => [en, NEXT_NL[k] ?? en])),
   "A check asks a person to look first": "Een controle vraagt of iemand er eerst naar kijkt",
   "A person looks at it first. Nothing is paid before that.": "Eerst kijkt iemand ernaar. Tot die tijd wordt er niets betaald.",
+  "This is a scan, so you sign it": "Dit is een scan, dus jij tekent hem",
+  "You signed a test copy. The one-cent change was refused": "Je tekende een testkopie. De wijziging van één cent is geweigerd",
+  "You signed a test copy, paid on the simulated bank": "Je tekende een testkopie, betaald bij de nagebootste bank",
   "Paid on the simulated bank: test money": "Betaald bij de nagebootste bank: testgeld",
   "Would pay": "Zou betalen", "Needs you": "Wacht op jou", "Held": "Tegengehouden", "Signed": "Getekend", "Paid in sandbox": "Betaald met testgeld",
   // The page's own short words.

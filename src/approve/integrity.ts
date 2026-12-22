@@ -8,8 +8,8 @@
 // docs/evidence/approval-page.json; test/approval-page-integrity.test.ts fails when the code and the record differ; and
 // `npm run verify-approval-page -- <url>` fetches the live page and compares it with the record, from any machine,
 // without trusting the relay. Purser Cloud's console, where an owner or CFO approves in the browser, is recorded the
-// same way, its per-response nonces and its deployment's own addresses (origin, RP id, mail domain) set to placeholders
-// before hashing, as test/cloud-console.test.ts reads them.
+// same way, as is its approval screen (/approve/<proposal>, cloud/src/approveView.ts): their per-response nonces and the
+// deployment's own addresses (origin, RP id, mail domain) set to placeholders before hashing, as test/cloud-console.test.ts reads them.
 //
 // Each page also shows a short build id (the first 48 bits of the hash of its template, script and stylesheet), so a
 // person can see which build is in front of them. A lying relay can print any id: the id says which build is claimed;
@@ -72,9 +72,12 @@ export interface PageRecord { what: string; pages: RecordedPage[] }
 const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const unescAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 
+/** The config tag of each of Purser Cloud's pages a person approves on, by the page's name in the record. */
+const CLOUD_TAGS: Readonly<Record<string, string>> = { "cloud-console": "purser-cloud", "cloud-approve": "purser-approve" };
+
 /**
- * The console page and its CSP with the parts that differ per response or per deployment set to placeholders: the
- * nonces, and the origin, RP id and mail domain in its config tag (which must agree with the address it was fetched
+ * The console page, or the approval screen, and its CSP with the parts that differ per response or per deployment set
+ * to placeholders: the nonces, and the origin, RP id and mail domain in its config tag (which must agree with the address it was fetched
  * from: `origin` when given). Throws when the config tag is missing or names another origin.
  */
 export function normaliseConsole(html: string, csp: string, origin?: string): { html: string; csp: string } {
@@ -87,12 +90,12 @@ export function normaliseConsole(html: string, csp: string, origin?: string): { 
     out = out.split(` nonce="${n}"`).join(` nonce="${NONCE_PLACEHOLDER}"`);
     outCsp = outCsp.split(`'nonce-${n}'`).join(`'nonce-${NONCE_PLACEHOLDER}'`);
   }
-  const tag = /<meta name="purser-cloud" content="([^"]*)">/.exec(out);
-  if (!tag) throw new Error("not Purser Cloud's console: no purser-cloud config tag");
-  const cfg = JSON.parse(unescAttr(tag[1]!)) as Record<string, unknown>;
-  if (origin !== undefined && cfg.origin !== origin) throw new Error(`the console's config names ${String(cfg.origin)}, not ${origin}, the address it was fetched from`);
+  const tag = /<meta name="(purser-cloud|purser-approve)" content="([^"]*)">/.exec(out);
+  if (!tag) throw new Error("not Purser Cloud's console or its approval screen: no config tag");
+  const cfg = JSON.parse(unescAttr(tag[2]!)) as Record<string, unknown>;
+  if (origin !== undefined && cfg.origin !== origin) throw new Error(`the page's config names ${String(cfg.origin)}, not ${origin}, the address it was fetched from`);
   const fixed = { ...cfg, ...(typeof cfg.origin === "string" ? { origin: CLOUD_CFG_PLACEHOLDER.origin } : {}), ...(typeof cfg.rpId === "string" ? { rpId: CLOUD_CFG_PLACEHOLDER.rpId } : {}), ...(typeof cfg.mailDomain === "string" ? { mailDomain: CLOUD_CFG_PLACEHOLDER.mailDomain } : {}) };
-  out = out.replace(tag[0], () => `<meta name="purser-cloud" content="${escAttr(JSON.stringify(fixed))}">`);
+  out = out.replace(tag[0], () => `<meta name="${tag[1]!}" content="${escAttr(JSON.stringify(fixed))}">`);
   return { html: out, csp: outCsp };
 }
 
@@ -105,12 +108,15 @@ export interface PageCheck { ok: boolean; page: string | null; problems: string[
 
 /**
  * Checks a page as fetched from `url` against the record: which recorded page it is (by path), that its HTML (normalised
- * for the console) hashes to the recorded hash, and that its CSP is the recorded one. Never trusts what the page says
+ * for the cloud's pages) hashes to the recorded hash, and that its CSP is the recorded one. Never trusts what the page says
  * about itself: the build id it shows is reported, and must agree, but the hash decides.
  */
 export function checkServedPage(record: PageRecord, url: string, html: string, csp: string | null): PageCheck {
   const u = new URL(url);
-  const want = record.pages.find((p) => (p.path.endsWith("/*") ? u.pathname.startsWith(p.path.slice(0, -1)) : u.pathname === p.path));
+  // The relay and the cloud each have an /approve/*: a page with the cloud's config tag is held against the cloud's
+  // record, any other against the relay's. The tag only says which hash it must have.
+  const here = record.pages.filter((p) => (p.path.endsWith("/*") ? u.pathname.startsWith(p.path.slice(0, -1)) : u.pathname === p.path));
+  const want = here.find((p) => CLOUD_TAGS[p.name] && html.includes(`<meta name="${CLOUD_TAGS[p.name]!}" `)) ?? here[0];
   const problems: string[] = [];
   if (!want) return { ok: false, page: null, problems: [`no recorded approval page is served at ${u.pathname}`], sha256: sha256Hex(html), build: null };
   let body = html, policy = csp ?? "";
@@ -128,7 +134,7 @@ export function checkServedPage(record: PageRecord, url: string, html: string, c
 
 /**
  * Fetches each address and checks it against the record (npm run verify-approval-page). A site address with no path
- * checks the relay's three phone pages, or Purser Cloud's console when that is what answers at /.
+ * checks the relay's three phone pages, or Purser Cloud's console and its approval screen when the console answers at /.
  */
 export async function verifyApprovalPages(urls: string[], record: PageRecord, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; lines: string[] }> {
   const lines: string[] = [];
@@ -140,7 +146,7 @@ export async function verifyApprovalPages(urls: string[], record: PageRecord, fe
   for (const raw of urls) {
     const base = new URL(raw);
     let targets = [base.href];
-    if (base.pathname === "/" && !/<meta name="purser-cloud"/.test((await get(base.href)).html)) targets = ["/approve/P-0001", "/enrol", "/policy"].map((p) => new URL(p, base).href);
+    if (base.pathname === "/") targets = (/<meta name="purser-cloud"/.test((await get(base.href)).html) ? ["/", "/approve/P-0001"] : ["/approve/P-0001", "/enrol", "/policy"]).map((p) => new URL(p, base).href);
     for (const url of targets) {
       const r = await get(url);
       if (r.status !== 200) { ok = false; lines.push(`FAIL  ${url}  answered ${r.status}`); continue; }

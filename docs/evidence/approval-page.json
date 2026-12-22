@@ -1,5 +1,5 @@
 {
-  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console: nonces and the deployment's origin, RP id and mail domain set to placeholders first. Check a live page: npm run verify-approval-page -- <url>.",
+  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and the deployment's origin, RP id and mail domain set to placeholders first. Check a live page: npm run verify-approval-page -- <url>.",
   "pages": [
     {
       "name": "approve",
@@ -31,6 +31,13 @@
       "served_by": "cloud",
       "sha256": "2837230c47e7cd0ad0a136ba1dfd18ad8ba6a45298ef186200d9ce211bd13fd0",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
+    },
+    {
+      "name": "cloud-approve",
+      "path": "/approve/*",
+      "served_by": "cloud",
+      "sha256": "30718c496ce962a948be4d68b74eb9584ab782c2de3b2edf26860fa6d36a2525",
+      "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]
 }
