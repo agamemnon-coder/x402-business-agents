@@ -137,6 +137,8 @@ const REENROL_ID = /^r[A-Za-z0-9_-]{22}$/;
 const NotaryAttest = z.object({ nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/), evidence: z.record(z.string(), z.unknown()) }).strict();
 const DEVICE = /^[a-z0-9-]{1,64}$/;
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
+/** Try again, as the payment's page asks it: only when nothing of the payment may have left (src/engine/host.ts retry). No body: as before. */
+const Retry = z.object({ never_left: z.literal(true) }).strict();
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
 const Supplier = z.object({
@@ -194,7 +196,7 @@ const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
@@ -930,9 +932,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.proposeCooldown(b.minutes, await displayName(c, user), user);
       return out.ok ? json(200, { proposal: out.proposal }) : err(409, out.reason);
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/retry", summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/retry", summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), or whose run never began at all, is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). { never_left: true } (the payment's page sends it) refuses it while a payout of it may be at the bank, so nothing is ever sent after an answer that did not come; one whose time passed, or that failed with its invoice free again, needs a new signature. Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused).", need: "admin", run: on(async (c, e) => {
       if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
-      const out = await e.retry(c.params[0]!);
+      const neverLeft = c.req.headers.get("content-type") ? (await kit.body(c, Retry, 200)).never_left : false;
+      const out = await e.retry(c.params[0]!, { neverLeft });
       return out.status === "retried" ? json(200, out) : err(409, out.message);
     }) },
     // Purser Cloud's Airwallex actions (src/engine/awxActions.ts): each at the Airwallex sandbox when the admin's switch

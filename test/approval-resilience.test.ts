@@ -24,6 +24,7 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
+import { recordBlocked } from "../src/policy/blocked.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
@@ -95,9 +96,9 @@ async function waitingForCfo(c: Company) {
 }
 
 /** A second invoice of the same supplier (another number, another amount), filed for payment. */
+const SECOND = EN.replace(/BTX-2026-21/g, "BTX-2026-22").replace("1,554.62", "1,000.00").replace("295.38", "190.00").replace("1,850.00", "1,190.00").replace("2 November", "3 November").replace("16 November", "17 November");
 async function secondInvoice(c: Company) {
-  const next = EN.replace(/BTX-2026-21/g, "BTX-2026-22").replace("1,554.62", "1,000.00").replace("295.38", "190.00").replace("1,850.00", "1,190.00").replace("2 November", "3 November").replace("16 November", "17 November");
-  const up = await c.host.upload({ bytes: await pdfOf(next), filename: "bergtex-BTX-2026-22.pdf" });
+  const up = await c.host.upload({ bytes: await pdfOf(SECOND), filename: "bergtex-BTX-2026-22.pdf" });
   const out = await c.host.propose(up.invoice!.id);
   if (!out.ok) throw new Error(out.reason);
   return out.proposal;
@@ -191,15 +192,16 @@ describe("6. a captured signature sent again", () => {
   });
 });
 
-describe("8. the terms change by one cent between the page and the signature", () => {
-  const plusOneCent = (db: DB, id: string, rehash: boolean) => {
-    const row = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string };
-    const t = JSON.parse(row.terms_json) as Record<string, unknown>;
-    const cents = Math.round(Number(t.amount) * 100) + 1;
-    const changed = { ...t, amount: (cents / 100).toFixed(2) };
-    db.prepare(`UPDATE proposals SET terms_json = ?${rehash ? ", terms_sha256 = ?" : ""} WHERE proposal_id = ?`).run(...[JSON.stringify(changed), ...(rehash ? [termsHash(changed as unknown as Terms)] : []), id]);
-  };
+/** The stored terms one cent higher, with their hash changed too (rehash) or left alone. */
+const plusOneCent = (db: DB, id: string, rehash: boolean) => {
+  const row = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string };
+  const t = JSON.parse(row.terms_json) as Record<string, unknown>;
+  const cents = Math.round(Number(t.amount) * 100) + 1;
+  const changed = { ...t, amount: (cents / 100).toFixed(2) };
+  db.prepare(`UPDATE proposals SET terms_json = ?${rehash ? ", terms_sha256 = ?" : ""} WHERE proposal_id = ?`).run(...[JSON.stringify(changed), ...(rehash ? [termsHash(changed as unknown as Terms)] : []), id]);
+};
 
+describe("8. the terms change by one cent between the page and the signature", () => {
   it("the stored terms changed and re-hashed: the CFO's signature over the page's terms is refused, and so is that signature sent with the new hash", async () => {
     const c = company();
     const p = await waitingForCfo(c);
@@ -225,27 +227,149 @@ describe("8. the terms change by one cent between the page and the signature", (
 });
 
 describe("7. the server dies after the approval was stored (Purser Cloud's engine; open item A)", () => {
-  it("before the payment began: nothing resumes it in the engine today, so it stays APPROVED and nothing is paid, never twice; the runner's resume pays it once", async () => {
+  /** The approval stored, and the engine gone before the payment began: exactly what host.approve commits before it pays
+   *  (the signature verified and the decision stored, in one transaction). `after`: the engine started again, its memory new. */
+  async function neverBegan(c: Company, p: { id: string; terms_sha256: string; challenge: string }) {
+    const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify(faceId(c, p)), received_at: new Date().toISOString() };
+    expect((await processAssertion(c.db, item)).status).toBe("approved");
+    expect(statusOf(c.db, p.id)).toBe("APPROVED");
+    return c.hostOver(c.db);
+  }
+
+  // Changed on purpose, 22 Dec 2026: retry said "nothing to try again" here, and only a restart's resume paid it.
+  it("before the payment began: retry pays it once, then a retry, a resume and a new Face ID do nothing", async () => {
     const c = company();
     const p = await waitingForCfo(c);
-    // Exactly what host.approve commits before it pays: the passkey's signature verified and the decision stored, in
-    // one transaction. Then the object dies (a deploy, an eviction): the payment never starts.
-    const req = faceId(c, p);
-    const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify(req), received_at: new Date().toISOString() };
-    expect((await processAssertion(c.db, item)).status).toBe("approved");
-
-    const after = c.hostOver(c.db); // the object's memory is new, its storage is the same
-    expect(await after.host.retry(p.id)).toEqual({ status: "nothing_to_retry", message: `${p.id} is APPROVED: there is nothing to try again; nothing was paid`, settled: null });
+    const after = await neverBegan(c, p);
     expect(await after.host.approve(faceId(c, p))).toEqual({ status: "already", message: `${p.id} is already APPROVED`, settled: null });
     expect(after.bank.transfers).toHaveLength(0);
-    expect(statusOf(c.db, p.id)).toBe("APPROVED");
 
-    // The fix proposed for item A: the runner's restart path (src/policy/saga.ts resumeInterrupted), on the engine's rails.
-    const resumed = await resumeInterrupted(c.db, (d, id) => execute(d, id, undefined, undefined, { rail: after.bank, sim: after.bank }));
-    expect(resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+    expect(await after.host.retry(p.id)).toMatchObject({ status: "retried", settled: { invoice_status: "paid", transfer_status: "PAID", error: null } });
     expect(after.bank.transfers).toHaveLength(1);
+
+    expect(await after.host.retry(p.id)).toEqual({ status: "nothing_to_retry", message: `${p.id} is EXECUTED: there is nothing to try again; nothing was paid`, settled: null });
+    expect((await after.host.resume()).resumed).toEqual([]);
     expect(await after.host.approve(faceId(c, p))).toMatchObject({ status: "already" });
     expect(after.bank.transfers).toHaveLength(1);
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(1);
+  });
+
+  it("and the runner's restart path pays it once as well, whichever comes first", async () => {
+    const c = company();
+    const p = await waitingForCfo(c);
+    const after = await neverBegan(c, p);
+    const resumed = await resumeInterrupted(c.db, (d, id) => execute(d, id, undefined, undefined, { rail: after.bank, sim: after.bank }));
+    expect(resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+    expect((await after.host.retry(p.id)).status).toBe("nothing_to_retry");
+    expect(await after.host.approve(faceId(c, p))).toMatchObject({ status: "already" });
+    expect(after.bank.transfers).toHaveLength(1);
+  });
+
+  it("a retry with a resume at the same moment, in either order: paid once", async () => {
+    for (const first of ["retry", "resume"] as const) {
+      const c = company();
+      const p = await waitingForCfo(c);
+      const { host, bank } = await neverBegan(c, p);
+      const both = first === "retry" ? [host.retry(p.id), host.resume()] : [host.resume(), host.retry(p.id)];
+      const [a, b] = await Promise.all(both as [Promise<{ status?: string; resumed?: unknown[] }>, Promise<{ status?: string; resumed?: unknown[] }>]);
+      if (first === "retry") { expect(a.status).toBe("retried"); expect(b.resumed).toEqual([]); }
+      else { expect(a.resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]); expect(b.status).toBe("nothing_to_retry"); }
+      expect(bank.transfers, first).toHaveLength(1);
+      expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers"), first).toBe(1);
+    }
+  });
+
+  it("its stored terms one cent higher, with the hash changed too or left alone: a retry is refused and nothing is sent", async () => {
+    for (const rehash of [true, false]) {
+      const c = company();
+      const p = await waitingForCfo(c);
+      const { host, bank } = await neverBegan(c, p);
+      plusOneCent(c.db, p.id, rehash);
+      for (let n = 0; n < 2; n++) {
+        const out = await host.retry(p.id);
+        expect(out.settled?.error, JSON.stringify(out)).toMatch(/hash|execution_refused|ledger_tampered/);
+      }
+      expect((await host.resume()).resumed.filter((r) => r.outcome === "EXECUTED")).toEqual([]);
+      expect(bank.transfers, String(rehash)).toHaveLength(0);
+      expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers"), String(rehash)).toBe(0);
+      expect(statusOf(c.db, p.id)).toBe("APPROVED");
+      // The page says stop, not "try again" and not "pay it again".
+      expect(host.proposal(p.id)!.again).toMatchObject({ state: "dead", check: expect.stringMatching(/terms_changed|unsigned|ledger_tampered/) });
+      // Nor once its time has passed: too late does not undo what the check found.
+      const was = Date.now();
+      vi.setSystemTime(was + 20 * 86_400_000);
+      try { expect(host.proposal(p.id)!.again).toMatchObject({ state: "dead", check: expect.stringMatching(/terms_changed|unsigned|ledger_tampered/) }); } finally { vi.setSystemTime(was); }
+    }
+  });
+
+  it("says who approved it: a person's passkey, or Purser's code within the limit; never a person where none signed", async () => {
+    const c = company();
+    const p = await waitingForCfo(c);
+    const { host } = await neverBegan(c, p);
+    expect(host.proposal(p.id)!.again).toEqual({ state: "not_started", by: "person" });
+    c.db.prepare("UPDATE approvals SET method = 'policy' WHERE proposal_id = ?").run(p.id);
+    expect(host.proposal(p.id)!.again).toEqual({ state: "not_started", by: "code" });
+    // And an approval by code that has no record of the limit behind it pays nothing.
+    expect((await host.retry(p.id)).settled?.error).toMatch(/execution_refused_unsigned/);
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+  });
+
+  it("another payment of the invoice exists, or a possible tamper: dead before its time, after it, and once marked expired; never payable again", async () => {
+    for (const check of ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore", "terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]) {
+      const c = company();
+      const p = await waitingForCfo(c);
+      const { host } = await neverBegan(c, p);
+      recordBlocked(c.db, p.id, "the refusal's own words", new Date(), check);
+      const dead = { state: "dead", by: "person", check, why: "the refusal's own words" };
+      expect(host.proposal(p.id)!.again, check).toEqual(dead);
+      const was = Date.now();
+      vi.setSystemTime(was + 20 * 86_400_000);
+      try {
+        expect(host.proposal(p.id)!.again, `${check}, past its time`).toEqual(dead);
+        const r = await host.retry(p.id);
+        expect(r, check).toMatchObject({ status: "nothing_to_retry", settled: null, message: expect.stringMatching(/do not pay the invoice again/) });
+        expect(statusOf(c.db, p.id)).toBe("EXPIRED");
+        expect(host.proposal(p.id)!.again, `${check}, expired`).toEqual(dead);
+        expect((await host.retry(p.id)).message).toMatch(/do not pay the invoice again/);
+      } finally { vi.setSystemTime(was); }
+      expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+    }
+  });
+
+  it("held by Sentinel Guard: a retry is refused while the hold stands, and pays once when a person lifts it", async () => {
+    const c = company();
+    const p = await waitingForCfo(c);
+    const { host, bank } = await neverBegan(c, p);
+    expect((await host.guardHold({ proposal_id: p.id, on: true, by: "purser-guard" })).ok).toBe(true);
+    for (let n = 0; n < 2; n++) expect((await host.retry(p.id)).settled?.error).toMatch(/held by Sentinel Guard/);
+    expect((await host.resume()).resumed).toEqual([]);
+    expect(bank.transfers).toHaveLength(0);
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+    await host.guardHold({ proposal_id: p.id, on: false, by: "Test CFO" });
+    expect(await host.retry(p.id)).toMatchObject({ status: "retried", settled: { transfer_status: "PAID" } });
+    expect(bank.transfers).toHaveLength(1);
+  });
+
+  it("a line of a signed batch is never run alone: the batch's own retry pays every line once", async () => {
+    const c = company();
+    await c.host.seed();
+    const one = await c.host.upload({ bytes: await pdfOf(EN), filename: "bergtex-BTX-2026-21.pdf" });
+    const start = await c.host.passkeyStart();
+    await c.host.passkeyFinish({ code: start.code, credential: c.phone.register({ challenge: start.challenge, origin: ORIGIN, rpId: RP }), label: "Test CFO" });
+    const two = await c.host.upload({ bytes: await pdfOf(SECOND), filename: "bergtex-BTX-2026-22.pdf" });
+    const out = await c.host.proposeBatch([one.invoice!.id, two.invoice!.id]);
+    if (!out.ok) throw new Error(out.reason);
+    expect(out.planned).toHaveLength(2);
+    const { host, bank } = await neverBegan(c, out.proposal);
+    for (const line of out.planned) {
+      expect((await host.retry(line.proposal_id)).status).toBe("nothing_to_retry");
+      expect(host.proposal(line.proposal_id)!.again).toBeUndefined();
+    }
+    expect(bank.transfers).toHaveLength(0);
+    expect(await host.retry(out.proposal.id)).toMatchObject({ status: "retried" });
+    expect(bank.transfers).toHaveLength(2);
+    for (const id of [out.proposal.id, ...out.planned.map((l) => l.proposal_id)]) expect((await host.retry(id)).status, id).toBe("nothing_to_retry");
+    expect(bank.transfers).toHaveLength(2);
   });
 
   it("while paying, its payout row written and the bank not yet asked: stuck EXECUTING in the engine today, nothing paid; the runner's resume pays it once", async () => {
@@ -275,6 +399,28 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
     expect(ledger.prepare("SELECT status FROM transfers").all()).toEqual([{ status: "PAID" }]);
     // And once more (a second restart): nothing is left to resume, nothing is sent again.
     expect(await resumeInterrupted(ledger, (d, id) => execute(d, id, undefined, undefined, { rail: after.bank, sim: after.bank }))).toEqual([]);
+    expect(after.bank.transfers).toHaveLength(1);
+  });
+
+  it("while paying, and the bank's list is not filtered by the request id: that is no answer, so nothing is sent; once it is, paid once", async () => {
+    const c = company();
+    const p = await waitingForCfo(c);
+    let image: Buffer | null = null;
+    chaos.at = (point) => { if (point === "transfer:after-insert") { image = c.db.serialize(); throw new Error("killed"); } };
+    await c.host.approve(faceId(c, p));
+    chaos.at = null;
+    const ledger = new Database(image!) as unknown as DB;
+    ledger.pragma("foreign_keys = ON");
+    const after = c.hostOver(ledger);
+    // The strict look-up refuses such a list (src/airwallex/adapter.ts onlyRequestId); the loose one reads "nothing there" from it.
+    const loose = after.bank.findTransferByRequestId.bind(after.bank), strict = after.bank.findTransferByRequestIdStrict.bind(after.bank);
+    after.bank.findTransferByRequestId = async () => undefined;
+    after.bank.findTransferByRequestIdStrict = async () => { throw new Error("Airwallex's transfer list was not filtered by the request_id"); };
+    expect((await after.host.resume()).resumed.filter((r) => r.outcome === "EXECUTED")).toEqual([]);
+    expect(after.bank.transfers).toHaveLength(0);
+    expect(ledger.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "SUBMITTING", transfer_id: null }]);
+    Object.assign(after.bank, { findTransferByRequestId: loose, findTransferByRequestIdStrict: strict });
+    expect(await after.host.retry(p.id)).toMatchObject({ status: "retried", settled: { transfer_status: "PAID" } });
     expect(after.bank.transfers).toHaveLength(1);
   });
 });

@@ -39,6 +39,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security_key.added": "A security key was added",
   "security_settings.tightened": "A security setting was tightened",
   "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
+  "starter_link.renewed": "Purser made a new start link for your company; the older one stopped",
   "recovery.requested": "An owner recovery was requested",
   "recovery.issued": "An owner recovery key was issued",
   "recovery.completed": "An owner recovery was completed",

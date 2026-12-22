@@ -313,7 +313,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
-    retry: async (proposalId) => kept(acts.retry(proposalId)),
+    retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),

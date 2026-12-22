@@ -41,6 +41,8 @@ describe("which keys sign, in the engine's own state", () => {
     const i = { id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [] };
     expect(payState(i, { status: "PENDING_APPROVAL" }, true)).toMatch(/^Held until you decide/);
     expect(payState(i, { status: "PENDING_APPROVAL" })).not.toMatch(/^Held/);
+    // Signed and not gone through (22 Dec 2026): never "waits for a signature".
+    for (const [state, w] of [["not_started", /did not leave/], ["expired", /has passed/], ["unknown", /has not answered/]] as const) expect(payState(i, { status: "FAILED", again: { state } })).toMatch(w);
   });
 });
 
