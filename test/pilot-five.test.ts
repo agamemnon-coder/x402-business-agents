@@ -471,20 +471,23 @@ describe("a test copy asked for again: after a reload, a second press, or too la
     expect((await pay(terms, fresh)).json).toMatchObject({ outcome: "paid_once", transfers_after: 1 });
   });
 
-  it("a copy under the limit is the agent's, never called signed; the report names the one the visitor signed", async () => {
-    // A trial of its own: beside the payment signed above, the same supplier's next one goes to a person (split payments).
-    const signedTrial = await state(A.session);
+  it("a copy an agent approved within the limit never stands in for the one the visitor signed", async () => {
+    const st = await state(A.session);
+    const signed = st.standins[0]!;
+    expect(signed).toMatchObject({ approved_by: "you", total: "1904.00" });
+    const byLimit = { ...signed, id: "AP-9999", total: "210.00", approved_by: "limit" as const, alone: true, one_cent: null, paid: null };
+    expect(reportOf({ ...st, standins: [byLimit] }, c.clock.now).signed).toBeNull();
+    expect(reportOf({ ...st, standins: [byLimit, signed] }, c.clock.now).signed).toMatchObject({ total: "1904.00", paid_sandbox: true, one_cent_refused: true });
+  });
+
+  it("a copy under the limit still waits for the visitor: its own note is a sentence the checks do not know", async () => {
     A = await trial("small-copy@example.com", 50_000);
     const small = ((await upload(A.session, invoiceText({ no: "AG-2026-3", iban: NOT_TEST, total: "210.00" }))).json.invoice as { id: string }).id;
     const s = (await copy(small)).standin;
-    const paid = await propose(s.id);
-    expect(paid.json).toMatchObject({ alone: expect.anything(), settled: { invoice_status: "paid" } });
-    const st = await state(A.session);
-    expect(st.standins.find((x) => x.id === s.id)).toMatchObject({ approved: true, approved_by: "limit", alone: true, paid: null });
-    expect(reportOf(st, c.clock.now).signed).toBeNull();
-    // Listed first, the copy the agent paid alone never stands in for the signed one.
-    const report = reportOf({ ...signedTrial, standins: [...st.standins, ...signedTrial.standins] }, c.clock.now);
-    expect(report.signed).toMatchObject({ total: "1904.00", paid_sandbox: true, one_cent_refused: true });
+    const asked = await propose(s.id);
+    expect(asked.json).toMatchObject({ alone_declined: { by: "code" }, proposal: { status: "PENDING_APPROVAL" } });
+    expect(asked.json.alone).toBeUndefined();
+    expect((await state(A.session)).standins[0]).toMatchObject({ approved: false, approved_by: null, alone: false, paid: null });
   });
 });
 
