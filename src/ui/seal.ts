@@ -58,18 +58,8 @@ export interface NoteFields {
 /** A canvas's longest side, in device pixels. */
 export const SEAL_MAX_PX = 1700;
 
-export const SEAL_JS = String.raw`
-const PurserSeal = (() => {
-  const TAU = Math.PI * 2, MAX = ${SEAL_MAX_PX}, STEPS = 720, FONT = '"Mona Sans", Inter, system-ui, sans-serif';
-  const LIGHT = { a: ["#1f3fd6", "#7429cf", "#cc1f73"], b: ["#007f78", "#0e8fb3", "#1f3fd6"], badA: ["#d1320a", "#e8590c", "#b0184a"], badB: ["#e8590c", "#d1320a", "#f08c00"], ink: "#0b1c2c", bad: "#d1320a", soft: "#46596a", serial: "#c42f08", paper: "251,253,252", weave: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], quill: ["#1f3fd6", "#0b1c2c", "#7429cf"], faint: .42, blank: "#7b909d", blankA: .5 };
-  // In the dark the inks glow, and so does the note, like a banknote under ultraviolet light.
-  const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", serial: "#ff7a52", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
-  const NIGHT = ["#ffffff", "#9fd8ff", "#c9b6ff"];
-  const SIGNED = ${JSON.stringify(NOTE_SIGNED)}, SANDBOX = ${JSON.stringify(NOTE_SANDBOX)}, CHECK = ${JSON.stringify(NOTE_CHECK)};
-
-  // ---- The drawing, pure: a hash in, numbers out ----
-
-  /** A SHA-256 in hex as 32 numbers; anything else is null: no drawing rather than a wrong one. */
+/** From a hash to the rings and lines of its seal, and nothing else. A drawing elsewhere (src/ui/railScenes.ts) prints this same text, so there is one formula. It needs TAU. */
+export const SEAL_RINGS_JS = String.raw`  /** A SHA-256 in hex as 32 numbers; anything else is null: no drawing rather than a wrong one. */
   const bytes = (hex) => (/^[0-9a-f]{64}$/.test(String(hex)) ? String(hex).match(/../g).map((x) => parseInt(x, 16)) : null);
   /** The families a payment's signatures draw: "a" the passkey's, "b" the post-quantum key's. */
   const families = (signatures) => { const s = String(signatures || "passkey").split(","); return s.includes("pq") ? (s.includes("passkey") ? "ab" : "b") : "a"; };
@@ -91,7 +81,20 @@ const PurserSeal = (() => {
   const radius = (g, i, t) => {
     const f = i / g.lines * TAU;
     return g.r + g.amp * (1 + 2 * g.pa * Math.sin(g.p * t + g.ph)) * Math.sin(g.n * t + f) * Math.cos(g.tw * f / 2 + (g.p >> 1) * t + g.ph) + .018 * Math.sin(3 * g.n * t + f * 2);
-  };
+  };`;
+
+export const SEAL_JS = String.raw`
+const PurserSeal = (() => {
+  const TAU = Math.PI * 2, MAX = ${SEAL_MAX_PX}, STEPS = 720, FONT = '"Mona Sans", Inter, system-ui, sans-serif';
+  const LIGHT = { a: ["#1f3fd6", "#7429cf", "#cc1f73"], b: ["#007f78", "#0e8fb3", "#1f3fd6"], badA: ["#d1320a", "#e8590c", "#b0184a"], badB: ["#e8590c", "#d1320a", "#f08c00"], ink: "#0b1c2c", bad: "#d1320a", soft: "#46596a", serial: "#c42f08", paper: "251,253,252", weave: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], quill: ["#1f3fd6", "#0b1c2c", "#7429cf"], faint: .42, blank: "#7b909d", blankA: .5 };
+  // In the dark the inks glow, and so does the note, like a banknote under ultraviolet light.
+  const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", serial: "#ff7a52", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
+  const NIGHT = ["#ffffff", "#9fd8ff", "#c9b6ff"];
+  const SIGNED = ${JSON.stringify(NOTE_SIGNED)}, SANDBOX = ${JSON.stringify(NOTE_SANDBOX)}, CHECK = ${JSON.stringify(NOTE_CHECK)};
+
+  // ---- The drawing, pure: a hash in, numbers out ----
+
+${SEAL_RINGS_JS}
   /** The microprint's words: the payment's own terms, in capitals. The same words stand as text beside the seal. */
   const micro = (o) => [o.payee, o.amount, o.invoice, o.due && "due " + o.due, "test money"].filter(Boolean).join("  ").toUpperCase();
   /** How many whole times the words go round: an estimate from their length is enough, the letters are spaced to close. */

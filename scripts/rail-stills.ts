@@ -25,11 +25,13 @@ for (const scheme of ["light", "dark"] as const) {
     const p = new URL(r.request().url()).pathname;
     return p === "/" ? r.fulfill({ contentType: "text/html", body: html }) : p.includes("mona-sans") ? r.fulfill({ contentType: "font/woff2", body: readFileSync(at("src/ui/mona-sans.woff2")) }) : r.fulfill({ status: 404, body: "" });
   });
-  // The page asks for a fast graphics card, and its clock follows the screen: here neither, a second a frame, full size.
-  await page.addInitScript(`globalThis.__name = (f) => f; { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, o) { return get.call(this, t, o && { ...o, failIfMajorPerformanceCaveat: false }); };
+  // The page asks for a fast graphics card, and its clock follows the screen: here neither. Only the last frame is drawn.
+  await page.addInitScript(`globalThis.__name = (f) => f; { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, o) { const c = get.call(this, t, o && { ...o, failIfMajorPerformanceCaveat: false }); if (c && t === "webgl2" && !c.held) { c.held = true; const f = c.drawElements.bind(c); c.drawElements = (...a) => { if (globalThis.lastFrame) f(...a); }; } return c; };
     const raf = requestAnimationFrame.bind(globalThis); let now = 1000; globalThis.requestAnimationFrame = (f) => raf(() => f(now += 33)); }`);
   await page.goto("http://stills.test/");
   await page.waitForFunction((n) => document.querySelectorAll(".rs-again:not([hidden])").length === n, facts.length, { timeout: 600_000, polling: 500 });
+  await page.evaluate(() => { (globalThis as { lastFrame?: boolean }).lastFrame = true; dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(3000);
   for (const f of facts) {
     const url = await page.evaluate(([k, max]) => { const c = document.querySelector<HTMLCanvasElement>(`[data-rail="${k}"] canvas`)!; for (let q = 0.92; ; q -= 0.04) { const u = c.toDataURL("image/webp", q); if ((u.length - 23) * 0.75 < Number(max) || q < 0.2) return `${c.width} ${c.height} ${u}`; } }, [f.k, String(MAX_BYTES)] as const);
     const [w, h, data] = url.split(" "), body = Buffer.from(data!.split(",")[1]!, "base64"), file = RAIL_STILLS[f.k][scheme];

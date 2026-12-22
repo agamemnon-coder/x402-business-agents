@@ -1,12 +1,12 @@
 /**
  * Four small scenes with depth (22 Dec 2026, the owner: "maybe we can add 3d or depth"), one family with the seal, the
  * note and the globe: paper, ink and teal, engraved lines, one light from the upper left; red only for a refusal.
- *   airwallex  two sheets, one behind the other: what the CFO signed, and Airwallex's own record of the payment. The
- *              same fingerprint (64 bars, one for each hex digit of the signed SHA-256) lights up on both.
+ *   airwallex  two sheets that belong together: what the CFO signed carries the left half of the payment's seal, and
+ *              Airwallex's own record, drawn from the hash Airwallex returned, the right half. Laid together, every line meets.
  *   alta       an agent's purchases as blocks under its limit, as cars under a height bar; the one over it stays out.
- *   visa       a card made for one purchase: it pays the first slip, the second refuses it, and it goes dull.
- *   t0         a paid bill becomes a journal entry, two sides of one amount, and a copy goes into T:0's ledger; read back,
- *              the bar lies level on both ledgers: a month closes only then.
+ *   visa       a card made for one purchase: it pays the first slip; a second one comes, refuses it at once, and it goes dull.
+ *   t0         a paid bill turns over and is a journal entry, two sides of one amount; it is written in Purser's books and in
+ *              T:0's ledger; read back, the bar lies level on both: a month closes only then.
  * Every object stands for a fact of src/redesign/railFacts.ts, handed over as the element's own data; the script holds no
  * figure. The same figures stand beside the scene as text.
  *
@@ -18,6 +18,7 @@
 import { createHash } from "node:crypto";
 import type { RailFacts } from "../redesign/railFacts.js";
 import { versioned, type VersionedAsset } from "./assetVersions.js";
+import { SEAL_RINGS_JS } from "./seal.js";
 
 export const RAILS_FILE = "purser-rails.js";
 /** A scene's box in CSS pixels; its still picture is twice as fine. */
@@ -48,7 +49,7 @@ export const railStamp = (f: RailFacts): string => createHash("sha256").update(J
 const NUMBER = ["no", "one", "two", "three", "four", "five", "six"];
 /** What the scene shows, for a reader who cannot see it. */
 export function railLabel(f: RailFacts): string {
-  if (f.k === "airwallex") return `Two sheets, one behind the other: the ${f.currency} ${f.amount} payment you signed, and Airwallex's own record of it. Both carry the same fingerprint, ${f.sha.slice(0, 4)} to ${f.sha.slice(-4)}.`;
+  if (f.k === "airwallex") return `Two sheets side by side: the ${f.currency} ${f.amount} payment you signed, and Airwallex's own record of it. Each carries one half of a seal drawn from the same fingerprint, ${f.sha.slice(0, 4)} to ${f.sha.slice(-4)}, and every line meets in the middle.`;
   if (f.k === "alta") return `Blocks under a bar at the agent's limit of ${f.limit} ${f.unit} per purchase, a test dollar: ${NUMBER[f.paid.length] ?? f.paid.length} purchases of ${[...new Set(f.paid)].join(" and ")} fit under it and were paid. The purchase of ${f.refused} is too high, and was refused.`;
   if (f.k === "t0") return `Paid bill ${f.bill} becomes a journal entry with two equal sides, ${f.currency} ${f.amount} debit and ${f.currency} ${f.amount} credit, and goes into T:0's ledger. Read back, all ${f.entries} entries agree with Purser's books for ${f.month}, so a bar lies level on both.`;
   return `A test card ending in ${f.last4}, made for one purchase of ${f.currency} ${f.amount}. The first use is paid. The second use is refused, and the card goes dull.`;
@@ -106,8 +107,8 @@ void main() {
   vec3 n = normalize(wn), v = normalize(eye - wp); float ir = n.x * 1.15 + n.y * .8, ink = 0., left = light(wp + n * .01); vec3 k;
   if (kind.x < .5) {
     vec4 m = texture(lines, uv), t = texture(words, uv); float bar = m.g * step(uv.x, shown); k = mix(body, pal(uv.x * .8 + shift + ir), m.r * engr);
-    // The fingerprint: printed bar by bar, and in its bright ink once both sheets carry it.
-    k = mix(k, mix(print, stampc, lit), bar); k = mix(k, t.rgb / max(t.a, .001), t.a);
+    // Half a seal: printed towards the seam, and in its bright inks where it is signed, or where it has met its other half.
+    k = mix(k, mix(print, pal(uv.y * .85 + shift), lit), bar); k = mix(k, t.rgb / max(t.a, .001), t.a);
     float s = m.b * stamp; k = mix(k, stampc, s); ink = max(max(t.a, bar), s); n = normalize(n + vec3((uv.x - .5) * curve, (.5 - uv.y) * curve, 0.));
   } else k = mix(edge, core, (1. - smoothstep(.10, .16, abs(kind.y) / thick)) * (1. - step(1.5, kind.x)));
   k = mix(k, bad, red * (kind.x < .5 ? .10 : .55)); k = mix(k, mix(vec3(dot(k, vec3(.30, .59, .11))), vec3(.52, .57, .61), .42), dull);
@@ -118,8 +119,8 @@ void main() {
 export const RAILS_JS = String.raw`"use strict";
 (() => {
   const VS = ${JSON.stringify(VS)}, FS = ${JSON.stringify(FS)}, FONT = '"Mona Sans", Inter, system-ui, sans-serif';
-  const LIGHT = { paper: "#fdfefe", side: "#fdfefe", edge: "#ccd8dc", ink: "#0b1c2c", soft: "#46596a", card: "#0b1c2c", cardEdge: "#24394d", cardInk: "#ffffff", cardSoft: "#a9bccb", cardInks: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], inks: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], teal: "#007f78", bad: "#d1320a", core: "#2fd0c0", bar: "#0b1c2c", barInk: "#ffffff" };
-  const DARK = { paper: "#142b40", side: "#1f3f5c", edge: "#31506b", ink: "#eef4f6", soft: "#a5b8c5", card: "#e6eef0", cardEdge: "#b9c9cf", cardInk: "#0b1c2c", cardSoft: "#46596a", cardInks: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], inks: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], teal: "#3fd0bf", bad: "#ff7a52", core: "#007f78", bar: "#e6eef0", barInk: "#0b1c2c" };
+  const LIGHT = { paper: "#fdfefe", side: "#fdfefe", edge: "#ccd8dc", ink: "#0b1c2c", soft: "#46596a", card: "#0b1c2c", cardEdge: "#24394d", cardInk: "#ffffff", cardSoft: "#a9bccb", cardInks: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], inks: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], sealInks: ["#1f3fd6", "#7429cf", "#cc1f73", "#7429cf"], teal: "#007f78", bad: "#d1320a", core: "#2fd0c0", bar: "#0b1c2c", barInk: "#ffffff" };
+  const DARK = { paper: "#142b40", side: "#1f3f5c", edge: "#31506b", ink: "#eef4f6", soft: "#a5b8c5", card: "#e6eef0", cardEdge: "#b9c9cf", cardInk: "#0b1c2c", cardSoft: "#46596a", cardInks: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], inks: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], sealInks: ["#7d95ff", "#b184ff", "#ff6fb0", "#b184ff"], teal: "#3fd0bf", bad: "#ff7a52", core: "#007f78", bar: "#e6eef0", barInk: "#0b1c2c" };
   const night = matchMedia("(prefers-color-scheme: dark)"), isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), RAD = Math.PI / 180;
 
@@ -170,25 +171,23 @@ export const RAILS_JS = String.raw`"use strict";
 
   // ---- The scenes: objects made once, and where they stand at a moment. About 3 units from top to bottom ----
 
+  const TAU = Math.PI * 2;
+${SEAL_RINGS_JS}
   const clamp = (v) => Math.max(0, Math.min(1, v)), seg = (t, a, b) => clamp((t - a) / (b - a)), io = (v) => (v < .5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2), out = (v) => 1 - (1 - v) ** 3, mix = (a, b, k) => a + (b - a) * k, spring = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 - Math.exp(-6 * v) * Math.cos(13 * v));
   const SCENES = {
     airwallex: (gl, F, P) => {
-      // The fingerprint's height on each sheet: the one behind keeps its words and its bars where the one in front leaves them in sight.
-      const W = 2, H = 1.36, X0 = .16, Y = [.56, .75], bars = (g, y) => { g.fillStyle = "#0f0"; const step = (W - 2 * X0) / 64; for (let i = 0; i < 64; i++) { const h = .05 + .25 * parseInt(F.sha[i], 16) / 15; g.fillRect(X0 + i * step, y - h / 2, step * .62, h); } };
-      const sheet = (title, draw) => face(W, H, 520, (l, t) => { ribbon(l, -.1, W + .1, H * .80, .17, 16, 5, .006); say(t, title, X0, .27, .155, P.ink, { weight: 700, wide: true }); draw(l, t); });
-      const signed = sheet(F.yours, (l, t) => { bars(l, Y[0]); say(t, F.sha.slice(0, 4) + " … " + F.sha.slice(-4), X0, .89, .105, P.soft, { weight: 560 }); say(t, F.money, X0, 1.17, .16, P.ink, { weight: 720, wide: true }); stamped(l, F.signed, true, W - .42, 1.11, .112); });
-      const kept = sheet(F.theirs, (l, t) => { bars(l, Y[1]); say(t, F.money, X0, .49, .125, P.ink, { weight: 680, wide: true }); stamped(l, F.status, true, W - .38, .44, .105); });
-      const mesh = slab(gl, W, H, .03, .07), rod = slab(gl, .012, 1, .012, .005, .002), base = { mesh, body: P.paper, edge: P.edge, engr: .34, curve: .5, stampc: P.teal };
-      const mine = { ...base, art: signed }, theirs = { ...base, art: kept }, rods = [0, 1, 2].map(() => ({ mesh: rod, body: P.teal, edge: P.teal, noShadow: true }));
-      return { end: 4, need: [3.45, 2.8], view: [9, -24, -.10], floor: -1.42, items: [theirs, ...rods, mine], at: (t) => {
-        const a = out(seg(t, 0, 1)), A = [-.42, -.42 - (1 - a) * .12, .62], B = [.36, .40, -.72]; mine.M = at(...A, -4 - (1 - a) * 10); theirs.M = at(...B, -4);
-        const print = (from) => (t < from ? 0 : .08 + .86 * io(seg(t, from, from + 1))); mine.stamp = seg(t, .5, .75); mine.shown = print(.5); theirs.shown = print(2.3); theirs.stamp = seg(t, 3.1, 3.35); mine.lit = theirs.lit = seg(t, 3.2, 3.7);
-        // Threads from the one fingerprint to the same place on the other.
-        const go = Math.max(.001, io(seg(t, 1.5, 2.4)));
-        rods.forEach((r, i) => {
-          const x = -W / 2 + X0 + (W - 2 * X0) * i / 2, p = [A[0] + x, A[1] + H / 2 - Y[0], A[2] - .03], d = [B[0] - A[0], B[1] - A[1] + Y[0] - Y[1], B[2] - A[2] + .06], n = Math.hypot(...d), u = d.map((q) => q / n), s = Math.hypot(u[0], u[1]), e = [u[1] / s, -u[0] / s, 0];
-          r.off = go <= .001; r.M = new Float32Array([...e, 0, ...d.map((q) => q * go), 0, e[1] * u[2], -e[0] * u[2], e[0] * u[1] - e[1] * u[0], 0, ...p.map((q, j) => q + d[j] * go / 2), 1]);
-        });
+      // Each sheet is half of an open book: its words on the outside, its half of the seal at the seam. A small seal carries every second line, as the flat one does.
+      const W = 1.62, H = 2.06, X0 = .17, Y = 1.25, R = .80, SEAM = -.30, list = rings(bytes(F.sha), "a");
+      const half = (g, x) => { g.strokeStyle = "#0f0"; g.lineWidth = .0058; for (const r of list) for (let i = 0; i < r.lines; i += 2) { g.beginPath(); for (let k = 0; k <= 1440; k++) { const t = k / 1440 * TAU, z = R * radius(r, i, t); g.lineTo(x + z * Math.cos(t), Y + z * Math.sin(t)); } g.stroke(); } };
+      const sheet = (left, title, word) => { const x = left ? X0 : W - X0, align = left ? "left" : "right"; return face(W, H, 520, (l, t) => {
+        ribbon(l, -.1, W + .1, H * .93, .10, 9, 4, .006); half(l, left ? W : 0); say(t, title, x, .28, .128, P.ink, { weight: 700, align }); say(t, F.money, x, .51, .17, P.ink, { weight: 740, wide: true, align }); say(t, F.sha.slice(0, 4) + " … " + F.sha.slice(-4), x, .68, .10, P.soft, { weight: 560, align }); stamped(l, word, true, left ? .50 : W - .44, 1.76, .118); }); };
+      const base = { mesh: slab(gl, W, H, .035, .07), body: P.paper, edge: P.edge, engr: .34, curve: .4, stampc: P.teal, inks: P.sealInks }, mine = { ...base, art: sheet(true, F.yours, F.signed) }, theirs = { ...base, art: sheet(false, F.theirs, F.status) };
+      // A page of the book, by its edge at the seam: how far it stands off, and how far it is open.
+      const page = (side, x, y, z, open) => { const a = open * RAD; return at(x + side * W / 2 * Math.cos(a), y, SEAM + z + W / 2 * Math.sin(a), -3, -side * open); };
+      return { end: 3.9, need: [3.5, 2.8], view: [7, -13, -.06], floor: -1.2, items: [mine, theirs], at: (t) => {
+        const a = out(seg(t, 0, .9)), come = io(seg(t, 1.35, 2.35)), hit = seg(t, 2.35, 2.95), press = .022 * Math.sin(hit * 12) * (1 - hit) ** 2;
+        mine.M = page(-1, -press, -.05 - (1 - a) * .14, 0, 9 + (1 - a) * 12); mine.shown = mix(.5, 1.01, io(seg(t, .45, 1.35))); mine.lit = 1; mine.stamp = seg(t, 1.2, 1.4);
+        theirs.off = come <= 0; theirs.M = page(1, (1 - come) * 1.9 + press, -.05, (1 - come) * -.5, 9 + (1 - come) * 16); theirs.shown = 1.01; theirs.lit = io(seg(t, 2.3, 2.9)); theirs.stamp = seg(t, 3.05, 3.25);
       } };
     },
     alta: (gl, F, P) => {
@@ -210,27 +209,29 @@ export const RAILS_JS = String.raw`"use strict";
         // The chip, as an engraver would cut it.
         t.strokeStyle = P.cardInk; t.lineWidth = .012; t.beginPath(); t.roundRect(.15, .42, .27, .21, .045); for (const y of [.49, .56]) { t.moveTo(.15, y); t.lineTo(.24, y); t.moveTo(.33, y); t.lineTo(.42, y); } t.roundRect(.24, .455, .09, .14, .02); t.stroke();
         say(t, F.money, .15, .94, .235, P.cardInk, { weight: 740, wide: true }); say(t, F.test, .15, 1.12, .105, P.cardSoft, { weight: 560 }); say(t, "•••• " + F.last4, W - .15, 1.12, .115, P.cardInk, { align: "right" }); }) };
-      return { end: 4.2, need: [3.35, 3.1], view: [8, -20, -.2], floor: FL, items: [one, two, card], at: (t) => {
-        one.M = at(-.76, sy, -.62, -5, 7); two.M = at(.80, sy, -.62, -5, -3); one.stamp = seg(t, 1.75, 1.95); two.stamp = seg(t, 2.85, 3.05);
-        const turn = out(seg(t, 0, 1.25)), a = io(seg(t, 1.15, 1.75)), b = io(seg(t, 2.1, 2.8)), c = spring(seg(t, 2.8, 4.1)), hop = Math.sin(b * Math.PI);
-        card.M = at(mix(mix(-.62 * a, .74, b), .06, c), mix(-.50, -.60, c), mix(.62 - .55 * a + .44 * hop, .74, c), -9 - 3 * c, mix(-250, 4, turn) + 9 * hop - 2 * c, -3.5 * c); card.dull = seg(t, 2.95, 3.6);
+      return { end: 3.7, need: [3.35, 3.1], view: [8, -20, -.2], floor: FL, items: [one, two, card], at: (t) => {
+        // The second slip comes with the second use, and refuses it within the same second.
+        const ask = out(seg(t, 1.85, 2.4)); two.off = ask <= 0; one.M = at(-.76, sy, -.62, -5, 7); two.M = at(mix(2.7, .80, ask), sy, -.62, -5, -3 - 14 * (1 - ask)); one.stamp = seg(t, 1.4, 1.6); two.stamp = seg(t, 2.6, 2.75);
+        const turn = out(seg(t, 0, 1.05)), a = io(seg(t, .9, 1.4)), b = io(seg(t, 1.95, 2.55)), c = spring(seg(t, 2.55, 3.65)), hop = Math.sin(b * Math.PI);
+        card.M = at(mix(mix(-.62 * a, .74, b), .06, c), mix(-.50, -.60, c), mix(.62 - .55 * a + .44 * hop, .74, c), -9 - 3 * c, mix(-250, 4, turn) + 9 * hop - 2 * c, -3.5 * c); card.dull = seg(t, 2.65, 3.2);
       } };
     },
     t0: (gl, F, P) => {
-      const W = 1.16, H = 1.12, D = .5, w = 1.06, h = .60, FL = -1.2, X = .68, Z = -.55, rows = (l, from, to) => { for (let y = from; y < to; y += .05) wave(l, .12, W - .12, .007, () => y, 2); };
-      const ledger = (title, draw) => ({ mesh: book, body: P.paper, edge: P.edge, engr: .30, curve: .3, art: face(W, H, 480, (l, t) => { say(t, title, .12, .24, .118, P.ink, { weight: 700, wide: true }); if (title.startsWith("T:0")) slash(t, .12, .24, .118, P.ink, { weight: 700, wide: true }); say(t, F.count + " " + F.entries, .12, .41, .10, P.soft, { weight: 560 }); rows(l, draw ? .80 : .54, H - .08); if (draw) draw(l); }) });
-      const book = slab(gl, W, H, D, .05, .02), side = slab(gl, w, h, .04, .05), copy = slab(gl, .9, .5, .03, .04), sheet = { body: P.paper, edge: P.edge, engr: .5, curve: .5 };
+      const W = 1.2, H = 1.42, D = .5, w = 1.06, h = .60, FL = -1.3, X = .70, Z = -.55, top = FL + H, rows = (l, from, to) => { for (let y = from; y < to; y += .05) wave(l, .12, W - .12, .007, () => y, 2); };
+      const ledger = (title, draw) => ({ mesh: book, body: P.paper, edge: P.edge, engr: .30, curve: .3, art: face(W, H, 480, (l, t) => { say(t, title, .12, .24, .122, P.ink, { weight: 700, wide: true }); if (title.startsWith("T:0")) slash(t, .12, .24, .122, P.ink, { weight: 700, wide: true }); say(t, F.count + " " + F.entries, .12, .41, .10, P.soft, { weight: 560 }); rows(l, .54, H - .08); if (draw) draw(l); }) });
+      const book = slab(gl, W, H, D, .05, .02), side = slab(gl, w, h, .04, .05), line = slab(gl, .98, .27, .024, .035), sheet = { body: P.paper, edge: P.edge, engr: .5, curve: .5 };
       const half = (title, what, ink) => ({ ...sheet, mesh: side, art: face(w, h, 520, (l, t) => { wave(l, .1, w - .1, .008, (u) => .52 + .012 * Math.sin(u * 14)); say(t, title, .10, .19, .112, ink, { weight: 700 }); say(t, what, w - .10, .19, .10, P.soft, { weight: 560, align: "right" }); say(t, F.money, .10, .42, .128, P.ink, { weight: 740, wide: true }); }) });
-      const ours = ledger(F.ours), theirs = ledger(F.theirs, (l) => stamped(l, F.back, true, W / 2, .60, .112)), a = half(F.debit, F.cost, P.teal), b = half(F.credit, F.bank, P.ink), bill = { ...sheet, mesh: side, art: face(w, h, 520, (l, t) => { say(t, F.bill, .10, .19, .105, P.soft, { weight: 600 }); say(t, F.no, .10, .40, .145, P.ink, { weight: 740, wide: true }); wave(l, .1, w - .1, .008, (u) => .50 + .012 * Math.sin(u * 14)); }) }, copies = [0, 1].map((i) => ({ ...sheet, mesh: copy, art: face(.9, .5, 420, (l, t) => say(t, F.money, .08, .30, .108, i ? P.ink : P.teal, { weight: 740, wide: true })) }));
+      const ours = ledger(F.ours), theirs = ledger(F.theirs, (l) => { l.globalCompositeOperation = "source-over"; l.fillStyle = "#000"; l.fillRect(.18, .78, .84, .27); l.globalCompositeOperation = "lighter"; stamped(l, F.back, true, W / 2, .915, .112); }), a = half(F.debit, F.cost, P.teal), b = half(F.credit, F.bank, P.ink), bill = { ...sheet, mesh: side, art: face(w, h, 520, (l, t) => { say(t, F.bill, .10, .19, .105, P.soft, { weight: 600 }); say(t, F.no, .10, .40, .136, P.ink, { weight: 740, wide: true }); wave(l, .1, w - .1, .008, (u) => .50 + .012 * Math.sin(u * 14)); }) };
+      const entry = () => ({ body: P.side, edge: P.edge, mesh: line, art: face(.98, .27, 460, (l, t) => say(t, F.money, .09, .185, .132, P.ink, { weight: 740, wide: true })) }), entries = [entry(), entry()];
       const bar = { mesh: slab(gl, 2 * X + W + .1, .22, .62, .04, .02), body: P.bar, edge: P.bar, art: face(2 * X + W + .1, .22, 420, (l, t) => { say(t, F.month + " " + F.agrees, .12, .158, .135, P.barInk, { weight: 680, wide: true }); sign(t, true, 2 * X + W - .10, .11, .055, P.core, .03); }) };
-      return { end: 4.6, need: [3.45, 2.95], view: [11, -21, -.24], floor: FL, items: [ours, theirs, ...copies, bill, a, b, bar], at: (t) => {
-        const top = FL + H, turn = out(seg(t, 0, .9)), open = io(seg(t, .95, 1.5)); ours.M = at(-X, FL + H / 2, Z); theirs.M = at(X, FL + H / 2, Z); theirs.stamp = seg(t, 3.15, 3.4);
-        // The bill turns over, and is an entry with two sides.
-        const flip = seg(t, .95, 1.5) >= .5; bill.off = flip; a.off = b.off = !flip; bill.M = at(0, FL + h / 2 + .02 + .16 * Math.sin(open * Math.PI), .78, -12 - 88 * Math.min(1, open * 2), 0, (1 - turn) * -10); bill.M[12] = (1 - turn) * -.8;
-        const apart = out(seg(t, 1.25, 1.75)), up = .16 * Math.sin(open * Math.PI), lean = -12 + 88 * (1 - Math.max(0, open * 2 - 1)); a.M = at(-.56 * apart, FL + h / 2 + .02 + up, .78, flip ? lean : 0); b.M = at(.56 * apart, FL + h / 2 + .02 + up, .78 - .05 * (1 - apart), flip ? lean : 0);
-        // A copy of both sides goes into the ledger from above.
-        copies.forEach((c, i) => { const k = seg(t, 1.8 + i * .22, 2.5 + i * .22), d = io(seg(t, 2.45 + i * .22, 3.05 + i * .22)), q = io(k), z = Z + .06 - i * .12; c.off = k <= 0 || d >= 1; c.M = at(mix(i ? .56 : -.56, X, q), mix(FL + .35, top + .34, out(k)) - d * .75, mix(.74, z, q), mix(-12, 0, q)); });
-        const fall = spring(seg(t, 3.45, 4.4)), here = seg(t, 3.3, 3.45); bar.off = here <= 0; bar.M = at(0, top + .11 + (1 - fall) * .55, Z + .02, 0, 0, (1 - fall) * 5);
+      return { end: 4.3, need: [3.5, 2.95], view: [11, -21, -.30], floor: FL, items: [ours, theirs, ...entries, bill, a, b, bar], at: (t) => {
+        const turn = out(seg(t, 0, .9)), open = io(seg(t, .85, 1.6)), y = FL + h / 2 + .02 + .10 * Math.sin(open * Math.PI); ours.M = at(-X, FL + H / 2, Z); theirs.M = at(X, FL + H / 2, Z); theirs.stamp = seg(t, 2.95, 3.15);
+        // The bill turns over like a leaf: on its other side is the entry. The leaf is swapped where it stands edge on, so no blank back is seen.
+        const flip = open >= .5, EDGE = 69; bill.off = flip; a.off = b.off = !flip; bill.M = at((1 - turn) * -.8, y, .78, -8, -2 * EDGE * open + (1 - turn) * 12);
+        const apart = out(seg(t, 1.4, 1.95)), ry = (180 - EDGE) * 2 * (1 - open); a.M = at(-.56 * apart, y, .78, -8, ry); b.M = at(.56 * apart, y, .78 - .05 * (1 - apart), -8, ry);
+        // It is written in both ledgers, under their names: it comes from the front, low, and stays on the page.
+        entries.forEach((c, i) => { const k = io(seg(t, 1.9 + i * .25, 2.7 + i * .25)), q = i ? 1 : -1; c.off = k <= 0; c.M = at(mix(q * .56, q * X, k), mix(FL + .42, top - .62, k), mix(.70, Z + D / 2 + .014, k), -8 * (1 - k)); });
+        const fall = spring(seg(t, 3.15, 4.1)), here = seg(t, 3.05, 3.15); bar.off = here <= 0; bar.M = at(0, top + .11 + Math.abs(1 - fall) * .5, Z + .02, 0, 0, (1 - fall) * 5);
       } };
     },
   };
