@@ -117,8 +117,9 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string): Pr
   const suppliers = inMonth.filter((a) => (SUPPLIER_EVENTS as readonly string[]).includes(a.event)).map(change);
   let reads: DigestRead[] | null;
   try {
+    // The three files were logged as data.access until 22 Dec 2026; rows from before then count too.
     reads = (await sql.all<{ at: string; actor: string | null; route: string | null }>(
-      "SELECT at, actor, route FROM security_log WHERE tenant_id = ? AND kind = 'data.export' AND at >= ? AND at < ? ORDER BY seq LIMIT ?", [tenantId, from, to, DIGEST_LIMITS.exports]))
+      "SELECT at, actor, route FROM security_log WHERE tenant_id = ? AND (kind = 'data.export' OR (kind = 'data.access' AND route IN ('GET /v1/transactions/export.csv', 'GET /v1/engine/export', 'GET /v1/engine/export.pdf'))) AND at >= ? AND at < ? ORDER BY seq LIMIT ?", [tenantId, from, to, DIGEST_LIMITS.exports]))
       .map((r) => ({ what: "export", route: r.route, by: r.actor, at: r.at }));
   } catch { reads = null; }
   return {

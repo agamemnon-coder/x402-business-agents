@@ -368,7 +368,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
   const passkeys = await db.count("credentials");
   const links = await db.count("identity_links");
   const keys = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM api_keys WHERE tenant_id = ? AND revoked_at IS NULL", [a.tenantId]))?.n ?? 0;
-  const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks"));
+  const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks")) + (await db.count("evidence_sinks"));
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
   const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
   await db.apply([
@@ -388,6 +388,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       db.delete("webhooks", {}),
       db.delete("alert_targets", {}),
       db.delete("chat_hooks", {}),
+      db.delete("evidence_sinks", {}),
       { sql: "UPDATE alert_deliveries SET target_mask = '[removed]' WHERE tenant_id = ?", params: [a.tenantId] },
       db.insert("security_events", { id: `se_${iso}_offboard`.replace(/[^A-Za-z0-9_]/g, "x"), at: iso, kind: "company.offboarded", actor: a.by, detail_json: JSON.stringify({ ...detail, kept_until_purge: STATUTORY_TABLES }) }),
   ]);

@@ -145,6 +145,6 @@ describe("when Purser may write", () => {
 });
 
 describe("an answer that asks to stop", () => {
-  it.each(["stop", "STOP!", "Please stop.", "Hi,\nstop with these mails", "Unsubscribe", "Please remove us from your list", "Don't contact me again", "We are not interested.", "Geen interesse", "Graag uitschrijven", "Verwijder mijn gegevens"])("%s", (a) => expect(asksToStop(a)).toBe(true));
-  it.each(["Tell me more.", "Stop by our office on Tuesday!", "Interessant, bel me morgen.", `Sounds good\n> ${stopLine("en")}`, `Prima.\n${stopLine("nl")}`, ""])("not: %s", (a) => expect(asksToStop(a)).toBe(false));
+  it.each(["stop", "STOP!", "Please stop.", "Hi,\nstop with these mails", "Unsubscribe", "Please remove us from your list", "Don't contact me again", "We are not interested.", "Geen interesse", "Graag uitschrijven", "Verwijder mijn gegevens", "Stop, thanks", "Remove my address please", "Graag geen e-mails meer"])("%s", (a) => expect(asksToStop(a)).toBe(true));
+  it.each(["Tell me more.", "Stop by our office on Tuesday!", "Interessant, bel me morgen.", `Sounds good\n> ${stopLine("en")}`, `Prima.\n${stopLine("nl")}`, "", "Can you remove our test invoice from last week?", "How do I remove my old passkey?", "Stop button works well, we tried it yesterday.", "We kregen geen e-mail toen de factuur werd vastgehouden", "Ik kreeg geen berichten op mijn telefoon.", "Verwijder onze testfactuur maar"])("not: %s", (a) => expect(asksToStop(a)).toBe(false));
 });

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveEmail } from "../cloud/src/mail.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
-import { exportTenant, purgeExpired, STATUTORY_TABLES } from "../cloud/src/privacy.js";
+import { exportTenant, offboardTenant, purgeExpired, STATUTORY_TABLES } from "../cloud/src/privacy.js";
 import { ensureRecoveryTable, pruneRecoveryRequests } from "../cloud/src/recovery.js";
 import { verifyChains } from "../cloud/src/restore.js";
 import { readSecurityLog } from "../cloud/src/securityLog.js";
@@ -24,7 +24,7 @@ import { openDb } from "../src/db/open.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
-import { addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -122,6 +122,16 @@ describe("who may offboard a company", () => {
 });
 
 describe("offboarding a company", () => {
+  it("keeps no evidence bucket and no secret of it, and counts it", async () => {
+    const a = await company("northwind");
+    const exportId = await downloadedExport(a);
+    const set = await c.req("POST", "/v1/evidence-sink", { key: a.session, headers: await stepUpHeaders(c, a.session, a.ownerPasskey), body: { endpoint: "https://s3.eu-central-1.example-storage.com", region: "eu-central-1", bucket: "northwind-evidence", access_key_id: "AKIDEXAMPLEPUTONLY01", secret_access_key: "test-only-secret-access-key-0123456789abcdef" } });
+    expect(set.status, JSON.stringify(set.json)).toBe(200);
+    const left = await offboardTenant(c.env.sql, { tenantId: a.id, by: a.owner, confirm: "northwind", exportId, now: c.clock.now });
+    expect(left.hooks_removed).toBe(1);
+    expect(await c.env.sql.all("SELECT tenant_id FROM evidence_sinks")).toEqual([]);
+  });
+
   it("closes it, pseudonymises its people, keeps its books and documents byte for byte, and leaves another company untouched", async () => {
     const a = await company("northwind");
     const b = await company("other");

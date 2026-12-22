@@ -36,7 +36,7 @@ import { contentRefusals, mondayOf, themeOfWeek, weekDrafts, type ContentDraft, 
 import { tidy } from "../../src/growth/pageText.js";
 import { PROFILE } from "../../src/growth/profile.js";
 import { MAX_PAGE_CHARS, type PageReader } from "../../src/growth/readPage.js";
-import { asksToStop, contactRefusals, FOLLOW_UP_DAYS, FREE_MAIL, mailDomain, textRefusals, timeRefusals, type Contact, type DraftKind, type Lang, type Refusal, type Sender } from "../../src/growth/rules.js";
+import { stopAsked, contactRefusals, FOLLOW_UP_DAYS, FREE_MAIL, mailDomain, textRefusals, timeRefusals, type Contact, type DraftKind, type Lang, type Refusal, type Sender } from "../../src/growth/rules.js";
 import { THEMES } from "../../src/growth/themes.js";
 import { firstMessage, followUp } from "../../src/growth/write.js";
 import { publicPageUrl } from "../../src/lib/publicUrl.js";
@@ -234,7 +234,7 @@ export class GrowthDesk {
       case "write": return this.alone(() => this.write(a.id));
       case "edit": return this.edit(a);
       case "sent": return this.sent(a.id, a.rev);
-      case "replied": return this.replied(a.id, a.answer ?? "");
+      case "replied": return this.replied(a.id, a.answer ?? "", a.stop);
       case "state": return this.setState(a.id, a.state);
       case "stop": await this.block(await this.keysOf(await this.lead(a.id)), "stop"); return { stopped: true, say: "Erased. Purser will not write to them again." };
       case "erase": if (!this.rows("SELECT id FROM growth_leads WHERE id = ?", a.id).length) throw new Refused(404, GONE); this.eraseLead(a.id); return { say: "Erased." };
@@ -473,10 +473,13 @@ export class GrowthDesk {
     return { say: "Noted. The next step is theirs." };
   }
 
-  /** They answered. Their words are read once, by code, for a request to stop; they are not kept and no model sees them. */
-  private async replied(id: string, answer: string): Promise<Record<string, unknown>> {
+  /** They answered. Their words are read once, by code, for a request to stop; they are not kept and no model sees them.
+   *  A line that may ask it changes nothing yet: the owner says which it is (`stop`). */
+  private async replied(id: string, answer: string, stop: boolean | undefined): Promise<Record<string, unknown>> {
     const l = await this.lead(id);
-    if (asksToStop(answer)) {
+    const line = stop === undefined ? stopAsked(answer) : null;
+    if (line !== null) return { ask_stop: line, say: "Did they ask to stop? Nothing is changed yet." };
+    if (stop) {
       await this.block(await this.keysOf(l), "stop");
       return { stopped: true, say: "They asked to stop: erased, and Purser will not write to them again." };
     }

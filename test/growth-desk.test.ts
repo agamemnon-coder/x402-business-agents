@@ -230,7 +230,9 @@ describe("the do-not-contact list", () => {
   it("after an answer that asks to stop: everything is erased, and nothing can be written to them again", async () => {
     const { s, id, lead } = await drafted();
     await s.post({ action: "sent", id, rev: lead.draft!.rev });
-    const r = await s.post({ action: "replied", id, answer: "Please stop." });
+    const held = await s.post({ action: "replied", id, answer: "Please stop." });
+    expect(held.j).toMatchObject({ ask_stop: "Please stop.", state: { leads: [{ id, state: "open" }], blocked: 0 } });
+    const r = await s.post({ action: "replied", id, answer: "Please stop.", stop: true });
     expect(r.j).toMatchObject({ stopped: true, state: { leads: [], blocked: 2 } });
     expect(s.dump()).not.toMatch(TRACES);
     const asked = s.prompts.length;
@@ -239,6 +241,12 @@ describe("the do-not-contact list", () => {
     expect(s.prompts).toHaveLength(asked);
     expect((await s.post({ action: "is_blocked", contact: `INFO@${SITE}` })).j.blocked).toBe(true);
     expect((await s.post({ action: "is_blocked", contact: "info@bakkerij-de-vries.example" })).j.blocked).toBe(false);
+  });
+  it("after 'No, keep it' the lead stays, as one who wrote back", async () => {
+    const { s, id, lead } = await drafted();
+    await s.post({ action: "sent", id, rev: lead.draft!.rev });
+    const r = await s.post({ action: "replied", id, answer: "Please stop the test payment.", stop: false });
+    expect(r.j).toMatchObject({ state: { leads: [{ id, state: "replied" }], blocked: 0 } });
   });
   it("is asked before a contact is kept: another company's lead cannot carry a stopped address", async () => {
     const s = setup(), id = (await check(s)).j.lead!;

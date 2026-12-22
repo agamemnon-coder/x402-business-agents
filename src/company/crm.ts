@@ -84,7 +84,7 @@ export const CrmAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("next"), id: Id, text: line(200), at: Day.nullable() }),
   z.strictObject({ action: z.literal("person"), id: Id, person: PersonId.nullable(), name: line(120), role: line(120), channel: z.enum(["email", "linkedin"]), address: line(254), found: z.enum(["website", "kvk", "linkedin", "invited"]), found_where: line(300), legal_form: z.enum(["company", "person", "unknown"]) }),
   // The message is read once for a request to stop; it stays only with `keep`.
-  z.strictObject({ action: z.literal("note"), id: Id, kind: z.enum(["answer", "call", "note"]), text: line(300), message: z.string().max(10_000).optional(), keep: z.boolean().optional() }),
+  z.strictObject({ action: z.literal("note"), id: Id, kind: z.enum(["answer", "call", "note"]), text: line(300), message: z.string().max(10_000).optional(), keep: z.boolean().optional(), /** The owner's own word on a line that may ask to stop: without it nothing is changed and they are asked. */ stop: z.boolean().optional() }),
   z.strictObject({ action: z.literal("forget"), id: Id, row: z.string().regex(/^(?:EV|FI)-[A-HJ-NP-Z2-9]{8}$/) }),
   z.strictObject({ action: z.literal("file"), id: Id, name: line(200), data: z.string().max(Math.ceil(FILE_MAX_BYTES / 3) * 4 + 4) }),
   z.strictObject({ action: z.literal("pilot"), id: Id, state: z.enum(["start", "end"]), day: Day }),

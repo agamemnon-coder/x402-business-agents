@@ -31,7 +31,7 @@ export const GrowthAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("write"), id: Id }),
   z.strictObject({ action: z.literal("edit"), id: Id, rev: z.number().int(), subject: z.string().max(200), text: Words }),
   z.strictObject({ action: z.literal("sent"), id: Id, rev: z.number().int() }),
-  z.strictObject({ action: z.literal("replied"), id: Id, answer: z.string().max(10_000).optional() }),
+  z.strictObject({ action: z.literal("replied"), id: Id, answer: z.string().max(10_000).optional(), /** The owner's own word on a line that may ask to stop: without it nothing is changed and they are asked. */ stop: z.boolean().optional() }),
   z.strictObject({ action: z.literal("state"), id: Id, state: z.enum(["answered", "pilot", "finished", "closed"]) }),
   z.strictObject({ action: z.literal("stop"), id: Id }),
   z.strictObject({ action: z.literal("erase"), id: Id }),

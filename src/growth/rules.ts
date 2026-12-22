@@ -199,9 +199,14 @@ export function textRefusals(subject: string, text: string, ctx: TextContext): R
 
 // ── What they answered ──
 
-const STOP = /^\W*(?:please )?stop\b(?! by\b)|\bplease stop\b|\bstop (?:with|sending|writing|e-?mailing|contacting|met|a\.?u\.?b|alstublieft)\b|\bunsubscribe\b|\bopt[- ]?out\b|\bremove (?:me|us|my|our)\b|\b(?:do not|don't|never) (?:contact|write|e-?mail|message|call) (?:me|us)\b|\bno (?:more|further) (?:e-?mails|messages|contact)\b|\bnot interested\b|\bno interest\b|\bgeen (?:interesse|belangstelling|berichten|e-?mails?|contact)\b|\bniet (?:geïnteresseerd|geinteresseerd|meer (?:mailen|schrijven|benaderen|contacten))\b|\b(?:afmelden|uitschrijven)\b|\bverwijder (?:mij|ons|mijn|onze)\b/i;
-/** Whether an answer asks to stop. The lines quoted from Purser's own message are not read. A plain "no" counts as a stop. */
-export function asksToStop(answer: string): boolean {
+const STOP = /^\W*(?:please )?stop\b(?! (?:by|button|sign)\b)|\bplease stop\b|\bstop (?:with|sending|writing|e-?mailing|contacting|met|a\.?u\.?b|alstublieft)\b|\bunsubscribe\b|\bopt[- ]?out\b|\bremove (?:me|us|(?:my|our) (?:[\w-]+ )?(?:list|address(?:es)?|e-?mails?|name|details|data))\b|\b(?:do not|don't|never) (?:contact|write|e-?mail|message|call) (?:me|us)\b|\bno (?:more|further) (?:e-?mails|messages|contact)\b|\bnot interested\b|\bno interest\b|\bgeen (?:interesse|belangstelling|contact)\b|^\W*(?:graag )?geen (?:berichten|e-?mails?)\W*$|\bgeen (?:berichten|e-?mails?)\b.*\b(?:meer|sturen|a\.?u\.?b|alstublieft)\b|\bniet (?:geïnteresseerd|geinteresseerd|meer (?:mailen|schrijven|benaderen|contacten))\b|\b(?:afmelden|uitschrijven)\b|\bverwijder (?:mij|ons|(?:mijn|onze) (?:[\w-]+ )?(?:gegevens|adres(?:sen)?|e-?mail\w*|naam))\b/i;
+/**
+ * The line of an answer that may ask to stop, or null. The lines quoted from Purser's own message are not read. It only
+ * asks the owner (22 Dec 2026): "remove our test invoice" is no request to stop, so a person says which it is before
+ * anything is erased.
+ */
+export function stopAsked(answer: string): string | null {
   const own = (l: string) => l.length > 15 && (plain(stopLine("en")).includes(l) || plain(stopLine("nl")).includes(l));
-  return answer.split("\n").filter((l) => !/^\s*>/.test(l)).some((l) => STOP.test(l.trim()) && !own(plain(l)));
+  return answer.split("\n").filter((l) => !/^\s*>/.test(l)).find((l) => STOP.test(l.trim()) && !own(plain(l)))?.trim().slice(0, 300) ?? null;
 }
+export const asksToStop = (answer: string): boolean => stopAsked(answer) !== null;
