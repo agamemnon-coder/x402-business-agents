@@ -85,6 +85,8 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
      nothing, may it become ready, with the note "read from a scan" (and the phone shows "read from a scan" beside the
      amount instead of a total line). Anything else goes to a person, with the reading prefilled and each field shown
      next to the piece of the page it was read from.
+   - A scan is never paid without a signature, whatever its amount (22 December: `scan_needs_person`, "This is a scan, so
+     you sign it."): its amount and its number come from models alone.
    - Limits: scans of up to 3 pages and 10 MB, 200 scanned documents a day, two calls each; photos up to 8000 pixels a
      side and 25 megapixels (checked from the header, before decoding); in an e-mail only photos attached as files of
      at least 8 KB (not logos). Without a model key, past a limit or when no reading comes back, the scan waits for a

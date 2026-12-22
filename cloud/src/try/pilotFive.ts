@@ -152,6 +152,8 @@ export function verdictOf(inv: InvoiceView, limitCents: number): { verdict: Verd
   const hold = signal ? { code: signal.code } : top;
   if (inv.status === "needs_vendor" && hold?.code === "new_supplier") return byLimit(NEW);
   if (inv.status === "rejected" || inv.status === "blocked" || inv.status === "needs_review" || inv.status === "needs_vendor") return { verdict: "held", why: holdWhy(hold?.code ?? null), code: hold?.code ?? null };
+  // A scan is signed whatever its amount (src/ap/checkerCore.ts scan_needs_person).
+  if (inv.findings.some((f) => f.code === "read_from_scan")) return { verdict: "needs_you", why: "This is a scan, so you sign it", code: "read_from_scan" };
   return within ? { verdict: "would_pay", why: `Under your ${limitWords} limit, all checks passed`, code: null } : { verdict: "needs_you", why: `Above your ${limitWords} limit`, code: null };
 }
 

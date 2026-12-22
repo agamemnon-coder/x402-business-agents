@@ -300,7 +300,7 @@ export const TRACE = {
   rule: "rule: {rule}",
   ownRule: "rule: the agent's own call, within code's checks",
   /** 15 Nov (jury): rules in plain words where the code's own name reads oddly (policy.aloneLimit null in /try). */
-  rules: { no_alone_limit: "no agent limit is set, so the CFO signs", above_alone_limit: `above the agent's ${ALONE} limit, so the CFO signs`, alone_limit_other_currency: `the agent's limit is in ${TRY_ALONE_LIMIT.currency} only, so the CFO signs` } as Record<string, string>,
+  rules: { no_alone_limit: "no agent limit is set, so the CFO signs", above_alone_limit: `above the agent's ${ALONE} limit, so the CFO signs`, alone_limit_other_currency: `the agent's limit is in ${TRY_ALONE_LIMIT.currency} only, so the CFO signs`, scan_needs_person: "this is a scan, so you sign it" } as Record<string, string>,
   /** 15 Nov (jury): the agent found no concern and asked the CFO only because the rails require it. */
   decidedClear: "Decision: no concerns found; the CFO signs",
   noConcerns: "no concerns found",
@@ -435,7 +435,7 @@ export const WHY = {
     receipt: { head: "Held: this is a receipt.", rule: "A receipt is for a payment already made: nothing to pay." },
     not_an_invoice: { head: "Held: this is not an invoice.", rule: "Only invoices are paid; a person looks at anything else." },
     corrected: { head: "Held: a person changed what was read.", rule: "What a person types is checked like what Purser reads, and a person compares it with the document before anything is paid." },
-    read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field." },
+    read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field, and always with a signature." },
     checker_hold: { head: "Held: the Checker agent asks a person to look.", rule: "An agent may hold an invoice; it can never let through what the code stops." },
     checker_reject: { head: "Held: the Checker agent says not as it is.", rule: "An agent may stop an invoice; a person makes the final call." },
     payment_not_planned: { head: "Held: the payment could not be planned.", rule: "A payment is filed for approval only when it can be planned." },

@@ -142,12 +142,12 @@ for (const agents of [false, true]) {
       expect(w.db.prepare("SELECT json_extract(payload_json, '$.code') AS c FROM audit_log WHERE event = 'task_mandate.refused'").all()).toEqual([{ c: "mandate_purpose" }]);
     });
 
-    it("a scan's date is the model's own transcription, whatever the parser reads in it: not known either", async () => {
+    // Since the scan rule (src/ap/checkerCore.ts scan_needs_person) no scan gets as far as a mandate; the gate itself, below, still refuses a date only a model read.
+    it("a scan never pays under a mandate: a person signs it, whatever date the model transcribed", async () => {
       const w = await world("2026-12-02", agents);
       const up = (await w.host.upload({ bytes: await pdfOf(bill("2 December 2026")), filename: "a.pdf" })).invoice!;
       w.db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) SELECT id, doc_sha256, 1, '[]', '[]', 2, 'stand-in', ?, 'x' FROM ap_invoices WHERE id = ?").run(NOW.toISOString(), up.id);
-      expect(await w.host.propose(up.id)).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } });
-      expect(w.db.prepare("SELECT json_extract(payload_json, '$.code') AS c FROM audit_log WHERE event = 'task_mandate.refused'").all()).toEqual([{ c: "mandate_purpose" }]);
+      expect(await w.host.propose(up.id)).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: "This is a scan, so you sign it." } });
     });
 
     it("both read a day of the month: paid alone under the mandate, as the CFO allowed", async () => {

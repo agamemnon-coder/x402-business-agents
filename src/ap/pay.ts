@@ -117,8 +117,9 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
   const due = r.due_date || now.toISOString().slice(0, 10);
   // 22 Dec 2026 (second money-path review): a reference a model read goes to the bank only when a line of the document
   // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
+  // One a person typed goes as they typed it.
   const printed = text || (db.prepare("SELECT transcription AS t FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { t: string | null } | undefined)?.t || "";
-  const reference = r.reference && (!inv.read_by.startsWith("claude") || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
+  const reference = r.reference && (!inv.read_by.startsWith("claude") || correctionOf(db, id)?.changed.includes("reference") || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
   if (refWrong) throw new Error(`${id}: ${refWrong}`);
   // The supplier's own total line and its currency go with the terms, so the CFO sees them beside the amount.
@@ -201,7 +202,7 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
   const c = invoiceCase(db, inv.reading, text, { docSha: inv.doc_sha256, now, selfId: inv.id });
   const need = codeRequires(c, inv.findings);
-  if (need.action !== "pay") return { by: "code", why: `code's checks require ${need.action.replace(/_/g, " ")}` };
+  if (need.action !== "pay") return { by: "code", why: need.by === "scan_needs_person" ? need.why : `code's checks require ${need.action.replace(/_/g, " ")}` };
   if (payer) {
     const checked = db.prepare("SELECT json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, inv.id) as { outcome: string | null } | undefined;
     if (checked?.outcome !== "pay") return { by: "checker", why: checked?.outcome ? `the Checker agent's decision, as code enforced it, is ${checked.outcome.replace(/_/g, " ")}, not pay` : "no Checker agent decision is on record for this invoice" };

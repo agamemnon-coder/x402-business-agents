@@ -1341,7 +1341,7 @@ function drawResult(box,r,ms){
     // Ready to pay, or its terms already prepared and waiting for the signature (screen 2 prepares them early).
     // 16 Nov (owner): within the company's limit to pay alone (the engine's alone_limit), the agent pays it on its own: the
     // Pay filed below runs it when the agents and code's checks say pay (its answer carries alone and settled).
-    let alone=!!(inv.alone_limit&&inv.alone_limit.within===true)&&!(Array.isArray(inv.findings)&&inv.findings.some((f)=>f&&f.code==='instructions_in_document'));
+    let alone=!!(inv.alone_limit&&inv.alone_limit.within===true)&&!(Array.isArray(inv.findings)&&inv.findings.some((f)=>f&&(f.code==='instructions_in_document'||f.code==='read_from_scan')));
     box.append(el('p','big ok',alone?C.work.readyAlone:C.work.ready));
     // 14 Nov (jury): the checks the engine ran and passed (its checks_passed, never a fixed list), then who signs.
     const ran=Array.isArray(inv.checks_passed)?inv.checks_passed.filter((k)=>typeof k==='string'&&C.workChecks[k]):[];

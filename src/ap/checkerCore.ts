@@ -962,6 +962,9 @@ export function amountAgainstExpected(c: InvoiceCase): { kind: "above" | "other"
   };
 }
 
+/** Why no scan is paid without a signature (the rule scan_needs_person). */
+export const SCAN_SIGNED = "This is a scan, so you sign it.";
+
 /**
  * What code alone requires for this invoice, from its findings and the policy's limit: hold when a finding stops
  * payment (a block, something for a person, a supplier not on file yet; the first of the gravest level names it) or
@@ -980,6 +983,8 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   if (vsExpected?.kind === "above") return { action: "hold", by: "amount_not_expected", why: vsExpected.why };
   const alone = aloneRule(c);
   if (alone.rule) return { action: "ask_cfo", by: alone.rule, why: alone.why };
+  // 22 Dec 2026: what a scan says, its amount and its number too, only models read; so a person signs it, whatever the amount.
+  if (c.invoice.scan) return { action: "ask_cfo", by: "scan_needs_person", why: SCAN_SIGNED };
   // 19 Nov (adversarial eval v2): a possible split invoice, and words a person has released after reading them, go to
   // the CFO; neither is ever paid alone.
   // Words of speed alone (eval v3) are a warning that was never held: only words a person released send it to the CFO.
