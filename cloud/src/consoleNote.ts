@@ -38,7 +38,7 @@ const snWords=(n)=>{const ks=n.signatures.filter((s)=>s!=='passkey').map((s)=>sn
     signed:[sn('s1'),...ks].reduce((a,k,i,all)=>i===0?k:a+(i===all.length-1?sn('and'):', ')+k,''),at:stamp(n.signed_at),sandbox:sn('sandbox'),serial:n.terms_sha256.slice(0,12).toUpperCase().replace(/(.{4})(?=.)/g,'$1 ')}};
 function snPlain(n,w){return el('div','snote',[el('div','sn-top',[el('b','','Purser'),el('span','sn-no',w.serial)]),el('p','sn-amt',w.amount),el('p','sn-to',w.to),w.detail?el('p','m',w.detail):null,el('p','sn-by',w.signed),el('p','m',w.at),el('p','m sn-sb',w.sandbox)])}
 // Every value the note shows is in the terms that hash to the fingerprint; when it was signed and with which keys are the approval's.
-const snSame=(n,t)=>String(t.amount)===n.amount&&String(t.currency)===n.currency&&[t.beneficiary_name,t.vendor,t.payee].includes(n.payee)&&(!n.invoice_no||[t.invoice_no,t.invoice].includes(n.invoice_no))&&(!n.account_ending||String(t.iban_last4||t.account||'').replace(/[^A-Za-z0-9]/g,'').endsWith(n.account_ending));
+const snSame=(n,t)=>String(t.amount)===n.amount&&String(t.currency)===n.currency&&[t.beneficiary_name,t.vendor,t.payee,(t.creditor||{}).name].includes(n.payee)&&(!n.invoice_no||[t.invoice_no,t.invoice].includes(n.invoice_no))&&(!n.account_ending||String(t.iban_last4||t.account||(t.creditor||{}).iban_last4||'').replace(/[^A-Za-z0-9]/g,'').endsWith(n.account_ending));
 const noteSigs=(n)=>n&&n.signatures.includes('post_quantum')?'passkey,pq':'passkey';
 // The register writes "number · supplier"; the note says the number only.
 const snInv=(n)=>{const no=String(n.invoice_no||''),tail=' · '+n.payee;return no.endsWith(tail)?no.slice(0,-tail.length):no};

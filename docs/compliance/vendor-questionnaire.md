@@ -71,7 +71,7 @@
 | Question | Answer | Evidence |
 |---|---|---|
 | Encryption in transit | TLS (Cloudflare) | [docs/security.md](../security.md#security-headers-and-rate-limits-checked-2-november) |
-| Encryption at rest | At the storage layer, what Cloudflare provides (not documented or verified in this repository); in addition, OAuth tokens, the webhook secret, alert targets and chat hooks sealed with AES-256-GCM under a Worker secret | [data-inventory.md](../privacy/data-inventory.md#secrets-at-rest-in-purser-cloud) |
+| Encryption at rest | At the storage layer, what Cloudflare provides (not documented or verified in this repository); in addition, with AES-256-GCM under a data key per company (wrapped by a Worker secret, or the company's own KMS key): OAuth tokens, the webhook secret, alert targets and chat hooks, and since 22 December the invoice files, received mail, the archive and exports. Not the searched bookkeeping columns. Not end-to-end: the service opens the files to do its work | [data-inventory.md](../privacy/data-inventory.md#a-companys-data-at-rest-in-purser-cloud-what-purser-encrypts) |
 | Key management | Documented: generation, storage, rotation, compromise, destruction | [key-management.md](../security/key-management.md) |
 | Customer-managed keys | **No** | — |
 

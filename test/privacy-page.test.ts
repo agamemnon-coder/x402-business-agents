@@ -116,8 +116,8 @@ describe("/privacy", () => {
     expect(visibleWords(html)).toBeLessThanOrEqual(540);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
-    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps.
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(10);
+    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps. Eleven, the same day: when we wrote to you.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(11);
     expect(html).not.toMatch(/<details class="fold" open/);
   });
 

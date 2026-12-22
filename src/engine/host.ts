@@ -84,9 +84,13 @@ import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
+import { personName } from "../lib/personName.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
-import { BANK_FILE_FORMAT, bankFileOf } from "../payouts/bankFile.js";
+import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
+import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
+import { outsideOf } from "../payouts/outside.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_AGAIN_WARNING, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -276,11 +280,16 @@ export interface ProposalView {
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
   second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean };
-    /** Each person with a key in: their passkey's credential id (null while only their security key is), and whether their security key is. Absent when nobody has. */
-    people?: { passkey: string | null; security_key: boolean }[];
-    /** The sentence for a person with neither key in; there only when somebody else has one in. */ message_new?: string };
+    /** Each person with a key in: the passkey they signed with (null while only their security key is in), whether their security key is in, their
+     *  active approval passkeys (so a page can tell its reader from a colleague), and what is left for them, in words. Absent when nobody has. */
+    people?: { passkey: string | null; security_key: boolean; passkeys: string[]; message: string }[];
+    /** The sentence for a person with neither key in; there only when somebody has one in. */ message_new?: string };
   /** The approval keys that signed these terms while another person's signature is still needed (four eyes); absent when none did. */
   cosigned_by?: string[];
+  /** The signed batch this payment is a line of: it runs, is held and is let go with it. */
+  batch?: string;
+  /** Signed, and refused by a check before it began: which one (src/policy/blocked.ts). Nothing was paid on it. */
+  blocked?: { check: string };
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
   copy_held?: true;
   /**
@@ -333,6 +342,11 @@ const CONFIRMATIONS_TABLE = "CREATE TABLE IF NOT EXISTS engine_confirmations (pr
 const HELD_FOR_PAY_TABLE = "CREATE TABLE IF NOT EXISTS engine_held_for_pay (proposal_id TEXT PRIMARY KEY, at TEXT NOT NULL)";
 /** Why a windowed approval found without its confirmation is held: the engine stopped before the confirmation was made. */
 export const CONFIRMATION_LOST = "the engine stopped after the approval was stored and before the confirmation of what was signed was sent";
+/** Telling an alert channel takes seconds. Still under way after this long, nobody will say how it went: it is held, and a person may let it go. */
+export const CONFIRMATION_SILENT_MS = 10 * 60_000;
+/** The object's alarm asks again for a payment that may not run yet: while a channel is being told, and past a pilot's last day. */
+const TELLING_RECHECK_MS = 60_000, OVER_RECHECK_MS = 3_600_000;
+export const CONFIRMATION_SILENT = "whether an alert channel was told what was signed was never recorded";
 
 export interface FindingView {
   level: string; code: string; message: string;
@@ -371,6 +385,12 @@ export interface InvoiceView {
    * the executor pays it for no signature until a person decides. Absent when there is none; a rejected one is left out. Read only: what ends a hold is the owner's own act.
    */
   same_invoice?: { held: boolean; mine: InvoiceSide; others: InvoiceSide[] };
+  /**
+   * Paid from the company's own bank (src/payouts/ownBank.ts), once its file was made: filed (made, not paid), or what the
+   * bank's statement says (pending, booked, returned, or check: a person reads the line). Read from the statement lines on
+   * record; the invoice's own status and the books do not follow it.
+   */
+  own_bank?: OwnBankState;
   /**
    * 16 Nov: the company's limit to pay an invoice alone, and whether this invoice's total is within it (src/ap/checkerCore.ts
    * limitRule); null when the company sets none (the CFO signs every invoice). Within it, Pay lets the agent pay alone
@@ -480,6 +500,7 @@ const callbackWords = (e: unknown): string => (e instanceof Error && e.name === 
 
 /** What the phone's approval page shows of these terms, in the company's language, and what it warns about. */
 function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
+  if (terms.kind === BANK_FILE_KIND) return bankFileFacts(terms as unknown as BankFileTerms, lang);
   if (!isPayablesPayment(terms)) return { facts: firstScreenFacts(terms), warnings: [] };
   // The phone page's words come with the page (src/relay/assets.ts ships them as PURSER_PHRASES); here they are the same catalogue's.
   const g = globalThis as { PURSER_PHRASES?: unknown };
@@ -880,9 +901,9 @@ export class EngineHost {
   }
 
   private view(inv: ApInvoiceRow): InvoiceView {
-    const same = this.sameInvoice(inv);
+    const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
-      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
+      id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
       issue_date: inv.issue_date, paid_at: inv.paid_at, received_at: inv.received_at,
       findings: findingsTold(inv).map((f) => this.findingView(f)),
@@ -891,6 +912,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
+      ...(own ? { own_bank: own } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
@@ -902,11 +924,11 @@ export class EngineHost {
       status_words: t(this.deps.company.lang, `status.${inv.status}`), iban_last4: inv.iban_last4, payee: p ? { beneficiary_id: p.beneficiary_id, iban_last4: p.iban_last4 } : null };
   }
 
-  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on. */
+  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on: at least every one a rejection of it sets free (freedBy). */
   private sameInvoice(inv: ApInvoiceRow): NonNullable<InvoiceView["same_invoice"]> | null {
     if (inv.status === "rejected") return null;
     const db = this.deps.db, holds = openCloneHolds(db, inv.id);
-    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...holdsNaming(db, inv.id).map((h) => h.invoice_id)]);
+    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id)]);
     ids.delete(inv.id);
     const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
     return others.length ? { held: holds.length > 0, mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
@@ -937,8 +959,9 @@ export class EngineHost {
    * payAlone), code approves the exact terms and the agent's payment runs at once, like an approved one: `alone` says
    * so, and `settled` what followed (the proposal comes back EXECUTED, or FAILED with the reason in settled.error).
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal.
+   * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
@@ -948,9 +971,9 @@ export class EngineHost {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
-        const early = this.takeEarlyPayer(invoiceId);
+        const early = from ? null : this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
@@ -967,6 +990,12 @@ export class EngineHost {
     });
   }
 
+  /** What an approved payment's page needs beside its terms: its batch, and the check that refused it (or its batch). */
+  private stoodStill(id: string): Pick<ProposalView, "batch" | "blocked"> {
+    const batch = signedBatchOf(this.deps.db, id), b = blockedApprovals(this.deps.db, this.now()).find((x) => x.proposal_id === id || x.proposal_id === batch);
+    return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check } } : {}) };
+  }
+
   proposal(id: string): ProposalView | null {
     const p = this.deps.db.prepare("SELECT proposal_id, kind, status, terms_sha256, terms_json FROM proposals WHERE proposal_id = ?").get(id) as
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string } | undefined;
@@ -980,11 +1009,16 @@ export class EngineHost {
       const rows = this.deps.db.prepare(`SELECT f.factor, f.person, f.credential_id FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR}`).all(p.proposal_id, p.terms_sha256) as { factor: string; person: string; credential_id: string }[];
       const signed = { passkey: rows.some((r) => r.factor === "passkey"), security_key: rows.some((r) => r.factor === "security_key") };
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
-      second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed,
-        ...(rows.length ? { people: [...new Set(rows.map((r) => r.person))].map((who) => {
-          const theirs = rows.filter((r) => r.person === who);
-          return { passkey: theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key: theirs.some((r) => r.factor === "security_key") };
-        }), message_new: secondKeyMessage(reasons, { passkey: false, securityKey: false }) } : {}) };
+      // What is left is one person's: two people's keys are never added up (factorsOf counts per person). So each person with a
+      // key in has their own sentence, and the general one is that person's only while they are the only one.
+      const left = (has: { passkey: boolean; securityKey: boolean }) => secondKeyMessage(reasons, has);
+      const own = (this.deps.db.prepare("SELECT credential_id, label FROM passkeys WHERE status = 'ACTIVE' ORDER BY enrolled_at, credential_id").all() as { credential_id: string; label: string }[]).map((k) => ({ id: k.credential_id, person: personName(k.label) }));
+      const people = [...new Set(rows.map((r) => r.person))].map((who) => {
+        const theirs = rows.filter((r) => r.person === who), passkey = theirs.find((r) => r.factor === "passkey")?.credential_id ?? null, security_key = theirs.some((r) => r.factor === "security_key");
+        return { passkey, security_key, passkeys: own.filter((k) => k.person === who).map((k) => k.id), message: left({ passkey: !!passkey, securityKey: security_key }) };
+      });
+      const nobody = left({ passkey: false, securityKey: false });
+      second_key = { reasons, message: people.length === 1 ? people[0]!.message : nobody, security_keys: keys, signed, ...(people.length ? { people, message_new: nobody } : {}) };
     }
     const signed = signedNote(this.deps.db, id);
     const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;
@@ -995,13 +1029,19 @@ export class EngineHost {
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
-      ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
+      ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
 
   /** Where a signed payment that did not go through stands (ProposalView.again), read only. */
   private againOf(proposalId: string): PaymentAgain | null {
     const { db } = this.deps, now = this.now();
     const p = db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string };
+    // Another payment of it exists, or a possible tamper: too late, or marked expired, does not undo what a check found, so
+    // the invoice is not "payable again". Also a file for the company's own bank, whose other states its own card says.
+    if (["APPROVED", "EXPIRED"].includes(p.status) && (PAYS.has(p.kind) || p.kind === BANK_FILE_KIND) && !payoutUnderWay(db, proposalId) && !signedBatchOf(db, proposalId)) {
+      const last = lastBlock(db, proposalId);
+      if (last && NEVER_ANEW.has(last.check)) return { state: "dead", ...this.approvedBy(proposalId), check: last.check, why: last.reason };
+    }
     if (!PAYS.has(p.kind)) return null;
     if (p.status === "FAILED" || p.status === "EXPIRED") {
       const rid = payoutUnderWay(db, proposalId);
@@ -1009,16 +1049,17 @@ export class EngineHost {
       return row?.status === "SUBMITTING" && row.transfer_id === null ? { state: adoptionRefused(db, rid!) ? "mismatch" : "unknown" } : null;
     }
     if (p.status !== "APPROVED" || this.heldForPay(proposalId) || signedBatchOf(db, proposalId)) return null;
-    if (this.pastItsTime(proposalId, now)) {
-      // Too late does not undo what a check found: an invoice paid already is not "payable again", nor one whose record is off.
-      const last = lastBlock(db, proposalId);
-      return last && NEVER_ANEW.has(last.check) ? { state: "dead", check: last.check, why: last.reason } : { state: "expired" };
-    }
-    const method = (db.prepare("SELECT method FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { method: string } | undefined)?.method;
-    const by = method === "passkey" ? { by: "person" as const } : method === "policy" ? { by: "code" as const } : {};
+    if (this.pastItsTime(proposalId, now)) return { state: "expired" };
+    const by = this.approvedBy(proposalId);
     const blocked = blockedApprovals(db, now).find((b) => b.proposal_id === proposalId);
     if (blocked) return { state: CANNOT_RUN_AS_SIGNED.has(blocked.check) ? "dead" : "stopped", ...by, check: blocked.check, why: blocked.reason };
     return this.resumeHold(proposalId, now) === null ? { state: "not_started", ...by } : null;
+  }
+
+  /** Who approved it: a person's passkey, or Purser's code within the limit; nobody named when the record says neither. */
+  private approvedBy(proposalId: string): { by?: "person" | "code" } {
+    const method = (this.deps.db.prepare("SELECT method FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { method: string } | undefined)?.method;
+    return method === "passkey" ? { by: "person" } : method === "policy" ? { by: "code" } : {};
   }
 
   /** Whether the time inside the signed terms (or the proposal's own, when earlier) is over, as the execution guard reads it. */
@@ -1121,13 +1162,26 @@ export class EngineHost {
   private holds(): ConfirmationHold[] {
     const { db } = this.deps;
     db.exec(CONFIRMATIONS_TABLE);
-    return (db.prepare("SELECT c.proposal_id, c.state, c.at, c.reason FROM engine_confirmations c JOIN proposals p ON p.proposal_id = c.proposal_id WHERE c.state IN ('awaiting', 'held') AND p.status = 'APPROVED' ORDER BY c.at, c.proposal_id").all() as ConfirmationHold[]);
+    return (db.prepare("SELECT c.proposal_id, c.state, c.at, c.reason FROM engine_confirmations c JOIN proposals p ON p.proposal_id = c.proposal_id WHERE c.state IN ('awaiting', 'held') AND p.status = 'APPROVED' ORDER BY c.at, c.proposal_id").all() as ConfirmationHold[])
+      .map((h) => (h.state === "awaiting" && this.silent(h) ? { ...h, state: "held", reason: CONFIRMATION_SILENT } : h));
   }
 
   /** Why an approved payment is held for its confirmation, or null. */
   private holdOf(proposalId: string): ConfirmationHold | null {
     this.deps.db.exec(CONFIRMATIONS_TABLE);
     return (this.deps.db.prepare("SELECT proposal_id, state, at, reason FROM engine_confirmations WHERE proposal_id = ? AND state IN ('awaiting', 'held')").get(proposalId) as ConfirmationHold | undefined) ?? null;
+  }
+
+  /** Whether a confirmation has been under way so long that nobody answers for it any more. */
+  private silent(h: { at: string }): boolean { return this.now().getTime() - Date.parse(h.at) >= CONFIRMATION_SILENT_MS; }
+
+  /** One whose confirmation has been under way that long is held, as one that reached no one, and audited. */
+  private async holdSilent(proposalId: string): Promise<void> {
+    const h = this.holdOf(proposalId), { db } = this.deps, now = this.now();
+    if (h?.state !== "awaiting" || !this.silent(h)) return;
+    if (!db.prepare("UPDATE engine_confirmations SET state = 'held', at = ?, reason = ? WHERE proposal_id = ? AND state = 'awaiting'").run(now.toISOString(), CONFIRMATION_SILENT, proposalId).changes) return;
+    audit(db, "system", "payment.held_unconfirmed", proposalId, { reason: CONFIRMATION_SILENT }, now);
+    await this.tell();
   }
 
   private awaitConfirmation(proposalId: string, now: Date): void {
@@ -1150,6 +1204,7 @@ export class EngineHost {
       const moved = db.prepare("UPDATE engine_confirmations SET state = ?, at = ?, reason = ? WHERE proposal_id = ? AND state = 'awaiting'").run(state, now.toISOString(), a.delivered ? null : (a.reason ?? "not delivered").slice(0, 200), a.proposal_id).changes;
       if (!moved) return { state: "none" as const };
       if (!a.delivered) audit(db, "system", "payment.held_unconfirmed", a.proposal_id, { reason: (a.reason ?? "not delivered").slice(0, 200) }, now);
+      if (!a.delivered) await this.tell();
       return { state };
     });
   }
@@ -1157,6 +1212,7 @@ export class EngineHost {
   /**
    * A person signed in to Purser Cloud with the approve scope releases a payment held for its confirmation: it is then
    * paid when its window ends (at once when it has), every check asked again. Audited as payment.hold_released with who.
+   * While Purser is still telling the alert channels it is not held, and not released: that would skip the second channel.
    */
   releaseHold(a: { proposal_id: string; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }> {
     return this.act(async () => {
@@ -1164,10 +1220,13 @@ export class EngineHost {
       db.exec(CONFIRMATIONS_TABLE);
       const now = this.now();
       const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string } | undefined;
-      if (!p || p.status !== "APPROVED") return { ok: false as const, reason: `${a.proposal_id} is not an approved payment that waits: nothing to release` };
-      const moved = db.prepare("UPDATE engine_confirmations SET state = 'released', at = ?, by = ? WHERE proposal_id = ? AND state IN ('awaiting', 'held')").run(now.toISOString(), a.by.slice(0, 100), a.proposal_id).changes;
-      if (!moved) return { ok: false as const, reason: `${a.proposal_id} is not held for its confirmation: nothing to release` };
+      if (!p || p.status !== "APPROVED") return { ok: false as const, reason: "This payment does not wait any more, so nothing was let go. It may be cancelled or paid already" };
+      await this.holdSilent(a.proposal_id);
+      if (this.holdOf(a.proposal_id)?.state === "awaiting") return { ok: false as const, reason: "Purser is still telling your alert channels what was signed, so there is nothing to let go yet" };
+      const moved = db.prepare("UPDATE engine_confirmations SET state = 'released', at = ?, by = ? WHERE proposal_id = ? AND state = 'held'").run(now.toISOString(), a.by.slice(0, 100), a.proposal_id).changes;
+      if (!moved) return { ok: false as const, reason: "This payment is not held, so there is nothing to let go" };
       audit(db, "human", "payment.hold_released", a.proposal_id, { by: a.by.slice(0, 100) }, now);
+      await this.tell();
       return { ok: true as const, cooldown_until: cancelWindowOf(db, a.proposal_id)?.not_before ?? null };
     });
   }
@@ -1187,6 +1246,7 @@ export class EngineHost {
       const now = this.now();
       db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, a.on ? "on" : "off", now.toISOString());
       audit(db, a.on ? "purser-guard" : "human", a.on ? "guard.hold_set" : "guard.hold_lifted", a.proposal_id, { by: a.by.slice(0, 100) }, now);
+      await this.tell();
       const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string } | undefined;
       // Lifted: an approved payment is due when its window ends, or now when it has (the alarm asks every check again).
       const until = !a.on && p?.status === "APPROVED" ? (cancelWindowOf(db, a.proposal_id)?.not_before ?? now.toISOString()) : null;
@@ -1221,7 +1281,21 @@ export class EngineHost {
   }
 
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }> {
-    return this.act(async () => cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now()));
+    return this.act(async () => {
+      const out = cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now());
+      // Its invoice is ready again at once (syncPayments), not at the next payment or the hourly sync; and the read model is told.
+      if (out.ok) await this.settle(null);
+      return out;
+    });
+  }
+
+  /**
+   * The read model, told of a decision that moved no money (22 Dec 2026): a payment signed and waiting, held, let go or
+   * cancelled, or the pages would still ask for a signature that was given. The decision stands in the ledger either
+   * way: a read model that cannot be reached is fed by the next sync, and changes no answer. Inside the queue only.
+   */
+  private async tell(): Promise<void> {
+    try { await this.deps.feed?.(this.deps.db, this.now()); } catch { /* the next sync feeds it */ }
   }
 
   // --- The call-back (X-PLAN-062; src/policy/callbackVerify.ts, ./callbacks.ts) --------------------------------------
@@ -1874,7 +1948,8 @@ export class EngineHost {
         // 30 Nov (security review item 2): it waits for the cloud to say its confirmation reached someone. Until then,
         // and if it never does, the window's end pays nothing (retry refuses it): the second channel fails closed.
         this.awaitConfirmation(out.proposalId, now);
-        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then it is paid; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
+        await this.tell();
+        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then ${window.kind === BANK_FILE_KIND ? "its file is made" : "it is paid"}; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
       }
       return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
     });
@@ -1914,27 +1989,29 @@ export class EngineHost {
    * confirmation, a line of a signed batch or an approval held for its Pay step (as a restart's resume holds them), and
    * never a supplier payment that is FAILED or EXECUTING (10 Dec, review of X-PLAN-062: its open payout is the hourly
    * reconciliation's and a person's, src/payouts/reconcileOpen.ts). Anything else (paid, never approved, refused, not
-   * there) answers nothing_to_retry and nothing runs. Then, as after an approval, it is followed, booked, archived and fed.
+   * there) answers nothing_to_retry and nothing runs; again_at: when the object's alarm asks again (a channel still being
+   * told, a pilot past its last day). Then, as after an approval, it is followed, booked, archived and fed.
    * 22 Dec 2026: also an APPROVED payment whose run never began at all (the bank could not be read, so not even a refusal
    * was recorded): exactly what a restart's resume runs by itself (resumeHold null), so it no longer waits for a restart.
    * Never one whose time passed, nor a FAILED one that sent nothing and whose invoice is free again: a new signature.
    * `neverLeft` (the payment's page asks so): refused while a payout of it may be at the bank. Without it, a FAILED
    * invoice payment is looked up under its own request id first, and sent on that id only when the bank has none.
    */
-  retry(proposalId: string, o: { neverLeft?: boolean } = {}): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }> {
+  retry(proposalId: string, o: { neverLeft?: boolean } = {}): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null; again_at?: string }> {
     return this.act(async () => {
       const p = this.deps.db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string } | undefined;
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
       // A pilot past its last day pays nothing more, whatever was signed before it (cloud/src/pilotWindow.ts).
       const over = await this.deps.over?.();
-      if (over) return { status: "nothing_to_retry", message: over, settled: null };
+      if (over) return { status: "nothing_to_retry", message: over, settled: null, ...(p.status === "APPROVED" ? { again_at: this.askAgain(proposalId, OVER_RECHECK_MS) } : {}) };
       const open = PAYS.has(p.kind) ? payoutUnderWay(this.deps.db, proposalId) : null;
       if (o.neverLeft && open && p.status !== "EXECUTED") return { status: "nothing_to_retry", message: `${proposalId} is ${p.status} and its payout may be at the bank: it is looked up there, and only exactly that payout is booked; nothing was sent`, settled: null };
       const late = p.status === "APPROVED" && PAYS.has(p.kind) && this.pastItsTime(proposalId, this.now());
       if (late || (p.status === "EXPIRED" && PAYS.has(p.kind) && !open)) {
         // Marked expired and its invoice set free now (settle), so the next step is there: a new proposal to sign.
         if (late) await this.settle(null);
-        return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: it needs a new signature (pay the invoice again); nothing was paid`, settled: null };
+        const never = NEVER_ANEW.has(lastBlock(this.deps.db, proposalId)?.check ?? "");
+        return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: ${never ? "do not pay the invoice again before a person looked at why it was refused" : "it needs a new signature (pay the invoice again)"}; nothing was paid`, settled: null };
       }
       if (p.status === "FAILED" && p.kind === "invoice_payment" && !open && !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE proposal_id = ?").get(proposalId)) {
         return { status: "nothing_to_retry", message: `${proposalId} failed before anything was sent, and its invoice is free again: pay the invoice again, with a new signature; nothing was paid`, settled: null };
@@ -1942,7 +2019,8 @@ export class EngineHost {
       // Open item A: a windowed approval whose confirmation was never recorded (the engine died in between) is held here
       // too, as the resume holds it, so a retry after a restart never pays what no one was told was signed. The hold
       // below then refuses it until a person releases it.
-      if (p.status === "APPROVED" && this.confirmationLost(proposalId)) this.holdLostConfirmation(proposalId, this.now());
+      if (p.status === "APPROVED" && this.confirmationLost(proposalId)) await this.holdLostConfirmation(proposalId, this.now());
+      if (p.status === "APPROVED") await this.holdSilent(proposalId);
       // 26 Nov: also an approval the executor refused before it began (src/policy/blocked.ts), such as one signed while the
       // CFO's emergency stop was on: once the cause is gone (the stop lifted), it runs with every check asked again.
       const blocked = p.status === "APPROVED" && isBlocked(this.deps.db, proposalId, this.now());
@@ -1952,7 +2030,7 @@ export class EngineHost {
       const waiting = p.status === "APPROVED" ? cooldownRefusal(this.deps.db, proposalId, this.now()) : null;
       if (waiting) return { status: "nothing_to_retry", message: waiting, settled: null };
       const hold = p.status === "APPROVED" ? this.holdOf(proposalId) : null;
-      if (hold) return { status: "nothing_to_retry", message: hold.state === "held" ? `${proposalId} is held: the confirmation of what was signed reached no alert target (${hold.reason ?? "not delivered"}), so it is not paid when its window ends; the CFO cancels it, or releases it signed in to Purser Cloud; nothing was paid` : `${proposalId} is held until the confirmation of what was signed is known to have reached an alert target; nothing was paid`, settled: null };
+      if (hold) return { status: "nothing_to_retry", message: hold.state === "held" ? `${proposalId} is held: the confirmation of what was signed reached no alert target (${hold.reason ?? "not delivered"}), so it is not paid when its window ends; the CFO cancels it, or releases it signed in to Purser Cloud; nothing was paid` : `${proposalId} is held until the confirmation of what was signed is known to have reached an alert target; nothing was paid`, settled: null, ...(hold.state === "awaiting" ? { again_at: this.askAgain(proposalId, TELLING_RECHECK_MS) } : {}) };
       // 10 Dec (review of X-PLAN-062): an APPROVED one that is a line of a signed batch, or held for its Pay step, is never
       // run alone here, as a restart's resume never begins it (resumeHold): the batch runs its lines, the one pay route its own.
       const notBegun = p.status === "APPROVED" && PAYS.has(p.kind) && this.resumeHold(proposalId, this.now()) === null;
@@ -1968,7 +2046,10 @@ export class EngineHost {
       // adopt it, but whether to send anything on it again is the hourly reconciliation's and a person's
       // (src/payouts/reconcileOpen.ts), never this route's.
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
-      const retriable = p.kind === "invoice_payment" || (due && p.kind === "payment_batch") || supplierRerun || notBegun;
+      // 22 Dec: and a payment from the company's own bank, which waits out the cancel window like any payout and was then never
+      // filed. APPROVED only, so nothing of it has begun; its file and payout row are written in one transaction.
+      const fileRerun = p.kind === BANK_FILE_KIND && p.status === "APPROVED" && (blocked || due);
+      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun || notBegun;
       if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
@@ -1994,7 +2075,8 @@ export class EngineHost {
     return this.act(async () => {
       const { db, rails } = this.deps;
       const now = this.now();
-      for (const id of this.approvedIds()) if (this.resumeHold(id, now)?.lost) this.holdLostConfirmation(id, now);
+      for (const id of this.approvedIds()) if (this.resumeHold(id, now)?.lost) await this.holdLostConfirmation(id, now);
+      for (const id of this.approvedIds()) await this.holdSilent(id);
       // Past a pilot's last day nothing approved is begun; one already under way is still looked up and finished.
       const over = await this.deps.over?.();
       const failed: string[] = [];
@@ -2055,6 +2137,11 @@ export class EngineHost {
     return { stuck, waiting: waiting.sort((x, y) => x.not_before.localeCompare(y.not_before)) };
   }
 
+  /** When a payment that may not run yet is asked for again: this much later, never before its cancel window ends. */
+  private askAgain(proposalId: string, ms: number): string {
+    return new Date(Math.max(this.now().getTime() + ms, Date.parse(cancelWindowOf(this.deps.db, proposalId)?.not_before ?? "") || 0)).toISOString();
+  }
+
   private approvedIds(): string[] {
     return (this.deps.db.prepare("SELECT proposal_id FROM proposals WHERE status = 'APPROVED' ORDER BY proposal_id").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
   }
@@ -2092,17 +2179,20 @@ export class EngineHost {
    */
   private confirmationLost(proposalId: string): boolean {
     const { db } = this.deps;
-    if (this.heldForPay(proposalId) || !cancelWindowOf(db, proposalId)) return false;
+    // A line of a signed batch is told, held and released with its batch.
+    if (this.heldForPay(proposalId) || !cancelWindowOf(db, proposalId) || signedBatchOf(db, proposalId)) return false;
     db.exec(CONFIRMATIONS_TABLE);
     return !db.prepare("SELECT 1 FROM engine_confirmations WHERE proposal_id = ?").get(proposalId);
   }
 
   /** A windowed approval whose confirmation was never recorded: held, as one that reached no alert target (fail closed). */
-  private holdLostConfirmation(proposalId: string, now: Date): void {
+  private async holdLostConfirmation(proposalId: string, now: Date): Promise<void> {
     const { db } = this.deps;
     db.exec(CONFIRMATIONS_TABLE);
     const moved = db.prepare("INSERT INTO engine_confirmations (proposal_id, state, at, reason, by) VALUES (?, 'held', ?, ?, NULL) ON CONFLICT(proposal_id) DO NOTHING").run(proposalId, now.toISOString(), CONFIRMATION_LOST.slice(0, 200)).changes;
-    if (moved) audit(db, "system", "payment.held_unconfirmed", proposalId, { reason: CONFIRMATION_LOST.slice(0, 200) }, now);
+    if (!moved) return;
+    audit(db, "system", "payment.held_unconfirmed", proposalId, { reason: CONFIRMATION_LOST.slice(0, 200) }, now);
+    await this.tell();
   }
 
   /** An approved proposal through its executor on the host's rails, then followed, booked, archived and fed; inside the queue only. */
@@ -2255,13 +2345,14 @@ export class EngineHost {
    * cleared with the inbox's own person's path (clearPossibleDuplicate: kept per pair, in the audit log as
    * ap.duplicate_cleared by a person), then checked again; every other check still applies, and nothing is paid before the
    * passkey signs the exact terms. In production a second person would review it. A match on the invoice number, an exact
-   * duplicate, changed bank details or a new supplier are never cleared this way: those can only be rejected.
+   * duplicate, changed bank details or a new supplier are never cleared this way: those can only be rejected. `twins`: the
+   * invoices the page showed beside this one; a pair it did not show is never cleared (22 Dec 2026).
    */
-  clearHold(id: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+  clearHold(id: string, twins: readonly string[]): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
     return this.act(async () => {
       try {
         const next = await this.withClaude(`engine.clear:${id}`, (reader) => clearPossibleDuplicate(this.deps.db, { now: () => this.now(), reader }, id,
-          { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human" }));
+          { by: "You (visitor)", note: "cleared on the hands-on demo (sandbox): a new invoice, not the same one", actor: "human", twins }));
         if (next.status === "ready") this.startEarlyPayer(next.id);
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) {
@@ -2892,11 +2983,42 @@ export class EngineHost {
 
   /**
    * v1.7.0, the bank file rail (src/payouts/bankFile.ts): the SEPA credit transfer file an approved bank_file_payment was
-   * executed as, read only; null when none was filed. Reading it makes nothing: the file is made only by execution.
+   * executed as; null when none was filed. Reading it makes no file: that is only made by execution. Each time it is
+   * handed out an audit row says who took it (`by`) and for which payment; refused while the emergency stop is on, for a
+   * payee blocked since and once a statement line shows it (fileReadRefusal), and before the register outside the ledger
+   * says it was made (src/payouts/outside.ts). Nor after a pilot's last day (./deps `over`), nor while the payment is held
+   * because nobody was told of the signature: a file exists only once it was executed, so a hold with a file is a doubt.
    */
-  bankFile(proposalId: string): BankFileView | null {
-    const f = bankFileOf(this.deps.db, proposalId);
-    return f ? { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at } : null;
+  async bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null> {
+    const { db } = this.deps, f = bankFileOf(db, proposalId);
+    if (!f) return null;
+    const no = async (): Promise<string | null> => {
+      if (this.holdOf(proposalId)) return "this payment is held until it is confirmed once more: the file is not handed out";
+      const over = await this.deps.over?.();
+      // Asked last: a stop or a block set while the pilot's window was read holds too.
+      return over ? over.replace("no payment was filed or sent", "the file is not handed out") : fileReadRefusal(db, proposalId, this.now());
+    };
+    const why = await no();
+    if (why) return { refused: why };
+    try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
+      return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
+    }
+    // Read again after the wait: a stop or a block set meanwhile holds.
+    const late = await no();
+    if (late) return { refused: late };
+    const again = ownBankState(db, proposalId)?.reopened === true;
+    audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
+    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(again ? { warning: FILE_AGAIN_WARNING } : {}) };
+  }
+
+  /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
+  ownAccount(): OwnAccountView {
+    return ownAccountView(this.deps.db);
+  }
+
+  /** Sets it. Who may ask is the route's: a signed-in owner after a fresh passkey assertion. Audited with the last four digits. */
+  setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }> {
+    return this.act(async () => setOwnAccount(this.deps.db, a, this.now()));
   }
 
   /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */
@@ -2953,6 +3075,16 @@ export class EngineHost {
     }
   }
 
+  /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
+  ownBankFlags(proposalId: string): FlaggedLine[] {
+    return openFlags(this.deps.db, proposalId);
+  }
+
+  /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */
+  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }> {
+    return this.act(async () => clearOwnBankCheck(this.deps.db, a, this.now()));
+  }
+
   /**
    * camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank booked for the bank files this
    * ledger wrote, recorded and flagged. It writes only its own rows and audit rows: no money moves, nothing is resent,
@@ -2965,7 +3097,7 @@ export class EngineHost {
 }
 
 /** A filed bank file as the cloud's read route answers it. */
-export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string }
+export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string; /** The file is open again after "the bank did not pay it": what to read first. */ warning?: string }
 
 /** The last row of the audit log (0 for none). */
 function lastSeq(db: DB): number {

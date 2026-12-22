@@ -36,6 +36,8 @@ export interface CheckContext {
   arrivesNow?: boolean;
   /** Set when the document had no text to read: why. */
   noText?: string;
+  /** The text is a model's transcription of a scan. With selfId, known from the ledger too. */
+  scan?: true;
   /** The company the invoice is read under, when it is not the runner's own (a /try test company, 20 Nov). */
   companyName?: string;
 }
@@ -65,13 +67,16 @@ function expectedFor(db: DB, r: ApReading, text: string, selfId: string | null):
   return toCents(ordered.amount) < toCents(contract.amount) ? ordered : contract;
 }
 
+/** Whether an invoice was read from a scan (src/ap/scan.ts): its readings are kept beside it, and its reader says so. */
+const IS_SCAN = "(read_by LIKE 'claude-scan:%' OR EXISTS (SELECT 1 FROM ap_scan_readings s WHERE s.invoice_id = ap_invoices.id))";
+
 /**
  * The case the checks run on, and the Checker agent decides on: the reading and the document's text, with everything
  * the ledger knows that a decision needs. Plain data: nothing in it is a database handle, and a supplier's account is
  * in it as the ledger keeps it (a hash and its last four characters).
  */
 export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContext): InvoiceCase {
-  const self = ctx.selfId ? (db.prepare("SELECT received_at FROM ap_invoices WHERE id = ?").get(ctx.selfId) as { received_at: string } | undefined) : undefined;
+  const self = ctx.selfId ? (db.prepare(`SELECT received_at, ${IS_SCAN} AS scan FROM ap_invoices WHERE id = ?`).get(ctx.selfId) as { received_at: string; scan: number } | undefined) : undefined;
   // The account's hash, as the ledger keeps a supplier's (only of details that route and check out: red team round 3).
   const account = payableAccount(r);
   const accountSha256 = account ? ibanSha(account) : null;
@@ -80,15 +85,21 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   // Each negotiation's agreed invoice and the bill as issued it replaces (src/engine/host.ts recordNegotiated).
   const negotiated = new Map((db.prepare("SELECT subject, json_extract(payload_json, '$.original_invoice_no') AS original FROM audit_log WHERE event = 'ap.negotiated' ORDER BY seq").all() as { subject: string; original: unknown }[])
     .filter((x) => typeof x.original === "string" && x.original).map((x) => [x.subject, x.original as string]));
-  const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, received_at, status, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
-    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; received_at: string; status: ApStatus; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
+  const history = (db.prepare(`SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, ${IS_SCAN} AS scan, read_by, received_at, status, doc_kind, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id`).all() as
+    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; scan: number; read_by: string; received_at: string; status: ApStatus; doc_kind: string; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
       id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
+      // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
+      // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
+      // A scan's text is a model's own transcription: the parser read no date of its own in it, whatever was kept.
+      ownIssueDate: x.scan ? "" : x.own_issue_date ?? (x.read_by.startsWith("claude") ? null : x.issue_date),
+      ...(x.scan ? { scan: true as const } : {}),
+      ...(x.doc_kind === "credit_note" ? { creditNote: true as const } : {}),
       accountKey: accountOfReading(JSON.parse(x.reading_json) as ApReading),
       // The months it printed that it bills for (src/ap/period.ts), kept when it came in; null for invoices from before.
-      period: x.period ? (JSON.parse(x.period) as string[]) : null,
+      period: x.period && !x.scan ? (JSON.parse(x.period) as string[]) : null,
       // The lines it printed (src/ap/period.ts itemLines), kept when it came in (19 Nov, third round); null for invoices from before.
-      lines: x.lines ? (JSON.parse(x.lines) as string[]) : null,
+      lines: x.lines && !x.scan ? (JSON.parse(x.lines) as string[]) : null,
       ...(negotiated.has(x.id) ? { negotiatedFrom: negotiated.get(x.id)! } : {}),
       blockedAsDuplicate: x.status === "blocked" && (JSON.parse(x.findings_json) as Finding[]).some((y) => y.code === "duplicate"),
       // A person's reason is looked up only for a rejected invoice under this invoice's number: the one the checks cite.
@@ -110,7 +121,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256 },
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256 },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
@@ -127,7 +138,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     // Already paid or on its way through the payment ledger, under the supplier's number for it (src/ap/ledgerKey.ts).
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
-    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ?").all(ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
+    // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
+    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
     expected: expectedFor(db, r, text, ctx.selfId ?? null),
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).

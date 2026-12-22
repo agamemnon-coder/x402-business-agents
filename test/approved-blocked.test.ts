@@ -137,6 +137,9 @@ describe("blocked at execution, in any executor (beginExecution)", () => {
     expect(blockedCheck("P-0001: terms do not match the approved hash ab")).toBe("terms_changed");
     expect(blockedCheck("execution_refused_unsigned: no signature; no money moves on it")).toBe("unsigned");
     expect(blockedCheck("ledger_tampered: the audit log does not verify at row 3")).toBe("ledger_tampered");
+    // Paid before, or a payment under way: two answers, never one for the other (the words: cloud/src/consoleToday.ts).
+    for (const s of ["invoice INV-1 already has a payout (PAID)", "invoice INV-1 already paid", "invoice INV-1 already is paid"]) expect(blockedCheck(s), s).toBe("already_paid");
+    for (const s of ["SUBMITTING", "SENT", "FILED", "PROCESSING"]) expect(blockedCheck(`invoice INV-1 already has a payout (${s}); nothing is sent`), s).toBe("payout_underway");
     expect(blockedCheck("something new")).toBe("other");
   });
 });

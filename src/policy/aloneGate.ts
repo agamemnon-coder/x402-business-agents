@@ -11,7 +11,7 @@ export type GateCheck = { ok: true; mandate: string | null; token: string | null
 
 export interface AloneGate {
   /** Whether this payment may be approved alone as far as task mandates and tokens go; records its own refusals. */
-  check(db: DB, p: { proposal_id: string; kind: string }, terms: Record<string, unknown>, a: { agent: string; issueDate: string | null; taskToken?: string }, now: Date): GateCheck;
+  check(db: DB, p: { proposal_id: string; kind: string }, terms: Record<string, unknown>, a: { agent: string; issueDate: string | null; alsoRead?: readonly (string | null)[]; taskToken?: string }, now: Date): GateCheck;
   /** For the execution guard and verify: why an approval alone at audit row `seq` did not stand on a mandate then, or null. */
   executionRefusal(db: DB, agent: string, mandate: unknown, seq: number): string | null;
   /** Why a policy change's value is not a task mandate in its one written form, or null. */

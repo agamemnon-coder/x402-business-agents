@@ -13,7 +13,7 @@ import { BANK_STATEMENT_BODY_MAX_BYTES } from "../cloud/src/engine/routes.js";
 import type { DB } from "../src/db/open.js";
 import { CAMT053_MAX_BYTES } from "../src/payouts/camt053.js";
 import type { StatementImport } from "../src/payouts/statementRecon.js";
-import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN } from "./support/bankFileLedger.js";
+import { bankDay, bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN } from "./support/bankFileLedger.js";
 import { addPerson, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud;
@@ -23,7 +23,7 @@ const ledgers = new Map<string, DB>();
 const DEBIT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8");
 const PATH = "/v1/engine/bank-statements";
 const STATEMENT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8")
-  .replace(/\{\{([A-Z_0-9]+)\}\}/g, (_w, k: string) => ({ MSG_ID: "STMT-CLOUD-1", ACCOUNT: "NL91ABNA0417164300", CCY: "EUR", AMOUNT: "1850.00", STATUS: "BOOK", REF: "BANKREF-1", E2E: "0123456789abcdef0123456789abcdef012", CREDITOR_IBAN: "DE89370400440532013000" } as Record<string, string>)[k]!);
+  .replace(/\{\{([A-Z_0-9]+)\}\}/g, (_w, k: string) => ({ MSG_ID: "STMT-CLOUD-1", ACCOUNT: "NL91ABNA0417164300", CCY: "EUR", AMOUNT: "1850.00", STATUS: "BOOK", REF: "BANKREF-1", DAY: "2026-12-03", E2E: "0123456789abcdef0123456789abcdef012", CREDITOR_IBAN: "DE89370400440532013000" } as Record<string, string>)[k]!);
 const XXE = readFileSync(new URL("./fixtures/camt053/statement-xxe.xml", import.meta.url), "utf8");
 
 /** A request with an XML body (the helper sends JSON only). */
@@ -108,7 +108,7 @@ describe("POST /v1/engine/bank-statements on a company with a filed bank file pa
   it("imports the company's own statement: the payout is booked, the owner named on the audit rows; again, nothing more", async () => {
     const db = ledgers.get(P.id)!;
     const state = JSON.stringify(db.prepare("SELECT * FROM transfers").all());
-    const xml = fill(DEBIT, { E2E: payout.e2e });
+    const xml = fill(DEBIT, { E2E: payout.e2e, DAY: bankDay() });
     const r = await send(P.session, xml);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const s = r.json.statement as StatementImport;

@@ -20,7 +20,7 @@ export const OPS_WORDS = {
     by_person: "It was signed with a passkey.", by_code: "Purser's code approved it, within the limit to pay alone. Nobody signed it.",
     again_h: "This payment did not leave", again_b: "Nothing was sent to the bank. Trying again pays exactly the approved terms, once, and every check runs again.", again_why: "Why it stopped: {why}", again_else: "Does the cause stay? Cancel this payment and pay the invoice again: it is then checked and approved again.", again: "Try again", again_who: "An owner can try it again.",
     dead_h: "This payment cannot go as it was approved", dead_b: "Nothing was paid. Cancel it, then pay the invoice again: it is then checked and approved again.",
-    paid_h: "Another payment for this invoice exists", paid_b: "This one was not sent. The invoice is paid already, or a payment of it is on its way. Cancel this payment, and do not pay the invoice a second time.",
+    paid_h: "Another payment for this invoice exists", paid_b: "This one was not sent. The invoice is paid already, a payment of it is on its way, or Purser could not rule that out. Cancel this payment, and do not pay the invoice a second time.",
     stop_h: "Stop: this payment's record is not right", stop_b: "Nothing was paid. What Purser kept is not what was approved, or the approval behind it is missing. Pay and sign nothing for this invoice. Contact Purser first.",
     exp_h: "The time to pay this has passed", exp_b: "Nothing was paid. The invoice can be paid again: it is then checked and approved again.", exp_go: "Make the invoice payable again",
     unk_h: "We do not know yet whether this was paid", unk_b: "The bank gave no answer. Do not pay it another way. Purser looks at the bank again and books exactly this payment if it is there. Nothing is sent again from here.",
@@ -42,7 +42,7 @@ export const OPS_WORDS = {
     by_person: "Er is getekend met een passkey.", by_code: "De code van Purser keurde haar goed, binnen de limiet om zelf te betalen. Niemand heeft getekend.",
     again_h: "Deze betaling is niet vertrokken", again_b: "Er is niets naar de bank gestuurd. Opnieuw proberen betaalt precies wat is goedgekeurd, één keer, en elke controle draait opnieuw.", again_why: "Waarom het stopte: {why}", again_else: "Blijft de oorzaak bestaan? Annuleer deze betaling en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.", again: "Probeer opnieuw", again_who: "Een eigenaar kan het opnieuw proberen.",
     dead_h: "Deze betaling kan niet zoals ze is goedgekeurd", dead_b: "Er is niets betaald. Annuleer haar en betaal de factuur opnieuw: ze wordt dan opnieuw gecontroleerd en goedgekeurd.",
-    paid_h: "Er is al een andere betaling voor deze factuur", paid_b: "Deze is niet verstuurd. De factuur is al betaald, of een betaling ervan is onderweg. Annuleer deze betaling en betaal de factuur niet nog een keer.",
+    paid_h: "Er is al een andere betaling voor deze factuur", paid_b: "Deze is niet verstuurd. De factuur is al betaald, een betaling ervan is onderweg, of Purser kon dat niet uitsluiten. Annuleer deze betaling en betaal de factuur niet nog een keer.",
     stop_h: "Stop: wat van deze betaling is bewaard klopt niet", stop_b: "Er is niets betaald. Wat Purser bewaarde is niet wat is goedgekeurd, of de goedkeuring erachter ontbreekt. Betaal en teken niets voor deze factuur. Neem eerst contact op met Purser.",
     exp_h: "De tijd om dit te betalen is voorbij", exp_b: "Er is niets betaald. De factuur kan opnieuw betaald worden: ze wordt dan opnieuw gecontroleerd en goedgekeurd.", exp_go: "Maak de factuur weer betaalbaar",
     unk_h: "We weten nog niet of dit betaald is", unk_b: "De bank gaf geen antwoord. Betaal het niet op een andere manier. Purser kijkt opnieuw bij de bank en boekt precies deze betaling als ze daar staat. Vanaf hier wordt niets opnieuw gestuurd.",
@@ -105,10 +105,10 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
 /** What to say, and what to offer, for an approved payment that did not go through (ProposalView.again, src/engine/host.ts):
  *  heading, words, who approved, why, action. "Pay it again" is said only for a check that a new payment can pass: a refusal
  *  this page does not know, or one that may be a tamper, says stop. bank: from the payment's own record; null: not known. Pure. */
-const OP_ANEW=['payee_changed','payee_no_match','quote'];
+const OP_ANEW=['payee_changed','payee_no_match','quote'],OP_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'];
 const opsAgain=(a,write,bank)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null,by=a&&a.by?opw(a.by==='code'?'by_code':'by_person'):null;
   if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),by,why,tone:'warn',go:write?'retry':null,who:write?s==='stopped'?opw('again_else'):null:opw('again_who')};
-  if(s==='dead'){const k=a.check==='already_paid'?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
+  if(s==='dead'){const k=OP_OTHER.includes(a.check)?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
   if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),by:null,why:null,tone:'warn',go:write?'free':null,who:null};
   if(s==='unknown')return {h:opw('unk_h'),b:opw(bank==='airwallex'?'unk_b':bank==='simulated'?'unk_test':'unk_which'),by:null,why:null,tone:'warn',go:null,who:null};
   if(s==='mismatch')return {h:opw('mis_h'),b:opw('mis_b'),by:null,why:null,tone:'bad',go:null,who:null};

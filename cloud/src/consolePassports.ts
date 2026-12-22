@@ -79,8 +79,8 @@ async function passportsView(q){
   let sel=ps.find((p)=>p.passport_id===pick)||ps[0]||null;
   if(!ps.length)psList.append(stateBox('info','key-round',agpw('none'),cfo?'':agpw('cfo_issues'),[]));
   else{const rows=ps.map((p)=>{const m=p.mandate||{},a=ACT[p.passport_id],st=stOf(p);
-      const chip=el('span','pill '+(st==='active'?'ok':st==='revoked'?'bad':''),agpw(st==='active'?'active':st==='revoked'?'revoked':'expired'));
-      const rv=btn(agpw('revoke'),'','octagon-x');rv.hidden=!!p.revoked_at||!(cfo||owner);rv.onclick=async()=>{rv.disabled=true;try{await api('/v1/agents/passports/'+encodeURIComponent(p.passport_id)+'/revoke',{method:'POST'});chip.className='pill bad';chip.textContent=agpw('revoked');rv.hidden=true}catch(e){rv.disabled=false;alert(e.message)}};
+      const chip=el('span','pill '+(st==='active'?'ok':st==='revoked'?'warn':''),agpw(st==='active'?'active':st==='revoked'?'revoked':'expired'));
+      const rv=btn(agpw('revoke'),'','octagon-x');rv.hidden=!!p.revoked_at||!(cfo||owner);rv.onclick=async()=>{rv.disabled=true;try{await api('/v1/agents/passports/'+encodeURIComponent(p.passport_id)+'/revoke',{method:'POST'});chip.className='pill warn';chip.textContent=agpw('revoked');rv.hidden=true}catch(e){rv.disabled=false;alert(e.message)}};
       const go=btn(agpw('a2a_btn'),'mini','arrow-right');go.onclick=()=>{sel=p;drawA2a();a2aBox.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
       return {id:'pass-'+p.passport_id,cells:[el('span','',[el('b','',a?a.agent.name:p.agent_id),el('span','sub mono',p.agent_id)]),chip,
         el('span','num',agpMoney(m.per_payment_cents,m.currency)+' · '+agpMoney(m.per_day_cents,'')+' · '+agpMoney(m.per_month_cents,'')),

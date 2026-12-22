@@ -24,6 +24,7 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
+import { recordBlocked } from "../src/policy/blocked.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
@@ -311,6 +312,28 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
     // And an approval by code that has no record of the limit behind it pays nothing.
     expect((await host.retry(p.id)).settled?.error).toMatch(/execution_refused_unsigned/);
     expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+  });
+
+  it("another payment of the invoice exists, or a possible tamper: dead before its time, after it, and once marked expired; never payable again", async () => {
+    for (const check of ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore", "terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]) {
+      const c = company();
+      const p = await waitingForCfo(c);
+      const { host } = await neverBegan(c, p);
+      recordBlocked(c.db, p.id, "the refusal's own words", new Date(), check);
+      const dead = { state: "dead", by: "person", check, why: "the refusal's own words" };
+      expect(host.proposal(p.id)!.again, check).toEqual(dead);
+      const was = Date.now();
+      vi.setSystemTime(was + 20 * 86_400_000);
+      try {
+        expect(host.proposal(p.id)!.again, `${check}, past its time`).toEqual(dead);
+        const r = await host.retry(p.id);
+        expect(r, check).toMatchObject({ status: "nothing_to_retry", settled: null, message: expect.stringMatching(/do not pay the invoice again/) });
+        expect(statusOf(c.db, p.id)).toBe("EXPIRED");
+        expect(host.proposal(p.id)!.again, `${check}, expired`).toEqual(dead);
+        expect((await host.retry(p.id)).message).toMatch(/do not pay the invoice again/);
+      } finally { vi.setSystemTime(was); }
+      expect(count(c.db, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+    }
   });
 
   it("held by Sentinel Guard: a retry is refused while the hold stands, and pays once when a person lifts it", async () => {

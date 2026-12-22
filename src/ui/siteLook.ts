@@ -51,6 +51,15 @@ export const SITE_TOKENS = String.raw`:root {
 export const siteFontFace = (base: "" | "/" = ""): string =>
   `@font-face { font-family: "Mona Sans"; src: url(${base}assets/${versioned("mona-sans.woff2")}) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }`;
 
+/**
+ * A checkbox in the site's own colours, light and dark: the browser's dark box is a brown grey beside this ink (22 Dec
+ * 2026). `paper` is the token the tick is drawn in. The console draws the same (cloud/src/consoleLook.ts).
+ */
+export const tickCss = (selector: string, paper: string): string => `${selector} { appearance: none; -webkit-appearance: none; position: relative; display: inline-grid; place-content: center; width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--muted); border-radius: 6px; background: transparent; cursor: pointer; }
+${selector}:checked { background: var(--accent); border-color: var(--accent); }
+${selector}:checked::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(${paper}); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@media (forced-colors: active) { ${selector} { appearance: auto; -webkit-appearance: auto; } }`;
+
 /** The components, at the base of every public page's style (src/redesign/ui.ts CSS). */
 export const SITE_BASE_CSS = String.raw`
 body { margin: 0; background: var(--bg); color: var(--text); font: 450 18px/1.5 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: clip; }

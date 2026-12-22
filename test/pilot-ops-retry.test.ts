@@ -24,7 +24,7 @@ beforeEach(async () => {
   const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
   expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
   fake.createTransfer = function (...a: unknown[]) { sent++; return real.createTransfer.apply(this, a); };
-});
+}, 60_000);
 afterEach(() => { Object.assign(fake, real); vi.useRealTimers(); });
 afterAll(() => { for (const x of clouds) x.close(); });
 

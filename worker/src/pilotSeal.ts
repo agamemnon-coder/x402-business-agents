@@ -18,6 +18,10 @@
 //
 // The Growth desk (./growthDesk.ts) seals its companies, contacts, drafts and messages the same way.
 //
+// Since 22 December 2026 the request itself is sealed too (pilot_who: the name, the e-mail address, the file's name and what
+// an older row says), and the owner's records of companies (./crmDesk.ts). What must be found again is found by a keyed
+// fingerprint (fingerprints below: HMAC-SHA-256 under a key derived from the same secret), never by the plain word.
+//
 // Pure WebCrypto: no Node module, so the Worker and the tests share it. Never logs a value, a key or a secret.
 
 /** The shortest PILOT_SEAL_KEY used; a shorter one seals nothing, and the desk says so. */
@@ -41,7 +45,7 @@ export const storedUnsealed = (v: string | null | undefined): string | null =>
 const KEY_ID_BYTES = 4;
 
 /** Where a value lives: its table, column and the row's reference (a pilot request's, or a Growth desk row's id); a file adds its SHA-256. */
-export interface SealPlace { table: "pilot_files" | "pilot_extra" | "growth_leads" | "growth_drafts" | "growth_sent" | "growth_blocked"; column: string; ref: string; sha256?: string }
+export interface SealPlace { table: "pilot_files" | "pilot_extra" | "pilot_who" | "crm_companies" | "crm_people" | "crm_events" | "crm_files" | "company_ideas" | "growth_leads" | "growth_drafts" | "growth_sent" | "growth_blocked"; column: string; ref: string; sha256?: string }
 
 export class SealRefused extends Error {}
 
@@ -57,7 +61,7 @@ const usable = (s: string | undefined): string | null => {
   return t.length >= SEAL_KEY_MIN ? t : null;
 };
 
-interface Key { id: string; root: Promise<CryptoKey> }
+interface Key { id: string; root: Promise<CryptoKey>; print: Promise<CryptoKey> | null }
 
 async function keyId(secret: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`purser/pilot-seal/kid\n${secret}`))).subarray(0, KEY_ID_BYTES));
@@ -75,15 +79,15 @@ export class PilotSealer {
     const prev = usable(secrets.previous);
     this.previous = prev && prev !== this.current ? prev : null;
     this.problem = this.current ? null : secrets.seal?.trim()
-      ? `PILOT_SEAL_KEY is shorter than ${SEAL_KEY_MIN} characters: sample invoices and optional fields are stored unsealed`
-      : "PILOT_SEAL_KEY is not set: sample invoices and optional fields are stored unsealed";
+      ? `PILOT_SEAL_KEY is shorter than ${SEAL_KEY_MIN} characters: names, e-mail addresses, sample invoices and optional fields are stored unsealed`
+      : "PILOT_SEAL_KEY is not set: names, e-mail addresses, sample invoices and optional fields are stored unsealed";
   }
 
   /** Whether new values are sealed (a usable PILOT_SEAL_KEY). */
   get on(): boolean { return this.current !== null; }
 
   private loadKeys(): Promise<{ current: Key | null; previous: Key | null }> {
-    const load = async (s: string | null): Promise<Key | null> => (s ? { id: await keyId(s), root: crypto.subtle.importKey("raw", enc.encode(s), "HKDF", false, ["deriveKey"]) } : null);
+    const load = async (s: string | null): Promise<Key | null> => (s ? { id: await keyId(s), root: crypto.subtle.importKey("raw", enc.encode(s), "HKDF", false, ["deriveKey"]), print: null } : null);
     return (this.keys ??= (async () => ({ current: await load(this.current), previous: await load(this.previous) }))());
   }
 
@@ -91,6 +95,21 @@ export class PilotSealer {
   async ids(): Promise<{ current: string | null; previous: string | null }> {
     const k = await this.loadKeys();
     return { current: k.current?.id ?? null, previous: k.previous?.id ?? null };
+  }
+
+  /**
+   * A word's keyed fingerprints, to find it again without storing it: "<key id>:<HMAC-SHA-256>", under PILOT_SEAL_KEY first
+   * and then, while a rotation runs, under the previous key. `what` says what kind of word it is, so an address and a name
+   * that read the same differ. Without the key a copy of the store cannot be tested against a guess. Empty without a key.
+   */
+  async fingerprints(word: string, what: string): Promise<string[]> {
+    const k = await this.loadKeys(), out: string[] = [];
+    for (const key of [k.current, k.previous]) {
+      if (!key) continue;
+      key.print ??= key.root.then((root) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode(LABEL), info: enc.encode("fingerprint/v1") }, root, { name: "HMAC", hash: "SHA-256", length: 256 }, false, ["sign"]));
+      out.push(`${key.id}:${hex(new Uint8Array(await crypto.subtle.sign("HMAC", await key.print, enc.encode(`${what}\n${word}`))))}`);
+    }
+    return out;
   }
 
   /** The row's own AES-256-GCM key: HKDF-SHA-256 over the secret, for its place. */

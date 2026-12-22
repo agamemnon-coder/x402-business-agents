@@ -70,15 +70,17 @@ export function transactionRegister(db: DB): Register {
   if (has(db, "ap_invoices")) for (const i of apInvoices(db)) inbox.set(ledgerInvoiceNo(i.invoice_no, i.vendor), { id: i.id, invoice_no: i.invoice_no, vendor: i.vendor, doc: `/api/payables/invoices/${i.id}/document` });
 
   // Airwallex transfers: supplier and Kit 11 invoice payouts, with the fee Airwallex charged.
-  for (const t of db.prepare(`SELECT t.request_id, t.transfer_id, t.invoice_no, t.amount, t.currency, t.fee_actual, t.status, t.failure_reason, t.approval_sha256, t.updated_at,
+  for (const t of db.prepare(`SELECT t.request_id, t.transfer_id, t.invoice_no, t.amount, t.currency, t.method, t.fee_actual, t.status, t.failure_reason, t.approval_sha256, t.updated_at,
       i.vendor, b.iban_last4 FROM transfers t LEFT JOIN invoices i ON i.invoice_no = t.invoice_no LEFT JOIN beneficiaries b ON b.beneficiary_id = i.beneficiary_id ORDER BY t.updated_at`).all() as
-    { request_id: string; transfer_id: string | null; invoice_no: string; amount: string; currency: string; fee_actual: string | null; status: string; failure_reason: string | null; approval_sha256: string; updated_at: string; vendor: string | null; iban_last4: string | null }[]) {
+    { request_id: string; transfer_id: string | null; invoice_no: string; amount: string; currency: string; method: string | null; fee_actual: string | null; status: string; failure_reason: string | null; approval_sha256: string; updated_at: string; vendor: string | null; iban_last4: string | null }[]) {
     const moved = t.status === "SENT" || t.status === "PAID";
     const fee = /^([A-Z]{3}) (\d+\.\d{2})$/.exec(t.fee_actual ?? "");
     const ap = inbox.get(t.invoice_no);
     const feeSame = fee && fee[1] === t.currency ? toCents(fee[2]!) : 0;
     drafts.push({
-      id: `transfer:${t.request_id}`, at: t.updated_at, direction: "out", rail: "airwallex_transfer",
+      id: `transfer:${t.request_id}`, at: t.updated_at, direction: "out",
+      // A file for the company's own bank is no Airwallex transfer, and nothing moved as far as this row knows (src/payouts/bankFile.ts).
+      rail: t.method === "BANK_FILE" ? "bank_file" : "airwallex_transfer",
       description: `Invoice ${ap?.invoice_no ?? t.invoice_no}`, counterparty: ap?.vendor ?? t.vendor ?? "", counterparty_account: t.iban_last4 ? `…${t.iban_last4}` : null,
       amount: t.amount, currency: t.currency, eur_equivalent: t.currency === "EUR" ? t.amount : null,
       fee: fee ? { amount: fee[2]!, currency: fee[1]! } : null, moved, status: t.status,

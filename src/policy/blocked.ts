@@ -33,7 +33,10 @@ export function blockedCheck(reason: string): string {
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/held as a possible invoice clone/, "clone_hold"],
-    [/already paid|already has a payout/, "already_paid"],
+    // A payment that was made, and one that is under way (its payout row SUBMITTING or SENT, or its file made): two words
+    // for a person, "paid before" and "not over yet".
+    [/already paid|already is paid|already has a payout \(PAID\)/, "already_paid"],
+    [/already has a payout/, "payout_underway"],
     [/quote/, "quote"],
   ];
   return rules.find(([re]) => re.test(reason))?.[1] ?? "other";
@@ -45,15 +48,21 @@ export function blockedCheck(reason: string): string {
  */
 const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]);
 
-/** Refusals after which nobody is told to pay the invoice again: another payment of it exists, or a possible tamper. */
-export const NEVER_ANEW = new Set([...CRITICAL, "already_paid"]);
+/**
+ * Another payment of the invoice exists, or could not be ruled out: paid, under way, a file for the company's own bank
+ * (src/payouts/outside.ts), or one at the bank the ledger no longer knows after a restore (src/payouts/bankFile.ts).
+ */
+export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"] as const;
+
+/** Refusals after which nobody is told to pay the invoice again: another payment of it, or a possible tamper. */
+export const NEVER_ANEW = new Set<string>([...CRITICAL, ...ANOTHER_PAYMENT]);
 
 /**
  * Refusals that running the same signed terms again cannot get past: the terms, the signature or the payee are not what
- * they were, the invoice was paid, or the locked quote is over. The way on is to cancel it and pay the invoice again
+ * they were, another payment of the invoice exists, or the locked quote is over. The way on is to cancel it and pay the invoice again
  * (the payment's page says so, and offers no second try), but never after NEVER_ANEW.
  */
-export const CANNOT_RUN_AS_SIGNED = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "payee_changed", "payee_no_match", "already_paid", "quote"]);
+export const CANNOT_RUN_AS_SIGNED = new Set<string>(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "payee_changed", "payee_no_match", "quote", ...ANOTHER_PAYMENT]);
 
 /**
  * Records that the executor refused `proposalId` before it began, while it is APPROVED (not a failed run's retry, not a

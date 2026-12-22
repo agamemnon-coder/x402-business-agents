@@ -57,6 +57,10 @@ describe("the empty rings of a payment nobody signed", () => {
       expect(b.width).toBe(.9);
     }
   });
+  it("with one of two signatures recorded, only the left half is engraved; without that word a waiting seal is plain", () => {
+    const line = SEAL_JS.split("\n").find((l) => l.includes("strokeBlanks(g, rings(sha, which)"))!;
+    expect(line).toContain("if (!o.part) { plain(); return; } half(g, true, plain); half(g, false,");
+  });
   it("a small one, as beside a payment in the portal, carries only as many as stay 2.6 px apart", () => {
     for (const R of [28, 40, 60, 100]) { const { drawn } = blanks(R); expect(drawn.length).toBeGreaterThanOrEqual(4); expect(drawn[1]! - drawn[0]!).toBeGreaterThanOrEqual(2.6); }
   });

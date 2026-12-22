@@ -2,14 +2,15 @@
 // key or the Cloudflare Access session, worker/src/inboxSession.ts), read with GET, one action a POST. Bodies are parsed
 // with zod, strict. No company, name or address is ever in the path or a query.
 import { z } from "zod";
+import { KEEP } from "../company/keep.js";
 import type { ContentDraft } from "./content.js";
 import type { Fact, Fit } from "./agents.js";
 import type { Contact, DraftKind, Lang, Refusal } from "./rules.js";
 
 export const GROWTH_PATH = "/api/growth";
-/** A lead never written to goes after this many days; one written to, this many days after the last message or change. */
-export const KEEP_UNTOUCHED_DAYS = 90;
-export const KEEP_CONTACTED_DAYS = 365;
+/** A lead never written to goes after this many days; one written to, this many days after the last message or change (src/company/keep.ts). */
+export const KEEP_UNTOUCHED_DAYS = KEEP.not_written;
+export const KEEP_CONTACTED_DAYS = KEEP.written;
 /** The most of a pasted page's words. */
 export const MAX_PASTED = 20_000;
 

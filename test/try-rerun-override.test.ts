@@ -66,7 +66,10 @@ describe("the sandbox override of a hold", () => {
     expect(held.status).toBe("needs_review");
     expect(held.findings.some((f) => f.code === "possible_duplicate" && f.twin_of)).toBe(true);
     expect((await c.req("POST", `/v1/engine/invoices/${held.id}/pay`, { key: s })).status).toBe(409);
-    const cleared = await c.req("POST", `/v1/engine/invoices/${held.id}/clear`, { key: s });
+    // What the page did not show is not cleared: no list at all, or an invoice this one does not wait on.
+    expect((await c.req("POST", `/v1/engine/invoices/${held.id}/clear`, { key: s, body: {} })).status).toBe(400);
+    expect((await c.req("POST", `/v1/engine/invoices/${held.id}/clear`, { key: s, body: { twins: ["AP-9999"] } })).status).toBe(409);
+    const cleared = await c.req("POST", `/v1/engine/invoices/${held.id}/clear`, { key: s, body: { twins: held.findings.flatMap((f) => (f.twin_of ? [f.twin_of] : [])) } });
     expect(cleared.status, JSON.stringify(cleared.json)).toBe(200);
     expect((cleared.json.invoice as Inv).status).toBe("ready");
     const tampered = await payIt(held.id, (t) => ({ ...t, amount: (Number(t.amount) - 0.01).toFixed(2) }));
@@ -75,7 +78,7 @@ describe("the sandbox override of a hold", () => {
   it("never clears another kind of hold: new bank details can only be rejected, and Reject pays nothing", async () => {
     const bank = (await c.req("POST", "/v1/engine/samples/bank", { key: s })).json.invoice as Inv;
     expect(bank.status).toBe("blocked");
-    const no = await c.req("POST", `/v1/engine/invoices/${bank.id}/clear`, { key: s });
+    const no = await c.req("POST", `/v1/engine/invoices/${bank.id}/clear`, { key: s, body: { twins: ["AP-0001"] } });
     expect(no.status).toBe(409);
     const rej = await c.req("POST", `/v1/engine/invoices/${bank.id}/reject`, { key: s });
     expect(rej.status, JSON.stringify(rej.json)).toBe(200);

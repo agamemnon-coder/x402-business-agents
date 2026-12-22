@@ -4,6 +4,8 @@
 // both languages. Each sentence is made from what the confirmation is bound to: the invoices, the payee's account and,
 // for a rejection, the exact invoices it sets free. A supplier's name is their own text: shown as text, never markup.
 
+import type { BankAnswer, FlaggedLine } from "./ownBankWords.js";
+
 export interface HoldWords { en: string; nl: string }
 
 const and = (ids: readonly string[]) => ids.join(", ");
@@ -27,6 +29,30 @@ export function releaseWords(id: string, other: string): HoldWords {
     en: `You record that ${id} and ${other} are both genuine. Both are checked again and can then be paid; a payment signed before the match was known is signed again. Confirm with your passkey (Face ID); then the release goes through.`,
     nl: `Je legt vast dat ${id} en ${other} allebei echt zijn. Beide worden opnieuw gecontroleerd en kunnen dan betaald worden; een betaling die al getekend was, wordt opnieuw getekend. Bevestig met je passkey (Face ID); dan gaat de vrijgave door.`,
   };
+}
+
+/** Setting the company's own account for bank files, by its last four digits. */
+export function ownAccountWords(name: string, last4: string, bic: string): HoldWords {
+  return {
+    en: `Files for your own bank will be paid from ${name}, account ending in ${last4}, BIC ${bic}. A payment already waiting keeps the account it has. Every owner is told. Confirm with your passkey (Face ID); then it is saved.`,
+    nl: `Bestanden voor je eigen bank betalen voortaan van ${name}, rekening eindigt op ${last4}, BIC ${bic}. Een betaling die al klaarstaat houdt haar rekening. Elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het bewaard.`,
+  };
+}
+
+/** What the bank said of the flagged lines of a bank statement: it paid `proposal`, or it did not. Every line is named. */
+export function clearCheckWords(proposal: string, answer: BankAnswer, lines: readonly FlaggedLine[]): HoldWords {
+  const list = (on: string) => lines.map((l) => `${l.currency} ${l.amount}${l.on ? ` ${on} ${l.on}` : ""}`).join("; "), one = lines.length === 1;
+  const en = `${one ? "this bank statement line" : `these ${lines.length} bank statement lines`} (${list("on")})`;
+  const nl = `${one ? "deze regel op het bankafschrift" : `deze ${lines.length} regels op het bankafschrift`} (${list("op")})`;
+  return answer === "paid"
+    ? {
+      en: `You record that your bank paid ${proposal}, after you asked about ${en}. The bill then says so, and its file is never handed out again. The lines stay on record. Purser pays nothing. Confirm with your passkey (Face ID); then it is recorded.`,
+      nl: `Je legt vast dat je bank ${proposal} heeft betaald, nadat je vroeg naar ${nl}. De factuur zegt dat dan, en het bestand wordt nooit meer gegeven. De regels blijven bewaard. Purser betaalt niets. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+    }
+    : {
+      en: `You record that your bank did not pay ${proposal}, after you asked about ${en}. The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice. The lines stay on record. Confirm with your passkey (Face ID); then it is recorded.`,
+      nl: `Je legt vast dat je bank ${proposal} niet heeft betaald, nadat je vroeg naar ${nl}. Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel. De regels blijven bewaard. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+    };
 }
 
 /** Asking the payee's bank about one account again. `name`: the payee on file, or null when this company has none by that id. */

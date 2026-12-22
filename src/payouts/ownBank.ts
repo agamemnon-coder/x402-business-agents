@@ -1,0 +1,262 @@
+// Paying from the company's own bank, as Purser Cloud's pages use it (22 Dec 2026). The rail is src/payouts/bankFile.ts
+// and stays the only way such a payment is planned, signed and filed; this file adds what a page needs around it:
+//
+//   - the company's own account (bank_file.debtor_*), set by an owner: a published test IBAN only, with an audit row that
+//     carries its last four digits, never the number;
+//   - planFromOwnBank: an invoice of the payables inbox put on the payment ledger as read, then proposeBankFilePayment.
+//     It only refuses more than that function does, and is never paid alone (src/ap/pay.ts);
+//   - ownBankState: what is known of a filed file, read from what the bank's statements recorded
+//     (src/payouts/statementRecon.ts). FILED is never read as paid: only a statement line that shows exactly what was signed
+//     says the bank booked it. It changes nothing: the payout row stays FILED, and the invoice and the books stay as they are.
+//
+// Test money only: a pilot company's file is never uploaded to a bank.
+
+import { audit } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { checkInvoice, ibanSha } from "../agents/invoice.js";
+import { closedPayoutRefusal, type NegotiatedPayment } from "../agents/euroBill.js";
+import type { AirwallexRail } from "../airwallex/port.js";
+import type { FraudFinding } from "../policy/fraud.js";
+import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
+import { isTestIban, plainIban } from "../config/testIbans.js";
+import { ibanValid } from "../lib/iban.js";
+import type { BankAnswer, FlaggedLine, OwnBankStateName } from "../lib/ownBankWords.js";
+import { fromCents } from "../lib/money.js";
+import { sha256Hex } from "../lib/terms.js";
+import type { ProposalRow } from "../policy/approvals.js";
+import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
+import { counterpartyAllowed, halt } from "../policy/rules.js";
+import { payeeCheckOnRecord } from "../policy/vop.js";
+import { BANK_FILE_BIC, bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, sepaText, type BankFileTerms } from "./bankFile.js";
+import { outsideOf, ownBankRefusal } from "./outside.js";
+import { payoutBeneficiary } from "./plan.js";
+import { planRequestId } from "./requestId.js";
+import { RECON_FLAGS, type ReconOutcome } from "./statementRecon.js";
+
+/** The audit row of a change of the company's own account. */
+export const OWN_ACCOUNT_EVENT = "bank_file.account_set";
+
+/** The company's own account as a page shows it: its last four digits only. */
+export interface OwnAccountView {
+  set: boolean;
+  name: string | null;
+  iban_last4: string | null;
+  bic: string | null;
+  set_at: string | null;
+  /** Files made from it that no statement line has settled yet: a statement of another account can't settle them. */
+  waiting: number;
+}
+
+/** The filed files no statement line says anything final about. */
+const waitingFiles = (db: DB): number => (db.prepare("SELECT proposal_id FROM bank_files").all() as { proposal_id: string }[])
+  .filter((f) => ["filed", "pending"].includes(ownBankState(db, f.proposal_id)!.state)).length;
+
+export function ownAccountView(db: DB): OwnAccountView {
+  const d = bankFileDebtor(db);
+  if (!d.ok) return { set: false, name: null, iban_last4: null, bic: null, set_at: null, waiting: 0 };
+  const at = db.prepare("SELECT updated_at FROM settings WHERE key = ?").get(DEBTOR_KEYS.iban) as { updated_at: string | null } | undefined;
+  return { set: true, name: d.debtor.name, iban_last4: d.debtor.iban.slice(-4), bic: d.debtor.bic, set_at: at?.updated_at ?? null, waiting: waitingFiles(db) };
+}
+
+/**
+ * Sets the company's own account for bank files. Who may ask is the route's to check (a signed-in owner, after a fresh
+ * passkey assertion); `by` is their id. A payment already proposed keeps the account its terms were signed with.
+ */
+export function setOwnAccount(db: DB, a: { name: string; iban: string; bic: string; by: string }, now = new Date()): { ok: true; account: OwnAccountView } | { ok: false; reason: string } {
+  const no = (reason: string) => ({ ok: false as const, reason });
+  const name = sepaText(a.name, 70), iban = plainIban(a.iban), bic = plainIban(a.bic);
+  if (!name) return no("the account's name is missing: letters and digits, as your bank has it");
+  if (!ibanValid(iban)) return no("this is not a valid IBAN: check the number");
+  if (!isTestIban(iban)) return no("Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved");
+  if (!BANK_FILE_BIC.test(bic)) return no("this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A");
+  return db.transaction(() => {
+    const before = ownAccountView(db);
+    const put = db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at");
+    for (const [key, value] of [[DEBTOR_KEYS.name, name], [DEBTOR_KEYS.iban, iban], [DEBTOR_KEYS.bic, bic]] as const) put.run(key, value, now.toISOString());
+    // Not setSetting: its row carries the value itself, and the full account number is written in no log.
+    audit(db, "human", OWN_ACCOUNT_EVENT, "company", { name, iban_last4: iban.slice(-4), bic, before_last4: before.iban_last4, by: a.by }, now);
+    return { ok: true as const, account: ownAccountView(db) };
+  }).immediate();
+}
+
+export type OwnBankOutcome = { kind: "proposed"; proposal: ProposalRow; terms: BankFileTerms } | { kind: "escalated"; reason: string; fraud?: FraudFinding };
+
+/** An inbox invoice as the planners take it (src/ap/pay.ts preparePayment): the ledger's number, the reading and its document. */
+export interface OwnBankInvoice { invoice_no: string; vendor: string; amount: string; currency: string; due_date: string; iban: string; bic: string; reference: string }
+
+/**
+ * Plans an inbox invoice as a payment from the company's own bank. The invoice goes on the payment ledger as read, as
+ * the other routes put it there; then proposeBankFilePayment makes the proposal, with every check of its own. Refused
+ * here, before that: no own account, terms agreed by negotiation (this route's terms carry no agreement), a payee the
+ * invoice check refuses, no BIC on file, a payout of this bill the bank may still hold, and a ledger row that is not
+ * this invoice as read (the proposal takes its amount from that row).
+ */
+export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankInvoice, documentText: string, negotiated: NegotiatedPayment | undefined, now = new Date()): Promise<OwnBankOutcome> {
+  const no = (reason: string, fraud?: FraudFinding): OwnBankOutcome => {
+    audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason, route: "own_bank" }, now);
+    return { kind: "escalated", reason, ...(fraud ? { fraud } : {}) };
+  };
+  const own = bankFileDebtor(db);
+  if (!own.ok) return no("your company's own bank account is not set yet: an owner sets it under Settings, then this bill can be paid from it");
+  if (inv.currency !== "EUR") return no(`a payment from your own bank is in EUR; this invoice is in ${inv.currency}`);
+  if (negotiated) return no("this bill was agreed by negotiation, and a payment from your own bank can't carry that agreement in what you sign: pay it on Purser's usual route");
+  const iban = plainIban(inv.iban);
+  if (!ibanValid(iban)) return no(`the invoice shows no valid IBAN, so no bank file can be made for ${inv.vendor}`);
+  if (ibanSha(iban) === ibanSha(own.debtor.iban)) return no("the invoice asks to pay your company's own account: a person checks it first");
+
+  // The payee on file, as the route it would otherwise take checks it: a supplier added through the inbox, or one on file.
+  const added = payoutBeneficiary(db, inv.vendor);
+  let beneficiaryId: string;
+  if (added) {
+    if (!counterpartyAllowed(db, added.name)) return no(`${added.name} is blocked by the CFO policy`);
+    const h = halt(db, now);
+    if (h) return no(h.by === "freeze" ? "the CFO pulled the emergency stop" : h.words);
+    beneficiaryId = added.beneficiary_id;
+  } else {
+    const check = checkInvoice(db, { ...inv, iban }, documentText);
+    if (!check.ok) return no(check.reason, check.fraud);
+    beneficiaryId = check.beneficiaryId;
+  }
+  const ben = db.prepare("SELECT name, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(beneficiaryId) as { name: string; iban_sha256: string; bic: string };
+  if (!BANK_FILE_BIC.test(ben.bic)) return no(`${ben.name} has no BIC on file, and a bank file needs one: it is read from the invoice when the supplier is added. Pay this bill on Purser's usual route`);
+  // A payout of this bill the bank may still hold: one this ledger closed, asked where the payee is held; then what a
+  // restored ledger no longer knows of, a file made before or a payment Airwallex holds (./outside.ts).
+  const outside = outsideOf(rail);
+  const ask = () => closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  const closed = await (outside?.payeeAtAirwallex(beneficiaryId) ? outside.atAirwallex(ask) : ask());
+  if (closed) return no(closed);
+  const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });
+  if (!rid.ok) return no(rid.reason);
+  const before = await ownBankRefusal(outside, { requestId: rid.requestId, beneficiaryId });
+  if (before) return no(before);
+
+  const sha = ibanSha(iban), doc = sha256Hex(documentText), read = JSON.stringify({ ...inv, iban });
+  db.prepare("INSERT OR IGNORE INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')")
+    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, sha, inv.bic, beneficiaryId, doc, read);
+  const row = db.prepare("SELECT vendor, amount, currency, due_date, iban_sha256, beneficiary_id, doc_sha256 FROM invoices WHERE invoice_no = ?").get(inv.invoice_no) as
+    { vendor: string; amount: string; currency: string; due_date: string; iban_sha256: string; beneficiary_id: string | null; doc_sha256: string };
+  const same = row.vendor === inv.vendor && row.amount === inv.amount && row.currency === inv.currency && row.due_date === inv.due_date && row.iban_sha256 === sha && row.beneficiary_id === beneficiaryId && row.doc_sha256 === doc;
+  if (!same) return no("Purser's payment records hold an earlier version of this invoice (another amount, day, account or document), so no bank file is planned from it: a person checks which one is right");
+  // A supplier payment planned earlier put this same invoice there without its IBAN (src/payouts/plan.ts).
+  db.prepare("UPDATE invoices SET extracted_json = ? WHERE invoice_no = ? AND json_extract(extracted_json, '$.iban') IS NULL").run(read, inv.invoice_no);
+
+  // A bank's answer only when there is one, still good when the last moment to sign has come; else "not_checked", and the page says so.
+  const lastMoment = new Date(now.getTime() + planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS).ttlMs);
+  const payeeCheck = payeeCheckOnRecord(db, ben.name, ben.iban_sha256, now, lastMoment);
+  if (payeeCheck.result === "no_match") return no(`the bank of ${ben.name} answered that this name does not belong to this account: nothing is planned until a person checks the supplier`);
+  const out = proposeBankFilePayment(db, { invoiceNo: inv.invoice_no, payeeCheck }, now);
+  return out.kind === "refused" ? no(out.reason) : out;
+}
+
+/** What Purser knows of a filed bank file. `filed`: written and handed out, not paid. `confirmed`: the bank paid it, by an owner's own record of what the bank said. */
+export interface OwnBankState {
+  state: OwnBankStateName;
+  filed_at: string;
+  /** The day the bank gave for what the state says (booked, returned), or null. */
+  on: string | null;
+  /** state check: the last flag a person reads, and what the line said (last four digits at most). */
+  flag: ReconOutcome | null;
+  detail: string | null;
+  /** state check: every line that asks for a check, as an owner signs for them. */
+  lines?: FlaggedLine[];
+  /** state filed: an owner recorded that the bank did not pay it, so the file is open again; the bank may still hold it. */
+  reopened?: true;
+}
+
+interface LineRow { entry_key: string; outcome: ReconOutcome; amount_cents: number; currency: string; booking_date: string | null; detail: string; recorded_at: string; answer: BankAnswer | null; cleared_at: string | null }
+/** Every statement line on record for this payment, with what an owner answered about it. */
+const linesOf = (db: DB, proposalId: string): LineRow[] =>
+  db.prepare("SELECT e.entry_key, e.outcome, e.amount_cents, e.currency, e.booking_date, e.detail, e.recorded_at, c.answer, c.cleared_at FROM bank_statement_entries e LEFT JOIN bank_statement_clears c ON c.entry_key = e.entry_key WHERE e.proposal_id = ? ORDER BY e.rowid").all(proposalId) as LineRow[];
+
+/** Read from the statement lines recorded for this payment; null when no file was made. An unanswered flag wins: a person reads it first. */
+export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
+  const file = bankFileOf(db, proposalId);
+  if (!file) return null;
+  const all = linesOf(db, proposalId), lines = all.filter((l) => l.answer === null);
+  const last = (f: (o: ReconOutcome) => boolean) => lines.filter((l) => f(l.outcome)).at(-1);
+  const say = (state: OwnBankStateName, l?: { booking_date: string | null }): OwnBankState => ({ state, filed_at: file.filed_at, on: l?.booking_date ?? null, flag: null, detail: null });
+  const flag = last((o) => RECON_FLAGS.has(o));
+  if (flag) return { ...say("check", flag), flag: flag.outcome, detail: flag.detail, lines: openFlags(db, proposalId) };
+  const returned = last((o) => o === "returned"), booked = last((o) => o === "booked"), pending = last((o) => o === "pending");
+  // Money back stands, unless an owner recorded after it that the bank did pay (a return the bank took back).
+  const paid = all.filter((l) => l.answer === "paid").at(-1);
+  if (returned && !(paid && paid.cleared_at! >= returned.recorded_at)) return say("returned", returned);
+  if (booked) return say("booked", booked);
+  if (paid) return say("confirmed");
+  if (pending) return say("pending", pending);
+  return all.length ? { ...say("filed"), reopened: true } : say("filed");
+}
+
+/** The audit row of a check an owner cleared. */
+export const CHECK_CLEARED_EVENT = "bank_statement.check_cleared";
+
+/** The flagged lines that keep a bill on "check": what an owner's passkey is asked over, so a new line is never cleared unseen. */
+export function openFlags(db: DB, proposalId: string): FlaggedLine[] {
+  return linesOf(db, proposalId).filter((l) => l.answer === null && RECON_FLAGS.has(l.outcome))
+    .map((l) => ({ key: l.entry_key, flag: l.outcome, amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date }))
+    .sort((x, y) => (x.key < y.key ? -1 : 1));
+}
+
+/**
+ * An owner asked the bank about the flagged lines: it paid the bill, or it did not. Who may ask is the route's to check (a
+ * signed-in owner, their passkey over exactly this answer and `flags`). The lines stay as recorded and the payout row
+ * stays FILED, so the bill takes no second file and no payment on any route. "paid" closes the file for good; only
+ * "not_paid" may hand the same file out again (fileReadRefusal).
+ */
+export function clearOwnBankCheck(db: DB, a: { proposal_id: string; flags: readonly string[]; answer: BankAnswer; reason: string; by: string }, now = new Date()): { ok: true; state: OwnBankState } | { ok: false; reason: string } {
+  return db.transaction((): { ok: true; state: OwnBankState } | { ok: false; reason: string } => {
+    const open = openFlags(db, a.proposal_id);
+    if (!open.length) return { ok: false, reason: "no line of a bank statement asks for a check on this payment" };
+    if (open.map((f) => f.key).join(",") !== a.flags.join(",")) return { ok: false, reason: "another bank statement line came in since: read it first" };
+    const put = db.prepare("INSERT INTO bank_statement_clears (entry_key, proposal_id, answer, reason, cleared_by, cleared_at) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const f of open) put.run(f.key, a.proposal_id, a.answer, a.reason, a.by, now.toISOString());
+    audit(db, "human", CHECK_CLEARED_EVENT, a.proposal_id, { proposal_id: a.proposal_id, lines: open.map((f) => f.flag), answer: a.answer, reason: a.reason, by: a.by, moves_money: false }, now);
+    return { ok: true, state: ownBankState(db, a.proposal_id)! };
+  }).immediate();
+}
+
+/** The audit row of a file handed out: which payment and to whom, never an account. */
+export const FILE_READ_EVENT = "bank_file.downloaded";
+
+/** Said with a file that is open again after "the bank did not pay it". */
+export const FILE_AGAIN_WARNING = "your bank may still hold this payment: a second upload can pay it twice. Upload this file only when your bank said it has nothing of it";
+
+/**
+ * Why the file may not be handed out now, or null: the emergency stop, a payee blocked since, and any line of a bank
+ * statement on record for this payment, whatever it says (pending, booked, returned, flagged, or answered with "the bank
+ * paid it"): the bank has the file then, and a second upload would pay it again. Only when an owner recorded of every
+ * line that the bank did not pay is the same file handed out again.
+ */
+export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): string | null {
+  const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
+  if (halt(db, now)) return "the emergency stop is on: the file is not handed out until it is lifted";
+  if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy: the file is not handed out`;
+  const lines = linesOf(db, proposalId);
+  if (lines.some((l) => l.answer === null && RECON_FLAGS.has(l.outcome))) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
+  if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
+  return lines.some((l) => l.answer === null) ? "your bank's statement already shows this payment: the file is not handed out again, so it is not paid twice" : null;
+}
+
+/** What a person reads before signing, in the company's language; accounts by their last four digits. */
+export function bankFileFacts(t: BankFileTerms, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
+  const nl = lang === "nl", w = (en: string, dutch: string) => (nl ? dutch : en);
+  const [whole, cents] = t.amount.split(".") as [string, string];
+  const amount = `EUR ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, nl ? "." : ",")}${nl ? "," : "."}${cents}`;
+  const c = t.payee_check, when = `${c.checked_at.slice(0, 10)} ${c.checked_at.slice(11, 16)} UTC`;
+  const checked = c.result === "match" ? w(`The bank says the name matches (${when})`, `De bank zegt dat de naam klopt (${when})`)
+    : c.result === "close_match" ? w(`The bank says the name nearly matches (${when})`, `De bank zegt dat de naam bijna klopt (${when})`)
+      : c.result === "no_match" ? w("The bank says the name does not match", "De bank zegt dat de naam niet klopt") : w("Not checked with their bank", "Niet gecontroleerd bij hun bank");
+  return {
+    facts: [
+      [w("Amount", "Bedrag"), amount],
+      [w("Pays", "Betaalt"), `${t.creditor.name}, ${w("account ending", "rekening eindigend op")} ${t.creditor.iban_last4}`],
+      [w("From", "Van"), `${t.debtor.name}, ${w("your own account ending", "je eigen rekening eindigend op")} ${t.debtor.iban.slice(-4)}`],
+      [w("Payee's name", "Naam van de ontvanger"), checked],
+      [w("How", "Hoe"), w("A test file for your own bank. Purser sends it nowhere", "Een testbestand voor je eigen bank. Purser verstuurt het nergens heen")],
+      [w("Invoice", "Factuur"), t.invoice_no],
+      [w("Reference", "Kenmerk"), t.reference],
+      [w("Payment day", "Betaaldag"), t.requested_execution_date],
+    ],
+    warnings: c.result === "close_match" ? [w("The payee's bank says the name nearly matches the account. Check who you pay.", "De bank van de ontvanger zegt dat de naam bijna bij de rekening past. Controleer wie je betaalt.")] : [],
+  };
+}

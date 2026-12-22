@@ -178,7 +178,7 @@ describe("each company's data keys, wrapped hybrid (X25519 + ML-KEM-768 inside A
     await target(b, "at_1");
     await hybridWrapDeks(sql, await sealKeyring(KEK), c.clock.now);
     expect(seen.length).toBeGreaterThan(5);
-    const platform = [/^SELECT tenant_id, id, purpose/, /^SELECT DISTINCT tenant_id FROM tenant_deks WHERE wrapped LIKE \?$/, /^SELECT COUNT\(\*\) AS n FROM tenant_deks WHERE wrapped LIKE \?$/, /^CREATE TABLE IF NOT EXISTS tenant_pq_policy/, /^INSERT INTO (tenant_deks|tenant_pq_policy) \(tenant_id,/];
+    const platform = [/^SELECT tenant_id, id, purpose/, /^SELECT DISTINCT kek_id, CASE WHEN wrapped LIKE 'w2\.%' THEN substr\(wrapped, 4, 8\) END AS pq_kid FROM tenant_deks$/, /^SELECT DISTINCT tenant_id FROM tenant_deks WHERE wrapped LIKE \?$/, /^SELECT COUNT\(\*\) AS n FROM tenant_deks WHERE wrapped LIKE \?$/, /^CREATE TABLE IF NOT EXISTS tenant_pq_policy/, /^INSERT INTO (tenant_deks|tenant_pq_policy) \(tenant_id,/];
     expect(seen.filter((q) => !/tenant_id = \?/.test(q) && !platform.some((r) => r.test(q.trim())))).toEqual([]);
   });
 });

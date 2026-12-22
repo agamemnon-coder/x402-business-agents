@@ -86,6 +86,16 @@ company, a balance customers can spend, stablecoins off testnet, a financial-ent
 | **11 December 2027** | CRA product rules: conformity assessment, technical documentation and CE marking for anything placed on the market from then | 10 |
 | **Before 1 July 2030** | E-invoicing in EN 16931 for Purser's own invoices and for what Purser Cloud sends | 15 |
 
+### Tasks without a date
+
+Nobody but the owner can do these, and other work waits for them. No date is set because no rule sets one. Today in the
+company desk names each until its day is written in *Done on*.
+
+| Task | What waits for it | Start here | Done on |
+|---|---|---|---|
+| Texts to the lawyer | No real invoice may go into a pilot before the agreement and the data agreement are read | [pilot-agreement.md](templates/pilot-agreement.md), [pilotovereenkomst.md](templates/pilotovereenkomst.md), [dpa.md](templates/dpa.md); ask for one sentence more: that the EU rules on switching cloud services do not apply to this test version | *none yet* |
+| Free question to DNB and AFM | Which way of paying can start first with real money | [innovationhub.md](innovationhub.md), a page to read and send | *none yet* |
+
 ## Counsel points
 
 Fourteen questions for a qualified Dutch lawyer, in the order they block something.

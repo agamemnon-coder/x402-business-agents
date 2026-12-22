@@ -8,7 +8,9 @@ import { KYB_JS, KYB_WORDS } from "../cloud/src/consoleKyb.js";
 import { APPROVAL_ANSWER_JS } from "../cloud/src/approvalAnswer.js";
 import { COMPANY_JS } from "../cloud/src/consoleCompany.js";
 import { PAYMENT_JS, PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
+import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
+import { HELD_JS } from "../cloud/src/consoleHeld.js";
 import { KybBody } from "../cloud/src/pilotKyb.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
@@ -20,7 +22,7 @@ const en = { L: { lang: "en", m: MESSAGES.en, data: {} }, Intl, Date, setTimeout
 
 describe("which keys sign, in the engine's own state", () => {
   const { payKeysOf, payState } = runInNewContext(
-    `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${TODAY_JS};${PAYMENT_JS};({payKeysOf,payState})`,
+    `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({payKeysOf,payState})`,
     en) as { payKeysOf(e: object | null): { k: string; n?: number; m?: number; off?: boolean } | null; payState(i: object, p: object | null, twin?: boolean): string };
   const key = (kind: string, cooling_until: string | null = null) => ({ kind, cooling_until });
   const keys = (e: object | null) => { const r = payKeysOf(e); return r && { ...r }; };
@@ -45,8 +47,8 @@ describe("which keys sign, in the engine's own state", () => {
 });
 
 describe("what the seal says while a payment is signed (cloud/src/consolePayment.ts sealAfter, over sendApproval's result)", () => {
-  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${TODAY_JS};${PAYMENT_JS}`;
-  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; people?: { passkey: string | null; security_key: boolean }[] } };
+  const src = `${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${APPROVAL_ANSWER_JS};${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS}`;
+  type P = { status?: string; cosigned_by?: string[]; second_key?: { signed: { passkey: boolean; security_key: boolean }; message?: string; people?: { passkey: string | null; security_key: boolean; passkeys?: string[]; message?: string }[] } };
   const { sealAfter, sealStateOf, sendApproval, keyStep, keyWords } = runInNewContext(`${src};({sealAfter,sealStateOf,sendApproval,keyStep,keyWords})`, { ...en }) as {
     sealAfter(x: object, p: P, ids: string[]): string; sealStateOf(p: P, ids: string[]): string; keyStep(p: P, ids: string[]): string; keyWords(p: P, ids: string[]): string; sendApproval(a: object): Promise<object>;
   };
@@ -70,6 +72,26 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
     expect(sealStateOf({ ...waits, cosigned_by: ["k1"] }, mine)).toBe("cosigned");
     expect(sealStateOf({ ...waits, cosigned_by: ["someone else's"] }, mine)).toBe("second");
   });
+  it("one of two signed, by the engine's record: half the seal is drawn, and the words are in the past only for who signed", () => {
+    type N = { textContent: string; dataset: Record<string, string>; kids: unknown[]; so(some: boolean, mine: boolean): void; to(state: string, asked?: string | null, signatures?: string): void };
+    const node = (_: string, __: string, x?: unknown): object => ({ textContent: typeof x === "string" ? x : "", dataset: {}, kids: [], setAttribute() {}, replaceChildren(this: N, ...k: unknown[]) { this.textContent = k.join(""); }, append() {} });
+    const drawn: { state: string; part: boolean }[] = [], PurserSeal = { seal: (_: object, o: { state: string; part: boolean }) => { drawn.push(o); return { set: (n: typeof o) => drawn.push(n), print: (n: typeof o) => drawn.push(n) }; } };
+    const { paySeal } = runInNewContext(`${src};({paySeal})`, { ...en, el: node, PurserSeal }) as { paySeal(sha: string, keys: object | null): N };
+    const now = () => { const { state, part } = drawn.at(-1)!; return { state, part }; };
+    const keys = node("p", "", "You sign with Face ID.") as N, seal = paySeal("a".repeat(64), keys);
+    // Nobody signed: blank, however the state is called while the prompt is open.
+    seal.so(false, false); expect(now()).toEqual({ state: "waiting", part: false });
+    seal.to("signing"); expect(now()).toEqual({ state: "waiting", part: false });
+    // A colleague signed: half is drawn, and this person still signs.
+    seal.to("second"); seal.so(true, false); expect(now()).toEqual({ state: "waiting", part: true });
+    expect(keys.textContent).toBe("You sign with Face ID.");
+    seal.to("signing"); expect(now()).toEqual({ state: "waiting", part: true });
+    seal.to("refused"); expect(now().state).toBe("waiting"); // the same terms: refused is not drawn as other terms
+    // This person signed.
+    seal.to("cosigned"); seal.so(true, true);
+    expect(keys.textContent).toBe("You signed with Face ID.");
+    seal.to("signed"); expect(now().state).toBe("signed");
+  });
   it("Face ID is in and the security key signs next", async () => {
     expect(await said(answers("second_key"), async () => waits)).toBe("key");
     expect(sealStateOf({ ...waits, ...factor("k1", false) }, mine)).toBe("key");
@@ -89,10 +111,17 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
     expect(await said(async () => { throw lost; }, async () => theirs)).toBe("unknown");
     expect([PAYMENT_WORDS.en.seal_other_key, PAYMENT_WORDS.nl.seal_other_key].join(" ")).not.toMatch(/your|\bje\b|jouw/i);
     expect(PAYMENT_WORDS.en.seal_key).toMatch(/Your security key/);
-    // The line above the button is the engine's to its signer; to anyone else it says what the payment needs.
-    const q = { ...theirs, second_key: { ...theirs.second_key, message: "High-risk: a. Touch your security key.", message_new: "High-risk: a. It needs your Face ID and your security key." } };
-    expect(keyWords(q, mine)).toBe(q.second_key.message_new);
-    expect(keyWords(q, ["someone else's"])).toBe(q.second_key.message);
+    // The line above the button is this person's own: what their keys leave, whoever else's are in.
+    const w = { none: "High-risk: a. It needs your Face ID and your security key.", key: "High-risk: a. Touch your security key.", face: "High-risk: a. Approve with Face ID too.", both: "High-risk: a. Your Face ID and your security key are both in." };
+    const people = (...x: object[]) => ({ ...waits, second_key: { signed: { passkey: true, security_key: true }, message: w.none, message_new: w.none, people: x } }) as P;
+    const one = people({ passkey: "x", security_key: false, passkeys: ["x"], message: w.key });
+    expect([keyWords(one, mine), keyWords(one, ["x"])]).toEqual([w.none, w.key]);
+    // A colleague has both keys in and this person only Face ID: their own security key is next, in the words too.
+    const two = people({ passkey: "x", security_key: true, passkeys: ["x"], message: w.both }, { passkey: "k1", security_key: false, passkeys: ["k1", "k2"], message: w.key });
+    expect([keyStep(two, mine), keyWords(two, mine), keyWords(two, ["x"]), keyWords(two, ["new"])]).toEqual(["mine", w.key, w.both, w.none]);
+    // Their security key went in first: Face ID is left, by whichever of their passkeys they hold.
+    const first = people({ passkey: null, security_key: true, passkeys: ["k1", "k2"], message: w.face });
+    expect([keyStep(first, ["k2"]), keyWords(first, ["k2"]), keyWords(first, ["x"])]).toEqual(["", w.face, w.none]);
   });
   it("an answer that was lost: what the engine has now when that settles it, else that we do not know yet", async () => {
     const fails = async () => { throw lost; };
@@ -114,7 +143,7 @@ describe("what the seal says while a payment is signed (cloud/src/consolePayment
 });
 
 describe("where a payment ran, from its own record", () => {
-  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${TODAY_JS};${PAYMENT_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
+  const load = (AWX_ON: boolean) => runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({payState,bankOf})`, { ...en, AWX_ON }) as { payState(i: object, p: null, twin: boolean, bank: string | null): string; bankOf(v: object | null, id: string): string | null };
   const i = { id: "AP-1", status: "paid", currency: "EUR", total: "1.00", findings: [], paid_at: "2026-12-21T10:00:00Z" };
   it("names the bank of that payment whether Airwallex is on now or not, and none when the record has none", () => {
     for (const on of [true, false]) {
@@ -129,11 +158,18 @@ describe("where a payment ran, from its own record", () => {
 });
 
 describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)", () => {
+  it("keeps the account's ending in one piece, and changes no word of the line", () => {
+    const { whole } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({whole})`, { ...en, el: (_: string, cls: string, x: string) => ({ cls, x }) }) as { whole(s: string): string | (string | { cls: string; x: string })[] };
+    const parts = (s: string) => { const r = whole(s); return typeof r === "string" ? { all: r, kept: null } : { all: r.map((x) => (typeof x === "string" ? x : x.x)).join(""), kept: r.filter((x) => typeof x !== "string").map((x) => (x as { x: string }).x) }; };
+    for (const [line, kept] of [["Bergtex Textil GmbH, IBAN …3000", "IBAN …3000"], ["Bergtex Textil GmbH, IBAN ...3000", "IBAN ...3000"], ["Bergtex Textil GmbH (…3000), new", "…3000),"], ["Bergtex Textil GmbH, account ending 3000", "ending 3000"], ["Bergtex Textil GmbH, rekening eindigt op 3000", "eindigt op 3000"]] as const)
+      expect(parts(line), line).toEqual({ all: line, kept: [kept] });
+    expect(parts("Zeeland Verpakkingen B.V.")).toEqual({ all: "Zeeland Verpakkingen B.V.", kept: null });
+  });
   interface N { textContent: string; type?: string; onclick?: () => void; setAttribute(k: string, v: string): void }
   it("brings the reader to the terms, then to the card's own button, and never presses it: no prompt opens from the bar", () => {
     const did: string[] = [], nodes: N[] = [];
     const el = (_: string, __: string, x: unknown) => { const n: N = { textContent: typeof x === "string" ? x : "", setAttribute: () => undefined }; nodes.push(n); return n; };
-    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${TODAY_JS};${PAYMENT_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
+    const { signBar } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};({signBar})`, { ...en, el }) as { signBar(p: object, b: object, mine: boolean): object };
     const card = { scrollIntoView: () => did.push("terms") };
     const button = { disabled: false, closest: () => card, scrollIntoView: () => did.push("button"), focus: () => did.push("focus"), click: () => did.push("click"), onclick: () => did.push("click") };
     signBar({ facts: [["", "EUR 484.00"], ["", "Zeeland Verpakkingen B.V."]] }, button, true);
