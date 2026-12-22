@@ -30,10 +30,10 @@ the version and the day, and it is in the company's security events (`pilot.agre
 | An invoice typed in (`POST /v1/sandbox/invoices`) | the same |
 | The company's own AI (`POST /v1/ai/invoices`, `submit_invoice` over MCP) | the same |
 | A supplier's agent (`POST /v1/a2a`) | "not taken"; the supplier is not told why |
-| E-mail to the company's address | Bounced, nothing kept; the supplier is not told why. Gmail's forwarding code is still shown to the owner; that message is not stored |
+| E-mail to the company's address | Bounced, nothing kept; the supplier is not told why. Gmail's forwarding code is still shown to the owner; that message is not stored, a code already shown is not noted twice, and each counts against the company's daily mail quota |
 | E-mail to the ask address | Set aside with the reason; the attachment is not read |
-| E-mail that was already waiting | Not filed; the stored message stays until its retention takes it |
-| The company's own runner (`POST /v1/sync` with a new invoice or file; `GET /v1/mail`) | 403 `agreement_missing`; nothing of that push is stored |
+| E-mail that was already waiting | Not filed yet: it stays waiting, and the daily job hands it in once the agreement is recorded |
+| The company's own runner (`POST /v1/sync` with a new invoice or file, or with another supplier, number, currency, amount or file for an invoice already here; `GET /v1/mail`) | 403 `agreement_missing`; nothing of that push is stored |
 | Its own files: past payments, supplier list, back-test, bank statement | the same |
 | Connecting its own Airwallex or bookkeeping (`/v1/connect/{provider}/start` and `/finish`) | the same |
 
@@ -46,8 +46,15 @@ cancelling what is already in.
 ## A company from before this check
 
 It is treated the same: its own **new** invoices are refused until its agreement is recorded. Nothing it has is deleted,
-hidden or stopped, and its connections stay. Refusing only new companies would leave open exactly those that already
+or hidden, and its connections stay. Refusing only new companies would leave open exactly those that already
 send real invoices.
+
+**One thing does stop with it: the runner's copy.** The company's own runner sends new files first and then all its
+invoices together with the payments, the books and the audit log ([src/cloudsync/client.ts](../../src/cloudsync/client.ts)
+`batchesFor`). So from the first new invoice on that computer, every push is refused, and Purser Cloud's copy of the payment
+statuses, the books, the audit log and the health report stands still until the agreement is recorded. The next push then
+brings it all. Nothing is lost on the company's own computer, and its payments there go on. While the runner holds nothing
+new, its pushes go through. A supplier's name in a push is not checked by itself.
 
 ## The services that would touch the invoice
 
@@ -68,8 +75,13 @@ than a year is only a warning in the log.
 
 ## Not asked here
 
-- **The public trial (`/try`) and the pilot in 5 minutes.** Their companies have their own terms and are erased by their
-  own clock.
+- **The public trial (`/try`) and the pilot in 5 minutes.** This is an exception, not a second agreement. The pilot in 5
+  minutes, when its switch `pilot_five` is on, takes a visitor's own PDFs, and Claude reads them unless the visitor chose
+  the reader without AI. The trial takes a visitor's own file only while its switch `own_upload` is on. No agreement is
+  recorded for either. Terms are asked for only while the site has `PURSER_LEGAL_ENTITY`; without it the visitor
+  accepts none, and `/terms` answers 404. The files are erased after 24 hours (the trial) or 7 days (the pilot in 5
+  minutes), or sooner when the visitor asks; a legal hold keeps them. Whether real invoices may go in there is the owner's
+  decision.
 - **Ask Purser's public box** (`POST /v1/ask`): a file attached to a question is read for that answer and not kept; it
   belongs to no company.
 - **Airwallex, Slack, Teams, ntfy.** The sandbox receives a payee's name once a payment is sent; Airwallex's transfer row

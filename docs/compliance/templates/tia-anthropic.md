@@ -67,7 +67,7 @@
 | Pseudonymisation (names replaced before sending) | No | A supplier's name is what is being checked |
 | Contractual: challenge requests and notify | Partly. The addendum itself says nothing of its own about it; clauses 14 and 15 of the SCCs do. Its report says that it challenges requests that are too broad and tells the customer unless the law forbids it | The addendum; the [report](https://assets.claude.com/5d453bc3285b8e0c101b7193b5765419920cee24.pdf) |
 | Organisational: a switch that stops the transfer | Yes: the owner or CFO turns Claude off for the company, and Purser's own parser reads every invoice | `POST /v1/pilot/program/claude` ([data inventory](../../privacy/data-inventory.md#subprocessors-the-code-calls)) |
-| Organisational: nothing of a company's own goes in before its agreement is recorded | Yes | [agreement-gate.md](../../pilot/agreement-gate.md) |
+| Organisational: nothing of a company's own goes in before its agreement is recorded | Yes, except the public trial and the pilot in 5 minutes, which are not asked | [agreement-gate.md](../../pilot/agreement-gate.md) |
 | Organisational: zero data retention at the provider | Not recorded | To ask Anthropic: [third-parties.md](../third-parties.md#to-confirm-by-the-owner) |
 
 ### Step 5: procedural steps

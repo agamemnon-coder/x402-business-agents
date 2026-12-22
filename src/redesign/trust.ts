@@ -19,7 +19,7 @@ export interface TrustAnswer { id: string; icon: string; q: string; a: string; l
 
 export const TRUST_ANSWERS: readonly TrustAnswer[] = [
   { id: "where", icon: "globe", q: "Where is our data stored?",
-    a: "In the EU. Purser Cloud keeps a company's books in its database in western Europe and its documents in a store under EU jurisdiction (Cloudflare D1 and R2). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
+    a: "In the EU. Purser Cloud keeps a company's books and documents in one database under EU jurisdiction (Cloudflare D1). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
     links: [["/privacy#where", "Where data lives"], [doc("docs/privacy/data-inventory.md"), "The data inventory"]] },
   { id: "ai-train", icon: "sparkles", q: "Does the AI train on our invoices?",
     a: "No. Purser reads invoices with Claude through Anthropic's API, which does not train models on them without permission. Anthropic deletes what it receives and answers within 30 days, except content its safety systems flag (up to two years) or what the law requires. The invoice text does pass through Anthropic in the United States while it is read: see the open points below.",
