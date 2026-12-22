@@ -6,12 +6,14 @@
 // Exit 1 when any page fails, with each problem on its own line.
 
 import { pathToFileURL } from "node:url";
+import { SITE_URL } from "../src/ui/siteUrl.js";
 
-export const SITE_CHECK_ORIGIN = "https://kit11.max-31b.workers.dev";
+/** The public address: on the Worker's workers.dev address every public page is a redirect to it (worker/src/canonicalHost.ts). */
+export const SITE_CHECK_ORIGIN = SITE_URL;
 
 /** The pages a judge opens: the home page, the demo, the proof pages and the partners' pages. */
 export const SITE_CHECK_PAGES: readonly { path: string; type: "html" | "json" | "png" }[] = [
-  { path: "/", type: "html" }, { path: "/try", type: "html" }, { path: "/try?present=1&phone=0", type: "html" },
+  { path: "/", type: "html" }, { path: "/try/full", type: "html" }, { path: "/try/full?present=1&phone=0", type: "html" },
   { path: "/proof", type: "html" }, { path: "/verify", type: "html" }, { path: "/runs", type: "html" }, { path: "/books", type: "html" },
   { path: "/airwallex", type: "html" }, { path: "/airwallex/calls", type: "html" }, { path: "/alta", type: "html" }, { path: "/visa", type: "html" },
   { path: "/books", type: "html" }, { path: "/claude", type: "html" }, { path: "/security", type: "html" }, { path: "/health", type: "json" }, { path: "/assets/logo-airwallex.png", type: "png" },

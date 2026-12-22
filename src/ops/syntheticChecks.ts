@@ -13,6 +13,7 @@
 // Everything here is plain functions over an injected fetch and clock, so test/status-checks.test.ts runs it with a
 // fake clock and fake answers.
 
+import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /** HTML-escapes text (kept here so the Worker bundle pulls in nothing of the site's page code). */
@@ -64,7 +65,9 @@ export const MCP_INITIALIZE = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "i
 export const CHECK_TARGETS: readonly CheckTarget[] = [
   { key: "home", label: "Home (/)", method: "GET", url: `${STATUS_PAGES}/`, expect: "200, an HTML page", pass: isHtml },
   { key: "proof", label: "/proof", method: "GET", url: `${STATUS_PAGES}/proof`, expect: "200, an HTML page", pass: isHtml },
-  { key: "try", label: "/try", method: "GET", url: `${STATUS_PAGES}/try`, expect: "200, an HTML page", pass: isHtml },
+  // /try is a redirect to Home since 21 Dec 2026 (src/lib/tryRedirect.ts): the demo is asked where it answers. Its key stays,
+  // so its record goes on.
+  { key: "try", label: "The full demo (/try/full)", method: "GET", url: `${STATUS_PAGES}${TRY_FULL_PATH}`, expect: "200, an HTML page", pass: isHtml },
   {
     key: "health", label: "/health", method: "GET", url: `${STATUS_SITE}/health`, expect: "200 or 503 (an alarm), /health's JSON: a status and a list of alerts",
     // 503 is /health's own way of saying a live run has an alarm (worker/src/core.ts): the address answered as designed.

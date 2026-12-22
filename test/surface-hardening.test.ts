@@ -21,6 +21,10 @@ import { OPENAPI_PATH, X402_DISCOVERY_PATH } from "../worker/src/agentCommerce.j
 import { AGENT_CARDS_PATH } from "../worker/src/agentCardsLive.js";
 import { X402Desk } from "../worker/src/x402.js";
 import { FLOW_COOKIE } from "../worker/src/pilotSignin.js";
+import { isTryEngineRequest } from "../worker/src/tryEngine.js";
+import { CHECK_TARGETS, STATUS_PAGES } from "../src/ops/syntheticChecks.js";
+import { UPTIME_TARGETS } from "../src/ops/uptime.js";
+import { SITE_CHECK_ORIGIN, SITE_CHECK_PAGES } from "../scripts/site-check.js";
 import { sqlOver } from "./support/trySign.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -181,6 +185,27 @@ describe("every public route: the baseline headers", () => {
     }
     expect(faults).toEqual([]);
   }, 60_000);
+});
+
+describe("the checks that ask the site's pages from outside", () => {
+  // 22 Dec 2026: the hourly check and npm run site:check asked /try, which had become a redirect to Home, and would have
+  // called it down for ever; the site check asked the workers.dev address, where every public page is a redirect.
+  it("ask only addresses that answer 200 themselves: the hourly checks, the five-minute probe and the site check", async () => {
+    const asked = [
+      ...[...CHECK_TARGETS, ...UPTIME_TARGETS].map((t) => t.url).filter((u) => u.startsWith(`${STATUS_PAGES}/`)),
+      ...SITE_CHECK_PAGES.map((p) => `${SITE_CHECK_ORIGIN}${p.path}`),
+    ];
+    expect(asked.length).toBeGreaterThan(15);
+    const wrong: string[] = [];
+    for (const u of new Set(asked)) {
+      // The full demo is served by purser-try through the binding; test/relay-try-engine.test.ts has that road.
+      if (isTryEngineRequest("GET", new URL(u).pathname)) continue;
+      const r = await get(u);
+      if (r.status !== 200) wrong.push(`${u}: ${r.status} ${r.headers.get("location") ?? ""}`);
+    }
+    // /health is the relay's own state (its Durable Object, stood in for here): 404 from the stand-in.
+    expect(wrong.filter((w) => !/\/health: /.test(w))).toEqual([]);
+  });
 });
 
 describe("the Markdown twin: its own keys only, a bounded Accept parse, Vary for caches", () => {
