@@ -382,7 +382,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");
     expect(page).toContain("if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}");
     expect(page).toContain("view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);");
-    expect(html).toContain("const cxf=/^\\/connections\\/([a-z]{2,20})$/.exec(path);");
+    expect(html).toContain("const cxf=/^\\/connections\\/([a-z-]{2,20})$/.exec(path);");
     const settings = html.slice(html.indexOf("async function settingsView(q){"), html.indexOf("// --- Connections (21 Nov)"));
     // 21 Nov (the owner): "remove the Connections section from Settings since there is already a Connections tab".
     expect(settings).not.toContain("cx-pointer");

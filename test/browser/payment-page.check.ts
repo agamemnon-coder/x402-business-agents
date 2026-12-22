@@ -102,7 +102,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok(card.y < 300 && (await p.evaluate(() => (window as unknown as { asked: number }).asked)) === 0, `${at}: a tap on it brings the terms into view (${Math.round(card.y)} px) and asks for no passkey`);
     await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200);
   }
-  const red = await p.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--warn)"; const warn = getComputedStyle(probe).color; probe.remove(); const dot = document.querySelector("ol.trail li.now .tdot")!; return [getComputedStyle(dot).borderTopColor, getComputedStyle(dot).color].includes(warn); });
+  const red = await p.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--refused)"; const warn = getComputedStyle(probe).color; probe.remove(); const dot = document.querySelector("ol.trail li.now .tdot")!; return [getComputedStyle(dot).borderTopColor, getComputedStyle(dot).color].includes(warn); });
   ok(!red, `${at}: the step that waits is not red`);
   await narrow("the payment page");
   await shot("waiting");

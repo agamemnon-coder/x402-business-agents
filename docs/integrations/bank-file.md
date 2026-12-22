@@ -61,7 +61,7 @@ by ISO's Standards Editor; see that folder's README), checked with `xmllint` in 
 For a company with a normal bank and no Airwallex account. The portal adds the choice and the words; the terms, the
 passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` plans, `executeBankFile` files).
 
-1. **The company's own account.** Settings, "Your own bank account": an owner sets its name, IBAN and BIC with
+1. **The company's own account.** Settings, "Your own bank account", or Connections, "Your own bank": an owner sets its name, IBAN and BIC with
    their passkey over exactly those three values, used once (`POST /v1/engine/own-account`, `cloud/src/holdActions.ts`): a
    stolen session cannot swap one of them. A key, an agent and a model are refused. A published test IBAN only: a
    real account number is refused and not saved. The page, the audit row (`bank_file.account_set`) and the notice to every

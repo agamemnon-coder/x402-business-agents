@@ -594,7 +594,7 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   await touch("key");
   await p.click("#pay .btn");
   await p.waitForSelector("#pay .note-ok", { timeout: 30_000 });
-  ok(/approved/.test((await p.textContent("#pay .note-ok")) ?? "") && await signs(usb) > usbBefore, "second key: approved once the security key on the USB authenticator signed the same terms");
+  ok(/^You signed this payment/.test((await p.textContent("#pay .note-ok")) ?? "") && await signs(usb) > usbBefore, "second key: approved once the security key on the USB authenticator signed the same terms");
   await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId: usb });
   await cdp.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId: internal, enabled: true });
 }
@@ -694,7 +694,7 @@ async function engineUpload(E: EnginePass) {
   ok(await p.locator("header.top #testchip").count() === 0 && !(await p.isVisible("#testchip")), "engine pass: no test-money pill in the header or the bar");
   ok(!/Engine/.test((await p.textContent("#co")) ?? ""), "engine pass: no \"Engine: test money\" line under the company's name");
   ok(/stand-in bank.*no real money.*nothing is sent to Airwallex/.test((await p.getAttribute("#co", "title")) ?? ""), "engine pass: the company name's title says the stand-in bank, no real money, nothing sent to Airwallex");
-  ok(/stand-in bank.*Nothing is sent to Airwallex/.test((await p.textContent("#foot")) ?? ""), "engine pass: the footer says the engine pays on a stand-in bank and nothing goes to Airwallex");
+  ok(/own test bank.*Nothing is sent to Airwallex/.test((await p.textContent("#foot")) ?? ""), "engine pass: the footer says the engine pays on a stand-in bank and nothing goes to Airwallex");
 
   await p.setInputFiles("#eng-file", { name: "bergtex-BTX-2026-21.pdf", mimeType: "application/pdf", buffer: E.pdf });
   ok(await p.isDisabled("#view .drop.eng button"), "engine pass: while the upload runs its button is disabled");
@@ -726,7 +726,7 @@ async function engineUpload(E: EnginePass) {
   const over = await wide();
   ok(over <= 0, `engine pass: the Invoices page at 390 px is no wider than the phone (${over} px over)`);
   // 26 Nov: no pill on a phone either; the footer says the engine's test money on every page.
-  ok(!(await p.isVisible("#testchip")) && /stand-in bank/.test((await p.textContent("#foot")) ?? ""), "engine pass: at 390 px no test-money pill; the footer says it");
+  ok(!(await p.isVisible("#testchip")) && /own test bank/.test((await p.textContent("#foot")) ?? ""), "engine pass: at 390 px no test-money pill; the footer says it");
   await p.setViewportSize({ width: 1440, height: 1000 });
 
   // A file that says it is a PDF but is not one: the engine refuses it, and the page says so in the engine's words.
@@ -900,7 +900,7 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   const approved = (await res.json()) as { status: string; message: string; settled: { invoice_status: string; error: string | null } | null };
   ok(approved.status === "approved" && approved.settled?.invoice_status === "paid", `engine pass: the real signature is approved and paid on the stand-in bank (${approved.message})`);
   await p.waitForSelector("#pay .note-ok");
-  ok((await p.textContent("#pay .note-ok"))?.trim() === approved.message, "engine pass: the page shows the engine's approved message as it words it");
+  ok(/^You signed this payment, /.test((await p.textContent("#pay .note-ok"))?.trim() ?? "") && ((await p.textContent("#pay details .fine:last-child")) ?? "").trim() === approved.message, "engine pass: the page says this person signed it; the engine's own words, with the key's id, are in the fold");
   ok(approved.settled?.error === null ? await p.locator("#pay .note-warn").count() === 0 : (await p.textContent("#pay .note-warn"))!.includes(approved.settled!.error!), "engine pass: what failed after the approval, if anything, is said; here nothing did");
   await p.waitForSelector('.dhead .dst:has-text("Paid on")', { timeout: 10_000 });
   const read = await apiAs(E, `/v1/invoices/${id}`);
@@ -1161,6 +1161,7 @@ async function guestPass() {
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: nothing is wider than the screen`);
     for (const tab of ["invoices", "transactions", "books", "settings", "connections"]) { await p.goto(`${ORIGIN}/#/${tab}`); await p.waitForTimeout(900); }
     // Connections, Connect Claude: the demo company's public read-only token and the steps; no way to make a token.
+    await p.goto(`${ORIGIN}/#/connections/claude`);
     await p.waitForSelector("#claude");
     ok(/purser-demo-read-only/.test((await p.textContent("#claude")) ?? "") && await p.locator("#claude-make").count() === 0, `${tag}: Connect Claude shows the demo's read-only token and makes none`);
     ok(await p.locator("button", { hasText: /upload|new key|invite/i }).count() === 0, `${tag}: a guest has no button that writes`);

@@ -344,7 +344,10 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
    * restored ledger's routes are as old as it is). Throws, in words that name no payee, when Airwallex is off or silent.
    */
   async findAtAirwallex(requestId: string): Promise<Transfer | undefined> {
-    try { return await (await this.on("airwallex")).findTransferByRequestIdStrict(requestId); } catch (e) { throw new Error(failureWords(e)); }
+    try { return await (await this.on("airwallex")).findTransferByRequestIdStrict(requestId); } catch (e) {
+      // eslint-disable-next-line preserve-caught-error -- the bank's own error may name the payee; only these words go on
+      throw new Error(failureWords(e));
+    }
   }
   private async found(requestId: string, fn: (r: Rails3) => Promise<Transfer | undefined>): Promise<Transfer | undefined> {
     const route = this.routes.get(`req:${requestId}`);

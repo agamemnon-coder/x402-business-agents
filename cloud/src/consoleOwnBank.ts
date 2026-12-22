@@ -90,7 +90,7 @@ function obFile(o,p){
     else if(ready)kids.push(el('p','fine',obw('get_who')));
     if(s.state==='check'){if(o.owner){const form=holdForm(),b=btn(obw('clear'),'','check');b.dataset.act='clear_check';
         b.onclick=()=>form.open(b,{kind:'clear_check',action:'clear_check',target:p.id,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/own-bank-check',body:(reason)=>({reason}),read:async()=>obState(await read()||{state:'filed'}),
-          title:obw('clear'),words:obw('clear_s'),label:obw('clear_f'),min:10,list:(x)=>x,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});
+          title:obw('clear'),words:obw('clear_s'),label:obw('clear_f'),min:10,list:(x)=>x,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{const now=await read();if(now){draw(now);said.replaceChildren(note(obw('clear_done'),'ok'))}await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});
         kids.push(el('div','acts',[b]),form.box)}
       else kids.push(el('p','fine',obw('clear_who')))}
     if(o.approve||o.write){
@@ -153,6 +153,6 @@ export const OWN_BANK_CSS = `
 .ob-state { display: flex; gap: 10px; align-items: flex-start; } .ob-state .ic { flex: none; margin-top: 3px; } .ob-state b { font-weight: 650; font-size: 17px; }
 .ob-warn { font-weight: 600; }
 .ob-sure { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 12px 0 0; } .ob-sure dt { color: var(--muted); } .ob-sure dd { margin: 0; overflow-wrap: anywhere; }
-:is(.ob-file, #own-bank) > [role=status]:not(:empty) { margin-top: 12px; } #own-bank .form2 { margin-top: 14px; } #own-bank .acts { margin-top: 14px; }
+:is(.ob-file, #own-bank) > [role=status]:not(:empty) { margin-top: 12px; } .signed-in #view #own-bank > h3:first-child { border-top: 0; padding-top: 0; margin-top: 16px; } #own-bank .form2 { margin-top: 14px; } #own-bank .acts { margin-top: 14px; }
 @media (max-width: 760px) { .ob-offer .btn, .ob-file .acts .btn { width: 100%; min-height: 44px; } }
 `;
