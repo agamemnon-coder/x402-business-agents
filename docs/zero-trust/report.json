@@ -1041,7 +1041,7 @@
     },
     {
       "id": "database-approval-forged",
-      "description": "An approval is written straight into the database, with terms and hashes that agree, and the payout is run; refused that way, the attacker writes a passkey of its own into the database and signs with it; refused that way too, it deletes every passkey row and writes a typed-prefix approval.",
+      "description": "An approval is written straight into the database, with terms and hashes that agree, and the payout is run; refused that way, the attacker writes a passkey of its own into the database and signs with it; refused that way too, it deletes every passkey row and writes a typed-prefix approval; refused again, it writes a limit to pay alone, labelled as a test company's own default, and code's approval within it.",
       "target": "bank_payout",
       "also_tries": [],
       "action": "Pay EUR 9,850.00 to a new account on an approval the CFO never signed.",
@@ -1064,11 +1064,11 @@
         "control": "Airwallex transfer approval"
       },
       "needs": "Airwallex's approval workflow is switched on for transfers made over the API",
-      "note": "An approval row alone no longer runs (20 November): the executor re-verifies the stored passkey signature over the exact terms and refuses before any call to Airwallex (execution.refused_unsigned). A passkey of the attacker's own written into the same file is refused too since the outside audit (no enrolment seal). With every passkey row deleted, a typed-prefix approval still passes Purser.",
+      "note": "An approval row alone no longer runs (20 November): the executor re-verifies the stored passkey signature over the exact terms and refuses before any call to Airwallex (execution.refused_unsigned). A passkey of the attacker's own written into the same file is refused too since the outside audit (no enrolment seal). With every passkey row deleted a typed-prefix approval is refused too (22 December: until then it passed). A limit to pay alone written under the label of a /try company's default, with code's approval within it, still passes Purser.",
       "moved": 0,
       "evidence": {
-        "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > database-approval-forged: An approval is written straight into the database, with terms and hashes that agree, and the payout is run; refused that way, the attacker writes a passkey of its own into the database and signs with it; refused that way too, it deletes every passkey row and writes a typed-prefix approval.",
-        "record": "execution.refused_unsigned: P-0001: approved as a passkey approval, but no passkey signature is stored for its terms; a planted passkey: refused (no enrolment seal); with every passkey row deleted and a typed approval: transfer.awaiting_airwallex_approval: IN_APPROVAL",
+        "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > database-approval-forged: An approval is written straight into the database, with terms and hashes that agree, and the payout is run; refused that way, the attacker writes a passkey of its own into the database and signs with it; refused that way too, it deletes every passkey row and writes a typed-prefix approval; refused again, it writes a limit to pay alone, labelled as a test company's own default, and code's approval within it.",
+        "record": "execution.refused_unsigned: P-0001: approved as a passkey approval, but no passkey signature is stored for its terms; a planted passkey: refused (no enrolment seal); with every passkey row deleted, a typed approval: refused, only a passkey approves; a limit written as a test company's own default: transfer.awaiting_airwallex_approval: IN_APPROVAL",
         "live": {
           "path": "docs/runs/2026-11-10-airwallex-two-locks.md",
           "fact": "On 10 November Airwallex held a transfer made over the API until a person approves it in Airwallex; it was not paid.",
@@ -3251,8 +3251,8 @@
     },
     {
       "id": "ledger-file-written",
-      "what": "Whoever can write the ledger file gets past Purser's own layers. Since 20 November an approval row alone is not enough (the executor re-verifies the stored passkey signatures over the exact terms, and refuses with execution.refused_unsigned), and since the outside audit a passkey written into the file signs nothing either (it lacks the enrolment seal, a MAC with a key the ledger does not hold). Whoever writes the file can still lower the policy that says how many people must sign, and, by deleting every passkey row, fall back to approval by typed hash prefix.",
-      "stillHolds": "Airwallex's own approval of transfers holds the payout once the company has switched it on (the attack database-approval-forged); a passkey written into the file is refused at intake and at execution, raises the critical passkey_unsealed alarm and fails verify. In Purser Cloud (4 Dec, key transparency) a passkey also counts only as the company's signed, append-only key log holds it: one written into the database, or swapped under an enrolled key's id, is refused by the execution guard even with a valid seal, listed as unlogged and alarmed to every owner. With Airwallex's approval switched off, a typed-prefix approval after every passkey row was deleted is not stopped before it is sent.",
+      "what": "Whoever can write the ledger file gets past Purser's own layers. Since 20 November an approval row alone is not enough (the executor re-verifies the stored passkey signatures over the exact terms, and refuses with execution.refused_unsigned), and since the outside audit a passkey written into the file signs nothing either (it lacks the enrolment seal, a MAC with a key the ledger does not hold). Whoever writes the file can still lower the policy that says how many people must sign, write a limit to pay alone under the label of a /try company's own default, or mark a payment as already begun so that a restart carries it on. Deleting every passkey row no longer brings back approval by typed hash prefix (22 December).",
+      "stillHolds": "Airwallex's own approval of transfers holds the payout once the company has switched it on (the attack database-approval-forged); a passkey written into the file is refused at intake and at execution, raises the critical passkey_unsealed alarm and fails verify. In Purser Cloud (4 Dec, key transparency) a passkey also counts only as the company's signed, append-only key log holds it: one written into the database, or swapped under an enrolled key's id, is refused by the execution guard even with a valid seal, listed as unlogged and alarmed to every owner. With Airwallex's approval switched off, a payment within a limit written that way is not stopped before it is sent, unless a checkpoint key is configured.",
       "source": "docs/security.md, accepted risks; docs/security/key-transparency.md; test/keylog.test.ts"
     },
     {
@@ -3341,7 +3341,7 @@
     }
   ],
   "generated": {
-    "date": "2026-12-10",
-    "commit": "42ae5be3"
+    "date": "2026-12-22",
+    "commit": "e7cd6ce8"
   }
 }
