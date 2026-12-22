@@ -61,7 +61,7 @@ export function outsideOf(rail: unknown): OutsidePayouts | null {
 const RESTORED = "this company's records don't hold it: they may have been restored from an earlier copy";
 export const FILED_WORDS = `a file for this bill was already made for your own bank, and ${RESTORED}. Nothing is planned or paid; a person checks with the bank first`;
 export const FILED_UNREAD = "Purser could not check whether this bill was already paid, or put in a file for your own bank. Nothing is planned or paid until it can; try again in a few minutes";
-const SENT_WORDS = `this bill was already sent to Airwallex, and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
+export const SENT_WORDS = `this bill was already sent to Airwallex, and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
 const HELD_WORDS = (status: string) => `Airwallex already holds a payment of this bill (${status}), and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
 export const AWX_UNREAD = "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again in a few minutes";
 

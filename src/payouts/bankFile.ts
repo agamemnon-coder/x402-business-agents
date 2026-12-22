@@ -48,7 +48,7 @@ import { authorize } from "../policy/principals.js";
 import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
 import { bankCountries } from "../policy/corridorRule.js";
 import { stopped } from "../policy/velocity.js";
-import { ownBankRefusal, type OutsidePayouts } from "./outside.js";
+import { ownBankRefusal, SENT_WORDS, type OutsidePayouts } from "./outside.js";
 import { planRequestId } from "./requestId.js";
 
 export const BANK_FILE_KIND = "bank_file_payment";
@@ -307,8 +307,9 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
     const why = await ownBankRefusal(outside, { requestId: t.transfer_request_id, beneficiaryId: t.creditor.beneficiary_id, own: termsSha });
     if (why) { recordBlocked(db, proposalId, why.words, now, why.check); throw new Error(why.words); }
-    // Asked and answered: no other file, and no payment at Airwallex where Airwallex holds the payee and was asked.
-    recordLookupClear(db, proposalId, ["filed_at_own_bank", ...(outside.payeeAtAirwallex(t.creditor.beneficiary_id) ? ["paid_before_restore" as const] : [])], now);
+    // Asked and answered: no other file and nothing in Purser's own record of what went to Airwallex. What Airwallex itself
+    // once answered is over only where it was asked again, so where it holds the payee.
+    recordLookupClear(db, proposalId, ["filed_at_own_bank", outside.payeeAtAirwallex(t.creditor.beneficiary_id) ? "paid_before_restore" : { check: "paid_before_restore", reason: SENT_WORDS }], now);
   }
   let creditorIban = "";
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {

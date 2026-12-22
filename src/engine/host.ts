@@ -65,7 +65,7 @@ import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityC
 import type { MoneySli } from "../ops/moneySli.js";
 import { policyValue } from "../policy/rules.js";
 import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
-import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, NEVER_ANEW } from "../policy/blocked.js";
+import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, neverAnew } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptionRefused } from "../payouts/adoptable.js";
 import { secureTimes } from "../time/secureClock.js";
@@ -1234,7 +1234,7 @@ export class EngineHost {
     // the invoice is not "payable again". Also a file for the company's own bank, whose other states its own card says.
     if (["APPROVED", "EXPIRED"].includes(p.status) && (PAYS.has(p.kind) || p.kind === BANK_FILE_KIND) && !payoutUnderWay(db, proposalId) && !signedBatchOf(db, proposalId)) {
       const last = lastBlock(db, proposalId);
-      if (last && NEVER_ANEW.has(last.check)) return { state: "dead", ...this.approvedBy(proposalId), check: last.check, why: last.reason };
+      if (neverAnew(last)) return { state: "dead", ...this.approvedBy(proposalId), check: last.check, why: last.reason };
     }
     if (!PAYS.has(p.kind)) return null;
     if (p.status === "FAILED" || p.status === "EXPIRED") {
@@ -2239,7 +2239,7 @@ export class EngineHost {
       if (late || (p.status === "EXPIRED" && PAYS.has(p.kind) && !open)) {
         // Marked expired and its invoice set free now (settle), so the next step is there: a new proposal to sign.
         if (late) await this.settle(null);
-        const never = NEVER_ANEW.has(lastBlock(this.deps.db, proposalId)?.check ?? "");
+        const never = neverAnew(lastBlock(this.deps.db, proposalId));
         return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: ${never ? "do not pay the invoice again before a person looked at why it was refused" : "it needs a new signature (pay the invoice again)"}; nothing was paid`, settled: null };
       }
       if (p.status === "FAILED" && p.kind === "invoice_payment" && !open && !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE proposal_id = ?").get(proposalId)) {
