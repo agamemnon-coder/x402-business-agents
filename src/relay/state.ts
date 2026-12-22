@@ -17,6 +17,7 @@ import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { spcTermsOf, type SpcTerms } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
+import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 
 export interface RelayProposal {
   proposal_id: string;
@@ -32,6 +33,8 @@ export interface RelayProposal {
   review: Pending["review"];
   /** Planted instructions code found in this proposal's documents (review N5): shown on the phone as a warning. */
   warnings: string[];
+  /** A batch only: the same for each of its lines, by the line's proposal id (its own documents and holds); absent when there is none. */
+  line_warnings?: Record<string, string[]>;
   /** E1: present when this proposal needs two different people; who has approved it so far. */
   four_eyes?: { approved_by: string[]; why?: string };
   /**
@@ -146,14 +149,23 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     const a = JSON.parse(r.payload_json) as { timing?: string; date?: string | null; reason?: string; model?: string | null };
     return { agent: "Treasury agent", model: a.model ?? null, recommends: a.timing === "pay_now", text: String(a.reason ?? "").slice(0, 600), verdict: a.timing === "pay_now" ? "advises paying now" : `advises waiting until ${String(a.date ?? "")}` };
   };
-  const proposals: RelayProposal[] = rows.filter((p) => Date.parse(p.expires_at) > now.getTime()).map((p) => {
-    let evidence: { sha256?: string }[] = [];
+  const plantedIn = (p: { evidence_json: string | null; terms_json: string }): string[] => {
     try {
       const e: unknown = JSON.parse(p.evidence_json ?? "null") ?? (JSON.parse(p.terms_json) as { evidence?: unknown }).evidence;
-      if (Array.isArray(e)) evidence = e as { sha256?: string }[];
-    } catch { /* no evidence */ }
-    const warnings = [...evidence.flatMap((e) => (e.sha256 && planted.has(e.sha256)
-      ? [`Code found a line aimed at the AI in the document behind this proposal, and ignored it: "${planted.get(e.sha256)}"`] : [])),
+      return (Array.isArray(e) ? e as { sha256?: string }[] : []).flatMap((x) => (x.sha256 && planted.has(x.sha256)
+        ? [`Code found a line aimed at the AI in the document behind this proposal, and ignored it: "${planted.get(x.sha256)}"`] : []));
+    } catch { return []; }
+  };
+  const lineWarnings = (p: PRow): Record<string, string[]> | null => {
+    if (p.kind !== BATCH_KIND) return null;
+    const out = batchLinesOf(db, p.proposal_id).map((l): [string, string[]] => {
+      const q = db.prepare("SELECT evidence_json, terms_json FROM proposals WHERE proposal_id = ?").get(l.proposal_id) as { evidence_json: string | null; terms_json: string } | undefined;
+      return [l.proposal_id, [...(q ? plantedIn(q) : []), ...cloneHoldWarnings(db, l.proposal_id)]];
+    }).filter(([, w]) => w.length);
+    return out.length ? Object.fromEntries(out) : null;
+  };
+  const proposals: RelayProposal[] = rows.filter((p) => Date.parse(p.expires_at) > now.getTime()).map((p) => {
+    const warnings = [...plantedIn(p),
     // Round 7: an invoice this pays held as a possible copy of another supplier's (src/policy/cloneHold.ts).
     ...cloneHoldWarnings(db, p.proposal_id)];
     let canonical = p.terms_json;
@@ -183,6 +195,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     return {
       proposal_id: p.proposal_id, kind: p.kind, group, canonical, terms_sha256: p.terms_sha256, expires_at: p.expires_at,
       created_by: p.created_by, created_at: p.created_at, review: parseReview(p.explanation), warnings,
+      ...((w) => (w ? { line_warnings: w } : {}))(lineWarnings(p)),
       ...(advice ? { agent_advice: advice } : {}),
       ...(spc ? { spc } : {}),
       ...policySimulation(db, p, now),

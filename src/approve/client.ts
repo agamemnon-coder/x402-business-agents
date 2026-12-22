@@ -22,6 +22,8 @@ export interface PhoneProposal {
   review: { model: string | null; recommendation: string; text: string } | null;
   /** Planted instructions code found in the proposal's documents (signed by the runner). */
   warnings?: string[];
+  /** A batch only: what the runner's ledger warns about for one line, by the line's proposal id; the page shows it at that line. */
+  line_warnings?: Record<string, string[]>;
   /**
    * E1: this one needs two different people; who has approved it so far (signed by the runner); and, when it is for an
    * amount far above what the payee is usually paid and its terms do not say so themselves, why (30 Nov).
@@ -1085,6 +1087,46 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
       : ph(lang, "ph.w_two_people_plain"));
   }
   return { title: ph(lang, "ph.pay_invoice", { no: str(t.invoice_no) }), amount: mon(cur, t.amount), first, details, warnings };
+}
+
+/** One line of a batch as its signed terms say it: who is paid, on which account (its last four), how much, and what the terms warn about. */
+export interface BatchLineCard { id: string; invoice_no: string; payee: string; account: string; amount: string; fee?: string; warnings: string[] }
+/** A batch as the CFO reads it before signing; `problem`: why it cannot be signed, in a sentence, and then no page offers a button. */
+export interface BatchCard { problem?: string; count: number; totals: string[]; lines: BatchLineCard[] }
+
+/**
+ * A payment batch from the terms that are hashed, and from nothing else: every line's payee, amount and account, and the
+ * total per currency added up here from those same lines (Purser's fee included). A line that cannot be read, a count or a
+ * total in the terms that is not theirs: `problem`. Used by the engine (src/engine/host.ts), the phone page and the tests.
+ */
+export function batchCard(t: Obj, lang: PhoneLang): BatchCard {
+  const mon = (c: string, v: unknown) => (lang === "nl" ? nlMoney(`${c} ${money(v)}`) : `${c} ${money(v)}`);
+  const sums = new Map<string, number>();
+  const raw = arr(t.lines);
+  let unreadable = raw.length === 0;
+  const lines = raw.map((l): BatchLineCard => {
+    const lt = isObj(l) && isObj(l.terms) ? l.terms : {} as Obj, out = outflowOf(lt), fee = isObj(lt.platform_fee) ? lt.platform_fee : null;
+    const payee = shownText(str(lt.beneficiary_name).trim()), account = shownText(lineAccount(lt));
+    const kindOk = isObj(l) && str(l.kind) === str(lt.kind) && ["invoice_payment", "supplier_payment"].includes(str(lt.kind));
+    if (!kindOk || !out || !/^[A-Z]{3}$/.test(str(lt.currency)) || (fee && str(fee.currency) !== str(lt.currency)) || !payee || !/…[0-9A-Za-z]{4}\b/.test(account)) unreadable = true;
+    if (out) sums.set(out.currency, (sums.get(out.currency) ?? 0) + out.cents);
+    return {
+      id: isObj(l) ? str(l.proposal_id) : "", invoice_no: shownText(ownInvoiceNo(lt)), payee, account, amount: out ? mon(str(lt.currency), lt.amount) : "",
+      ...(fee ? { fee: mon(str(fee.currency), fee.amount) } : {}),
+      // What a person changed in its invoice is in its signed terms: whose word each field is, said at the line.
+      warnings: [...(isPayablesPayment(lt) ? payablesFacts(lt, lang).warnings : describeTerms(lt, {}).warnings), ...correctedRows(lt, lang).map(([k, v]) => `${k}: ${v}`)],
+    };
+  });
+  const signed = isObj(t.totals) ? t.totals : {}, currencies = [...sums.keys()].sort();
+  const agree = str(t.count) === String(lines.length) && Object.keys(signed).length === currencies.length && currencies.every((c) => str(signed[c]) === fromCentsStr(sums.get(c)!));
+  const problem = unreadable ? "ph.batch_unreadable" : agree ? null : "ph.batch_total_differs";
+  return { ...(problem ? { problem: ph(lang, problem) } : {}), count: lines.length, totals: currencies.map((c) => mon(c, fromCentsStr(sums.get(c)!))), lines };
+}
+
+/** The same batch as [label, value] lines, for a reader of text: the total, the number of payments, then every line. */
+export function batchFacts(card: BatchCard, lang: PhoneLang): [string, string][] {
+  return [[ph(lang, "ph.total"), card.totals.join(" · ")], [ph(lang, "ph.batch_in"), ph(lang, card.count === 1 ? "ph.batch_count_one" : "ph.batch_count_other", { n: card.count })],
+    ...card.lines.map((l): [string, string] => [ph(lang, "ph.line_invoice", { no: l.invoice_no }), [l.payee, l.account, l.fee ? ph(lang, "ph.batch_line_fee", { amount: l.amount, fee: l.fee }) : l.amount].join(", ")])];
 }
 
 /** "0,03" (a decimal comma, as many phones type it) reads as 0.03; nothing else is guessed. */
@@ -2335,7 +2377,8 @@ function payablesView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, ter
 async function batchView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, terms: Obj, f: Facts | null, check: OptionCheck, enrolled: boolean, credentials: { id: string }[], lang: PhoneLang): Promise<void> {
   const lines = arr(terms.lines).filter(isObj);
   const bad = await badBatchLines(terms);
-  const approvable = check.ok && !!f && f.approvable && bad.length === 0;
+  const card = batchCard(terms, lang);
+  const approvable = check.ok && !!f && f.approvable && bad.length === 0 && !card.problem;
   const cd = el("span", "countdown");
   cd.dataset.expires = o.expires_at;
   cd.dataset.lang = lang;
@@ -2356,14 +2399,14 @@ async function batchView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, 
     out.addEventListener("click", () => void removeLine(str(l.proposal_id), ownInvoiceNo(t)));
     removers.push(out);
     list.append(el("li", "batch-line", [
-      el("div", "bl-head", [txt("span", "bl-who", str(t.vendor) || str(t.beneficiary_name)), txt("span", "bl-amount num", mon(lf.amount))]),
+      el("div", "bl-head", [txt("span", "bl-who", str(t.beneficiary_name) || str(t.vendor)), txt("span", "bl-amount num", mon(lf.amount))]),
       txt("p", "bl-meta", [ph(lang, "ph.line_invoice", { no: ownInvoiceNo(t) }), lineAccount(t)].filter(Boolean).join(" · ")),
       // Purser as a platform (red team 6): which account pays this line, and Purser's fee and where it goes.
       isObj(t.paying_account) ? txt("p", "bl-meta bl-from", `${ph(lang, "ph.paid_from")} ${ph(lang, "ph.paid_from_value", { name: payingName(t.paying_account), id: str(t.paying_account.id) })}`) : null,
       isObj(t.platform_fee) ? txt("p", "bl-meta bl-fee", `${ph(lang, "ph.fee")} ${ph(lang, "ph.fee_value", { amount: mon(`${str(t.platform_fee.currency)} ${money(t.platform_fee.amount)}`), pct: pct(t.platform_fee.bps), to: str(t.platform_fee.to_account) })}`) : null,
       t.document_total_line !== undefined ? txt("p", "bl-line invoice-line", `${ph(lang, "ph.on_invoice")}: \u201c${str(t.document_total_line).slice(0, 120)}\u201d`) : null,
       ...correctedRows(t, lang).map(([k, v]) => txt("p", "bl-meta", `${k}: ${v}`)),
-      ...(isPayablesPayment(t) ? payablesFacts(t, lang).warnings : lf.warnings).map((w) => txt("p", "alarm", w)),
+      ...[...(isPayablesPayment(t) ? payablesFacts(t, lang).warnings : lf.warnings), ...(o.line_warnings?.[str(l.proposal_id)] ?? [])].map((w) => txt("p", "alarm", w)),
       out,
     ]));
   }
@@ -2392,6 +2435,9 @@ async function batchView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, 
     ]),
     check.ok ? null : txt("p", "alarm big", ph(lang, "ph.do_not", { problem: str(check.problem) })),
     bad.length ? txt("p", "alarm big", ph(lang, "ph.do_not_lines", { list: bad.join(", ") })) : null,
+    // What cannot be read or does not add up has no working button, and says why in a sentence.
+    card.problem ? txt("p", "alarm big", card.problem) : null,
+    ...(o.warnings ?? []).map((w) => txt("p", "alarm", w)),
     el("section", "batch", [txt("h2", "", ph(lang, "ph.what_you_approve")), list]),
     el("div", "actions", [approve, reject, status]),
     watchRationale(el("details", "more", [

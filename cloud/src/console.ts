@@ -54,6 +54,7 @@ import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
 import { FIX_CSS, FIX_JS } from "./consoleFix.js";
 import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
 import { HELD_JS } from "./consoleHeld.js";
+import { BATCH_CARD_CSS } from "./batchCard.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
@@ -118,6 +119,7 @@ const EXTRA_CSS = `
 .selbar .sub { font-weight: 400; letter-spacing: .01em; margin-right: auto; }
 /* 12 Dec 2026: hidden means hidden (its display: flex showed an empty bar above every company's invoices). */
 .selbar[hidden] { display: none; }
+.signed-in #view :is(.selpanel, .awx) dl.read dd.mono { white-space: normal; word-break: break-all; min-width: 0; }
 .selpanel h2 { font-weight: 400; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .seltbl td.num { font-variant-numeric: tabular-nums; font-weight: 300; white-space: nowrap; } .seltbl .pill { font-weight: 400; }
 .pdfframe { display: block; width: 100%; max-width: 820px; height: 600px; border: 0; background: #fff; border-radius: 6px; box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 8px 24px -8px rgba(16,24,40,.18); }
@@ -1159,10 +1161,11 @@ async function invoicesView(q,embed){
     selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
   // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
   // not, with the engine's reason.
-  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
+  // Who is paid and how much: from the batch's signed lines; the list's own figures only for an invoice that is not in it.
+  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),cd=r.proposal&&factsIn(r.proposal).batch_card,line=new Map(((cd&&cd.lines)||[]).map((l)=>[l.id,l])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
     const tb=el('tbody','');
-    for(const id of ids){const i=by.get(id)||{},x=plan.get(id);
-      tb.append(el('tr','',[el('td','',[el('b','',i.vendor||id),el('span','sub',' '+(i.invoice_no||id))]),el('td','num',i.total?maI(i):'–'),
+    for(const id of ids){const i=by.get(id)||{},x=plan.get(id),l=x&&line.get(x.proposal_id);
+      tb.append(el('tr','',[el('td','',[el('b','',l?l.payee:i.vendor||id),el('span','sub',' '+((l&&l.invoice_no)||i.invoice_no||id))]),el('td','num',l?l.amount:!x&&i.total?maI(i):'–'),
         el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
         el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
     return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
@@ -1172,8 +1175,9 @@ async function invoicesView(q,embed){
     const p=r.proposal;SEL.clear();draw();
     // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
     const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
-    const panel=el('div','card panel selpanel');
-    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st),...(st?[]:[sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info')]));
+    const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!(r.planned||[]).some((y)=>y.id===x));
+    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]
+      :batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null)]:[]})));
     if(sign)sign.onclick=async()=>{sign.disabled=true;
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
@@ -1373,8 +1377,8 @@ function payCard(o){
   // The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
   // phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last.
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...(f.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,factsDl(fs.slice(0,4)),
-    fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
+  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
+    fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null])]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   // Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch.
   const admin=()=>((ME&&ME.scopes)||[]).includes('admin');
@@ -1391,6 +1395,8 @@ function payCard(o){
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,bankLine(p),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),bankLine(p),print(p)]);return}
+    // What this page cannot show (no amount, no payee, a line of a batch) it does not ask anyone to sign (./batchCard.ts).
+    const unseen=noSign(p);if(unseen){draw([...terms(p),note(unseen,'bad'),bankLine(p),print(p)]);return}
     const mine=myKey();
     // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in, and is this person's: their security key is next.
     const keyNext=keyStep(p,myIds())==='mine';
@@ -2851,7 +2857,7 @@ const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_J
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + OPS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + OPS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the

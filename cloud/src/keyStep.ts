@@ -3,7 +3,10 @@
 // when the Face ID that is in is theirs: a second approver starts with their own Face ID. Plain script, carried as it is by
 // the console (./consolePayment.ts) and the approval page (./approveView.ts); it decides which of the reader's keys the
 // browser asks for first, never what the engine counts.
-export const KEY_STEP_JS = String.raw`
+import { BATCH_CARD_JS } from "./batchCard.js";
+
+/** With what stands above the button (./batchCard.ts): the same on every page that signs. */
+export const KEY_STEP_JS = BATCH_CARD_JS + String.raw`
 /** A payment's facts and warnings in the reader's language (lang; else this page's), the company's own when the engine sent no other. Never what is signed. Pure. */
 const factsIn=(p,lang)=>{const o=p&&p.other_language;return o&&o.lang===(lang||(NL?'nl':'en'))?o:p||{}};
 /** This person's own entry among those with a key in, by any of their approval passkeys (ids); null when none is theirs. Pure. */

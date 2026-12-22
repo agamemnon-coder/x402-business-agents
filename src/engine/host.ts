@@ -18,7 +18,7 @@ import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
 import { readIsAi } from "../lib/aiMark.js";
 import { toCents } from "../lib/money.js";
-import { limitRule, payableAccount, statusOf } from "../ap/checkerCore.js";
+import { limitRule, payableAccount, statusOf, type Finding } from "../ap/checkerCore.js";
 import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../policy/aloneLimit.js";
@@ -41,7 +41,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
-import { documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts } from "../approve/client.js";
+import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
@@ -73,7 +73,7 @@ import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
-import { phonePhrases, t } from "../ui/i18n.js";
+import { MESSAGES, phonePhrases, t } from "../ui/i18n.js";
 import { syncVault, type YearIndex } from "../vault/build.js";
 import { closedPeriods, invoiceDocs, receipts } from "../vault/data.js";
 import { yearIndexPath } from "../vault/layout.js";
@@ -105,6 +105,7 @@ import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
+import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
@@ -283,7 +284,12 @@ export interface ProposalView {
   /** What the phone's approval page warns about (a payee that is not the supplier, an amount that is not on the invoice). */
   warnings: string[];
   /** The same facts and warnings in the other language, for a reader who does not read the company's. Absent when they are the same. */
-  other_language?: { lang: "en" | "nl"; facts: [string, string][]; warnings: string[] };
+  other_language?: { lang: "en" | "nl"; facts: [string, string][]; warnings: string[]; batch_card?: BatchCard };
+  /**
+   * A batch only: every line with its payee, amount and account, and the total per currency, from the signed terms, and at
+   * each line what Purser warns about for that payment. `problem`: why it cannot be signed; no page then offers a button.
+   */
+  batch_card?: BatchCard;
   /**
    * A high-risk payment (src/policy/secondKey.ts), while it waits: why, what the page says, which security keys may sign
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
@@ -534,21 +540,64 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 const callbackWords = (e: unknown): string => (e instanceof Error && e.name === "ZodError" ? "the request does not fit: a fixed outcome code, a contact of a known kind and source, no free text" : message(e));
 
 /** What the phone's approval page shows of these terms, in the company's language, and what it warns about. */
-function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
-  const file = terms.kind === BANK_FILE_KIND;
-  if (!file && !isPayablesPayment(terms)) return { facts: firstScreenFacts(terms), warnings: [] };
+export function termsFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[]; batch_card?: BatchCard } {
   // The phone page's words come with the page (src/relay/assets.ts ships them as PURSER_PHRASES); here they are the same catalogue's.
   const g = globalThis as { PURSER_PHRASES?: unknown };
   g.PURSER_PHRASES ??= phonePhrases();
   // A bank file's own facts, then what its terms say of the invoice: its total line, and what a person changed in it.
-  if (file) {
+  if (terms.kind === BANK_FILE_KIND) {
     const f = bankFileFacts(terms as unknown as BankFileTerms, lang), d = documentFacts(terms, lang);
     return { facts: [...f.facts, ...d.facts], warnings: [...f.warnings, ...d.warnings] };
   }
+  // A batch: its total, its number of payments and every line, read from the terms that are hashed.
+  if (terms.kind === BATCH_KIND) { const card = batchCard(terms, lang); return { facts: batchFacts(card, lang), warnings: card.problem ? [card.problem] : [], batch_card: card }; }
+  if (!isPayablesPayment(terms)) return otherFacts(terms, lang);
   const p = payablesFacts(terms, lang);
   const facts: [string, string][] = [[t(lang, "ph.amount"), p.amount], ...p.first, ...p.details];
   return { facts: facts.map(([k, v]): [string, string] => [k === t(lang, "ph.bank_fee") ? STAND_IN_FEE[lang] : k, v]), warnings: p.warnings };
 }
+
+/**
+ * What the terms of every other kind say: a payment's amount and payee first, then the rows the phone page shows for it. A new
+ * supplier in the two languages; the rest in the words their own terms and the phone page use. Terms no page can read: nothing,
+ * so a kind that pays gets no button (cloud/src/batchCard.ts noSign).
+ */
+function otherFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
+  if (terms.kind === "payee_add" || terms.kind === "payee_change") return supplierFacts(terms, lang);
+  const f = describeTerms(terms, {});
+  if (terms.kind === "policy_change") return { facts: f.rows, warnings: lang === "nl" ? f.warnings.map(LOOSENS_NL) : f.warnings };
+  if (terms.kind === "dev_test") return { facts: f.rows, warnings: [] };
+  if (!f.approvable || !f.amount || !f.recipient) return { facts: [], warnings: f.warnings };
+  const rows = f.rows.filter(([k, v]) => !(k === "Amount" && v === f.amount));
+  return { facts: [[f.amountLabel ?? t(lang, "ph.amount"), f.amount], [t(lang, "ph.payee"), f.recipient], ...rows, ...firstScreenFacts(terms).filter(([k]) => !rows.some(([r]) => r === k))], warnings: f.warnings };
+}
+
+const LOOSENS_NL = (w: string): string => (w.startsWith("This loosens ") ? `Dit maakt een regel minder streng: ${w.slice(13)}` : "Dit zet functiescheiding uit: één persoon alleen kan daarna het beleid van de CFO versoepelen");
+/** Whether these terms are what this SHA-256 covers. */
+const hashIs = (terms: unknown, sha: unknown): boolean => { try { return termsHash(terms as Terms) === sha; } catch { return false; } };
+/** What a check found on an invoice, in the reader's language where the catalogue has it (the invoice's own page says the same). */
+const findingWords = (f: Finding, lang: "en" | "nl"): string => {
+  const w = lang === "nl" && !f.not_read && `finding.${f.code}` in MESSAGES.nl ? t("nl", `finding.${f.code}` as Parameters<typeof t>[1]) : f.detail || f.code;
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+
+/** The account a new or changed supplier will be paid on, whole: the person compares it with what the supplier told them. */
+function supplierFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts: [string, string][]; warnings: string[] } {
+  const obj = (v: unknown) => (v && typeof v === "object" ? v : {}) as Record<string, unknown>, s = (v: unknown) => (typeof v === "string" ? v : "");
+  const b = obj(terms.bank), a = obj(terms.address), v = obj(terms.verification), w = SUPPLIER_WORDS[lang];
+  const iban = s(terms.new_iban) || s(terms.iban) || s(b.iban), number = s(b.accountNumber), bic = s(terms.new_bic) || s(terms.bic) || s(b.swiftCode);
+  const facts: [string, string][] = [
+    [w.supplier, s(terms.vendor)], [w.account, iban ? iban.replace(/(.{4})/g, "$1 ").trim() : number], [w.old, s(terms.old_iban_last4) ? `…${s(terms.old_iban_last4)}` : ""],
+    [w.routing, [s(b.routingType) ? `${s(b.routingType).replace(/_/g, " ").toUpperCase()} ${s(b.routingValue)}` : "", bic ? `BIC ${bic}` : ""].filter(Boolean).join(", ")],
+    [w.paid_in, [s(b.currency), s(b.method)].filter(Boolean).join(" · ")], [w.address, [s(a.street), [s(a.postcode), s(a.city)].filter(Boolean).join(" ")].filter(Boolean).join(", ")],
+    [w.checked, [s(v.by), s(v.how)].filter(Boolean).join(": ")],
+  ];
+  return { facts: facts.filter(([, x]) => x !== ""), warnings: [w.warn] };
+}
+const SUPPLIER_WORDS = {
+  en: { supplier: "Supplier", account: "Account", old: "Old account", routing: "Bank code", paid_in: "Paid in", address: "Address", checked: "Confirmed by", warn: "Sign only if this account matches what the supplier told you on a number you already had. Nothing is paid now." },
+  nl: { supplier: "Leverancier", account: "Rekening", old: "Oude rekening", routing: "Bankcode", paid_in: "Betaald in", address: "Adres", checked: "Bevestigd door", warn: "Teken alleen als deze rekening klopt met wat de leverancier je zei op een nummer dat je al had. Er wordt nu niets betaald." },
+} as const;
 
 /** The phone page's fee label (ph.bank_fee) names Airwallex; the host's bank is the stand-in, so its facts name that instead. */
 const STAND_IN_FEE = { en: "Bank fee (stand-in bank, test money)", nl: "Bankkosten (nagebootste bank, testgeld)" } as const;
@@ -1119,7 +1168,6 @@ export class EngineHost {
       { proposal_id: string; kind: string; status: string; terms_sha256: string; terms_json: string } | undefined;
     if (!p) return null;
     const shownTerms = JSON.parse(p.terms_json) as Record<string, unknown>, other = this.deps.company.lang === "nl" ? "en" : "nl";
-    const { facts, warnings } = termsFacts(shownTerms, this.deps.company.lang), inOther = termsFacts(shownTerms, other);
     const reasons = p.status === "PENDING_APPROVAL" ? secondKeyReasons(this.deps.db, p, this.now()) : [];
     let second_key: ProposalView["second_key"];
     if (reasons.length) {
@@ -1140,7 +1188,8 @@ export class EngineHost {
       second_key = { reasons, message: people.length === 1 ? people[0]!.message : nobody, security_keys: keys, signed, ...(people.length ? { people, message_new: nobody } : {}) };
     }
     const signed = signedNote(this.deps.db, id);
-    const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;
+    // A batch: read by a model as soon as one of its lines was.
+    const reads = [id, ...(p.kind === BATCH_KIND ? batchLinesOf(this.deps.db, id).map((l) => l.proposal_id) : [])].map((x) => (this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(x) as { read_by: string } | undefined)?.read_by);
     const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
     const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
     // Round 7 (third review F5): a payment of an invoice held as a possible copy of another supplier's says so where the
@@ -1151,10 +1200,30 @@ export class EngineHost {
     const bill = billId ? apInvoice(this.deps.db, billId) : null, lines = bill ? this.strayLines(bill) : [];
     // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
-    const said = { facts, warnings: [...warnings, ...held, ...strays(other === "en" ? "nl" : "en")] }, saidOther = { facts: inOther.facts, warnings: [...inOther.warnings, ...held, ...strays(other)] };
+    const saidIn = (lang: "en" | "nl") => {
+      const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
+      // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+    };
+    const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
+  }
+
+  /**
+   * The batch's card with, at each line, what this ledger warns about for that payment, as its own page would: a hold as a
+   * possible copy, a line on the bank's statement that may be this bill, and what the checks found on its invoice (a scan, say).
+   * Terms that are not what their hash covers, the batch's or a line's: a problem, so no button.
+   */
+  private batchCardOf(terms: Record<string, unknown>, sha: string, card: BatchCard, lang: "en" | "nl"): BatchCard {
+    const lines = Array.isArray(terms.lines) ? terms.lines as { terms_sha256?: unknown; terms?: unknown }[] : [];
+    const whole = card.problem !== undefined || (hashIs(terms, sha) && lines.every((l) => hashIs(l.terms, l.terms_sha256)));
+    return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
+      const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
+      const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
+      return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...found] };
+    }) };
   }
 
   /** Where a signed payment that did not go through stands (ProposalView.again), read only. */
