@@ -120,10 +120,12 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
   const text = (await documentText(readDoc(db, doc.path), db)).text;
+  // A scan has only its transcription; one that is kept encrypted and does not open throws here, and nothing is filed.
+  const printed = text || (scanTranscription(db, id) ?? "");
   // 22 Dec 2026: the document is read once more for the words that say the supplier collects it itself, so a bill checked
   // before that rule existed, or one whose mail said so since, goes to a person here instead of being paid twice.
   if (!debitRelease(db, id)) {
-    const words = directDebitClaim(text || (scanTranscription(db, id) ?? ""));
+    const words = directDebitClaim(printed);
     const says = collectsOf(db, inv.doc_sha256) ?? (words ? { from: "bill" as const, says: words } : null);
     if (says) {
       const detail = debitDetail(says);
@@ -136,7 +138,6 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   const due = r.due_date || now.toISOString().slice(0, 10);
   // 22 Dec 2026 (second money-path review): a reference a model read goes to the bank only when a line of the document
   // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
-  const printed = text || (db.prepare("SELECT transcription AS t FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { t: string | null } | undefined)?.t || "";
   const reference = r.reference && (!inv.read_by.startsWith("claude") || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
   if (refWrong) throw new Error(`${id}: ${refWrong}`);

@@ -14,7 +14,8 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { assertionSha256 } from "../src/passkey/storedSignature.js";
 import { beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { accountById, callbackQueue, changeOfAccount } from "../src/engine/callbacks.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_KEY, callbackStatement, callbackTask, changeOfPayeeChange, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type ContactRow } from "../src/policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_KEY, callbackStatement, callbackTask, changeOfPayeeChange, changeToVerify, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome, type ContactRow } from "../src/policy/callbackVerify.js";
+import { addressesIn, documentDigits, printedMeta } from "../src/policy/printedContacts.js";
 import { checkThenProposePayeeChange, executePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -259,5 +260,193 @@ describe("the word on how the change was checked", () => {
     const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: INVOICE }, "treasury", T0);
     expect(() => recordVerification(db, c.change_id, { by: "max", how, actor: "human" }, T0)).toThrow(/call/i);
     recordVerification(db, c.change_id, { by: "max", how: "called the number on our 2025 contract after their e-mail; confirmed", actor: "human" }, T0);
+  });
+});
+
+/** Emojis are two UTF-16 units each: an IBAN after them must still be the one that is blanked, not what follows it. */
+const EMOJIS = "\u{1F600}".repeat(20);
+const scanOf = (db: DB, o: { id: string; when: Date; says: string; vendor?: string }) => {
+  db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, 'scan.pdf', 'application/pdf', 1, '/dev/null', 'upload', '{}', 0, ?)").run(`doc-${o.id}`, o.when.toISOString());
+  db.prepare("INSERT INTO ap_invoices (id, doc_sha256, doc_kind, classified_by, vendor, invoice_no, issue_date, due_date, currency, subtotal, tax, total, iban_last4, bic, reading_json, read_by, gl_account, gl_rule, cost_centre, status, findings_json, received_at, updated_at, period) VALUES (?, ?, 'invoice', 'test', ?, 'BTX-2026-31', '2026-12-01', '2026-12-20', 'EUR', '1850.00', '0.00', '1850.00', ?, 'PBNKDEFFXXX', ?, 'test', '6900', 'test', '', 'needs_review', '[]', ?, ?, '2026-12')")
+    .run(o.id, `doc-${o.id}`, o.vendor ?? VENDOR, NEW.slice(-4), JSON.stringify({ vendor: o.vendor ?? VENDOR, iban: NEW, invoice_no: "BTX-2026-31" }), o.when.toISOString(), o.when.toISOString());
+  db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, 1, '[]', '[]', 2, 'test', ?, ?)").run(o.id, `doc-${o.id}`, o.when.toISOString(), o.says);
+};
+
+describe("a number a bill prints is found whatever stands before it (the review of 22 Dec, 1)", () => {
+  const TEXT = `${EMOJIS} New account ${NEW} call 030 5550 1234`;
+  it("emojis before the IBAN hide no phone number of the page or the mail", () => {
+    expect(documentDigits(TEXT)).toBe("03055501234");
+    expect(printedMeta([TEXT])).toEqual({ printed_digits: "03055501234" });
+    expect(addressesIn(`${EMOJIS} pay@thief.example`)).toEqual(["pay@thief.example"]);
+  });
+
+  it("nor from the person's own sentence about the call", async () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+    db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, extracted_json, status) VALUES (?, ?, '1850.00', 'EUR', '2026-12-10', ?, 'PBNKDEFFXXX', 'd', ?, 'BLOCKED')").run(INVOICE, VENDOR, ibanSha(NEW), JSON.stringify({ note: TEXT }));
+    const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: INVOICE }, "treasury", T0);
+    expect(() => recordVerification(db, c.change_id, { by: "max", how: "called 030 5550 1234, they confirmed the new account", actor: "human" }, T0)).toThrow(/ending 1234/);
+    // And the other way: emojis in the sentence itself.
+    expect(() => recordVerification(db, c.change_id, { by: "max", how: `${EMOJIS} ${NEW} is right, called 030 5550 1234`, actor: "human" }, T0)).toThrow(/ending 1234/);
+  });
+
+  it("nor from a number a person says they found themselves", () => {
+    const db = openDb(":memory:");
+    const change = { vendor: VENDOR, accountSha256: ibanSha(NEW), accountLast4: NEW.slice(-4), changeRef: "B-0001", requestedAt: at(2).toISOString(), source: null, arrivedWith: "", printed: [{ id: "AP-0009", at: at(0).toISOString(), digits: printedMeta([TEXT]).printed_digits!, addresses: "" }] };
+    expect(() => addFoundPhone(db, change, { value: "030 5550 1234", where: "the company register" }, "human", at(3))).toThrow(/printed on AP-0009/);
+  });
+
+  it("a page of very many numbers says so, and does not claim the number is printed on it", () => {
+    const db = openDb(":memory:");
+    const long = (n: number) => printedMeta(["1234567890".repeat(n / 10)]).printed_digits!;
+    const change = (digits: string) => ({ vendor: VENDOR, accountSha256: ibanSha(NEW), accountLast4: NEW.slice(-4), changeRef: "B-0001", requestedAt: at(2).toISOString(), source: null, arrivedWith: "", printed: [{ id: "AP-0009", at: at(0).toISOString(), digits, addresses: "" }] });
+    expect(() => addFoundPhone(db, change(long(1_000_000)), { value: "+49 7121 555 0177", where: "the company register" }, "human", at(3))).toThrow(/AP-0009 holds more numbers than/);
+    // A long price list is read whole.
+    expect(addFoundPhone(db, change(long(60_000)), { value: "+49 7121 555 0177", where: "the company register" }, "human", at(3)).kind).toBe("phone");
+  });
+});
+
+describe("a number that is out of service (the review of 22 Dec, 2 and 3)", () => {
+  const FOUND = { value: "+49 7121 555 0177", where: "the company register" };
+  const row = (db: DB) => callbackQueue(db).waiting[0]!;
+  const change = (db: DB) => changeOfAccount(db, accountById(db, row(db).account_id)!);
+  const call = (db: DB, k: ContactRow, outcome: CallbackOutcome, max: FakeAuthenticator, when: Date) => {
+    const t = openCallbackTask(db, change(db), "human", new Date(when.getTime() - 1000), k.contact_id);
+    recordCallbackOutcome(db, signedBy(db, t.task_id, k, outcome, max, when), "human", when);
+    return t;
+  };
+
+  it("the known number: no other one before a signed call on it failed, and one after; the owners' record says why", async () => {
+    const db = openDb(":memory:");
+    const { ben } = await changed(db);
+    const k = known(db);
+    const id = pay(db, ben), max = testPasskey(db, "max", at(3));
+    expect(() => addFoundPhone(db, change(db), FOUND, "human", at(3), "u_owner")).toThrow(/call that one/);
+    call(db, k, "NO_ANSWER", max, at(4));
+    db.prepare("DELETE FROM callback_tasks").run();
+    expect(() => addFoundPhone(db, change(db), FOUND, "human", at(5), "u_owner")).toThrow(/call that one/);
+    call(db, k, "CONTACT_UNREACHABLE", max, at(6));
+    // The form is there again, with the number that could not be reached.
+    expect(row(db)).toMatchObject({ contact: null, unreachable: [{ contact_id: k.contact_id }] });
+    const f = addFoundPhone(db, change(db), FOUND, "human", at(7), "u_owner");
+    expect(db.prepare("SELECT payload_json FROM audit_log WHERE event = 'callback.restarted'").get()).toMatchObject({ payload_json: expect.stringContaining(`"unreachable":"${k.contact_id}"`) as unknown });
+    expect(row(db).contact!.contact_id).toBe(f.contact_id);
+    expect(() => beginExecution(db, id, () => {}, at(8))).toThrow(/call-back/);
+    call(db, f, "CONFIRMED_ON_KNOWN_CONTACT", max, at(9));
+    beginExecution(db, id, () => {}, at(10));
+    expect(status(db, id)).toBe("EXECUTING");
+  });
+
+  it("a record of it that does not verify opens no way", async () => {
+    const db = openDb(":memory:");
+    await changed(db);
+    const k = known(db), max = testPasskey(db, "max", at(3));
+    const t = call(db, k, "CONTACT_UNREACHABLE", max, at(4));
+    db.prepare("UPDATE callback_tasks SET outcome_sha256 = ? WHERE task_id = ?").run("0".repeat(64), t.task_id);
+    expect(() => addFoundPhone(db, change(db), FOUND, "human", at(5))).toThrow(/call that one/);
+  });
+
+  it("another account of the supplier, or a denial, opens none either", async () => {
+    const db = openDb(":memory:");
+    await changed(db);
+    const k = known(db), max = testPasskey(db, "max", at(3));
+    call(db, k, "CONTACT_UNREACHABLE", max, at(4));
+    const other = { ...change(db), accountSha256: ibanSha(OLD), accountLast4: OLD.slice(-4) };
+    expect(() => addFoundPhone(db, other, FOUND, "human", at(5))).toThrow(/call that one/);
+    call(db, k, "DENIED_BY_SUPPLIER", max, at(6));
+    expect(() => addFoundPhone(db, change(db), FOUND, "human", at(7))).toThrow(/not theirs/);
+  });
+
+  it("a wrong number a person found: the latest one is called, and one that could not be reached is passed over", async () => {
+    const db = openDb(":memory:");
+    await changed(db);
+    const max = testPasskey(db, "max", at(3));
+    const wrong = addFoundPhone(db, change(db), { ...FOUND, value: "+49 7121 555 0188" }, "human", at(3), "u_owner");
+    expect(row(db).contact!.contact_id).toBe(wrong.contact_id);
+    const right = addFoundPhone(db, change(db), FOUND, "human", at(4), "u_owner");
+    expect(row(db).contact!.contact_id).toBe(right.contact_id);
+    expect(openCallbackTask(db, change(db), "human", at(5)).contact_id).toBe(right.contact_id);
+    db.prepare("DELETE FROM callback_tasks").run();
+    call(db, right, "CONTACT_UNREACHABLE", max, at(6));
+    expect(row(db).contact!.contact_id).toBe(wrong.contact_id);
+    call(db, wrong, "CONTACT_UNREACHABLE", max, at(7));
+    expect(row(db)).toMatchObject({ contact: null, no_contact: expect.stringMatching(/could not be reached/) as unknown });
+    expect(() => openCallbackTask(db, change(db), "human", at(8))).toThrow(/could not be reached/);
+    // The same number may still be tried again, named by the person.
+    expect(openCallbackTask(db, change(db), "human", at(9), wrong.contact_id).contact_id).toBe(wrong.contact_id);
+  });
+
+  it("two numbers in the same millisecond are both kept, and a failed one leaves nothing behind", async () => {
+    const db = openDb(":memory:");
+    await changed(db);
+    const c = change(db);
+    addFoundPhone(db, c, FOUND, "human", at(3));
+    addFoundPhone(db, c, { ...FOUND, value: "+49 7121 555 0166" }, "human", at(3));
+    expect(db.prepare("SELECT COUNT(*) AS n FROM callback_restarts").get()).toEqual({ n: 2 });
+    db.exec("CREATE TRIGGER no_more BEFORE INSERT ON callback_restarts BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    const before = db.prepare("SELECT COUNT(*) AS n FROM supplier_contacts").get();
+    expect(() => addFoundPhone(db, c, { ...FOUND, value: "+49 7121 555 0155" }, "human", at(4))).toThrow(/disk full/);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM supplier_contacts").get()).toEqual(before);
+  });
+});
+
+describe("a scanned bill (the review of 22 Dec, 4)", () => {
+  const SAYS = `Our bank details changed. Questions? Call ${KNOWN_PHONE}`;
+  const changeFor = (source: string, newSupplier: boolean) => (db: DB) => changeToVerify(db, { vendor: VENDOR, accountSha256: ibanSha(NEW), accountLast4: NEW.slice(-4), changeRef: "B-0001", requestedAt: at(5).toISOString(), source, newSupplier });
+  it.each([["a changed supplier", false], ["a new supplier", true]])("%s: a number on file before the scan came is the supplier's own; one put on file after it is not", async (_, newSupplier) => {
+    const db = openDb(":memory:");
+    ensureCallbackTables(db);
+    const own = known(db);
+    scanOf(db, { id: "AP-0031", when: at(0), says: SAYS });
+    const change = changeFor("AP-0031", newSupplier);
+    expect(openCallbackTask(db, change(db), "human", at(6)).contact_id).toBe(own.contact_id);
+    const late = openDb(":memory:");
+    ensureCallbackTables(late);
+    scanOf(late, { id: "AP-0031", when: at(0), says: SAYS });
+    const copied = addSupplierContact(late, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "master_data" }, "human", at(1));
+    expect(() => openCallbackTask(late, change(late), "human", at(6), copied.contact_id)).toThrow(/printed on AP-0031/);
+  });
+});
+
+describe("a new supplier's number that is on its own bill (the review of 22 Dec, 5)", () => {
+  const PHONE = "+49 7121 555 0199";
+  const change = (o: { newSupplier: boolean; digits?: string } = { newSupplier: true }) => ({ vendor: VENDOR, accountSha256: ibanSha(NEW), accountLast4: NEW.slice(-4), changeRef: "N-0001", requestedAt: at(2).toISOString(), source: "AP-0009", arrivedWith: "", newSupplier: o.newSupplier, printed: [{ id: "AP-0009", at: at(0).toISOString(), digits: o.digits ?? "4971215550199", addresses: "" }] });
+  it.each(["the invoice", "on their bill", "their e-mail", "email footer", "op de factuur", "uit de mail erbij", "de nota", "de rekening die ze stuurden", "auf der Rechnung", "in der E-Mail", "sur la facture", "dans leur courriel", "their last invoice", "een eerdere factuur"])("found on %j: refused", (where) => {
+    const db = openDb(":memory:");
+    for (const newSupplier of [true, false]) expect(() => addFoundPhone(db, change({ newSupplier }), { value: PHONE, where, printed: true } as never, "human", at(3))).toThrow();
+    expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'supplier_contacts'").get() ? db.prepare("SELECT COUNT(*) AS n FROM supplier_contacts").get() : { n: 0 }).toEqual({ n: 0 });
+  });
+
+  it("an earlier paid invoice may be named for a number this bill does not print; a mail never", () => {
+    const db = openDb(":memory:");
+    const c = change({ newSupplier: false, digits: "" });
+    for (const where of ["the invoice", "a mail from last year", "the attached bill", "op de factuur"]) expect(() => addFoundPhone(db, c, { value: PHONE, where }, "human", at(3))).toThrow(/invoice or an e-mail/);
+    expect(addFoundPhone(db, c, { value: PHONE, where: "an earlier paid invoice of 2024" }, "human", at(3)).source_ref).toBe("an earlier paid invoice of 2024");
+    expect(addFoundPhone(db, c, { value: "+49 7121 555 0198", where: "een oude, betaalde factuur" }, "human", at(4)).kind).toBe("phone");
+  });
+
+  it("elsewhere: the person is told it is on the bill before it is taken, and the record says so", () => {
+    const db = openDb(":memory:");
+    const where = "the company register";
+    let e: unknown;
+    try { addFoundPhone(db, change(), { value: PHONE, where }, "human", at(3)); } catch (x) { e = x; }
+    expect(e).toMatchObject({ code: "printed_on_bill", printed_on: "AP-0009" });
+    const k = addFoundPhone(db, change(), { value: PHONE, where, printed: true } as never, "human", at(3), "u_owner");
+    const row = (event: string) => db.prepare("SELECT payload_json FROM audit_log WHERE event = ?").get(event);
+    expect(row("callback.restarted")).toMatchObject({ payload_json: expect.stringContaining('"printed_on":"AP-0009"') as unknown });
+    openCallbackTask(db, { ...change(), found: { askedAt: at(2).toISOString(), contacts: [k.contact_id] } }, "human", at(4), k.contact_id);
+    expect(row("callback.opened")).toMatchObject({ payload_json: expect.stringContaining('"printed_on":"AP-0009"') as unknown });
+    // For a supplier already on file it is refused, said or not.
+    expect(() => addFoundPhone(db, change({ newSupplier: false }), { value: PHONE, where, printed: true } as never, "human", at(5))).toThrow(/printed on AP-0009/);
+  });
+});
+
+describe("the word 'phone' in a mail is no call (the review of 22 Dec, small 6)", () => {
+  it.each(["confirmed by e-mail, the phone number in it matches", "per e-mail bevestigd, het telefoonnummer klopt", "per E-Mail bestätigt, die Telefonnummer stimmt", "confirmé par e-mail, le numéro de téléphone est bon"])("%j is refused", async (how) => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+    const c = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: INVOICE }, "treasury", T0);
+    expect(() => recordVerification(db, c.change_id, { by: "max", how, actor: "human" }, T0)).toThrow(/call/i);
+    recordVerification(db, c.change_id, { by: "max", how: "called the phone number in our 2025 contract after their e-mail; confirmed", actor: "human" }, T0);
   });
 });

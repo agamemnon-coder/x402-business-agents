@@ -97,12 +97,15 @@ const SPOKEN = String.raw`(?:call|called|calls|calling|call-?back|phone|phoned|t
 const CALLED = new RegExp(String.raw`\b${SPOKEN}\b`);
 const NOT_CALLED = new RegExp(String.raw`\b(?:not|never|didn't|did not|without|couldn't|niet|nooit|zonder|nicht|nie|ohne|pas|sans|jamais)\s+(?:\w+\s+){0,2}${SPOKEN}\b`);
 
+const A_NUMBER = /\b(?:(?:tele)?phone\s*(?:number|nr|no\b)s?|telefoon-?\s?(?:nummer|nr)s?|telefon-?\s?(?:nummer|nr)n?|(?:numero|n)\s+(?:de\s+)?(?:telephone|tel)|call-?back number)/g;
+
 /**
  * Whether a person's sentence rests on a written message alone (22 Dec 2026). Whoever has the supplier's mailbox answers
  * its mail, so a reply is no confirmation; a sentence that also names a call or a meeting stands.
  */
 function byMailOnly(how: string): boolean {
-  const s = how.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase();
+  // "The phone number in it matches" says which number, not that anyone called.
+  const s = how.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(A_NUMBER, " number ");
   return WRITTEN.test(s) && (!CALLED.test(s) || NOT_CALLED.test(s));
 }
 

@@ -4,6 +4,7 @@
 // reason when one is closed. The reading's account is masked as on the list (publicInvoice).
 
 import { batchesOf } from "../policy/batchLines.js";
+import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { payableCurrency } from "../payouts/routes.js";
 import { readRationale, type PaymentRationale } from "../payouts/rationale.js";
@@ -74,9 +75,9 @@ export function scanView(db: DB, id: string): ScanView | null {
   return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: JSON.parse(r.boxes_json) as Box[] } : null;
 }
 
-/** The words of a scan's pages as they were read, or null (none kept, or no scan). */
+/** The words of a scan's pages as they were read, or null (none kept, or no scan). Throws where they are kept encrypted and do not open. */
 export const scanTranscription = (db: DB, id: string): string | null =>
-  (db.prepare("SELECT transcription FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { transcription: string | null } | undefined)?.transcription ?? null;
+  readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { doc_sha256: string; transcription: string | null } | undefined);
 
 /** The line the CFO sees beside the amount for a scan: there is no text line on it, so it says what was read and how. */
 export function scanTotalLine(inv: { currency: string; total: string }, scan: ScanView): string {

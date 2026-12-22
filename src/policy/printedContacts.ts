@@ -6,6 +6,7 @@
 // when the genuine bill prints it. Data from the document, never an instruction: it can only refuse.
 
 import { ibanSha } from "../agents/invoice.js";
+import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
 
@@ -14,9 +15,14 @@ import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
  * many characters in groups of any single spacing, passing the mod-97 check (src/lib/iban.ts). Nothing else is taken:
  * not the words or the phone number after an IBAN, not letters that only look like a country code ("Ph49 30 …"), so a
  * number written next to an account is still read as a number.
+ * `printed`: the text is a document's, so an account counts only as one is printed: in one piece or in groups of four,
+ * and digits only where its country has no letters in it. Whoever picks two check digits could otherwise write "DE45 Call
+ * 030 5550 1234 Bob", which passes the checksum, and its phone number would be gone.
  */
-export function withoutIbans(text: string): string {
-  const out = [...text];
+export function withoutIbans(text: string, printed = false): string {
+  // One entry per UTF-16 unit, as the pattern and the positions below count: an emoji is two of them, so a list of
+  // whole characters would blank what stands after the IBAN and leave the IBAN (the review of 22 Dec 2026).
+  const out = text.split("");
   const start = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}/g;
   for (let m = start.exec(text); m; m = start.exec(text)) {
     const len = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
@@ -31,11 +37,18 @@ export function withoutIbans(text: string): string {
       break;
     }
     if (got.length !== len || !ibanValid(got)) continue;
+    if (printed && !asPrinted(text.slice(m.index, i))) continue;
     for (let k = m.index; k < i; k++) out[k] = " ";
     start.lastIndex = i;
   }
   return out.join("");
 }
+/** The countries whose accounts are digits only. */
+const DIGITS_ONLY = new Set(["AT", "BE", "CZ", "DE", "DK", "EE", "ES", "FI", "HR", "HU", "IS", "LT", "NO", "PL", "PT", "RS", "SE", "SI", "SK"]);
+const asPrinted = (iban: string): boolean => {
+  const groups = iban.split(" ");
+  return groups.every((g, i) => (i < groups.length - 1 ? g.length === 4 : groups.length === 1 || g.length <= 4)) && (!DIGITS_ONLY.has(iban.slice(0, 2).toUpperCase()) || !/[A-Za-z]/.test(iban.slice(2)));
+};
 const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
 
 /**
@@ -43,7 +56,7 @@ const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
  * whatever separator the document prints (a dash of any kind, a bar, a line break) joins nothing and hides nothing.
  */
 export function documentDigits(text: string): string {
-  return withoutIbans(text.normalize("NFKC")).replace(/\D/g, "");
+  return withoutIbans(text.normalize("NFKC"), true).replace(/\D/g, "");
 }
 
 /** The addresses a text names, in lower case. */
@@ -53,8 +66,8 @@ export function addressesIn(text: string): string[] {
 /** The text with its addresses out. */
 export const withoutAddresses = (text: string): string => text.replace(EMAIL, " ");
 
-/** The most digits kept of one document. A longer one is cut there, and then every contact counts as printed on it. */
-const MAX_DIGITS = 40_000;
+/** The most digits kept of one document. A longer one is cut there, and then no contact put on file after it counts, with that as the reason. */
+const MAX_DIGITS = 400_000;
 const DIGITS = "printed_digits", ADDRESSES = "printed_addresses";
 
 /** What a document's record starts with: what its page and its mail print. `texts` in the order they were read. */
@@ -90,26 +103,42 @@ export function withoutPrinted(metaJson: string | null): string {
   return JSON.stringify(meta);
 }
 
-/** What one document prints, and when it came. */
-export interface Printed { id: string; at: string; digits: string; addresses: string }
+/** What one document prints, and when it came. `cut`: it holds more numbers than are kept, so what it prints is not wholly known. */
+export interface Printed { id: string; at: string; digits: string; addresses: string; cut?: true }
+
+/**
+ * What Purser read of a document besides its text layer: a scan's transcription (the only words a scan has), the
+ * reading, the findings and the note on it, and its sender and subject. One more printed text, with the document's own
+ * arrival time: a supplier's own number on file before the scan came stays the supplier's own.
+ */
+function alsoRead(db: DB, r: { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; meta_json: string | null }): string[] {
+  const texts = [r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "", withoutPrinted(r.meta_json)];
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_scan_readings'").get()) return texts;
+  const scan = db.prepare("SELECT transcription FROM ap_scan_readings WHERE invoice_id = ?").get(r.id) as { transcription: string | null } | undefined;
+  // Kept encrypted and it does not open: it throws, and nothing is verified on a page nobody could look at.
+  return scan ? [...texts, readTranscription(db, { doc_sha256: r.doc, transcription: scan.transcription }) ?? ""] : texts;
+}
 
 /** The documents that brought an account: the one the change names, and every bill of this supplier that carries it. */
 export function printedWith(db: DB, change: { source: string | null; vendor: string; accountSha256: string }): Printed[] {
   // A ledger without an inbox has no documents. Any other error is thrown: a check that cannot be made refuses.
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_invoices'").get()) return [];
   const src = change.source ?? "";
-  const rows = db.prepare(`SELECT i.id, i.reading_json, d.received_at AS at, d.meta_json, (i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?) AS own FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256
-    WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ? OR i.vendor = ? ORDER BY d.received_at, i.id`).all(src, src, src, src, src, src, change.vendor) as { id: string; reading_json: string | null; at: string; meta_json: string | null; own: number }[];
+  const rows = db.prepare(`SELECT i.id, i.doc_sha256 AS doc, i.reading_json, i.findings_json, i.review_note, d.received_at AS at, d.meta_json, (i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?) AS own FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256
+    WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ? OR i.vendor = ? ORDER BY d.received_at, i.id`).all(src, src, src, src, src, src, change.vendor) as { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; at: string; meta_json: string | null; own: number }[];
   const carries = (json: string | null): boolean => { const iban = metaOf(json).iban; return typeof iban === "string" && !!iban && ibanSha(iban) === change.accountSha256; };
   return rows.filter((r) => r.own || carries(r.reading_json)).map((r) => {
-    const m = metaOf(r.meta_json);
-    return { id: r.id, at: r.at, digits: typeof m[DIGITS] === "string" ? (m[DIGITS] as string) : "", addresses: typeof m[ADDRESSES] === "string" ? (m[ADDRESSES] as string) : "" };
+    const m = metaOf(r.meta_json), more = alsoRead(db, r), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
+    return {
+      id: r.id, at: r.at, digits: [kept(DIGITS), ...more.map(documentDigits)].filter(Boolean).join(" "), addresses: [kept(ADDRESSES), ...more.flatMap(addressesIn)].filter(Boolean).join(" "),
+      ...(kept(DIGITS).length >= MAX_DIGITS || kept(ADDRESSES).length >= MAX_DIGITS ? { cut: true as const } : {}),
+    };
   });
 }
 
-/** Whether a document prints this contact (its last nine digits, or the address). */
-export function prints(p: Printed, c: { kind: "phone" | "email"; value_norm: string }): boolean {
-  if (!c.value_norm) return false;
-  if (c.kind === "email") return p.addresses.length >= MAX_DIGITS || p.addresses.split(" ").includes(c.value_norm);
-  return p.digits.length >= MAX_DIGITS || p.digits.includes(c.value_norm);
+/** Whether a document prints this contact (its last nine digits, or the address), or holds too much for Purser to tell. */
+export function prints(p: Printed, c: { kind: "phone" | "email"; value_norm: string }): "yes" | "unknown" | null {
+  if (!c.value_norm) return null;
+  if (c.kind === "email" ? p.addresses.split(" ").includes(c.value_norm) : p.digits.includes(c.value_norm)) return "yes";
+  return p.cut || p.digits.length >= MAX_DIGITS || p.addresses.length >= MAX_DIGITS ? "unknown" : null;
 }
