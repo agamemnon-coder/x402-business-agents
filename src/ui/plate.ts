@@ -118,7 +118,8 @@ float cover(vec2 uv, float l) {
   vec2 n = vec2(textureSize(tI, int(l))), q = uv * n - .5, i = floor(q), f = q - i, g = 1. - f, w0 = g * g * g, w1 = 4. - 6. * f * f + 3. * f * f * f, w3 = f * f * f, g0 = (w0 + w1) / 6., g1 = 1. - g0, h0 = (w1 / (w0 + w1) - .5 + i) / n, h1 = (w3 / 6. / g1 + 1.5 + i) / n;
   return (textureLod(tI, h0, l).a * g0.x + textureLod(tI, vec2(h1.x, h0.y), l).a * g1.x) * g0.y + (textureLod(tI, vec2(h0.x, h1.y), l).a * g0.x + textureLod(tI, h1, l).a * g1.x) * g1.y;
 }
-vec3 shade() { return dark < .5 ? vec3(.055, .15, .24) : vec3(0., .008, .018); }
+// A shadow has the paper's own tint, never a grey of its own.
+vec3 shade() { return dark < .5 ? vec3(.33, .60, .66) : vec3(0., .008, .018); }
 vec3 pearl(float q, float up) { // porcelain by day, dark enamel at night
   return dark < .5 ? mix(vec3(.905, .935, .950), vec3(1.), clamp(.60 + .42 * q + up, 0., 1.)) : mix(vec3(.040, .080, .118), vec3(.098, .162, .215), clamp(.46 + .46 * q + up, 0., 1.));
 }
@@ -132,8 +133,7 @@ vec4 sheet(vec3 rd, mat3 M, vec2 O, float s) {
   float an = fract(atan(p.x, p.y) / 6.2831853), rip = s * (p.x - brk(p.y)), keep = s == 0. ? 1. : over(rip); vec4 col = vec4(0.);
   // Its shadow: tight at the top, where it lies on the page, wide below, where it stands off it.
   float lean = clamp(.5 - p.y * .42 + p.x * .10, 0., 1.), h = mix(.030, .115, lean); vec2 q = a.xy - d.xy * ((a.z + h) / d.z) + L.xy / L.z * h; float qs = s == 0. ? 1. : smoothstep(-.02 - h * .5, .02 + h * .5, s * (q.x - brk(q.y)));
-  { vec2 uv = q / EXT * .5 + .5; float c1 = cover(uv, soft1), c2 = cover(uv, soft1 + 1.), k = clamp(mix(c1, c2, lean) * 1.25, 0., 1.); k = k * k * (2.2 - 1.2 * k); col = vec4(shade(), 1.) * k * qs * mix(.62, .34, lean) * mix(1., 1.5, dark); }
-  { float x = abs(length(q) - RING), on = enam >= 1. ? 1. : smoothstep(0., .02, enam - 1. + fract(atan(q.x, q.y) / 6.2831853)) * qs * step(.001, enam); col = lay(vec4(shade(), 1.) * gauss(x / (RINGW + h * .30)) * on * mix(.24, .08, lean) * mix(1., 1.6, dark), col); }
+  { vec2 uv = q / EXT * .5 + .5; float c1 = cover(uv, soft1), c2 = cover(uv, soft1 + 1.), k = clamp(mix(c1, c2, lean) * 1.25, 0., 1.); k = k * k * (2.2 - 1.2 * k); col = vec4(shade(), 1.) * k * qs * mix(.50, .28, lean) * mix(1., 1.8, dark); }
   // What the pen has written, read from the two maps.
   vec2 uv = p / EXT * .5 + .5; vec4 n = textureLod(tN, uv, lod), ik = textureLod(tI, uv, lod); vec2 sl = (n.xy - .5 * n.a) / .45; vec3 N = normalize(vec3(sl, 1.)); float df = dot(N, L), sp = pow(max(dot(N, H), 0.), 34.), ia = ik.a, sw = swept(p, li);
   if (n.a > 0. || ia > 0.) {
@@ -278,7 +278,7 @@ void main() {
   vec2 s = (gl_FragCoord.xy - c) / R; mat3 T = transpose(M); vec3 a = T * vec3(0., 0., cam), r = T * normalize(vec3(s, -cam)), p = a - r * (a.z / r.z);
   float sh = hides(p, normalize(lampP - p), .12), sh2 = hides(p, normalize(lampP * vec3(.45, .45, 1.5) - p), .70); // the lamp, and the room around it
   float k = 1. - (1. - sh * mix(.24, .50, dark)) * (1. - sh2 * mix(.10, .22, dark)); k += (1. - k) * .55 * exp(-length(p - tip) / .012) * (1. - ss(.0, .05, tip.z)); // darkest where it touches
-  k *= mix(.35, 1., smoothstep(hub - .02, hub + .06, length(p.xy))); o = vec4(mix(vec3(.035, .085, .125), vec3(0., .004, .008), dark), 1.) * k * on; // and light under the words
+  k *= mix(.35, 1., smoothstep(hub - .02, hub + .06, length(p.xy))); o = vec4(mix(vec3(.16, .36, .42), vec3(0., .004, .008), dark), 1.) * k * on; // and light under the words
 }`;
 const QUAD_VS = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0, 1); }`;
@@ -529,12 +529,14 @@ export const PLATE_SRI = `sha256-${createHash("sha256").update(PLATE_BODY).diges
 /** After the motion's own tag (src/ui/sealMotion.ts motionTag), whose drawings it joins. */
 export const plateTag = (): string => `<script src="/assets/${versioned(PLATE_FILE)}" integrity="${PLATE_SRI}" crossorigin="anonymous" defer></script>`;
 
-/** The stills: the same scene, one for each state, theme and width (small: a window of 1180 px or less). */
-export const PLATE_STATES = ["waiting", "signed", "refused"] as const;
-export const PLATE_STILLS = PLATE_STATES.flatMap((s) => (["light", "dark"] as const).flatMap((theme) => [false, true].map((small) => ({ state: s, theme, small, file: `plate-${s}-${theme}${small ? "-small" : ""}.webp` as VersionedAsset }))));
+/** The stills: the same scene, one for each state, theme and width (small: a window of 1180 px or less). Signed and refused have
+ *  the families of the signatures that were given, as the drawing has: both, the passkey alone, a post-quantum passkey. */
+export const PLATE_KEYS = { ab: "passkey,pq", a: "passkey", b: "pq-passkey" } as const;
+const SCENES = [{ state: "waiting", keys: "ab", name: "waiting" }, ...(["signed", "refused"] as const).flatMap((state) => (["ab", "a", "b"] as const).map((keys) => ({ state, keys, name: `${state}-${keys}` })))] as const;
+export const PLATE_STILLS = SCENES.flatMap((s) => (["light", "dark"] as const).flatMap((theme) => [false, true].map((small) => ({ ...s, theme, small, file: `plate-${s.name}-${theme}${small ? "-small" : ""}.webp` as VersionedAsset }))));
 /** How far a still reaches past the stage's square, in the stage's width: left and right, top, bottom. */
 export const STILL_ROOM = { side: .14, top: .14, bottom: .20 } as const;
-const vars = (theme: string, small: boolean) => `{ ${PLATE_STILLS.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.state}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
+const vars = (theme: string, small: boolean) => `{ ${PLATE_STILLS.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
 export const PLATE_CSS = `
 /* The still stands there from the first paint, goes in the same frame as the first drawing, and comes back when that is lost.
    The browser fetches the one it needs; the other two when the visitor has started without a drawing, so that nothing flashes. */
@@ -542,6 +544,7 @@ export const PLATE_CSS = `
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", false)} }
 @media (max-width: 1180px) { :root .demo ${vars("light", true)} :root[data-theme="dark"] .demo ${vars("dark", true)} }
 @media (max-width: 1180px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", true)} }
+.demo { --s-signed: var(--s-signed-ab); --s-refused: var(--s-refused-ab); } .demo[data-keys="passkey"] { --s-signed: var(--s-signed-a); --s-refused: var(--s-refused-a); } .demo[data-keys="pq-passkey"] { --s-signed: var(--s-signed-b); --s-refused: var(--s-refused-b); }
 .d-stage::before { content: ""; position: absolute; inset: -14% -14% -20%; background: var(--s-waiting) center / 100% 100% no-repeat; pointer-events: none; }
 .demo:is([data-seal="signed"], [data-seal="signing"]) .d-stage::before { background-image: var(--s-signed); } .demo[data-seal="refused"] .d-stage::before { background-image: var(--s-refused); }
 .demo:not([data-live], [data-state="idle"]) .d-stage::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: .01; background: var(--s-signed), var(--s-refused); pointer-events: none; }

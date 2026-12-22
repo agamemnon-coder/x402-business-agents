@@ -157,7 +157,7 @@ export const DEMO_CSS = `
 /* Each name beside its own half, in the free corner under it. */
 .sides { position: absolute; z-index: 2; left: 0; right: 0; bottom: 1.5cqw; margin: 0; padding: 0 1.5cqw; display: flex; justify-content: space-between; font-size: 15px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
 .sides[hidden] { display: none; } .sides span + span { color: var(--bad); }
-.d-note { position: relative; z-index: 2; min-height: 72px; margin: 30px auto 0; max-width: 460px; text-align: center; font-size: 15px; color: var(--muted); transition: opacity .35s; } .demo[data-live][data-seal="signing"][data-state="paying"] .d-note { opacity: .28; }
+.d-note { position: relative; z-index: 2; min-height: 72px; margin: 30px auto 0; max-width: 460px; text-align: center; font-size: 15px; color: var(--muted); transition: opacity .35s; } .demo[data-live][data-state="paying"]:not([data-seal="waiting"]) .d-note { opacity: .28; } /* the pen passes over it */
 .d-note p { margin: 0; text-wrap: balance; }
 .d-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; }
 .d-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: 560 15px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -267,7 +267,7 @@ export const DEMO_JS = `(() => {
   function draw(state) {
     const o = { sha: (S.proposal && S.proposal.terms_sha256) || REST, state, asked: S.askedSha };
     o.signatures = state === "waiting" ? (step === "sign" && leg !== "bound" ? "passkey" : "passkey,pq") : signatures();
-    sealBox.setAttribute("aria-label", C.seal[state === "signing" ? "signed" : state]); root.dataset.seal = state; seal.now = o; if (seal.told) seal.told(o);
+    sealBox.setAttribute("aria-label", C.seal[state === "signing" ? "signed" : state]); root.dataset.seal = state; root.dataset.keys = o.signatures; seal.now = o; if (seal.told) seal.told(o);
   }
   // "Signed" and "Refused" come with the drawing: the pen lifts, the halves part. At once where nothing is being drawn, and
   // never later than this, whatever the drawing does.

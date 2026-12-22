@@ -115,7 +115,7 @@ describe("how the page has it", () => {
     expect(PLATE_JS).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|innerHTML|https?:|import\(|eval\(|new Function|credentials/);
   });
   it("has a still for each state, theme and width, and shows no signed one before the page says so", () => {
-    expect(PLATE_STILLS).toHaveLength(12); for (const { file } of PLATE_STILLS) { const b = LOGOS[file]!.body; expect(b.toString("latin1", 8, 12)).toBe("WEBP"); expect(b.length).toBeLessThan(180_000); expect(createHash("sha256").update(b).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[file]); expect(PLATE_CSS).toContain(`/assets/${file}?v=`); }
-    expect(PLATE_CSS).toMatch(/\.d-stage::before \{[^}]*var\(--s-waiting\)/); expect(demoHtml()).not.toMatch(/data-seal|data-live/); expect(demoHtml()).toContain(`aria-label="${DEMO_COPY.seal.waiting}"`);
+    expect(PLATE_STILLS).toHaveLength(28); for (const { file } of PLATE_STILLS) { const b = LOGOS[file]!.body; expect(b.toString("latin1", 8, 12)).toBe("WEBP"); expect(b.length).toBeLessThan(150_001); expect(createHash("sha256").update(b).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[file]); expect(PLATE_CSS).toContain(`/assets/${file}?v=`); }
+    expect(PLATE_CSS).toMatch(/\.d-stage::before \{[^}]*var\(--s-waiting\)/); expect(demoHtml()).not.toMatch(/data-(seal|live|keys)/); expect(demoHtml()).toContain(`aria-label="${DEMO_COPY.seal.waiting}"`);
   });
 });
