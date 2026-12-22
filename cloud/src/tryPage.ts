@@ -2415,9 +2415,8 @@ body:not(.present) .pv-rail { margin: 0 0 16px; }
 /* The step's chip and the rail's dots: text on the ground's colour, or the ground on the text's. */
 :root .pv-cap { border-color: var(--line); background: var(--card); } :root .pv-cap .k { background: var(--raise) !important; color: var(--text) !important; }
 :root .pv-stages :is(li.on, li.done) > :first-child { background: var(--text); color: var(--bg); border-color: var(--text); }
-/* The site's headline, plain zeros (Mona Sans has slashed ones among its tabular figures), and "Your passkey" whole on a phone. */
+/* The site's headline, and "Your passkey" whole on a phone. Amounts keep their tabular figures here: they stand in columns. */
 :root body:not(.present) main#main > h1 { font-stretch: 112%; font-weight: 720; letter-spacing: -.045em; text-wrap: balance; }
-:root body, :root body * { font-variant-numeric: normal !important; }
 @media (max-width: 480px) { ol.vflow .vl { letter-spacing: -.02em; overflow-wrap: normal; } }
 `;
 

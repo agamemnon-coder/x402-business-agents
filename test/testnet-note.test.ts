@@ -24,7 +24,8 @@ describe("the testnet note", () => {
   });
 
   it("no page says that anyone can look a transaction up", () => {
-    for (const [k, h] of pages) expect({ k, said: /look (it|them) up|anyone can re-check them/i.test(h) }).toEqual({ k, said: false });
+    // The Growth desk's "look it up at kvk.nl" is a company's legal form in the Dutch register, not a transaction.
+    for (const [k, h] of pages) expect({ k, said: /look (it|them) up(?! at kvk\.nl)|anyone can re-check them/i.test(h) }).toEqual({ k, said: false });
     expect(readFileSync(new URL("../cloud/src/try/presentMode.ts", import.meta.url), "utf8")).not.toMatch(/look it up|metalntwx\.com/i);
   });
 
