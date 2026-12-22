@@ -284,6 +284,19 @@ describe("a stand-in's not possible is no answer (sixth review, item 1)", () => 
     });
   }
 
+  it("an older real match, then a row where the bank was not asked: the match stands while current, then the payment holds as not asked (seventh review, item 3)", async () => {
+    const db = ledger();
+    set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);
+    const { id, row: p } = filedFirst(db);
+    await vopBeforePaying(db, new FakeVop({ [IBAN]: { holder: VENDOR } }), { proposalId: id, iban: IBAN }, "treasury", at(2));
+    await runVop(db, vopProviderFromNames(names()), { vendor: VENDOR, iban: IBAN, beneficiaryId: "ben_btx" }, "treasury", at(3));
+    expect(vopHold(db, p, at(4))).toBeNull();
+    const later = new Date(at(2).getTime() + 25 * 3_600_000);
+    expect(vopHold(db, p, later)).toMatch(/the payee's bank was not asked \(V-0002/);
+    // And it is asked again.
+    expect(await vopBeforePaying(db, new FakeVop({ [IBAN]: { holder: VENDOR } }), { proposalId: id, iban: IBAN }, "treasury", later)).toMatchObject({ result: "match" });
+  });
+
   it("the gateway back: Airwallex's own answer counts again", async () => {
     const db = ledger();
     set(db, VOP_NOT_POSSIBLE_KEY, "allow", T0);

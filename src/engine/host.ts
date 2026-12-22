@@ -2300,12 +2300,14 @@ export class EngineHost {
    * too to the invoices it sets free (`frees`, checked again here); a key, an agent or a model never reaches it.
    * `person`: the Cloud's id for that person, recorded with the rejection.
    */
-  rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees?: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+  rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
     return this.act(async () => {
       if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person rejects an invoice" };
       // Sixth review, item 2: the person confirmed this rejection for the invoices it sets free then; if that list
-      // changed since (inside this one action, so nothing changes in between), it is refused: confirm again.
-      if (a.frees && freedBy(this.deps.db, a.invoice_id).join(",") !== [...a.frees].sort().join(",")) return { ok: false as const, reason: "the invoices this rejection sets free changed since you confirmed it: confirm it again" };
+      // changed since (inside this one action, so nothing changes in between), it is refused: confirm again. The list is
+      // required (seventh review, item 2): no caller skips the check.
+      if (!Array.isArray(a.frees) || !a.frees.every((x) => typeof x === "string")) return { ok: false as const, reason: "the invoices it sets free are not named: a rejection is confirmed for them" };
+      if (freedBy(this.deps.db, a.invoice_id).join(",") !== [...a.frees].sort().join(",")) return { ok: false as const, reason: "the invoices this rejection sets free changed since you confirmed it: confirm it again" };
       try {
         const next = await rejectApInvoice(this.deps.db, a.invoice_id, a.reason, {}, this.now(), { person: a.person, stepUp: () => undefined });
         return { ok: true as const, invoice: this.view(next) };
