@@ -157,7 +157,7 @@ export async function invoiceDetail(db: DB, id: string): Promise<InvoiceDetail |
   const scan = scanView(db, id);
   if (scan) line = scanTotalLine(inv, scan);
   else if (doc) {
-    try { line = totalLine((await documentText(readDoc(db, doc.path))).text); } catch { line = ""; }
+    try { line = totalLine((await documentText(readDoc(db, doc.path), db)).text); } catch { line = ""; }
   }
   const meta = doc ? (JSON.parse(doc.meta_json) as Record<string, unknown>) : {};
   const m = (k: string) => (typeof meta[k] === "string" ? (meta[k] as string).slice(0, 200) : "");
