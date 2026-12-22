@@ -8,13 +8,14 @@ import { sqliteSql } from "../cloud/src/node.js";
 import { CLOSE_DAYS } from "../cloud/src/pilotEnd.js";
 import { companyClaudeOff, pilotSwitches } from "../cloud/src/pilotReads.js";
 import { PILOT_WINDOW } from "../cloud/src/pilotWindow.js";
+import { placementSetting } from "../cloud/src/engine/placement.js";
 import { OFFBOARD_GRACE_DAYS } from "../cloud/src/privacy.js";
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
 import { fitFromQuery } from "../src/lib/agentFit.js";
 import { statusFile } from "../src/redesign/agentFiles.js";
 import { faqs } from "../src/redesign/business.js";
 import { CLOUD_PREVIEW_LINE } from "../src/redesign/docs.js";
-import { QA } from "../src/redesign/forAgents.js";
+import { agentCard, QA } from "../src/redesign/forAgents.js";
 import { HOME_FAQ } from "../src/redesign/home.js";
 import { NL_FAQ } from "../src/redesign/nl.js";
 import { DUTCH_SUMMARY, HELD_LINE, TRIAL_DAYS, TRIAL_INVOICES, TRIAL_PRIVACY_LINES, privacyPage, residency } from "../src/redesign/privacy.js";
@@ -93,7 +94,7 @@ describe("where the data is (findings 10 and 38)", () => {
   it("names no R2 bucket as a place documents are in, while none is bound", () => {
     for (const c of [cloud, demo]) expect(c).not.toMatch(/"r2_buckets"/);
     expect(TRUST_ANSWERS.find((a) => a.id === "where")!.a).toContain("keeps a company's books and documents in one database under EU jurisdiction (Cloudflare D1)");
-    expect(saying(/R2 bucket in the EU jurisdiction|documents in R2 in the EU jurisdiction|D1 and R2\)\. Durable|R2 in the EU jurisdiction\)/)).toEqual([]);
+    expect(saying(/R2 \(EU\)|builds? (the same|the) export into R2|R2 has no second copy|R2 bucket in the EU jurisdiction|documents in R2 in the EU jurisdiction|D1 and R2\)\. Durable|R2 in the EU jurisdiction\)/)).toEqual([]);
   });
 });
 
@@ -105,6 +106,11 @@ describe("whose data is held (finding 11)", () => {
     expect(read("src/redesign/legal.ts")).toContain("HELD_LINE");
     expect(TRIAL_PRIVACY_LINES.join(" ")).toContain(`${PILOT_FIVE_DAYS} days`);
     for (const l of TRIAL_PRIVACY_LINES) expect(privacy).toContain(l);
+    // Two stores: the demo's database, and the trial's own engine, made in the EU unless a Worker var says otherwise.
+    expect(TRIAL_PRIVACY_LINES.join(" ")).toContain("the trial's own engine, a separate store made in the EU");
+    expect(DUTCH_SUMMARY.join(" ")).toContain("de eigen engine van de proef, een aparte opslag, staat in de EU");
+    expect(placementSetting(undefined)).toBe("eu");
+    expect(read("cloud/wrangler.try.jsonc")).not.toContain("ENGINE_JURISDICTION");
     expect(DUTCH_SUMMARY.join(" ")).toContain(`${PILOT_FIVE_DAYS} dagen`);
     expect(saying(/no real company's data (is held|yet)|holds no real company's data/)).toEqual([]);
   });
@@ -121,7 +127,8 @@ describe("where Purser Cloud runs (finding 12)", () => {
     expect(CLOUD_PREVIEW_LINE.startsWith(CLOUD_RUNS_LINE)).toBe(true);
     expect(statusFile().live.map((l) => l.url)).toContain(LOGIN_URL);
     expect(statusFile().built_not_live).toEqual(["a live bank rail with real money"]);
-    expect(saying(/configured, not live|private \(behind an access key\)|hosted preview behind an access key|product console is a private preview/)).toEqual([]);
+    for (const f of ["vendor-questionnaire.md", "ai-technical-documentation.md", "templates/dpa.md"]) expect(flat(read(`docs/compliance/${f}`)), f).toMatch(/runs at app\.purseragent\.com for pilots, on test money, with no real-money rail/);
+    expect(saying(/private (console )?preview|configured, not live|private \(behind an access key\)|hosted preview behind an access key|product console is a private preview/)).toEqual([]);
   });
 });
 
@@ -143,6 +150,16 @@ describe("post-quantum, as far as it is true (findings 36, 37, 39)", () => {
       expect(s).toContain(pqFacts().leg);
     }
     expect(said[1]).toContain("where that key is set");
+  });
+  it("says the same on the agent card, the Visa one-pager and the README's long form", () => {
+    const para = (f: string, start: RegExp) => { const p = read(f).split(/\n(?=- |\n)/).find((x) => start.test(x)); expect(p, f).toBeDefined(); return flat(p!); };
+    for (const [where, s] of [["agent card", agentCard().description], ["trust", TRUST_ANSWERS.find((x) => x.id === "security")!.a],
+      ["visa-one-pager", para("docs/visa-one-pager.md", /Post-quantum/)], ["readme-in-full", para("docs/readme-in-full.md", /Since 10 December an approval/)]] as const) {
+      expect(s, where).toMatch(/on devices that support it/i);
+      expect(s, where).toContain(`second, post-quantum signature (${pqFacts().leg})`);
+      expect(s, where).toMatch(/from a company's first such key on/);
+    }
+    expect(saying(/Post-quantum signatures beside|required by default for (new companies|Purser Cloud companies)|key beside every passkey|An ML-DSA leg beside the passkey, hybrid/)).toEqual([]);
   });
   it("the Dutch answer is the English one", () => {
     const nl = NL_FAQ.find(([q]) => /post-quantum/.test(q))![1], en = HOME_FAQ.find(([q]) => /post-quantum/.test(q))![1];
@@ -181,6 +198,7 @@ describe("signing in (finding 42)", () => {
     const a = TRUST_ANSWERS.find((x) => x.id === "security")!.a;
     expect(a).not.toMatch(/every sign-in/);
     expect(a).toMatch(/^A passkey for every approval\. You sign in with a passkey, or with Google, Microsoft, GitHub or Apple to read only\./);
+    expect(saying(/people sign in with a passkey \(WebAuthn\), programs|sign(s)? people in with passkeys \(WebAuthn\) only|company people sign in and approve with passkeys only|Passkeys only \(WebAuthn/)).toEqual([]);
     expect(read("cloud/src/oidc.ts")).toMatch(/google[\s\S]{0,400}microsoft[\s\S]{0,400}github[\s\S]{0,400}apple/);
   });
 });
@@ -202,6 +220,8 @@ describe("what stays, and for how long (findings 46, 47)", () => {
     for (const f of ["docs/privacy/data-subject-requests.md", "cloud/src/app.ts", "cloud/src/privacy.ts", "openapi/purser.yaml", "openapi/purser.public.yaml", "docs/cloud.md"]) expect(flat(read(f)), f).toContain(rule);
     expect(MESSAGES.en["cs.erase_prompt"]).toContain("30 days after it leaves");
     expect(MESSAGES.nl["cs.erase_prompt"]).toContain("30 dagen na het vertrek");
-    expect(saying(/kept for 7 years|7-year retention|stays for 7 years|blijft 7 jaar bewaard|kept seven years under Article|law keeps them seven years/)).toEqual([]);
+    expect(saying(/kept for 7 years|stays for 7 years|blijft 7 jaar bewaard|kept seven years under Article|law keeps them seven years|(seven|7) years?[^.;|]{0,40}then purged|purged seven years after|7-year retention/)).toEqual([]);
+    for (const f of ["docs/controls.md", "docs/security/data-classification.md", "docs/security/asvs-l2.md"]) expect(flat(read(f)), f).toMatch(/30 days after it leaves, or seven years only if it asks for an archive/);
+    for (const f of ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"]) expect(read(f), f).not.toMatch(/7-year/);
   });
 });
