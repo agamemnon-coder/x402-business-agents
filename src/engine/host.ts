@@ -27,9 +27,10 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { clearPossibleDuplicate, clearReasons, debitAsked, holdClearRefusal, ingestDocument, releaseCloneMatch, releaseDirectDebit, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, clearReasons, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
-import { directDebitRefusal, directDebitWarnings } from "../policy/debitHold.js";
+import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
+import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -429,8 +430,10 @@ export interface InvoiceView {
   /**
    * 22 Dec 2026: the supplier says it collects this bill itself, and no person released that: its words, and the latest
    * notice (a release is of exactly that one). Also on an invoice that waits for its signature, where the mail came later.
+   * `of`: the notice stands on that other copy of the same bill (blocked as a duplicate, or marked as not to be paid); an
+   * owner releases it there, and nothing pays this one before that.
    */
-  debit_hold?: { notice: string; says: string };
+  debit_hold?: { notice: string; says: string; of?: string };
   /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
   practice_copy?: { of: string } | { id: string };
   /**
@@ -909,7 +912,8 @@ export class EngineHost {
   }
 
   invoices(): InvoiceView[] {
-    return apInvoices(this.deps.db).map((i) => this.view(i));
+    const held = heldBills(this.deps.db);
+    return apInvoices(this.deps.db).map((i) => this.view(i, held));
   }
 
   invoice(id: string): InvoiceView | null {
@@ -936,7 +940,15 @@ export class EngineHost {
     return `Superseded by the negotiated terms (${p.by ?? "?"}, ${p.invoice_no ?? "?"})`;
   }
 
-  private view(inv: ApInvoiceRow): InvoiceView {
+  /** The supplier's notice that holds this bill: its own, or the one on another copy of it (`held`: the held bills, where they were read for a whole list). */
+  private debitOf(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView["debit_hold"] | null {
+    const db = this.deps.db, own = debitAsked(db, inv);
+    if (own || inv.status === "paid" || inv.status === "rejected" || !nothingSent(db, inv)) return own;
+    const other = heldThrough(inv, held ?? heldBills(db));
+    return other ? { notice: `N-${latestNotice(db, other.id)}`, says: `${DIRECT_DEBIT_SAYS} Invoice ${other.id} says so`, of: other.id } : null;
+  }
+
+  private view(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView {
     const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
@@ -949,7 +961,7 @@ export class EngineHost {
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
-      ...((d) => (d ? { debit_hold: d } : {}))(debitAsked(this.deps.db, inv)),
+      ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
@@ -2751,8 +2763,8 @@ export class EngineHost {
       if (!notice) return { ok: false as const, code: "refused" as const, reason: "say which notice was shown, N-…" };
       try {
         const next = await this.withClaude(`engine.release-debit:${a.invoice_id}`, (reader) => releaseDirectDebit(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", notice: Number(notice) }));
-        // A payment closed because it was signed before: its invoice can be filed again at once.
-        if (next.status === "waiting_cfo") await this.settle(null);
+        // A payment closed because it was signed before, of this copy of the bill or of another: its invoice can be filed again at once.
+        await this.settle(null);
         return { ok: true as const, invoice: this.view(apInvoice(db, next.id) ?? next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });

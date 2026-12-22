@@ -47,7 +47,7 @@ import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { cloneHoldRefusal } from "./cloneHold.js";
-import { directDebitRefusal } from "./debitHold.js";
+import { directDebitRefusal, everCollected } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -367,6 +367,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
     const debit = directDebitRefusal(db, p.proposal_id);
     if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
+    // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
+    if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's

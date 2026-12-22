@@ -27,7 +27,7 @@ const bill = (no: string, euros: number, words = "") => [
 ].join("\n");
 const COLLECTS = "The amount will be collected by direct debit from your account.";
 const NOTE = "they confirmed by phone that they do not collect this one";
-interface Inv { id: string; status: string; debit_hold?: { notice: string; says: string }; hold?: { clear: boolean; next: string | null }; proposal: { id: string; status: string; terms_sha256: string; challenge: string } | null }
+interface Inv { id: string; status: string; debit_hold?: { notice: string; says: string; of?: string }; hold?: { clear: boolean; next: string | null }; proposal: { id: string; status: string; terms_sha256: string; challenge: string } | null }
 
 const ledgers = new Map<string, DB>();
 let c: TestCloud, A: TestTenant, B: TestTenant, clerk: TestPerson, phone: FakeAuthenticator, counter = 0;
@@ -156,6 +156,33 @@ describe("a bill the supplier collects, released by an owner", { timeout: 60_000
     expect((await read(inv.id)).status).toBe("paid");
   });
 
+  it.each(["blocked", "rejected"])("the notice stands on another copy (%s): the bill being paid says so and points there, and only the owner's release there frees it", async (state) => {
+    const db = ledgers.get(A.id)!, no = state === "blocked" ? "BTX-D-06" : "BTX-D-07", euros = state === "blocked" ? 406 : 407;
+    const { inv: one } = await upload(bill(no, euros));
+    expect((await pay(one.id)).status).toBeLessThan(300);
+    const p = (await read(one.id)).proposal!;
+    setSetting(db, "human", COOLDOWN_KEY, "10", c.clock.now);
+    expect((await sign(p)).status).toBe(200);
+    setSetting(db, "human", COOLDOWN_KEY, "0", c.clock.now);
+    const { inv: two } = await upload(bill(no, euros, COLLECTS));
+    expect(two).toMatchObject({ status: "blocked", debit_hold: { notice: "N-0" } });
+    if (state === "rejected") expect((await c.req("POST", `/v1/engine/invoices/${two.id}/do-not-pay`, { key: clerk.session, body: { reason: "the supplier collects it" } })).status).toBe(200);
+    expect(await read(two.id)).toMatchObject({ status: state, debit_hold: { notice: "N-0" } });
+    expect((await read(one.id)).debit_hold).toMatchObject({ of: two.id, says: expect.stringContaining("Do not pay it") as unknown });
+    // The bill being paid has no notice of its own to release.
+    expect((await ask(one.id, "N-0")).json.code).toBe("not_held");
+    const ok = await release(two.id, "N-0", await prove(two.id, "N-0"));
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.id)).toEqual({ status: "NEEDS_REAPPROVAL" });
+    const free = await read(one.id);
+    expect([free.status, free.debit_hold]).toEqual(["ready", undefined]);
+    expect((await pay(one.id)).status).toBeLessThan(300);
+    expect((await sign((await read(one.id)).proposal!)).status).toBe(200);
+    expect((await read(one.id)).status).toBe("paid");
+    // Paid: the other copy holds nothing any more.
+    expect((await read(two.id)).debit_hold).toBeUndefined();
+  });
+
   it("no key may call it, and it takes no five-minute step-up", () => {
     const route = "POST /v1/engine/invoices/{id}/release-debit";
     expect(SESSION_ONLY_ROUTES.has(route) && BOUND_ACTION_ROUTES.has(route)).toBe(true);
@@ -172,8 +199,13 @@ describe("the card on the invoice's page", () => {
     // Filed for signing already: the CFO rejects it there.
     expect(at({ may: true, owner: true }, { filed: true })).toEqual({ say: "debit", go: null, carry: false, debit: true, stop: false });
   });
+  it("offers the release on a blocked copy too, and on the bill it holds the way there", () => {
+    expect(at({ may: true, owner: true, debit: {} }, { next: "reject", because: "duplicate" })).toEqual({ say: "debit", go: null, carry: false, debit: true, stop: true });
+    expect(at({ may: true, owner: true, debit: { of: "AP-0002" } }, { filed: true })).toEqual({ say: "debit_of", go: "debit_of", carry: false, debit: false, stop: false });
+    expect(at({ may: true, owner: false, debit: { of: "AP-0002" } }, { next: "reject", because: "duplicate" })).toEqual({ say: "debit_of", go: "debit_of", carry: false, debit: false, stop: true });
+  });
   it("in both languages", () => {
-    for (const k of ["debit", "debit_who", "debit_go", "debit_s", "debit_f", "debit_done"] as const) { expect(WAYS_WORDS.en[k]).toBeTruthy(); expect(WAYS_WORDS.nl[k]).not.toBe(WAYS_WORDS.en[k]); }
+    for (const k of ["debit_of", "debit_of_go", "debit", "debit_who", "debit_go", "debit_s", "debit_f", "debit_done"] as const) { expect(WAYS_WORDS.en[k]).toBeTruthy(); expect(WAYS_WORDS.nl[k]).not.toBe(WAYS_WORDS.en[k]); }
     expect(HOLD_WORDS.nl.go_release_debit).toBeTruthy();
   });
 });

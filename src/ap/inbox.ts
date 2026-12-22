@@ -12,11 +12,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
-import { collectsMeta, debitHeld, keepCollects, latestNotice, noteCollects } from "../policy/debitHold.js";
+import { collectsMeta, collectsOf, debitHeld, holdsAnother, keepCollects, latestNotice, noteCollects, paymentsHeldBy } from "../policy/debitHold.js";
 import { notePrinted, printedMeta } from "../policy/printedContacts.js";
 import { attachedDebit, debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
 import { closeAsStale } from "../policy/approvals.js";
+import { payoutUnderWay } from "../policy/signedApproval.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
@@ -510,7 +511,7 @@ async function supplierCollects(db: DB, deps: InboxDeps, id: string, docSha: str
 }
 
 /** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
-function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
+export function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
   if (!inv.proposal_id) return true;
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined;
   return !p || !["EXECUTING", "EXECUTED", "FAILED"].includes(p.status);
@@ -785,11 +786,42 @@ export function releaseDirectDebit(db: DB, deps: Pick<InboxDeps, "now" | "sink">
 /**
  * What an owner is asked about a bill its supplier says it collects (22 Dec 2026): the supplier's words as the checks
  * quote them, and the latest notice they came with ("N-0": the bill's own). Null when that does not hold it, when a
- * reason stands that is not a person's to end, and once money of it went out.
+ * reason stands that is not a person's to end, and once money of it went out. A copy that is not paid itself (blocked as
+ * a duplicate, or marked as not to be paid) is asked about for as long as its notice holds another payment of the bill:
+ * the owner's release there is the only way out of that hold.
  */
 export function debitAsked(db: DB, inv: ApInvoiceRow): { notice: string; says: string } | null {
-  const f = inv.findings.find((x) => x.code === DIRECT_DEBIT && x.level === "review");
-  return f && (inv.status === "needs_review" || inv.status === "waiting_cfo") && nothingSent(db, inv) ? { notice: `N-${latestNotice(db, inv.id)}`, says: f.detail } : null;
+  if (!nothingSent(db, inv)) return null;
+  const f = inv.findings.find((x) => x.code === DIRECT_DEBIT), notice = `N-${latestNotice(db, inv.id)}`;
+  if (inv.status === "needs_review" || inv.status === "waiting_cfo") return f?.level === "review" ? { notice, says: f.detail } : null;
+  if (inv.status !== "blocked" && inv.status !== "rejected") return null;
+  const kept = collectsOf(db, inv.doc_sha256);
+  if ((!f && !kept) || !holdsAnother(db, inv.id)) return null;
+  // Marked as not to be paid, it is not checked again: a mail that came since stands in its document's record.
+  return { notice, says: kept ? debitDetail(kept) : f!.detail };
+}
+
+/** Whether a person signed this payment, or gave the first of two signatures or keys for it. */
+function signedAlready(db: DB, proposalId: string): boolean {
+  const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
+  if (p?.status !== "PENDING_APPROVAL") return p?.status === "APPROVED" || (p?.status === "FAILED" && payoutUnderWay(db, proposalId) === null);
+  return [["cosignatures", ""], ["second_factors", ""], ["passkey_assertions", " AND outcome = 'APPROVED'"]].some(([table, more]) =>
+    !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE proposal_id = ?${more} LIMIT 1`).get(proposalId));
+}
+
+/** Records the release and, with it, closes every payment of the bill that was signed before it was known. */
+function recordRelease(db: DB, id: string, who: string, note: string, codes: readonly string[], now: Date): void {
+  db.transaction(() => {
+    const signed = codes.includes(DIRECT_DEBIT) ? paymentsHeldBy(db, id).filter((p) => signedAlready(db, p)) : [];
+    audit(db, "human", "ap.words_released", id, { by: who, note, findings: [...codes] }, now);
+    const detail = { error: "a person released a bill its supplier collects itself after this was signed: the CFO signs it again with that known", invoice_id: id };
+    for (const p of signed) {
+      closeAsStale(db, p, detail, {}, now);
+      // The other lines of a signed batch were approved with it: they go back with it.
+      const lines = db.prepare("SELECT proposal_id FROM batch_lines WHERE batch_id = ? ORDER BY position").all(p) as { proposal_id: string }[];
+      for (const l of lines) if (!signed.includes(l.proposal_id) && signedAlready(db, l.proposal_id)) closeAsStale(db, l.proposal_id, { ...detail, batch: p }, {}, now);
+    }
+  })();
 }
 
 function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string }, codes: readonly string[]): Promise<ApInvoiceRow> {
@@ -800,21 +832,24 @@ function releaseWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?:
   if (note.length < 10 || note.length > 500) throw new Error("say why the words do not stop it (10 to 500 characters), e.g. \"called the supplier on the number on file\"");
   const inv = apInvoice(db, id);
   if (!inv) throw new Error(`no invoice ${id}`);
+  const now = (deps.now ?? (() => new Date()))();
+  const released = (findings: Finding[], says?: string): Finding[] => findings.map((f) => (f.code === DIRECT_DEBIT ? { ...f, level: "warn" as const, detail: `${says ?? f.detail}; released by ${who} after review (${note}): the CFO signs it, the agent never pays it alone` } : f));
+  // A copy that is not paid itself: what ends is its notice's hold on the bill's other copy. It stays blocked, or not paid.
+  const copy = (inv.status === "blocked" || inv.status === "rejected") && codes.includes(DIRECT_DEBIT) ? debitAsked(db, inv) : null;
+  if (copy) {
+    recordRelease(db, id, who, note, [DIRECT_DEBIT], now);
+    if (inv.status === "blocked") return recheck(db, deps, [id]).then(([next]) => next ?? apInvoice(db, id)!);
+    const findings: Finding[] = inv.findings.some((f) => f.code === DIRECT_DEBIT) ? inv.findings : [...inv.findings, { code: DIRECT_DEBIT, level: "review", detail: copy.says }];
+    return Promise.resolve(setStatus(db, id, inv.status, "human", { findings: released(findings, copy.says) }, now));
+  }
   const words = inv.findings.filter((x) => codes.includes(x.code) && x.level === "review");
   if (words.length === 0) throw new Error(`${id} is not held for ${codes.length === 1 ? "a collection by its supplier" : "its words"}`);
   // 22 Dec 2026: a bill already filed for payment when its mail said the supplier collects it can be released too. A
   // signature given before that was known no longer counts: the CFO signs it again.
   const filed = inv.status === "waiting_cfo" && words.some((x) => x.code === DIRECT_DEBIT) && nothingSent(db, inv);
   if (inv.status !== "needs_review" && !filed) throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not waiting for a person`);
-  const now = (deps.now ?? (() => new Date()))();
-  audit(db, "human", "ap.words_released", id, { by: who, note, findings: words.map((x) => x.code) }, now);
-  if (filed) {
-    const signed = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined;
-    // The first of two signatures counts as one given before: it would otherwise still be there for the second.
-    const first = signed?.status === "PENDING_APPROVAL" && !!db.prepare("SELECT 1 FROM cosignatures WHERE proposal_id = ? LIMIT 1").get(inv.proposal_id);
-    if (signed?.status === "APPROVED" || first) closeAsStale(db, inv.proposal_id!, { error: "a person released a bill its supplier collects itself after this was signed: the CFO signs it again with that known" }, {}, now);
-    return Promise.resolve(setStatus(db, id, inv.status, "human", { findings: inv.findings.map((f) => (f.code === DIRECT_DEBIT ? { ...f, level: "warn" as const, detail: `${f.detail}; released by ${who} after review (${note}): the CFO signs it, the agent never pays it alone` } : f)) }, now));
-  }
+  recordRelease(db, id, who, note, words.map((x) => x.code), now);
+  if (filed) return Promise.resolve(setStatus(db, id, inv.status, "human", { findings: released(inv.findings) }, now));
   return recheck(db, deps, [id]).then(([next]) => next ?? apInvoice(db, id)!);
 }
 

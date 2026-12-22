@@ -7,12 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
-import { ingestDocument, ingestEmail, recheck, releaseFlaggedWords, type InboxDeps } from "../src/ap/inbox.js";
+import { debitAsked, ingestDocument, ingestEmail, recheck, releaseDirectDebit, releaseFlaggedWords, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, type Finding } from "../src/ap/store.js";
 import { mailText, parseEml } from "../src/ap/eml.js";
 import { attachedDebit, directDebitClaim } from "../src/policy/directDebit.js";
+import { latestNotice } from "../src/policy/debitHold.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
@@ -373,5 +374,96 @@ describe("an e-invoice in another encoding beside the PDF (the review of 22 Dec,
   const le = Buffer.from(xml, "utf16le"), be = Buffer.from(le).swap16();
   it.each([["UTF-16 LE with its mark", Buffer.concat([Buffer.from([0xff, 0xfe]), le])], ["UTF-16 BE with its mark", Buffer.concat([Buffer.from([0xfe, 0xff]), be])], ["UTF-16 LE", le], ["UTF-16 BE", be], ["UTF-8 with its mark", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(xml)])]])("%s", (_, bytes) => {
     expect(attachedDebit([{ bytes }])).toMatch(/code 59/);
+  });
+});
+
+describe("the notice stands on another copy of the bill (the review of 22 Dec, must-fix 1)", () => {
+  const other = `${DEBIT}\nA copy for your records.`;
+  const owner = (id: string) => releaseDirectDebit(db, deps, id, { by: "the owner", note: "called them: they do not collect this one", actor: "human", notice: latestNotice(db, id) });
+  const clerkRejects = (id: string) => rejectApInvoice(db, id, "the supplier collects it, do not pay", {}, now);
+  /** A clean bill, filed and signed; then the same number again with the supplier's notice, blocked as a duplicate. */
+  const twice = async () => {
+    const one = await add(await pdfOf(EN)), p = await file(one);
+    approve(p);
+    const two = await add(await pdfOf(other), "again.pdf");
+    expect(apInvoice(db, two)!.status).toBe("blocked");
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    return { one, two, p };
+  };
+
+  it("a clerk's \"do not pay this\" on that copy, with no passkey, frees nothing", async () => {
+    const { one, two, p } = await twice();
+    await clerkRejects(two);
+    await expect(executeInvoicePayment(db, awx, awx, p, () => now)).rejects.toThrow(SAYS);
+    expect(awx.transfers).toHaveLength(0);
+    expect(status(p)).toBe("APPROVED");
+    expect(apInvoice(db, one)!.status).toBe("waiting_cfo");
+  });
+
+  it.each(["blocked", "rejected"])("the owner's release on that copy, %s, is the way out: the earlier signature is void, and the CFO signs again", async (state) => {
+    const { one, two, p } = await twice();
+    if (state === "rejected") await clerkRejects(two);
+    expect(debitAsked(db, apInvoice(db, two)!)).toMatchObject({ notice: "N-0", says: expect.stringContaining(SAYS) as unknown });
+    expect(() => releaseFlaggedWords(db, deps, two, { by: "the Payer", note: "it reads fine to me, pay it", actor: "payer" })).toThrow(/person/);
+    expect((await owner(two)).status).toBe(state);
+    expect(debitAsked(db, apInvoice(db, two)!)).toBeNull();
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+    await syncPayments(db, { now: () => now });
+    expect(apInvoice(db, one)!.status).toBe("ready");
+    const again = await file(one);
+    expect(() => beginExecution(db, again, () => {}, now)).toThrow(/not approved/);
+    approve(again);
+    await executeInvoicePayment(db, awx, awx, again, () => now);
+    expect(awx.transfers).toHaveLength(1);
+  });
+
+  it("released, the agent still never pays the other copy alone", async () => {
+    const one = await add(await pdfOf(EN)), two = await add(await pdfOf(other), "again.pdf");
+    await owner(two);
+    setSetting(db, "human", "ap.alone_eur", "5000.00", now);
+    const out = await payApInvoice(db, awx, one, now);
+    expect([out.kind, out.kind === "proposed" ? out.alone : null]).toEqual(["proposed", undefined]);
+    expect(apInvoice(db, one)!.status).toBe("waiting_cfo");
+  });
+
+  it("the supplier's next bill with the same number, after the first was marked as not to be paid: held until the owner's release", async () => {
+    const first = await add(await pdfOf(DEBIT));
+    expect(debitAsked(db, apInvoice(db, first)!)).not.toBeNull();
+    await clerkRejects(first);
+    // Nothing else waits on it: a bill that is not paid asks nobody anything.
+    expect(debitAsked(db, apInvoice(db, first)!)).toBeNull();
+    const next = await add(await pdfOf(`${EN}\nA new copy.`), "next.pdf");
+    db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]' WHERE id = ?").run(next);
+    const p = await file(next);
+    approve(p);
+    expect(() => beginExecution(db, p, () => {}, now)).toThrow(SAYS);
+    expect(debitAsked(db, apInvoice(db, first)!)).not.toBeNull();
+    await owner(first);
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  it("a mail that says it after the copy was marked as not to be paid can be released too, and only as the notice shown", async () => {
+    const { two, p } = await twice(), pdf = await pdfOf(other);
+    await clerkRejects(two);
+    await owner(two);
+    await mail(pdf, NOTICE);
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
+    await syncPayments(db, { now: () => now });
+    const again = await file("AP-0001");
+    approve(again);
+    expect(() => beginExecution(db, again, () => {}, now)).toThrow(SAYS);
+    expect(debitAsked(db, apInvoice(db, two)!)!.notice).toMatch(/^N-[1-9]/);
+    expect(() => releaseDirectDebit(db, deps, two, { by: "the owner", note: "called them: they do not collect this one", actor: "human", notice: 0 })).toThrow(/another mail/);
+    await owner(two);
+    expect(status(again)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  it("a bank file of the bill signed before the release is signed again as well", async () => {
+    const id = await add(await pdfOf(DEBIT)), p = nextProposalId(db);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: p, expires_at: new Date(now.getTime() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), invoice_no: "BTX-2026-21", vendor: "Bergtex Textil GmbH", amount: "1850.00", currency: "EUR", creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000", iban_sha256: "0".repeat(64), bic: "COBADEFFXXX", beneficiary_id: "x" } } as unknown as Terms, createdBy: "treasury" }, now);
+    approve(p);
+    await clerkRejects(id);
+    await owner(id);
+    expect(status(p)).toBe("NEEDS_REAPPROVAL");
   });
 });

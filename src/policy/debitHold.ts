@@ -13,10 +13,15 @@
 // each mail or e-invoice that says it is an audit row of its own (ap.direct_debit_notice), and a release covers the ones
 // before it in that chain. The same message read again (a mailbox gives it on every look) is not a new notice. Nothing
 // here pays, approves or rejects anything.
+//
+// The notice holds the bill, not one copy of it (the review of 22 Dec): every payment of that supplier's number is held,
+// whichever invoice it was filed for, and a copy that is blocked as a duplicate or was marked as not to be paid holds it as
+// well. "Do not pay this" takes no passkey, so it can never be what frees a payment; the owner's release on that copy is.
 
 import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { paidInvoices, type PaidInvoices } from "./paidInvoices.js";
 import { DIRECT_DEBIT_SAYS, type Collects } from "./directDebit.js";
 
@@ -79,12 +84,12 @@ export function debitRelease(db: DB, invoiceId: string): { by: string; note: str
   return typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: row.ts } : null;
 }
 
-interface Held { id: string; status: string; invoice_no: string | null; vendor: string | null; linked: string | null; unreadable: boolean }
+export interface Held { id: string; status: string; invoice_no: string | null; vendor: string | null; linked: string | null; unreadable: boolean }
 
 const isFinding = (findingsJson: string | null): boolean => { try { return (JSON.parse(findingsJson || "[]") as { code?: unknown }[]).some((f) => f.code === "direct_debit"); } catch { return true; } };
 
-/** The bills known to be collected by their supplier that no person released. */
-function heldBills(db: DB): Held[] {
+/** The bills known to be collected by their supplier, and whether a person released them since. */
+function collectedBills(db: DB): (Held & { released: boolean })[] {
   // A ledger without an inbox (a runner that only pays) has no bills to hold.
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_invoices'").get()) return [];
   // The two searches only narrow the rows down: what a mail's subject says stands in the same record, so each is read.
@@ -93,24 +98,57 @@ function heldBills(db: DB): Held[] {
     .all() as (Omit<Held, "unreadable"> & { findings: string | null; meta: string | null })[];
   return rows.flatMap(({ findings, meta, ...r }) => {
     const kept = collectsIn(meta);
-    return (kept || isFinding(findings)) && !debitRelease(db, r.id) ? [{ ...r, unreadable: kept?.says === UNREADABLE }] : [];
+    return kept || isFinding(findings) ? [{ ...r, unreadable: kept?.says === UNREADABLE, released: debitRelease(db, r.id) !== null }] : [];
   });
 }
+
+/** Those no person released. */
+export const heldBills = (db: DB): Held[] => collectedBills(db).filter((h) => !h.released);
 
 /** Whether this inbox invoice is one its supplier collects, with no person's release. */
 export const debitHeld = (db: DB, invoiceId: string): boolean => heldBills(db).some((h) => h.id === invoiceId);
 
-/**
- * The held bills a proposal pays: linked to it, or named in its terms by number and supplier. One a person marked as not
- * to be paid still holds a payment that names no inbox invoice (a bank file of the same bill); a payment of another
- * inbox invoice that took its number (the supplier's corrected bill) is that invoice's own, checked by itself.
- */
+type Bill = { id: string; invoice_no: string | null; vendor: string | null };
+const sameBill = (a: Bill, b: Bill): boolean => a.id !== b.id && !!a.invoice_no && !!b.invoice_no && !!a.vendor && a.vendor.trim().toLowerCase() === b.vendor?.trim().toLowerCase() && sameInvoiceNo(a.invoice_no, b.invoice_no);
+/** The other copy of this inbox invoice's bill whose notice holds its payment, or null. */
+export const heldThrough = (inv: Bill, held: readonly Held[]): Held | null => held.find((h) => sameBill(h, inv)) ?? null;
+
+/** Whether a proposal pays this bill: linked to it, or named in its terms by number and supplier. */
+const pays = (paid: PaidInvoices, h: Held): boolean => (h.linked !== null && paid.ids.has(h.linked)) || paid.names(h.invoice_no, h.vendor);
+
+/** The held bills a proposal pays, whatever became of the copy that carries the notice. */
 function heldOf(db: DB, proposalId: string): Held[] {
   const held = heldBills(db);
   if (!held.length) return [];
-  const paid: PaidInvoices = paidInvoices(db, proposalId);
-  const own = !!db.prepare(`SELECT 1 FROM ap_invoices WHERE proposal_id IN (SELECT value FROM json_each(?)) LIMIT 1`).get(JSON.stringify([...paid.ids]));
-  return held.filter((h) => (h.linked !== null && paid.ids.has(h.linked)) || (paid.names(h.invoice_no, h.vendor) && (h.status !== "rejected" || !own)));
+  const paid = paidInvoices(db, proposalId);
+  return held.filter((h) => pays(paid, h));
+}
+
+/**
+ * Whether this proposal pays a bill its supplier said it collects, released since or not: code never approves one alone.
+ * Throws where the records cannot be read, as heldOf does.
+ */
+export function everCollected(db: DB, proposalId: string): boolean {
+  const all = collectedBills(db);
+  if (!all.length) return false;
+  const paid = paidInvoices(db, proposalId);
+  return all.some((h) => pays(paid, h));
+}
+
+/** The payments not begun yet that this held bill holds, those of its other copies, of bank files and of batches included. */
+export function paymentsHeldBy(db: DB, invoiceId: string): string[] {
+  const h = heldBills(db).find((x) => x.id === invoiceId);
+  if (!h) return [];
+  const open = db.prepare("SELECT proposal_id FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED', 'FAILED') ORDER BY proposal_id").all() as { proposal_id: string }[];
+  return open.map((p) => p.proposal_id).filter((id) => pays(paidInvoices(db, id), h));
+}
+
+/** Whether a held bill that is not paid itself (blocked as a copy, or marked as not to be paid) still holds another payment. */
+export function holdsAnother(db: DB, invoiceId: string): boolean {
+  const h = heldBills(db).find((x) => x.id === invoiceId);
+  if (!h) return false;
+  const others = db.prepare("SELECT id, invoice_no, vendor FROM ap_invoices WHERE status NOT IN ('rejected', 'paid')").all() as Bill[];
+  return others.some((o) => sameBill(o, h)) || paymentsHeldBy(db, invoiceId).length > 0;
 }
 
 /** Why this proposal may not run (or be approved by code) while a bill it pays is collected by its supplier, or null. */
