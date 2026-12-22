@@ -3,7 +3,8 @@
 **Signs:** the CFO's phone or YubiKey is lost or stolen; an approval nobody remembers. Drill:
 `npm run gameday -- lost-passkey` ([src/gameday/lostPasskey.ts](../../../src/gameday/lostPasskey.ts)). The cases and
 why there are no recovery codes: [approver-continuity.md](../approver-continuity.md); Purser Cloud's owner recovery:
-[docs/runbook.md, Owner recovery](../../runbook.md#owner-recovery-the-only-owner-lost-their-passkey).
+[docs/runbook.md, Owner recovery](../../runbook.md#owner-recovery-the-only-owner-lost-their-passkey) (needs two platform
+admins; there is one today).
 
 | Step | Who | Target | What |
 |---|---|---|---|

@@ -159,4 +159,5 @@ approval key, then approvals. Now (src/engine/host.ts `passkeyFinish`, cloud/src
 **Owner recovery takes two platform admins.** `POST /v1/admin/tenants/{id}/recovery` by one named admin key asks for
 it (how the owner was checked: `video_call`, `in_person` or `phone_callback`); no key is issued. A second, different
 named admin key approves it with `POST /v1/admin/tenants/{id}/recovery/{request}/approve`, and only then is the
-one-day recovery key issued. The legacy single admin token takes no part. Both admin key ids are in the security event.
+one-day recovery key issued. The legacy single admin token takes no part. There is one platform admin today, so no recovery can be made until a
+second person holds a named admin key: an only owner who loses their only passkey stays locked out. Both admin key ids are in the security event.
