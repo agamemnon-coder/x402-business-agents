@@ -11,7 +11,6 @@
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
 
-import { RECON_OUTCOMES } from "../payouts/statementRecon.js";
 
 export interface EngineEvent {
   seq: number;
@@ -245,7 +244,16 @@ const EVENTS: Record<string, Pick> = {
   "bank_file.account_set": NONE,
   "bank_file.submitting": copy("proposal_id"),
   "bank_file.filed": copy("proposal_id"),
-  ...Object.fromEntries(RECON_OUTCOMES.map((o) => [`bank_statement.${o}`, copy("proposal_id", "booking_date")])),
+  "bank_statement.booked": copy("proposal_id", "booking_date"),
+  "bank_statement.pending": copy("proposal_id", "booking_date"),
+  "bank_statement.returned": copy("proposal_id", "booking_date"),
+  "bank_statement.amount_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.currency_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.unknown_end_to_end_id": copy("proposal_id", "booking_date"),
+  "bank_statement.duplicate_booking": copy("proposal_id", "booking_date"),
+  "bank_statement.iban_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.return_reversed": copy("proposal_id", "booking_date"),
+  "bank_statement.conflicting_restatement": copy("proposal_id", "booking_date"),
   "bank_statement.imported": copy("lines"),
   "bank_statement.refused": NONE,
   "platform_fee.taken": (p) => money(p.amount),

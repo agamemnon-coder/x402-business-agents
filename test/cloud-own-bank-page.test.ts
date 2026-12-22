@@ -10,7 +10,8 @@ import { OWN_BANK_JS, OWN_BANK_PAGE_WORDS } from "../cloud/src/consoleOwnBank.js
 import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { UI_JS } from "../cloud/src/consoleUi.js";
-import { RECON_FLAGS } from "../src/payouts/statementRecon.js";
+import { publicEvent } from "../src/engine/events.js";
+import { RECON_FLAGS, RECON_OUTCOMES } from "../src/payouts/statementRecon.js";
 import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/ownBankWords.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
@@ -75,6 +76,11 @@ describe("where a bank file stands, in one sentence", () => {
 });
 
 describe("what happened, from the engine's own events", () => {
+  it("every way a statement line can end is on the events' allowlist, with the payment and the day and nothing else", () => {
+    for (const o of RECON_OUTCOMES) expect(publicEvent({ seq: 1, ts: "2026-12-22T10:00:00Z", actor: "human", event: `bank_statement.${o}`, subject: "P-1", payload_json: JSON.stringify({ proposal_id: "P-1", booking_date: "2026-12-03", amount: "1.00", counterparty: "X", remittance: "free text" }) }), o)
+      .toMatchObject({ subject: "P-1", fields: { proposal_id: "P-1", booking_date: "2026-12-03" } });
+    expect(Object.keys(publicEvent({ seq: 1, ts: "2026-12-22T10:00:00Z", actor: "human", event: "bank_statement.booked", subject: "P-1", payload_json: JSON.stringify({ proposal_id: "P-1", amount: "1.00" }) }).fields)).toEqual(["proposal_id"]);
+  });
   const ev = (event: string, fields: object = {}, ts = "2026-12-22T10:00:00Z") => ({ event, subject: "P-1", fields: { proposal_id: "P-1", ...fields }, ts });
   it("a file made, then the bank's line: neither reads as paid", () => {
     const rows = EN.happenedOf(inv({ own_bank: { state: "booked", on: "2026-12-03", flag: null } }), [ev("proposal.created"), ev("proposal.approved", { method: "passkey" }), ev("bank_file.filed"), ev("bank_statement.booked", { booking_date: "2026-12-03" })], { proposal: { id: "P-1", status: "EXECUTED", kind: "bank_file_payment" }, alone_limit: null });
