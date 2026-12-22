@@ -1,0 +1,98 @@
+// What the portal says about a bill paid from the company's own bank (22 Dec 2026): the pages' own pure functions, run on
+// made-up answers, in English and Dutch. A file that was made is never called paid or sent; only the bank's own line says
+// it was booked, and then it is the bank that says so. The engine and its refusals: test/cloud-own-bank.test.ts; the
+// pages themselves, with real passkey ceremonies: test/browser/own-bank.check.ts.
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { OWN_BANK_JS, OWN_BANK_PAGE_WORDS } from "../cloud/src/consoleOwnBank.js";
+import { PAYMENT_JS } from "../cloud/src/consolePayment.js";
+import { TODAY_JS } from "../cloud/src/consoleToday.js";
+import { UI_JS } from "../cloud/src/consoleUi.js";
+import { RECON_FLAGS } from "../src/payouts/statementRecon.js";
+import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/ownBankWords.js";
+import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
+
+interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null }
+interface Page {
+  obState(o: Own): string; obSays(o: Own): [string, boolean?][]; payState(i: object, p: object | null): string;
+  happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
+}
+const load = (nl: boolean): Page => runInNewContext(
+  `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';
+   ${OWN_BANK_JS};${TODAY_JS};${PAYMENT_JS};${UI_JS};({obState,obSays,payState,happenedOf,trailOf})`,
+  { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
+const EN = load(false), NL = load(true);
+const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], ...o });
+const STATES: Own[] = [{ state: "filed" }, { state: "pending" }, { state: "booked", on: "2026-12-03" }, { state: "returned", on: "2026-12-04" }, { state: "check", flag: "amount_mismatch" }];
+/** "paid" said as a fact, not as "not paid". */
+const PAID = /(?<!not )(?<!nothing )\bpaid\b(?! from)|(?<!niet )\bbetaald\b/i;
+
+describe("where a bank file stands, in one sentence", () => {
+  it("no state is ever called paid or sent, in either language, on the page, in its head and in the trail", () => {
+    for (const [P, w] of [[EN, "Sent"], [NL, "Verstuurd"]] as const) for (const o of STATES) {
+      const own_bank = { on: null, flag: null, ...o };
+      for (const s of [P.obState(own_bank), P.payState(inv({ own_bank }), { kind: "bank_file_payment", status: "EXECUTED" }), P.trailOf(inv({ own_bank }), [])[3]![3]]) {
+        expect(s, o.state).not.toMatch(PAID);
+        expect(s, o.state).not.toMatch(new RegExp(`^${w}`));
+      }
+    }
+    expect(EN.obState({ state: "filed" })).toBe("File ready, not paid yet");
+    expect(NL.obState({ state: "filed" })).toBe("Bestand klaar, nog niet betaald");
+    expect(EN.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Your bank booked it on /);
+    expect(NL.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Je bank boekte hem op /);
+  });
+  it("the paid step stays open however the statement reads: the books do not follow it", () => {
+    for (const o of STATES) expect(EN.trailOf(inv({ own_bank: { on: null, flag: null, ...o } }), [])[3]![2], o.state).toBe("now");
+    expect(EN.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/books do not follow your bank statement yet/);
+    expect(NL.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/boeken volgen je bankafschrift nog niet/);
+  });
+  it("a file that is ready says it is a test file and not to upload it to a real bank", () => {
+    expect(EN.obSays({ state: "filed" }).map((x) => x[0]).join(" ")).toMatch(/This is a test file.*Do not upload it to a real bank.*Until then this is not paid/);
+    expect(NL.obSays({ state: "filed" }).map((x) => x[0]).join(" ")).toMatch(/Dit is een testbestand.*niet bij een echte bank/);
+  });
+  it("every way a line can differ from what was signed has its own words, as a warning", () => {
+    const flags = [...RECON_FLAGS].filter((f) => f !== "unknown_end_to_end_id"); // that one names no payment of ours
+    for (const flag of flags) for (const P of [EN, NL]) {
+      const [first] = P.obSays({ state: "check", flag });
+      expect(first![1], flag).toBe(true);
+      expect(first![0], flag).not.toMatch(/^f_|h_check|undefined/);
+    }
+    expect(EN.obSays({ state: "check", flag: "amount_mismatch" })[0]![0]).toBe("The amount on the statement is not the amount that was signed.");
+  });
+  it("signed and still in the cancel window: no file yet, and nothing says it was sent", () => {
+    const s = EN.payState(inv(), { kind: "bank_file_payment", status: "APPROVED" });
+    expect(s).toBe("Signed. Its file is made when the cancel window ends.");
+    expect(EN.payState(inv(), { kind: "bank_file_payment", status: "PENDING_APPROVAL" })).toMatch(/^Waits/);
+  });
+  it("the console and the engine say the same words", () => {
+    for (const lang of ["en", "nl"] as const) expect(Object.keys(OWN_BANK_WORDS[lang])).toEqual(Object.keys(OWN_BANK_WORDS.en));
+    expect(ownBankWords({ state: "booked", on: "3 Dec" }, "en")).toBe("Your bank booked it on 3 Dec");
+    expect(ownBankWords({ state: "filed", on: null }, "nl")).toBe(NL.obState({ state: "filed" }));
+    expect(Object.keys(OWN_BANK_PAGE_WORDS.nl)).toEqual(Object.keys(OWN_BANK_PAGE_WORDS.en));
+  });
+});
+
+describe("what happened, from the engine's own events", () => {
+  const ev = (event: string, fields: object = {}, ts = "2026-12-22T10:00:00Z") => ({ event, subject: "P-1", fields: { proposal_id: "P-1", ...fields }, ts });
+  it("a file made, then the bank's line: neither reads as paid", () => {
+    const rows = EN.happenedOf(inv({ own_bank: { state: "booked", on: "2026-12-03", flag: null } }), [ev("proposal.created"), ev("proposal.approved", { method: "passkey" }), ev("bank_file.filed"), ev("bank_statement.booked", { booking_date: "2026-12-03" })], { proposal: { id: "P-1", status: "EXECUTED", kind: "bank_file_payment" }, alone_limit: null });
+    const said = rows.map((r) => r.b);
+    expect(said).toContain("The test file was made, not paid yet");
+    expect(said.at(-1)).toMatch(/^Your bank booked it on /);
+    expect(said.join(" ")).not.toMatch(PAID);
+    expect(rows.some((r) => r.bad)).toBe(false);
+  });
+  it("a line with another amount stands out, and says what differs", () => {
+    const rows = EN.happenedOf(inv({ own_bank: { state: "check", on: null, flag: "amount_mismatch" } }), [ev("bank_file.filed"), ev("bank_statement.amount_mismatch")], null);
+    expect(rows.at(-1)).toMatchObject({ bad: true, b: "Your bank statement shows something else than was signed", s: "The amount on the statement is not the amount that was signed." });
+  });
+});
+
+it("every refusal of the own bank route has its Dutch, word for word as the engine writes it", () => {
+  const src = readFileSync(new URL("../src/payouts/ownBank.ts", import.meta.url), "utf8") + readFileSync(new URL("../cloud/src/engine/api.ts", import.meta.url), "utf8");
+  const said = Object.keys(NL_EXACT).filter((k) => /^(the account's name is missing|this is not a (valid IBAN|BIC)|Purser takes test IBANs only|your company's own bank account is not set|this bill was agreed by negotiation|the invoice asks to pay your company's own)/.test(k));
+  expect(said).toHaveLength(7);
+  for (const k of said) expect(src.includes(k), k).toBe(true);
+});

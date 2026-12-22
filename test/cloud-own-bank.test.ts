@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { engineRoutes } from "../cloud/src/engine/routes.js";
 import { ROUTES } from "../cloud/src/app.js";
+import { APPROVE_TERMS_JS } from "../cloud/src/approveView.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import type { DB } from "../src/db/open.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
@@ -183,6 +184,27 @@ describe("a bill paid from the company's own bank", () => {
     expect(db().prepare("SELECT COUNT(*) AS n FROM bank_files WHERE proposal_id = ?").get(p.id)).toEqual({ n: 1 });
     const again = await pay(inv.id, { from: "own_bank" });
     expect(again.status).toBe(409);
+  });
+
+  it("the cloud's own copy says the same: signed, a file, not paid, and nothing moved; the terms name the payee signed for", async () => {
+    await c.env.engine!(A.id).sync();
+    const i = (await get(`/v1/invoices/${inv.id}`)).json as { invoice?: { status: string; status_words: string; review_note: string }; status?: string };
+    const row = (i.invoice ?? i) as { status: string; status_words: string; review_note: string };
+    expect(row, JSON.stringify(i)).toMatchObject({ status: "bank_file", status_words: "File ready, not paid yet" });
+    const tx = ((await get("/v1/transactions")).json.items as { rail: string; moved: boolean }[]).filter((x) => x.rail === "bank_file");
+    expect(tx).toHaveLength(1);
+    expect(tx[0]).toMatchObject({ moved: false });
+    const evs: { event: string; subject: string; fields: Record<string, unknown> }[] = [];
+    for (let after = 0; ;) { const e = (await get(`/v1/engine/events?after=${after}&limit=200`)).json as { items: typeof evs; next: number }; evs.push(...e.items); if (!e.items.length) break; after = e.next; }
+    expect(evs.find((e) => e.event === "bank_file.filed")!.fields).toEqual({ proposal_id: p.id });
+    expect(JSON.stringify(evs)).not.toContain(OWN_IBAN);
+    const terms = (await get(`/v1/engine/proposals/${p.id}/terms`)).json as { canonical: string };
+    const creditor = (JSON.parse(terms.canonical) as { creditor: { name: string; iban_last4: string } }).creditor;
+    const av = new Function(`${APPROVE_TERMS_JS}\nreturn avModel;`)() as (t: object, lang: string) => { shown: { role: string; text: string; path: string }[]; blocked: string[] };
+    const m = av(JSON.parse(terms.canonical) as object, "en"), top = Object.fromEntries(m.shown.map((x) => [x.role, x]));
+    expect(m.blocked).toEqual([]);
+    expect(top.payee).toMatchObject({ text: creditor.name, path: "creditor.name" });
+    expect(top.account).toMatchObject({ text: `•••• ${creditor.iban_last4}`, path: "creditor.iban_last4" });
   });
 
   it("no read-only answer carries the company's full account number", async () => {
