@@ -1,7 +1,12 @@
 // Purser Cloud's way in (21 Dec 2026): the first thing a customer sees from the site's "Log in". One centred card:
 // Continue with Google, Microsoft or GitHub (only those this cloud has configured), a passkey, and a line for whoever
 // has no account yet. No company address is asked: the account or the passkey says which company (cloud/src/oidc.ts,
-// ./auth.ts companyOfPasskey); it can still be typed, under "More ways to log in".
+// ./auth.ts companyOfPasskey); it can still be typed, under "Trouble logging in?".
+//
+// 23 Dec 2026 (the owner: "just have the pilot log in ... keys to enter", "an account sign up with the oauth and then
+// request"): a pilot key is typed on this card and opens the start page (#/start, ./console.ts startView), and Sign up
+// (#/sign-up) asks for a pilot with a Google, Microsoft or GitHub account: the site's own sign-in fills in the name and
+// e-mail, the person reads the form and presses Send themselves (worker/src/pilotSignin.ts).
 //
 // Here too: accepting an invite with an account or a passkey, making the passkey after an account, choosing between a
 // person's companies, and what a refused sign-in says. Each refusal is the API's code in plain words with the next step
@@ -11,16 +16,22 @@
 // The script goes into the console's (console.ts, before the views); its words are its own, in English and Dutch. It
 // decides nothing: the server checks the provider's answer, the invite and the passkey.
 
+import { SIGNIN_PROVIDERS, signinStartPath } from "../../src/business/pilotRequest.js";
 import { SITE_ORIGIN } from "./siteHeader.js";
 
 /** Where someone without an account starts: the trial on their own invoices while it is open, else the pilot's form. */
 export const TRY_OWN_INVOICES = `${SITE_ORIGIN}/pilot`;
 export const ASK_FOR_PILOT = `${SITE_ORIGIN}/business#pilot`;
+const ORDER: readonly string[] = ["google", "microsoft", "github"];
+/** Signing up with an account: the site's own sign-in for the pilot form, one per provider. */
+export const SIGN_UP_WITH: Readonly<Record<string, string>> = Object.fromEntries([...SIGNIN_PROVIDERS].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((p) => [p, `${SITE_ORIGIN}${signinStartPath(p)}`]));
 
 export const SIGNIN_WORDS = {
   en: {
-    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Use a passkey", new_q: "No account yet?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", lang: "Nederlands",
-    more: "More ways to log in", slug: "Company address", slug_go: "Use a passkey for this company", foot: "Sandbox and test money only.", site: "Purser's website",
+    h: "Log in", with: "Continue with {p}", or: "or", passkey: "Log in with your passkey", new_q: "New here?", new_a: "Try it with your own invoices", new_ask: "Ask for a pilot", sign_up: "Sign up", lang: "Nederlands",
+    pkey: "Got a pilot key?", pkey_go: "Start", pkey_bad: "A pilot key starts with pck_. Paste all of it.",
+    su_h: "Sign up", su_p: "Ask for a pilot in one minute. We mail you a key.", su_mail: "Use my e-mail", su_have: "Already have an account?",
+    more: "Trouble logging in?", slug: "Company address", slug_go: "Log in", foot: "Sandbox and test money only.", site: "Purser's website",
     opening: "Opening {p}…", again: "Use another {p} account", back: "Back to log in",
     nl_h: "This {p} account isn't linked to a company yet", nl_p: "Purser never guesses your company from an e-mail address. Pick what fits you:",
     nl_inv: "I was invited", nl_inv_p: "Open the link you were sent, and choose {p} there.",
@@ -36,7 +47,7 @@ export const SIGNIN_WORDS = {
     rep_q: "You already linked a {p} account to this company. The one you choose now takes its place, and the old one stops logging you in.", rep_go: "Replace it", rep_no: "Keep the old one",
     unlinked: "Your passkey is made. The accounts linked to you before ({list}) no longer log you in. Link your own again in Settings.",
     invite_spent: "This invite was used, replaced or has expired. Ask an owner of your company for a new one.",
-    pk_failed: "That passkey did not work. Use one you made for Purser Cloud, or type your company's address under More ways to log in.",
+    pk_failed: "That passkey did not work. Use one you made for Purser Cloud, or type your company's address under Trouble logging in.",
     inv_h: "You're invited to {company}", inv_p: "You'll join as {person}. Choose how you want to log in.", inv_check: "Checking your invite…", inv_pk: "Make a passkey",
     inv_note: "With a passkey you can sign payments and change settings. With an account alone you can look.", inv_bad: "This invite doesn't work any more",
     inv_bad_p: "It was used, replaced or has expired. Ask an owner of your company to invite you again: Settings, People.",
@@ -48,8 +59,10 @@ export const SIGNIN_WORDS = {
     linked: "{p} is linked. Next time, log in with one tap.", signed_as: "Logged in with {p}",
   },
   nl: {
-    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Gebruik een passkey", new_q: "Nog geen account?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", lang: "English",
-    more: "Andere manieren om in te loggen", slug: "Bedrijfscode", slug_go: "Gebruik een passkey voor dit bedrijf", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
+    h: "Inloggen", with: "Verder met {p}", or: "of", passkey: "Inloggen met je passkey", new_q: "Nieuw hier?", new_a: "Probeer het met je eigen facturen", new_ask: "Vraag een pilot aan", sign_up: "Aanmelden", lang: "English",
+    pkey: "Heb je een pilotsleutel?", pkey_go: "Start", pkey_bad: "Een pilotsleutel begint met pck_. Plak hem helemaal.",
+    su_h: "Aanmelden", su_p: "Vraag in één minuut een pilot aan. We mailen je een sleutel.", su_mail: "Gebruik mijn e-mail", su_have: "Heb je al een account?",
+    more: "Lukt inloggen niet?", slug: "Bedrijfscode", slug_go: "Log in", foot: "Alleen sandbox en testgeld.", site: "De website van Purser",
     opening: "{p} wordt geopend…", again: "Gebruik een ander {p}-account", back: "Terug naar inloggen",
     nl_h: "Dit {p}-account is nog niet aan een bedrijf gekoppeld", nl_p: "Purser raadt je bedrijf nooit uit een e-mailadres. Kies wat bij je past:",
     nl_inv: "Ik ben uitgenodigd", nl_inv_p: "Open de link die je kreeg en kies daar {p}.",
@@ -65,7 +78,7 @@ export const SIGNIN_WORDS = {
     rep_q: "Je hebt al een {p}-account aan dit bedrijf gekoppeld. Het account dat je nu kiest komt daarvoor in de plaats, en met het oude kun je niet meer inloggen.", rep_go: "Vervangen", rep_no: "Het oude houden",
     unlinked: "Je passkey is gemaakt. Met de accounts die aan je gekoppeld waren ({list}) kun je niet meer inloggen. Koppel je eigen account opnieuw in Instellingen.",
     invite_spent: "Deze uitnodiging is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om een nieuwe.",
-    pk_failed: "Die passkey werkte niet. Gebruik er een die je voor Purser Cloud maakte, of typ het adres van je bedrijf onder Andere manieren om in te loggen.",
+    pk_failed: "Die passkey werkte niet. Gebruik er een die je voor Purser Cloud maakte, of typ het adres van je bedrijf onder Lukt inloggen niet.",
     inv_h: "Je bent uitgenodigd voor {company}", inv_p: "Je doet mee als {person}. Kies hoe je wilt inloggen.", inv_check: "Je uitnodiging wordt gecontroleerd…", inv_pk: "Maak een passkey",
     inv_note: "Met een passkey teken je betalingen en wijzig je instellingen. Met alleen een account kun je kijken.", inv_bad: "Deze uitnodiging werkt niet meer",
     inv_bad_p: "Hij is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om je opnieuw uit te nodigen: Instellingen, Mensen.",
@@ -97,6 +110,7 @@ const PROVIDER={google:'Google',microsoft:'Microsoft',github:'GitHub',apple:'App
 const provName=(p)=>PROVIDER[p]||si('an_account');
 const idpsOn=()=>(CFG.idps||[]).filter((p)=>PROVIDER[p]);
 // The page promises only what is open (CFG.trial: the trial's own switch, read when the page is served).
+const SIGN_UP=` + json(SIGN_UP_WITH) + String.raw`,ASK=` + json(ASK_FOR_PILOT) + String.raw`;
 const TRY_OWN=CFG.trial?` + json(TRY_OWN_INVOICES) + String.raw`:` + json(ASK_FOR_PILOT) + String.raw`;
 // The invite an open page came from, when its address was cleared: changing the language opens it again.
 let siKeep=null;
@@ -110,7 +124,9 @@ function oidcPending(o){try{if(o)sessionStorage.setItem(OIDC_KEY,JSON.stringify(
 // What a refused sign-in says: the API's code in plain words, the provider's name in it; anything else as the page says it.
 const siWhy=(e,p)=>{const c=e&&e.code;return c&&SI_W.en[c]&&/^[a-z_]+$/.test(c)?si(c,{p:provName(p)}):signInWords(e)};
 async function idpGo(p,body,pend){const o=await api('/v1/auth/oidc/'+p+'/start',{method:'POST',token:'-',body});oidcPending(Object.assign({provider:p,browser_secret:o.browser_secret},pend));location.assign(o.url)}
-function idpBtn(p,label,run,status){const m=el('span','pv');m.innerHTML=SI_MARK[p];m.setAttribute('aria-hidden','true');const b=el('button','btn big wide',[m,label]);b.type='button';b.id='oidc-'+p;
+/** A provider's own mark (SI_MARK, a drawing in this page), beside its name. */
+const siMark=(p)=>{const m=el('span','pv');m.innerHTML=SI_MARK[p];m.setAttribute('aria-hidden','true');return m};
+function idpBtn(p,label,run,status){const m=siMark(p);const b=el('button','btn big wide',[m,label]);b.type='button';b.id='oidc-'+p;
   b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(si('opening',{p:provName(p)})));try{await run()}catch(e){status.replaceChildren(note(siWhy(e,p),'bad'));b.disabled=false}};return b}
 // The frame every page before the sign-in shares: the mark, a card, one quiet line.
 function siCard(kids,cls){siFrame(el('div','card auth'+(cls?' '+cls:''),kids))}
@@ -127,6 +143,21 @@ async function siPasskey(b,status,slug,link){b.disabled=true;
   try{await signIn(slug||null,status);await siDone(S.slug,link)}
   catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status===401&&!slug?si('pk_failed'):signInWords(e),'bad'))}finally{b.disabled=false}}
 const siLink=(words,href)=>{const a=el('a','',words);a.href=href;return a};
+// A pilot key as somebody pasted it: the key alone, or the whole start link it came in. What is not one comes back as it is.
+const keyOf=(v)=>{const s=String(v||'').trim(),m=/[#?&]k=(pck_[A-Za-z0-9_-]{10,200})(?:&|$)/.exec(s);return m?m[1]:s};
+// The key typed on the log-in page, on its way to the start page: in memory only, taken once.
+let keyIn='';
+/** The field for a pilot key, on the log-in card: the start page checks it. */
+function pilotKeyField(status){const k=el('input','field');k.id='pilot-key';k.type='password';k.autocomplete='off';k.placeholder='pck_…';k.spellcheck=false;const l=el('label','',si('pkey'));l.htmlFor='pilot-key';
+  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v)){status.replaceChildren(note(si('pkey_bad'),'bad'));k.focus();return}keyIn=v;k.value='';go('#/start')};
+  k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};return el('div','si-key',[l,k,b])}
+// Signing up: an account at one of the three fills in the pilot form on the site; its Send stays the person's own press.
+function signUpView(){
+  siKeep=null;title(si('su_h'));
+  const with_=Object.keys(SIGN_UP).map((p)=>{const a=el('a','btn big wide',[siMark(p),si('with',{p:provName(p)})]);a.id='signup-'+p;a.href=SIGN_UP[p];a.referrerPolicy='origin';return a});
+  const mail=el('a','btn big wide',[ic('mail'),si('su_mail')]);mail.id='signup-mail';mail.href=ASK;
+  siCard([el('h1','',si('su_h')),el('p','m',si('su_p')),...with_,el('div','or',si('or')),mail,
+    el('p','si-new',[si('su_have')+' ',siLink(si('h'),'#/sign-in')]),CFG.trial?el('p','si-new',siLink(si('new_a'),TRY_OWN)):null])}
 function signInView(){
   siKeep=null;
   title(si('h'));
@@ -136,11 +167,12 @@ function signInView(){
   // The company's address, for a passkey that does not say its company by itself.
   const slug=el('input','field');slug.id='slug';slug.autocomplete='organization';slug.placeholder='your-company';slug.spellcheck=false;
   try{slug.value=localStorage.getItem('purser.cloud.slug')||''}catch(e){}
-  const sl=el('label','',si('slug'));sl.htmlFor='slug';const sb=btn(si('slug_go'),'big wide');sb.id='slug-go';
+  const sl=el('label','',si('slug'));sl.htmlFor='slug';const sb=btn(si('slug_go'),'big');sb.id='slug-go';
   sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}siPasskey(sb,status,s)};
   slug.onkeydown=(e)=>{if(e.key==='Enter')sb.click()};
-  const more=el('details','lost',[el('summary','',si('more')),sl,slug,sb,CFG.guest?guestButton():null,el('p','',[t('cs.new_company'),siLink(t('cs.set_it_up'),'#/start')])]);
-  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('p','si-new',[si('new_q')+' ',siLink(si(CFG.trial?'new_a':'new_ask'),TRY_OWN)]),more,lostPasskey()]);
+  const more=el('details','lost',[el('summary','',si('more')),el('div','si-more',[el('div','si-key',[sl,slug,sb]),CFG.guest?guestButton():null,lostPasskey()])]);
+  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('div','or',si('or')),pilotKeyField(status),
+    el('p','si-new',[si('new_q')+' ',siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])]),more]);
   if(notice){status.append(note(notice,'bad'));notice=null}
   if(!hasPasskeys()){pk.disabled=true;sb.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
 }

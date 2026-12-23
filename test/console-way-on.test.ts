@@ -20,9 +20,9 @@ const open = <F>(expose: string, o: Partial<PageRun> & { lang?: "en" | "nl"; ses
 const press = async (b: FakeElement) => { await (b.onclick as () => unknown)(); await settle(); };
 const button = (root: FakeElement, words: string) => all(root, "button").find((b) => textOf(b) === words);
 
-/** The first owner types the address and the starter key, as the invite link fills them in, and goes on. */
+/** The first owner types the key, as the invite link fills it in, and goes on. */
 const typeKey = async (view: FakeElement, lang: "en" | "nl") => {
-  for (const [id, v] of [["start-slug", "acme"], ["start-key", "pck_aaaaaaaaaaaa"]]) view.descendants().find((e) => e.id === id)!.value = v!;
+  for (const [id, v] of [["start-key", "pck_aaaaaaaaaaaa"]]) view.descendants().find((e) => e.id === id)!.value = v!;
   await press(button(view, M[lang]["cs.continue"]!)!);
 };
 

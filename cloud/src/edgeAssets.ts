@@ -21,7 +21,7 @@ import { LOGO_FILES } from "./try/logos.gen.js";
  */
 export const WORKER_FIRST: readonly string[] = [
   // The console (cloud/src/console.ts) and its typed paths, which redirect to its routes.
-  "/", "/sign-in", "/signin", "/login", "/console", "/start", "/overview", "/pdfview",
+  "/", "/sign-in", "/signin", "/login", "/signup", "/sign-up", "/console", "/start", "/overview", "/pdfview",
   // The hands-on demo's pages: /try (rendered by the Worker), /try/stage, /try/negotiate.
   "/try", "/try/*",
   // The installed app's manifest, service worker and offline page (cloud/src/pwa.ts).

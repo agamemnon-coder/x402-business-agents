@@ -401,7 +401,7 @@ export function privacyPage(): string {
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
-    ${foldHtml("The trial", TRIAL_PRIVACY_LINES.map((l) => esc(l)))}
+    ${foldHtml("The trial", [...TRIAL_PRIVACY_LINES.map((l) => esc(l)), esc("With a pilot key you get a test company in Purser Cloud. Purser sees how far it got, to help you: which steps were taken, how many and when."), esc("That view never shows an amount, a supplier or a person. The records behind it are the company's own and go when the company goes.")])}
     ${foldHtml("When we wrote to you", WRITTEN_TO_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing

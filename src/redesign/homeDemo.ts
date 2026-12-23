@@ -24,7 +24,7 @@ export const HELD_WORDS = {
   new_supplier: { sub: "New supplier", why: "Nobody at your company has checked this supplier's bank account yet, so nothing is paid to it.", next: "Someone confirms the account with the supplier. You add the supplier with Face ID, and the invoice can go on." },
   possible_fraud: { sub: "The bank account is not the one on file", why: "This supplier was always paid on another account. A changed account is a common sign of invoice fraud.", next: "Call the supplier on the number you already have, not the one on the invoice. Only then does anyone sign the new account." },
 } as const;
-export interface DemoInvoice { key: string; vendor: string; no: string; cents: number; due: string; dueLong: string; held?: { sub: string; why: string; next: string } }
+export interface DemoInvoice { key: string; vendor: string; no: string; cents: number; due: string; dueLong: string; dueIso: string; held?: { sub: string; why: string; next: string } }
 /** The invoices: samples the engine really has (cloud/src/engine/samples.gen.ts), with what it does with each. */
 export const DEMO_INVOICES: readonly DemoInvoice[] = (["within", "clean", "unknown", "bank"] as const).map((key) => {
   const s = SAMPLES.find((x) => x.key === key), r = s?.row;
@@ -32,7 +32,7 @@ export const DEMO_INVOICES: readonly DemoInvoice[] = (["within", "clean", "unkno
   const due = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC", ...o }).format(new Date(`${r.due_date}T12:00:00Z`));
   const held = s.expect.status === "ready" ? undefined : HELD_WORDS[s.expect.finding as keyof typeof HELD_WORDS];
   if (s.expect.status !== "ready" && !held) throw new Error(`the home demo has no words for ${key}`);
-  return { key, vendor: r.vendor, no: r.invoice_no, cents: Math.round(Number(r.amount) * 100), due: due({}), dueLong: due({ year: "numeric" }), ...(held ? { held } : {}) };
+  return { key, vendor: r.vendor, no: r.invoice_no, cents: Math.round(Number(r.amount) * 100), due: due({}), dueLong: due({ year: "numeric" }), dueIso: r.due_date, ...(held ? { held } : {}) };
 });
 export const SIGNED = DEMO_INVOICES.find((i) => i.key === "clean")!;
 /** The record the sample bills on Home come from. */

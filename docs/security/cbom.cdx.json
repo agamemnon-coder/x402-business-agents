@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:a35bec01-190b-502a-aece-5371610f7087",
+  "serialNumber": "urn:uuid:98dc5387-2071-59d7-a180-a49d55c85af2",
   "version": 1,
   "metadata": {
     "component": {
@@ -736,6 +736,9 @@
           },
           {
             "location": "cloud/src/consoleRecords.ts"
+          },
+          {
+            "location": "cloud/src/consoleStart.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
@@ -4277,6 +4280,9 @@
           },
           {
             "location": "cloud/src/console.ts"
+          },
+          {
+            "location": "cloud/src/consolePilotKeys.ts"
           },
           {
             "location": "cloud/src/crypto.ts"

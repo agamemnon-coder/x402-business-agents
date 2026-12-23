@@ -56,6 +56,8 @@ export const PILOT_SIGNIN_PATH = "/api/pilot-signin";
 export const SIGNIN_PROVIDERS = ["github", "google", "microsoft"] as const;
 export type SigninProvider = (typeof SIGNIN_PROVIDERS)[number];
 export const SIGNIN_LABEL: Record<SigninProvider, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft" };
+/** Purser Cloud's own address: the one sibling host whose Sign up may start the form's sign-in (worker/src/pilotSignin.ts startedInPortal). */
+export const PORTAL_ORIGIN = "https://app.purseragent.com";
 /** Where a provider's sign-in starts, and where the provider sends the person back (the redirect URI to register). */
 export const signinStartPath = (p: SigninProvider): string => `/auth/pilot/${p}/start`;
 export const signinCallbackPath = (p: SigninProvider): string => `/auth/pilot/${p}/callback`;

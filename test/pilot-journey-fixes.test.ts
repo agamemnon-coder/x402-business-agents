@@ -62,7 +62,7 @@ describe("the pilot's pages after the owner's own run", () => {
 
   it("the sandbox counts again after invoices go in, and points to where they are", () => {
     const sb = between("async function sandboxView(){", "\n}\n");
-    expect(sb).toContain("const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});");
+    expect(sb).toContain("const recount=()=>api('/v1/sandbox').then((s)=>{used(s.invoices||{})}).catch(()=>{});");
     expect(sb.split("recount();").length - 1).toBe(2);
     expect(sb).toContain("seeLink()");
     for (const m of [en, nl]) expect(m["cs.sbx.see"]).toBeTruthy();
