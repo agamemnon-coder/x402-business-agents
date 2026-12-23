@@ -24,7 +24,7 @@ import { haltWords } from "./emergencyStop.js";
 
 export const PRACTICE_MADE = "practice.made";
 export const PRACTICE_PLANNED = "practice.planned";
-/** At most EUR 500.00 each (src/config/practice.ts), and three for the life of a company: enough to see it work, and no more. */
+/** At most EUR 2,500.00 each (src/config/practice.ts), and three for the life of a company: enough to see it work, and no more. */
 export { PRACTICE_NOW_MAX_CENTS };
 export const PRACTICE_NOW_MAX_PAYMENTS = 3;
 
@@ -34,10 +34,10 @@ export interface PracticeDoc { doc_sha256: string; vendor: string; invoice_no: s
 export interface PracticeNow { terms_sha256: string; doc_sha256: string; invoice_id: string }
 
 const SHA = /^[0-9a-f]{64}$/;
-const cents = (v: unknown): number | null => (typeof v === "string" && /^\d{1,9}\.\d{2}$/.test(v) ? Number(v.replace(".", "")) : null);
+export const cents = (v: unknown): number | null => (typeof v === "string" && /^\d{1,9}\.\d{2}$/.test(v) ? Number(v.replace(".", "")) : null);
 
 /** The one audit row of an event about a subject, or null: none, unreadable, or more than one (then nobody knows which is true). */
-function only(db: DB, event: string, subject: string): Record<string, unknown> | null {
+export function only(db: DB, event: string, subject: string): Record<string, unknown> | null {
   const rows = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ? LIMIT 2").all(event, subject) as { payload_json: string }[];
   if (rows.length !== 1) return null;
   const v: unknown = JSON.parse(rows[0]!.payload_json);
@@ -98,8 +98,11 @@ export function recordPracticeMade(db: DB, invoiceId: string, d: PracticeDoc, no
   audit(db, "system", PRACTICE_MADE, invoiceId, { ...d }, now);
 }
 
-/** The payment of an invoice Purser made, on its own and as it was made: what is true before anyone planned a bank for it. */
-function practiceOf(db: DB, proposalId: string): PracticeNow | null {
+/**
+ * The payment of an invoice Purser made, on its own and as it was made: what is true before anyone planned a bank for it.
+ * `invoiceId`: the invoice, while its payment is being filed and the two are not linked yet (src/ap/pay.ts payAlone).
+ */
+export function practiceOf(db: DB, proposalId: string, invoiceId?: string): PracticeNow | null {
   const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
   if (!p || p.kind !== "invoice_payment") return null;
   const t = JSON.parse(p.terms_json) as Terms & Record<string, unknown>;
@@ -107,8 +110,8 @@ function practiceOf(db: DB, proposalId: string): PracticeNow | null {
   const amount = cents(t.amount);
   if (t.currency !== "EUR" || amount === null || amount <= 0 || amount > PRACTICE_NOW_MAX_CENTS) return null;
   if (db.prepare("SELECT 1 FROM batch_lines WHERE proposal_id = ? LIMIT 1").get(proposalId)) return null;
-  const bills = db.prepare("SELECT id, doc_sha256, vendor, invoice_no, total, currency, findings_json FROM ap_invoices WHERE proposal_id = ? LIMIT 2").all(proposalId) as { id: string; doc_sha256: string; vendor: string; invoice_no: string; total: string; currency: string; findings_json: string }[];
-  if (bills.length !== 1 || personActed(db, bills[0]!.id, bills[0]!.findings_json) || everHeld(db, bills[0]!.id)) return null;
+  const bills = db.prepare("SELECT id, doc_sha256, vendor, invoice_no, total, currency, findings_json FROM ap_invoices WHERE proposal_id = ? OR id = ? LIMIT 2").all(proposalId, invoiceId ?? "") as { id: string; doc_sha256: string; vendor: string; invoice_no: string; total: string; currency: string; findings_json: string }[];
+  if (bills.length !== 1 || (invoiceId !== undefined && bills[0]!.id !== invoiceId) || personActed(db, bills[0]!.id, bills[0]!.findings_json) || everHeld(db, bills[0]!.id)) return null;
   const inv = bills[0]!, made = only(db, PRACTICE_MADE, inv.id);
   if (!made || !SHA.test(String(made.doc_sha256)) || made.doc_sha256 !== inv.doc_sha256) return null;
   // The invoice as it stands and the terms both still say what Purser printed.
@@ -123,11 +126,16 @@ function practiceOf(db: DB, proposalId: string): PracticeNow | null {
  * Written by the engine right after it planned a payment, when `bank` (what its rail says, of the plan and of the payee)
  * is the simulated one and the payment is of an invoice Purser made. True when it was written.
  */
-export function recordPracticePlanned(db: DB, proposalId: string, bank: string | null, now: Date): boolean {
+export function recordPracticePlanned(db: DB, proposalId: string, bank: string | null, now: Date, invoiceId?: string): boolean {
   if (bank !== "simulated") return false;
   try {
-    const x = practiceOf(db, proposalId);
+    const x = practiceOf(db, proposalId, invoiceId);
     if (!x) return false;
+    // Written once: a payment asked about for the practice limit first (./practiceAlone.ts) has its row already.
+    if (db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_PLANNED, proposalId)) {
+      const has = only(db, PRACTICE_PLANNED, proposalId);
+      return has?.bank === bank && has.terms_sha256 === x.terms_sha256 && has.doc_sha256 === x.doc_sha256 && has.invoice_id === x.invoice_id;
+    }
     audit(db, "system", PRACTICE_PLANNED, proposalId, { ...x, bank }, now);
     return true;
   } catch { return false; }

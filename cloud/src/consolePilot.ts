@@ -144,10 +144,10 @@ function ppSteps(P,who){const S=P.steps;
     (()=>{const a=el('a','btn primary',[ic('scan-face'),ppw('sign_go')]);a.href='#/invoices/'+encodeURIComponent(N.invoice_id);return a})()]):
     S.sign.signed>0?el('p','sub pp-signed',[ic('circle-check'),ppw('sign_done_s',{n:S.sign.signed})]):null;
   return el('section','card dcard rise pp-stepcard',[el('div','dh',[el('h2','',ppw('steps_h'))]),ol,sign])}
-async function pilotView(){
+async function pilotView(){const onPage=running();
   title(t('cs.pp.h'));
   const [P,U]=await Promise.all([api('/v1/pilot/program'),ppUsage()]);
-  if(!P.pilot){view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.not')));return}
+  if(!P.pilot){if(!onPage())return;view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.not')));return}
   const who=await me();const may=who.role==='owner'||who.role==='cfo';
   const said=el('div','');said.setAttribute('role','status');
   const act=async(b,path,body)=>{b.disabled=true;said.replaceChildren();
@@ -223,7 +223,7 @@ async function pilotView(){
     svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},ppw('f_stopped',{n:C.stopped})));
     return el('section','card pp-flowcard',[el('h2','',ppw('f_h')),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
-  view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppSteps(P,who),flow,
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppSteps(P,who),flow,
     el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
     dcard('pp-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),el('div','',saved)),
     dcard('pp-checks',ppw('checks_h'),ppw('checks_sub'),el('div','',checks)),
@@ -255,10 +255,10 @@ function ppQuota(U){
       U.mail_refused_at_quota>0?el('p','',t('cs.quota.mail',{n:String(U.mail_refused_at_quota),reset})):null,el('p','sub',t('cs.quota.ask'))]);box.setAttribute('role','alert');return box}
   return used>=0.75*U.quota?note(t('cs.quota.near',{used:String(used),quota:String(U.quota),reset}),'warn'):null}
 const ppUsage=()=>api('/v1/usage').catch((e)=>{if(e instanceof Expired)throw e;return null});
-async function onboardingView(){
+async function onboardingView(){const onPage=running();
   title(t('cs.ob.h'));
   const m=await me();
-  if(!(m.sandbox&&m.sandbox.pilot)){view().replaceChildren(head(t('cs.ob.h'),t('cs.ob.not')));return}
+  if(!(m.sandbox&&m.sandbox.pilot)){if(!onPage())return;view().replaceChildren(head(t('cs.ob.h'),t('cs.ob.not')));return}
   const [P,U]=await Promise.all([api('/v1/pilot/progress'),ppUsage()]);
   const steps=P.steps||[];
   const list=el('ol','ob-steps',steps.map((s)=>{const st=s.state==='done'||s.state==='open'?s.state:'outside';const href=st==='open'?obHref(s.href):null;
@@ -266,7 +266,7 @@ async function onboardingView(){
     const li=el('li','ob-'+st,[el('span','ob-n num',String(s.n)),el('div','ob-b',[el('b','',obStep(s)),sub,obLeft(s),href?(()=>{const a=el('a','',[t('cs.ob.next_go'),' ',ic('arrow-right')]);a.href=href;return a})():null]),el('span','ob-st',t('cs.ob.state.'+st))]);
     if(P.next&&P.next.n===s.n)li.setAttribute('aria-current','step');return li}));
   const card=el('section','card panel ob-card',[el('h2','',t('cs.ob.h')),el('p','pp-big',[el('b','num',String(P.done)),' ',t('cs.ob.done',{shown:P.shown_here})]),ppBar(P.done,P.shown_here||1,t('cs.ob.h')),list]);
-  view().replaceChildren(...[head(t('cs.ob.h'),t('cs.ob.lede')),ppQuota(U),obNext(P),card,feedbackCard(m)].filter(Boolean))}
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.ob.h'),t('cs.ob.lede')),ppQuota(U),obNext(P),card,feedbackCard(m)].filter(Boolean))}
 // The menu's pages outside accounts payable (Settings, for an owner; cloud/src/consolePages.ts): shown or hidden; their
 // routes stay either way.
 async function menuPagesCard(){

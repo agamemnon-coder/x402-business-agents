@@ -31,7 +31,7 @@ const agpSha=async(bytes)=>new Uint8Array(await crypto.subtle.digest('SHA-256',b
 const agpHex=(u)=>Array.from(u,(b)=>b.toString(16).padStart(2,'0')).join('');
 const agpTagged=async(tag,hex)=>{const t=new TextEncoder().encode(tag),h=Uint8Array.from(hex.match(/../g).map((x)=>parseInt(x,16))),u=new Uint8Array(t.length+h.length);u.set(t,0);u.set(h,t.length);return agpSha(u)};
 const agpMoney=(c,cur)=>(cur||'')+' '+(Math.floor(c/100)).toLocaleString(NL?'nl-NL':'en-GB')+'.'+String(c%100).padStart(2,'0');
-async function passportsView(q){
+async function passportsView(q){const onPage=running();
   title(agpw('title'));
   const me=await api('/v1/me').catch(()=>null);const cfo=!!(me&&me.role==='cfo'),owner=!!(me&&me.role==='owner');
   // 12 Dec 2026 (the console, cleaner): the page's own header, its three figures from the two routes,
@@ -45,7 +45,7 @@ async function passportsView(q){
   const spends=Object.values(ACT).reduce((n,a)=>n+(a.spends||[]).length,0);
   const asksList=el('div','agp-list'),psList=el('div','agp-list'),a2aBox=el('section','vx-card rise agp-a2a'),histBox=el('section','vx-card rise');
   const asksBox=el('section','vx-card rise',[el('h2','',agpw('asks')),asksList]),listBox=el('section','vx-card rise',[el('h2','',agpw('reg_h')),psList]),issueBox=el('section','vx-card rise'),chainsBox=el('section','vx-card rise agd');
-  view().replaceChildren(el('div','vx agp',[head(agpw('title'),agpw('lede')),
+  if(!onPage())return;view().replaceChildren(el('div','vx agp',[head(agpw('title'),agpw('lede')),
     el('section','vx-card rise',[el('div','vx-figs',[vxFig(agpw('f_active'),live.length),vxFig(agpw('f_asks'),waiting.length),vxFig(agpw('f_spends'),spends),vxFig(agpw('f_revoked'),ps.filter((p)=>p.revoked_at).length)])]),
     asksBox,listBox,chainsBox,a2aBox,histBox,issueBox]));
   issueBox.hidden=true;

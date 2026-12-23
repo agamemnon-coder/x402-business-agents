@@ -80,7 +80,7 @@ function rgPassBlock(p){
     if(a.links&&a.links.kya){const k=el('a','btn ghost2',[ic('file-check'),agrw('kya')]);k.href=a.links.kya;k.target='_blank';k.rel='noopener';open.after(k)}})
     .catch((e)=>{if(e instanceof Expired)return;counts.remove()});
   return box}
-async function agentsView(q){
+async function agentsView(q){const onPage=running();
   title(t('cs.nav.agents'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [m,r,tk0,CV,D,PS]=await Promise.all([me(),api('/v1/agents'),soft('/v1/tokenisation'),soft('/v1/cards'),soft('/v1/dashboard'),soft('/v1/agents/passports')]);
@@ -120,7 +120,7 @@ async function agentsView(q){
   draw();
   const sbx=tk0&&tk0.agent_cards?el('details','dk-sandbox',[el('summary','',agrw('sandbox')),sandboxCards(tk0)]):null;
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
-  view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.agents'),agrw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn,awx]),figs,
     items.length?el('section','card rg-list rise',[el('div','rg-tools',[seg,find]),box]):el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
     modelsCard(),note(t('cs.agents.controls')),sbx);
   DECK_REDRAW=draw;

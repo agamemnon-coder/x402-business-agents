@@ -14,7 +14,7 @@ import { aiOutages, type AiOutage } from "./aiOutage.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, actingCaller, enrolledSession, mayAsStarter, starterSession, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -119,7 +119,7 @@ import { integrityWhats, runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySign
 import { pilotProgress } from "./pilotProgress.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
-import { sandboxRoutes } from "./sandboxRoutes.js";
+import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { dropClosedKeys } from "./closing.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
@@ -1413,7 +1413,8 @@ export const ROUTES: Route[] = [
       x: z.string().min(40).max(50), y: z.string().min(40).max(50),
       assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict(),
       // ASVS V8.3.3: the person's own opt-in to the privacy notice, by its version (./privacy.ts PRIVACY_NOTICE).
-      privacy_notice: z.string().max(40).optional() }).strict());
+      privacy_notice: z.string().max(40).optional(),
+      /** Sign the person in with this same proof (./auth.ts enrolledSession); never for an owner's recovery. */ session: z.literal(true).optional() }).strict());
     if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the enrolment`);
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     c.audit.detail = { enrolment_id: b.enrolment_id.slice(0, 20), credential_id: b.credential_id.slice(0, 12) };
@@ -1429,7 +1430,11 @@ export const ROUTES: Route[] = [
     const td = new TenantDb(c.env.sql, t.id);
     await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "privacy.accepted", actor: r.user_id, detail_json: JSON.stringify({ notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version }) })]);
     // The recovery.completed event is written with the enrolment itself (./auth.ts); every owner is told of it here.
-    if (!r.recovery) return json(201, r);
+    if (!r.recovery) {
+      if (!b.session) return json(201, r);
+      const s = await enrolledSession(c.env.sql, c.env.sessionSecret, { tenantId: t.id, userId: r.user_id, now: c.now, client: { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") } });
+      return json(201, { ...r, session: s.token, role: s.role, tenant: b.tenant, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000 });
+    }
     await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id, ...(r.accounts_unlinked ? { sign_in_accounts_unlinked: r.accounts_unlinked.join(" ") } : {}) }, event: false }, c.now);
     // P08-030: the lost owner's approval keys live in the engine, not with the sign-in passkeys this enrolment ended: the
     // lost phone could still sign a payment. Every approval key of the owner from before the recovery is revoked (the
@@ -1450,6 +1455,14 @@ export const ROUTES: Route[] = [
       await tellEveryOwner(c.env, t.id, { kind: "approval_key.revoke_pending", actor: r.user_id, hook: "security.approval_key_revoke_pending", detail: { person: r.user_id, reason: "owner recovery", recovered_at: recoveredAt, note: "the engine could not be reached; Purser tries again every five minutes" } }, c.now);
       return json(201, { ...r, approval_keys_revoked: null, note: "the owner's old approval keys could not be revoked yet: Purser tries again every five minutes and tells every owner once they are" });
     }
+  } },
+  { method: "POST", path: "/v1/auth/starter", summary: "Look around a sandbox company with its starter key (a pilot key), before any passkey is made: a session that reads and makes practice invoices (POST /v1/sandbox/generate), and nothing else; anything more answers 403 passkey_required. It ends when the first passkey is made or the key stops. 403 not_sandbox for any other company.", need: "read", run: async (c) => {
+    if (c.caller!.kind !== "key" || c.caller!.purpose !== "first-owner") return err(403, "only a new company's starter key opens a look around");
+    await requireSandbox(c.env.sql, c.caller!.tenantId);
+    const s = await starterSession(c.env.sql, c.env.sessionSecret, c.caller!, c.now, { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") });
+    const td = db(c), slug = (await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.slug ?? "";
+    await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "starter_key.opened", actor: s.user_id, detail_json: JSON.stringify({ key: c.caller!.principal }) })]);
+    return json(201, { session: s.token, role: s.role, tenant: slug, expires_in: s.idle_ms / 1000, absolute_expires_in: s.absolute_ms / 1000 });
   } },
   { method: "POST", path: "/v1/auth/invite", summary: "What an invite is for, from its secret: the company's address and name and the person; nothing is used up.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ enrolment_id: z.string().max(80), token: z.string().min(40).max(80) }).strict());
@@ -2554,17 +2567,20 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // quotes, nothing else: refused every other route, and the same routes for any other device, before the route's own check.
       const attestDevice = deviceOfAttestKey(caller.purpose);
       if ((attestDevice !== null || caller.purpose?.startsWith(DEVICE_ATTEST_PREFIX)) && !(DEVICE_ATTEST_ROUTES.has(`${req.method} ${hit.r.path}`) && hit.p?.[0] === attestDevice)) return err(403, "a device-attest key fetches its own laptop's attestation nonce and posts its quote only (POST /v1/engine/notary/devices/{its device}/nonce and .../attest): it never writes or reads anything else");
+      // A look around with a pilot key names the company and starts its owner's passkey as that key, under the key's own rules below.
+      caller = await actingCaller(env.sql, caller, `${req.method} ${hit.r.path}`, now);
       requirePasskeySession(caller, req.method, `${req.method} ${hit.r.path}`);
       // A supplier's agent key (./auth.ts A2A_SUPPLIER_PREFIX, ./a2aCounterparty.ts) speaks A2A at POST /v1/a2a and nothing
       // else, and that route takes no other caller: refused here, before the route's own check.
       const supplierKey = caller.purpose?.startsWith(A2A_SUPPLIER_PREFIX) === true;
       if (supplierKey && !A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a supplier's agent key speaks A2A at POST /v1/a2a only: it files its own invoices and reads how they stand; it never reads the books, proposes, approves or pays");
       if (!supplierKey && A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "POST /v1/a2a takes a supplier's agent key only (made in Purser Cloud by an owner); the public A2A skills are at POST /v1/agents/a2a");
-      need(caller, hit.r.need);
+      if (!mayAsStarter(caller, `${req.method} ${hit.r.path}`)) need(caller, hit.r.need);
       // A sandbox company (./pilot.ts) never binds a live account or key, nor takes a runner's own payments: refused here.
       await refuseLiveForSandbox(env.sql, caller.tenantId, `${req.method} ${hit.r.path}`);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
-      // name, and an enrolment for its own owner.
+      // name, and an enrolment for its own owner. For a sandbox company it also opens a look around (POST /v1/auth/starter),
+      // which reads and makes practice invoices only (./auth.ts starterSession).
       // A recovery key (the platform issued it for one owner who lost their passkey): who it is for, and that owner's
       // passkey enrolment; nothing else.
       if (caller.purpose === "recovery") {
@@ -2579,7 +2595,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         return err(403, isConnector(caller.purpose) ? "a Claude connector token works at /mcp only" : "/mcp takes a Claude connector token (made in Purser Cloud: Connections, Connect your AI)");
       }
       if (caller.purpose === "first-owner") {
-        const ok = (req.method === "GET" && hit.r.path === "/v1/me") || (req.method === "POST" && hit.r.path === "/v1/company")
+        const ok = (req.method === "GET" && hit.r.path === "/v1/me") || (req.method === "POST" && (hit.r.path === "/v1/company" || hit.r.path === "/v1/auth/starter"))
           || (req.method === "POST" && hit.r.path === "/v1/users/{id}/enrolment" && hit.p![0] === caller.user);
         if (!ok) return err(403, "the starter key only makes the first owner's passkey; sign in with that passkey to do the rest");
       }

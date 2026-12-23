@@ -26,6 +26,7 @@ import { checkWindows } from "../world/settings.js";
 import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { fromCents } from "../lib/money.js";
 import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
+import { practiceAloneRefusal, practiceLimitInForce } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
@@ -396,9 +397,12 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
     // labelled default (src/policy/aloneLimit.ts); a limit handed in that is not that one approves nothing.
-    const inForce = aloneLimitInForce(db);
+    // 23 Dec 2026: with neither, the practice limit the approver switched on, for an invoice Purser made itself and nothing else.
+    const practice = practiceLimitInForce(db), inForce = aloneLimitInForce(db) ?? practice;
     if (!inForce) return no("no limit to pay alone is in force (none signed by the CFO with the passkey, and no labelled system default)");
     if (inForce.currency !== args.limit.currency || inForce.amount !== args.limit.amount) return no(`the limit given (${args.limit.currency} ${args.limit.amount}) is not the one in force (${inForce.currency} ${inForce.amount})`);
+    const notPractice = practice ? practiceAloneRefusal(db, p.proposal_id) : null;
+    if (notPractice) return no(`${p.proposal_id}: ${notPractice}`);
     // Integer cents only (src/policy/withinLimit.ts, proven in formal/dafny/Limit.dfy).
     const decision = aloneDecision(amount, currency, args.limit);
     if (decision === "no_limit") return no("no limit to pay alone is set");
@@ -418,13 +422,15 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     // and every one approved alone to the same payee within the split window, on Purser's own clock (when code approved
     // it, never a date the supplier prints), stay within the limit together, or the CFO signs it. A payment that stands
     // on a task mandate is counted against the total the CFO signed for that mandate instead (mandateCheck).
+    // Practice invoices are made by Purser, on made-up suppliers, at the made-up bank: they are counted, not summed (a pack
+    // holds several small ones of one supplier on purpose), and practiceAloneRefusal above stops at its own count.
     const sum = aloneToPayee(db, p.proposal_id, terms as PaymentTerms, args.limit.currency, now);
-    if (!scope.mandate && sum.cents > 0 && sum.cents + (plainCents(String(amount)) ?? 0) > (plainCents(args.limit.amount) ?? 0)) {
+    if (!practice && !scope.mandate && sum.cents > 0 && sum.cents + (plainCents(String(amount)) ?? 0) > (plainCents(args.limit.amount) ?? 0)) {
       return no(`${p.proposal_id}: with ${sum.count} payment${sum.count === 1 ? "" : "s"} approved alone to the same payee within ${sum.days} days (${args.limit.currency} ${fromCents(sum.cents)}), together ${args.limit.currency} ${fromCents(sum.cents + (plainCents(String(amount)) ?? 0))}, above the ${args.limit.currency} ${args.limit.amount} the agent may pay alone: the CFO signs it`);
     }
     // 30 Nov (security review finding 3): a company-wide cap across all payees, an hour and a day, and the bank payouts'
     // velocity (src/policy/aloneCap.ts): many payees each within the limit is no payment within it either.
-    if (!scope.mandate) {
+    if (!practice && !scope.mandate) {
       const capped = aloneCapRefusal(db, { proposalId: p.proposal_id, amount: String(amount), limit: args.limit }, now);
       if (capped) {
         audit(db, "system", ALONE_CAP_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: capped.slice(0, 300) }, now);
@@ -440,7 +446,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       }
     }
     // The anomaly hold (src/policy/anomaly.ts): far outside what this payee normally receives, the CFO signs it.
-    const odd = anomalyReasons(db, p, now);
+    // Not for a practice invoice: its supplier is made up, so nothing is usual or unusual for it.
+    const odd = practice ? [] : anomalyReasons(db, p, now);
     if (odd.length) {
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
       const codes = anomalyCodes(odd);

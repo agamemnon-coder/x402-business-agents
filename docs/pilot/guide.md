@@ -3,14 +3,10 @@
 **Test money only.** Your company runs in a sandbox: invoices are real or generated, payments go to the Airwallex
 sandbox, no real money moves.
 
-1. **Sign in** at the Purser Cloud address we send you with your starter key (`pck_…`), then enrol your passkey (Face ID
-   or a security key) and sign in with it. Purser Cloud has no production deployment yet ([cloud.md, "Not done
-   yet"](../cloud.md#not-done-yet)): the platform operator makes your company on the deployment it runs the pilot on
-   (`POST /v1/admin/tenants` with `pilot: true`) and sends that deployment's address, its configured `ORIGIN`
-   ([cloud.md, "Going live"](../cloud.md#going-live-what-max-does), step 3), with the starter key. Use only that
-   address: your passkeys are bound to it (`RP_ID`), so they do not work on another host, and the public test preview
-   (`/try`) is not your company's console. The starter key works only until the first owner's passkey exists and
-   expires after 7 days; ask us for a new one.
+1. **Open your key** (`pck_…`) at <https://app.purseragent.com>, or press the link we sent you. You are in at once and
+   can look around; your passkey (Face ID, Windows Hello or a security key) is asked for when you first pay. Use only
+   that address: your passkeys are bound to it (`RP_ID`), and the public demo (`/try`) is not your company's portal.
+   The key works until your first passkey exists and expires after 7 days; ask us for a new one.
 2. **Invoices in:** your own invoices are taken in once Purser has recorded the agreement you signed
    ([agreement-gate.md](agreement-gate.md)); practice invoices work from the first minute. Drop a PDF, type one, generate a scenario pack (Sandbox page), or let your own AI submit one
    (`submit_invoice`, Settings → Connect your AI). Your AI can submit; it can never approve or pay.

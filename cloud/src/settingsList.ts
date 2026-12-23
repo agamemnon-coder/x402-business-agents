@@ -75,6 +75,9 @@ export const SETTINGS: readonly SettingsGroup[] = [
   { key: "shadow", group: "safety", icon: "circle-dot", h: k("cs.set.s.shadow"), cards: [
     { id: "shadow-mode", h: from(SHADOW_WORDS, "h"), see: "all", find: "compare vergelijken" },
   ] },
+  { key: "beta", group: "advanced", icon: "sparkles", h: ["Beta", "Bèta"], cards: [
+    { id: "negotiation-agent", h: ["Negotiation agent", "Onderhandelagent"], see: "all", find: "beta try early betaalkorting discount supplier leverancier onderhandelen" },
+  ] },
   { key: "data", group: "advanced", icon: "download", h: k("cs.set.s.data"), cards: [
     { id: "data", h: k("cs.your_data"), see: "owner", find: "export download gdpr avg privacy" },
   ] },

@@ -34,7 +34,7 @@ describe("the operator's progress window", () => {
     expect(await steps(unused)).toEqual([]);
   });
 
-  it("follows one company: key used, invoices made, one signed with Face ID and paid", async () => {
+  it("follows one company: passkey made, invoices made, one signed with Face ID and paid", async () => {
     expect((await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: { pack: "mixed", n: 8, seed: "s1" } })).status).toBe(201);
     const before = (await of(A.id))!;
     expect(before).toMatchObject({ key_until: null, invoices: 8, signed: 0, paid: 0 });
@@ -53,7 +53,7 @@ describe("the operator's progress window", () => {
 
     expect(await of(A.id)).toMatchObject({ invoices: 8, signed: 1, paid: 1 });
     const said = (await steps(A.id)).map((s) => s.what);
-    for (const w of ["key_used", "made", "asked", "signed", "paid"]) expect(said, w).toContain(w);
+    for (const w of ["passkey", "made", "asked", "signed", "paid"]) expect(said, w).toContain(w);
     expect((await steps(A.id)).find((s) => s.what === "made")!.n).toBe(8);
   }, 60_000);
 

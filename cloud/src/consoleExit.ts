@@ -79,15 +79,15 @@ const XRW=` + json(EXIT_WORDS) + String.raw`;
 const xrw=(k,v)=>vxw(XRW,k,v);
 const xrSecs=(ms)=>ms==null?null:ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
 const XR_OUTCOMES=['stopped','held_other','rejected','same_document','refused','no_original','passed','paid','not_in_records'];
-async function exitView(){
+async function exitView(){const onPage=running();
   title(xrw('h'));
   const P=await api('/v1/pilot/program');
   const who=await me().catch(()=>null);
   const pr=btn(xrw('print'),'','download');pr.onclick=()=>window.print();
   const top=head(xrw('h'),xrw('lede'),[pr]);
-  if(!P.pilot){view().replaceChildren(el('div','vx xr',[top,stateBox('info','info',xrw('h'),xrw('not'),[])]));return}
+  if(!P.pilot){if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,stateBox('info','info',xrw('h'),xrw('not'),[])]));return}
   // Invoices put in before the 30-day programme is started are measured too (16 Dec 2026): empty only when there are none.
-  if(!P.started&&!(P.checks&&P.checks.all&&P.checks.all.invoices>0)){view().replaceChildren(el('div','vx xr',[top,stateBox('info','clock',xrw('h'),xrw('not_started'),[])]));return}
+  if(!P.started&&!(P.checks&&P.checks.all&&P.checks.all.invoices>0)){if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,stateBox('info','clock',xrw('h'),xrw('not_started'),[])]));return}
   // The agreement with the company's own decisions: optional, its absence leaves the section out.
   let D=null;try{D=(await api('/v1/shadow/decisions')).summary}catch(e){if(e instanceof Expired)return}
   const R=P.claude.reads,T=P.time_saved,A=T.assumption,C=P.checks,F=P.fraud,G=T.groups;
@@ -139,7 +139,7 @@ async function exitView(){
     D.pending?el('p','vx-fine',xrw('pending',{p:D.pending})):null,D.unverified?el('p','vx-fine',xrw('unverified',{u:D.unverified})):null]):null;
   const method=el('section','vx-card rise xr-method',[el('h2','',xrw('method_h')),el('p','vx-fine',T.measured.how+'.'),el('p','vx-fine',T.how+'.'),
     el('p','vx-fine',A.what+'.'),el('p','vx-fine',xrw('same')),el('p','vx-fine',xrw('approval')),el('p','vx-fine',xrw('test'))]);
-  view().replaceChildren(el('div','vx xr',[top,el('section','vx-card rise xr-sheet',[meta,figs]),groups,money,fraud,stopped,agree,method,el('p','vx-fine xr-made',xrw('made',{at:stamp(P.period?P.period.as_of:new Date().toISOString())}))]));
+  if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,el('section','vx-card rise xr-sheet',[meta,figs]),groups,money,fraud,stopped,agree,method,el('p','vx-fine xr-made',xrw('made',{at:stamp(P.period?P.period.as_of:new Date().toISOString())}))]));
   riseIn();
 }
 `;

@@ -43,7 +43,7 @@ export const PQ_JS = String.raw`
 const PQW=` + json(PQ_WORDS) + String.raw`;
 const pqw=(k,v)=>vxw(PQW,k,v);
 const pqTone={hybrid:'ok',partial:'warn',classical:'',off:'',broken:'warn'};
-async function pqView(){
+async function pqView(){const onPage=running();
   title(pqw('h'));
   const D=await api('/v1/pq');const C=D.counts;
   const figs=el('div','vx-figs',[vxFig(pqw('hybrid'),C.hybrid),vxFig(pqw('partial'),C.partial),vxFig(pqw('classical'),C.classical),vxFig(pqw('off'),C.off+C.broken,C.broken?pqw('broken')+' '+C.broken:null)]);
@@ -64,7 +64,7 @@ async function pqView(){
   drawKeys();
   dl.onclick=async()=>{dl.disabled=true;try{K=K||await api('/v1/pq/keys');saveFile(new Blob([JSON.stringify(K,null,2)],{type:'application/json'}),'purser-public-keys.json');said.textContent=pqw('dl_done')}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{dl.disabled=false}};
-  view().replaceChildren(el('div','vx',[head(pqw('h'),pqw('lede')),
+  if(!onPage())return;view().replaceChildren(el('div','vx',[head(pqw('h'),pqw('lede')),
     el('section','vx-card rise',[figs,bar]),
     el('section','vx-card rise',[table]),
     el('section','vx-card rise',[el('h2','',pqw('keys_h')),el('p','vx-fine',pqw('keys_lede')),keys,el('div','row2',[dl]),said]),

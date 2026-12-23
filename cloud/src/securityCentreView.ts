@@ -276,18 +276,18 @@ function securityViewOf(p,el,h){
   return [el('div','sc-top',[scores,adv]),regCard,el('div','sc-top',[hero,pq]),el('div','card panel',[el('h2','',scw('layers_h')),layers]),el('div','sc-split',[findings,el('div','sc-side',[brief,signals,runs])]),foot];
 }
 // The console's wiring: the page, and its card on an owner's Settings.
-async function securityView(){
+async function securityView(){const onPage=running();
   title(scw('title'));const m=await me(),mine=securityShown(m);
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [engine,area,health,home,guard0,p,alerts]=await Promise.all([engineStatus(),CFG.engine&&m.kind==='session'&&!m.demo?soft('/v1/engine/policy/security'):null,soft('/v1/health'),soft('/v1/home'),mine?soft('/v1/security/guard'):null,mine?soft('/v1/security/posture'):null,mine?soft('/v1/alerts'):null]);
   const top=securityTop(m,{engine,area,health,home,guard:guard0,posture:p,alerts});
-  if(!mine||!p){view().replaceChildren(...top,...(mine?[]:[el('p','m st-only',scw('only_owner'))]));return}
+  if(!mine||!p){if(!onPage())return;view().replaceChildren(...top,...(mine?[]:[el('p','m st-only',scw('only_owner'))]));return}
   const download=async()=>{const s=await api('/v1/security/signals');saveFile(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'purser-signals-'+String(s.generated_at).slice(0,10)+'.json')};
   // Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey.
   const guard=guard0?guardViewOf(guard0,el,{stamp,btn,quiet:(e)=>e instanceof Expired,
     undo:(id)=>api('/v1/security/guard/'+encodeURIComponent(id)+'/undo',{method:'POST'}),stop:()=>stopCard()}):null;
   if(guard)guard.id='sc-guard';
-  view().replaceChildren(...top,el('details','td-rest st-rest',[el('summary','',st1('rest_h')),el('p','m',scw('lede')),el('div','sc',[...(guard?[guard]:[]),...securityViewOf(p,el,{ic,stamp,day,btn,download,quiet:(e)=>e instanceof Expired})])]));
+  if(!onPage())return;view().replaceChildren(...top,el('details','td-rest st-rest',[el('summary','',st1('rest_h')),el('p','m',scw('lede')),el('div','sc',[...(guard?[guard]:[]),...securityViewOf(p,el,{ic,stamp,day,btn,download,quiet:(e)=>e instanceof Expired})])]));
 }
 function securityCentreCard(m){
   if(!securityShown(m))return null;

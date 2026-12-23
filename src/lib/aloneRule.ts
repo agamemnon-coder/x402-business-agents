@@ -6,6 +6,8 @@
 const PLAIN = /^(\d{1,9})\.(\d{2})$/;
 
 export const ALONE_KEY = "ap.alone_eur";
+/** The audit row of a payment code approved within a limit to pay alone. Here, at the bottom of the imports, because the audit pack reads it while it loads. */
+export const WITHIN_LIMIT = "proposal.within_limit";
 /** The audit event of a test company's default limit: not signed by the CFO. */
 export const SYSTEM_DEFAULT = "policy.system_default";
 /** How the record and verify name such a limit. */

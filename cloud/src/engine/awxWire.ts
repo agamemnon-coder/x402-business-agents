@@ -5,6 +5,7 @@
 import { audit } from "../../../src/audit/log.js";
 import type { DB } from "../../../src/db/open.js";
 import { railStop, type CreateKind } from "../../../src/policy/emergencyStop.js";
+import { practiceAloneRequest } from "../../../src/policy/practiceAlone.js";
 import { practiceRequest } from "../../../src/policy/practiceNow.js";
 import { AirwallexRest } from "../../../src/airwallex/adapter.js";
 import { AirwallexBatchRest } from "../../../src/airwallex/batchTransfers.js";
@@ -31,7 +32,7 @@ const noGateway: GatewayPort = { call: async () => ({ ok: false, status: 503, co
 export function companyStop(db: DB, closed: () => Promise<string | null>, now: () => Date = () => new Date()): (what: CreateKind, ref: string, bank?: "simulated" | "airwallex") => Promise<string | null> {
   const stop = railStop(db, now);
   return async (what, ref, bank) => {
-    const words = await closed() ?? (bank === "airwallex" && practiceRequest(db, ref) ? PRACTICE_NOT_THERE : null);
+    const words = await closed() ?? (bank === "airwallex" && (practiceRequest(db, ref) || practiceAloneRequest(db, ref)) ? PRACTICE_NOT_THERE : null);
     if (!words) return stop(what, ref);
     audit(db, "awx-executor", "transfer.held_before_create", ref || null, { before: what, reason: words, request_id: ref, checked: "rail" }, now());
     return words;

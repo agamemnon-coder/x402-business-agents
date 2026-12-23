@@ -45,7 +45,7 @@ async function renderView(fn: string, answers: Record<string, unknown>, who: unk
     return e;
   };
   let root = mk("main");
-  const env: Record<string, unknown> = {
+  const env: Record<string, unknown> = { running: () => () => true,
     el: mk, ic: () => mk("i"), t: (k: string, v?: unknown) => (v ? `${k}${JSON.stringify(v)}` : k), tk: (k: string) => k, head: (h: string, sub: string) => mk("div", "head", [h, sub]),
     title: () => undefined, view: () => ({ replaceChildren: (...k: unknown[]) => { root = mk("main", "", k); } }), api: async (path: string) => answers[path], me: async () => who,
     note: (text: string, kind?: string) => mk("p", `note ${kind ?? ""}`, text), stamp: (x: string) => x, Expired: class {}, feedbackCard: () => mk("section", "feedback"),

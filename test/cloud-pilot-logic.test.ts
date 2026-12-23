@@ -63,7 +63,7 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
   };
   const roots: Record<string, FakeEl> = {};
   let current = "";
-  const env: Record<string, unknown> = {
+  const env: Record<string, unknown> = { running: () => () => true,
     el: (tag: string, cls?: string, kids?: unknown) => mk(tag, cls, kids), ic: () => mk("i"), t: (k: string) => k, head: (h: string, sub: string, tools?: unknown) => mk("div", "head", [h, sub, tools]),
     title: () => undefined, view: () => (roots[current] ??= mk("main")), api: async (path: string) => answers[path.split("?")[0]!], me: async () => who, ME: who, NL: false,
     btn: (label: string) => mk("button", "btn", label), fld: (label: string, c: unknown) => mk("div", "", [label, c]), note: (text: string) => mk("p", "note", text),

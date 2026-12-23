@@ -94,6 +94,9 @@ export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   // The Security settings area (src/policy/securitySettings.ts): a tightening at once after this check; a loosening
   // also needs a fresh passkey ASSERTION in the route itself, then the CFO's passkey over the exact change.
   "POST /v1/engine/policy/security",
+  // The practice limit of a sandbox company (./sandboxRoutes.ts, 23 Dec 2026): from then on small practice payments go
+  // out without a signature. A limit, so the same check, though it is the approver's own switch and never the CFO's policy.
+  "POST /v1/sandbox/practice-limit",
 ]);
 /**
  * What an API key may only PROPOSE (A4f): the change waits for a signed-in owner's fresh passkey assertion

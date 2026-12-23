@@ -9,6 +9,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { makePasskey, onWelcome } from "./pilotEnter.js";
 import { handle } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { pdfOf } from "../../src/e2e/documents.js";
@@ -47,7 +48,7 @@ const server = createServer(async (req, res) => {
   // Asked for: letting a held payment go, and her data going out, ask the passkey again, and the page then asks once more.
   // An invoice with no payment yet has no dossier: the page asks, and shows no card (cloud/src/consoleDossier.ts).
   const noDossier = r.status === 404 && /^\/v1\/engine\/proposals\/AP-\d+\/dossier$/.test(req.url!) && said.includes('"no payment"');
-  if (r.status >= 400 && !noDossier && !(r.status === 403 && said.includes("step_up_required"))) bad.push(`(${at}) ${r.status} ${req.method} ${req.url!.split("?")[0]} ${said}`);
+  if (r.status >= 400 && !noDossier && !(r.status === 403 && /step_up_required|passkey_required/.test(said))) bad.push(`(${at}) ${r.status} ${req.method} ${req.url!.split("?")[0]} ${said}`);
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done()));
@@ -82,15 +83,14 @@ const answer = (path: RegExp) => page.waitForResponse((r) => path.test(new URL(r
 
 try {
   // 1. The invite and one passkey.
-  await page.goto(`${ORIGIN}/#/start?c=bakkerij-vos&k=${t.starter}`);
-  await page.waitForSelector("#start-name");
+  await page.goto(`${ORIGIN}/#/start?c=bakkerij-vos&k=${t.starter}${nl ? "&l=nl" : ""}`);
+  await onWelcome(page);
   const invited = performance.now();
   ok(!page.url().includes("pck_"), "the invite's key leaves the address bar");
   // English comes first (the owner, 27 Nov); a Dutch owner takes the link under the card.
-  if (nl) { await page.click("text=Nederlands"); await page.waitForSelector(`text=${W.passkey}`); ok(await page.locator("#start-name").count() === 1, "in Dutch, the invite is still there"); }
+  if (nl) { ok(/Welkom/.test(await page.locator("main").innerText()), "a Dutch invite opens in Dutch"); }
   await seen("01-invite");
-  await page.check("#privacy-ok"); await page.click(`text=${W.passkey}`);
-  await page.waitForSelector("#first-5", { timeout: 30_000 });
+  await makePasskey(page);
   await seen("02-welcome");
 
   // 2. Her own invoice: read, and never payable by itself.
@@ -110,15 +110,15 @@ try {
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
   // The page, and Home, send her to the one invoice her first signature pays at once.
   const start = await page.locator("#sbx-first").getAttribute("href");
-  await go("overview", "#td-try"); await seen("04a-home-start");
-  ok(!!start && await page.locator("#td-try a").getAttribute("href") === start && await page.locator(`main a.td-m[href='${start}']`).count() === 0, `after generating, and on Home, the first one to sign is the same one: ${start}`);
+  await go("overview", "#td-welcome"); await seen("04a-home-start");
+  ok(!!start && await page.locator("#td-welcome a").getAttribute("href") === "#/welcome", `after generating there is one to sign (${start}), and Home leads back to the first steps`);
   await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
   const held = await one("needs_review");
   if (held) { await go(`invoices/${held}`, "main .card"); await seen("05-held"); }
 
   // 4. A practice payment: the page says it goes out at once, and why, before she signs. After her passkey it is paid.
-  await go("overview", "#td-try"); await page.click("#td-try .btn"); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
+  await page.goto(`${ORIGIN}/${start}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
   const put = answer(/\/pay$/); await page.click("#pay .btn"); ok((await put).ok(), "a practice payment is put to her");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await first).ok(), "this phone can sign");
@@ -186,7 +186,7 @@ try {
   }
   ok(await paidInLedger() === 2, `after the waiting time it is paid too (${await paidInLedger()})`);
   await page.goto(`${ORIGIN}/#/overview`); await page.reload();
-  await go(`invoices/${ready}`, "a.back[href='#/invoices']");
+  await go(`invoices/${ready}`, "a.back");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
   await go("transactions", "main .card"); await seen("13-payments");

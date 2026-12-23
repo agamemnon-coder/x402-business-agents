@@ -159,13 +159,13 @@ const CONN={key:null,claude:null};
 async function connState(force){
   if(!S||!ME)return CONN;const key=S.token+'|'+ME.tenant.slug;if(CONN.key===key&&!force)return CONN;CONN.key=key;
   if(ME.demo)CONN.claude={demo:true,live:1,last:null};
-  else if(ME.scopes.includes('admin')){try{const r=await api('/v1/claude/connectors');const live=(r.items||[]).filter((x)=>!x.revoked_at&&x.expires_at>new Date().toISOString());
+  else if(ME.scopes.includes('admin')&&S.via!=='starter'){try{const r=await api('/v1/claude/connectors');const live=(r.items||[]).filter((x)=>!x.revoked_at&&x.expires_at>new Date().toISOString());
     CONN.claude=live.length?{demo:false,live:live.length,last:live.map((x)=>x.last_used_at).filter(Boolean).sort().pop()||null,items:live}:null}catch(e){if(e instanceof Expired)throw e;CONN.claude=null}}
   else CONN.claude=null;
   connTabs();return CONN}
 function connTabs(){const a=document.querySelector('#tabs a[data-tab=claude]');if(a){a.hidden=!CONN.claude;if(CONN.claude)a.dataset.on='1';else delete a.dataset.on}navSync()}
 // --- The Company page ---------------------------------------------------------------------------------------------
-async function companyView(){
+async function companyView(){const onPage=running();
   const m=await me();title(cw('co_h'));shell();
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [x,D,AG,inv,tx]=await Promise.all([soft('/v1/insights'),soft('/v1/dashboard'),soft('/v1/agents'),soft('/v1/invoices?limit=200'),soft('/v1/transactions?limit=6')]);
@@ -216,13 +216,13 @@ async function companyView(){
   cardLink(conn,'#/connections',cw('conn_manage'));
   const hero=el('div','co-hero',[el('span','co-big',coName(name).charAt(0).toUpperCase()),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),
     el('div','co-chips',[m.demo?el('span','pill warn',[ic('flask'),t('cs.demo.chip')]):null,el('span','pill mono',m.tenant.slug),aw&&!m.demo?el('span','pill'+(aw.status==='active'?' ok':''),'Airwallex · '+tk('cs.awx.status.'+aw.status,aw.status)):null].filter(Boolean))])]);
-  view().replaceChildren(hero,kpis,el('div','dgrid co-g',[profile,lims]),el('div','dgrid co-g',[money,conn]),el('div','dgrid co-g',[openList,recent]),complianceBox());
+  if(!onPage())return;view().replaceChildren(hero,kpis,el('div','dgrid co-g',[profile,lims]),el('div','dgrid co-g',[money,conn]),el('div','dgrid co-g',[openList,recent]),complianceBox());
   riseIn();
 }
 // --- Claude (MCP): its own page once connected -------------------------------------------------------------------------
 async function claudeView(){
-  const m=await me();title(cw('claude'));shell();
-  const st=await connState(true);const c=st.claude;
+  const live=running(),m=await me();if(!live())return;title(cw('claude'));shell();
+  const st=await connState(true);if(!live())return;const c=st.claude;
   if(!c)return go('#/connections?at=claude');
   const url=location.origin+'/mcp';
   const copy=(text)=>{const b=btn(t('cs.claude.copy'),'mini','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(e){}};return b};

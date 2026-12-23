@@ -87,7 +87,8 @@ import { invoicePdf } from "./invoicePdf.js";
 import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
-import { practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
+import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
+import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
 /** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
 const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
@@ -456,6 +457,8 @@ export interface InvoiceView {
   debit_hold?: { notice: string; says: string; of?: string };
   /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
   practice_copy?: { of: string } | { id: string };
+  /** 23 Dec 2026: a practice invoice Purser made itself (src/policy/practiceNow.ts PRACTICE_MADE), never one a person brought in. */
+  practice?: true;
   /**
    * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
    * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
@@ -772,6 +775,8 @@ export class EngineHost {
     alarm_pause?: AlarmPause;
     /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/policy/practiceNow.ts practiceFirst). */
     practice_first?: string;
+    /** The practice limit, while an owner has it on (src/policy/practiceAlone.ts): only what Purser made itself is paid alone under it. */
+    practice_limit?: { currency: string; amount: string };
     /** A person's stop of all payments, while one stands (src/policy/personStop.ts), and what it does not reach. */
     person_stop?: PersonStop & { sent: number; files: number; waiting: number };
     /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
@@ -1087,6 +1092,7 @@ export class EngineHost {
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
+      ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
       ...this.fixOf(inv),
@@ -1214,7 +1220,7 @@ export class EngineHost {
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
         const early = from ? null : this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) recordPracticePlanned(db, out.proposal.proposal_id, this.planBankOf(out.proposal.terms_json), this.now());
@@ -1234,10 +1240,16 @@ export class EngineHost {
   }
 
   /** Where a pilot's first signature is best spent: the first practice invoice that can be paid at once and that nothing holds. */
-  private practiceStart(now: Date): { practice_first?: string } {
+  private practiceStart(now: Date): { practice_first?: string; practice_limit?: { currency: string; amount: string } } {
     if (!this.deps.sandbox) return {};
+    const l = practiceLimitInForce(this.deps.db), limit = l ? { practice_limit: { currency: l.currency, amount: l.amount } } : {};
     const id = practiceFirst(this.deps.db, now, (b) => this.deps.planBank?.(b) ?? null).find((x) => { const i = this.invoice(x); return !!i && (i.payable || i.proposal !== null) && !i.same_invoice?.held; });
-    return id ? { practice_first: id } : {};
+    return { ...(id ? { practice_first: id } : {}), ...limit };
+  }
+
+  /** The approver switches the practice limit on or off (src/policy/practiceAlone.ts): a sandbox company only, for invoices Purser made itself. */
+  practiceLimit(by: string, on = true): Promise<{ ok: true; state: "on" | "off" | "own_limit" } | { ok: false; reason: string }> {
+    return this.act(async () => (this.deps.sandbox ? { ok: true as const, state: (on ? switchPracticeLimitOn : switchPracticeLimitOff)(this.deps.db, by, this.now()) } : { ok: false as const, reason: "the practice limit is for a sandbox company only: nothing was changed" }));
   }
 
   /** The bank this payment is planned at, as the rail says it now; null when nobody can say. */

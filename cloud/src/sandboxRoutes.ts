@@ -17,8 +17,11 @@ import type { EngineApi, UploadResult } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake, type IntakeChannel } from "./pilot.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Blobs, Sql } from "./store.js";
-import { PRACTICE_NOW_MAX_CENTS } from "../../src/config/practice.js";
-import { PACKS, practicePack, type SandboxInvoice } from "../../src/sandbox/generator.js";
+import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/practice.js";
+import { allowanceFor, claudeReadsUsed, companyClaudeOff } from "./pilotReads.js";
+import { claudeUse, readTold, savings, savedHeadline, saveTold, TimeTold, toldOf } from "./savings.js";
+import { TenantDb } from "./tenant.js";
+import { PACKS, pilotPack, type SandboxInvoice } from "../../src/sandbox/generator.js";
 import { randomToken } from "./crypto.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
 
@@ -35,13 +38,15 @@ export interface SandboxKit<C extends SandboxCtx> {
   err(status: number, error: string): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
 }
-export interface SandboxRoute<C extends SandboxCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "admin" | "ap"; run: (c: C) => Promise<Response> }
+export interface SandboxRoute<C extends SandboxCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "admin" | "ap" | "approve"; run: (c: C) => Promise<Response> }
 
 /** The most invoices one request generates (a Worker request's time is short; generate again for more). */
 export const GENERATE_MAX = 25;
 const Generate = z.object({ pack: z.enum(PACKS), n: z.number().int().min(1).max(GENERATE_MAX), seed: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() }).strict();
 const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm: \"RESET\" }: the sandbox's invoices not yet paid are archived" }) }).strict();
 
+/** The practice limit: on, unless { on: false } switches it off. */
+const PracticeLimit = z.object({ on: z.boolean().default(true) }).strict();
 const Copy = z.object({ invoice_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
 
 /** The caller's company, when it is a sandbox; anything else is refused (403 not_sandbox). */
@@ -74,6 +79,10 @@ const filedView = (inv: SandboxInvoice, out: UploadResult) => ({
   doc: inv.doc, invoice_no: inv.invoiceNo, by_email: !!inv.email, expected: inv.expect, filed: out.kind,
   invoice: out.invoice ? { id: out.invoice.id, status: out.invoice.status, payable: out.invoice.payable, findings: out.invoice.findings.map((f) => f.code) } : null,
 });
+
+/** The finished invoices the page lists; the PDF has them all. */
+const ROWS_SHOWN = 50;
+const langOf = async (sql: Sql, t: string): Promise<"en" | "nl"> => ((await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [t]))?.language === "en" ? "en" : "nl");
 
 export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): SandboxRoute<C>[] {
   const { json } = kit;
@@ -112,7 +121,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const b = await kit.body(c, Generate, 2_000);
       const seed = b.seed ?? `s-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
       const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "Your company";
-      const batch = practicePack({ seed, pack: b.pack, n: b.n, today: c.now.toISOString().slice(0, 10), billTo: company }, PRACTICE_NOW_MAX_CENTS);
+      const batch = pilotPack({ seed, pack: b.pack, n: b.n, today: c.now.toISOString().slice(0, 10), billTo: company }, { small: PRACTICE_ALONE_LIMIT.cents, big: PRACTICE_NOW_MAX_CENTS });
       const filed: ReturnType<typeof filedView>[] = [];
       const notFiled: { key: string; reason: string; code: string }[] = [];
       for (const inv of batch) {
@@ -137,6 +146,47 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       // The read model fed once for the batch (the books, the console, an AI reading how one stands).
       if (filed.length) await engine.sync().catch(() => undefined);
       return json(201, { pack: b.pack, seed, test_money: true, filed, not_filed: notFiled });
+    } },
+    { method: "POST", path: "/v1/sandbox/practice-limit", summary: "A sandbox company only, the person who approves its payments (an owner, in a company with no CFO), after a fresh passkey check: from now on Purser pays a practice invoice it made itself, up to 500.00 EUR, without a signature, at the made-up bank only (src/policy/practiceAlone.ts). Every other invoice still needs Face ID. { on: false } switches it off. { state: on | off | own_limit, limit }: own_limit when the CFO signed a limit of their own, which stands.", need: "approve", run: async (c) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user || who.via || !who.approves) throw new AuthError(403, "only the person who approves this company's payments switches the practice limit, signed in with their passkey");
+      // It takes a signature away from the person who gives it: where that is a CFO, an owner has no say in it (need above).
+      const { on } = await kit.body(c, PracticeLimit, 200);
+      await requireSandbox(c.env.sql, who.tenantId);
+      const engine = engineOf(c), out = await engine.practiceLimit(who.user, on);
+      if (!out.ok) return kit.err(409, out.reason);
+      await engine.sync().catch(() => undefined);
+      return json(200, { state: out.state, limit: { currency: PRACTICE_ALONE_LIMIT.currency, amount: PRACTICE_ALONE_LIMIT.amount } });
+    } },
+    { method: "GET", path: "/v1/sandbox/time", summary: "A sandbox company only: the hours Purser saved on the invoices it finished, against what the company says they cost it today: { told, savings, headline }; savings is null until it answered the two questions (POST).", need: "read", run: async (c) => {
+      const t = c.caller!.tenantId, db = new TenantDb(c.env.sql, t);
+      await requireSandbox(c.env.sql, t);
+      const s = await savings(db, c.env.sql);
+      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN) }, headline: s ? savedHeadline(s.month?.saved_minutes ?? 0, await langOf(c.env.sql, t)) : null });
+    } },
+    { method: "POST", path: "/v1/sandbox/time", summary: "A sandbox company only, a signed-in person: what invoices cost the company today: { invoices, invoices_per (week, month), hours, hours_per (week, month) }. Asked again, the new answer replaces the old one.", need: "ap", run: async (c) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person answers this");
+      await requireSandbox(c.env.sql, who.tenantId);
+      const told = await kit.body(c, TimeTold, 500);
+      await saveTold(c.env.sql, who.tenantId, told, who.user, c.now);
+      return json(200, { told, month: toldOf(told) });
+    } },
+    { method: "GET", path: "/v1/sandbox/time.pdf", summary: "A sandbox company only: the hours saved as a statement (PDF), with every finished invoice; 409 until the two questions are answered. ?lang= en or nl, else the company's language.", need: "read", run: async (c) => {
+      const t = c.caller!.tenantId, asked = c.url.searchParams.get("lang");
+      await requireSandbox(c.env.sql, t);
+      const s = await savings(new TenantDb(c.env.sql, t), c.env.sql);
+      if (!s) return json(409, { error: "say first how many invoices you get and how many hours they take", code: "time_not_told" });
+      const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [t]))?.name ?? "";
+      const { savingsPdf } = await import("./savingsPdf.js");
+      const pdf = await savingsPdf({ company, lang: asked === "en" || asked === "nl" ? asked : await langOf(c.env.sql, t), asOf: c.now.toISOString(), s });
+      return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="purser-hours-saved-${c.now.toISOString().slice(0, 10)}.pdf"`, "cache-control": "no-store" } });
+    } },
+    { method: "GET", path: "/v1/sandbox/claude", summary: "A sandbox company only: what Claude did for it, from its own audit log: calls and tokens for reading and for deciding, the cost at list price, the newest calls (never what was read), and the reads it has left.", need: "read", run: async (c) => {
+      const t = c.caller!.tenantId;
+      await requireSandbox(c.env.sql, t);
+      const allowance = await allowanceFor(c.env.sql, t), used = await claudeReadsUsed(c.env.sql, t);
+      return json(200, { on: !!allowance && !(await companyClaudeOff(c.env.sql, t)), ...(await claudeUse(new TenantDb(c.env.sql, t))), reads: allowance ? { used, limit: allowance.limit, left: Math.max(0, allowance.limit - used) } : null });
     } },
     { method: "POST", path: "/v1/sandbox/reset", summary: "A sandbox company only, a signed-in owner with a fresh passkey assertion (x-purser-step-up): { confirm: \"RESET\" }. Never a wipe: refused with 409 sandbox_busy while any payout is submitting, open, inside its cancel window or not reconciled, or a payment waits for the CFO. Otherwise the invoices not yet paid are archived (rejected, each audited) and the mail still queued is set aside. Nothing is deleted: payouts and their request ids, documents' hashes (the same bill again is a duplicate), approval keys with their endorsements and cooling-off, the audit chain, the object history, idempotency keys and anchors all stay. Every owner is told. Answers { reset: true, archived }.", need: "admin", run: async (c) => {
       const who = c.caller!;

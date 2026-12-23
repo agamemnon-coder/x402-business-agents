@@ -53,6 +53,17 @@ describe("the transactions register", () => {
     expect(by(r.rows, "card:ctx_1").approval.required).toBe(false);
   });
 
+  it("a payment Purser's code let through within a limit is never written down as the CFO's approval", () => {
+    const { changes } = db.prepare("UPDATE approvals SET method = 'policy' WHERE proposal_id = 'P-1'").run();
+    expect(changes).toBe(1);
+    const r = transactionRegister(db);
+    expect(by(r.rows, "transfer:req-1").approval).toMatchObject({ required: false, authority: "Purser's code, within the limit to pay alone", proposal_id: "P-1", decision: "APPROVED", method: "policy" });
+    // A refusal by the same route is no approval, and one with no approval at all is still flagged.
+    db.prepare("UPDATE approvals SET decision = 'REJECTED' WHERE proposal_id = 'P-1'").run();
+    expect(by(transactionRegister(db).rows, "transfer:req-1").approval.required).toBe(true);
+    expect(r.check.without_approval).toEqual(["transfer:req-3"]);
+  });
+
   it("is unbooked until the ledger is synced, then matched to the cent", () => {
     const before = transactionRegister(db);
     expect(by(before.rows, "transfer:req-1").reconciliation).toBe("missing_booking");

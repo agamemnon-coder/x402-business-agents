@@ -779,7 +779,7 @@
         },
         {
           "key": "assurance",
-          "fig": "13",
+          "fig": "14",
           "label": "invariants, each mapped to code, tests and CI",
           "note": "The assurance case; test/assurance.test.ts checks every file, function and CI job it names.",
           "tag": "check",

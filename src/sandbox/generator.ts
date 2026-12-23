@@ -209,6 +209,40 @@ export function practicePack(o: { seed: string; pack: Pack; n: number; today: st
   }
 }
 
+/** What a pilot's pack holds of each kind, by its size: small ones code pays alone under the practice limit, and big ones that need Face ID. */
+export const pilotShape = (n: number): { small: number; big: number } => (n >= 10 ? { small: 3, big: 1 } : n >= 5 ? { small: 2, big: 1 } : { small: 1, big: 0 });
+
+/**
+ * The pack a pilot company generates (23 Dec 2026): practicePack's, with enough in it to see both ways a payment goes. At
+ * least `pilotShape` small invoices (at most `small` cents) and one big one (above EUR 1,500.00, at most `big` cents), all
+ * of the supplier on file and payable at once. Only ordinary invoices make room, from the back, never one a copy in the
+ * pack copies: the traps stay what they were. A fraud pack is practicePack's own.
+ */
+export function pilotPack(o: { seed: string; pack: Pack; n: number; today: string; billTo?: string }, caps: { small: number; big: number }): SandboxInvoice[] {
+  let out = practicePack(o, caps.small);
+  if (o.pack === "fraud_week") return out;
+  const want = pilotShape(o.n), r = rng(`${o.seed}|${o.pack}|${o.n}|${o.today}|shape`), mine = (i: SandboxInvoice) => i.supplier.name === ON_FILE_BERGTEX.name && !i.expect.held && (i.scenario === "clean" || i.scenario === "multi_line");
+  const kind = (i: SandboxInvoice) => (!mine(i) ? null : totalOf(i) <= caps.small ? "small" : totalOf(i) >= BIG_FROM && totalOf(i) <= caps.big ? "big" : null);
+  for (const what of ["big", "small"] as const) {
+    while (out.filter((i) => kind(i) === what).length < want[what]) {
+      const copied = (i: SandboxInvoice) => out.some((x) => x.scenario === "duplicate" && x.invoiceNo === `${i.invoiceNo}A`);
+      const free = out.map((i, k) => ({ i, k })).filter(({ i }) => (i.scenario === "clean" || i.scenario === "multi_line") && kind(i) === null && !copied(i));
+      // An invoice of the same supplier first, so the suppliers a person must check stay in the pack.
+      const at = (free.findLast(({ i }) => mine(i)) ?? free.at(-1))?.k;
+      if (at === undefined) break;
+      const base = invoiceFrom(r, ON_FILE_BERGTEX, at, o, 1), unit = (k: number) => Math.round(ON_FILE_BERGTEX.items[k]!.unitCents * (0.97 + r() * 0.06)), line = (k: number, qty: number) => ({ description: ON_FILE_BERGTEX.items[k]!.description, qty, unitCents: unit(k) });
+      const next: SandboxInvoice = what === "big"
+        ? { ...base, scenario: "multi_line", lines: [line(0, between(r, 3, 4)), line(1, 1), line(2, 1)] }
+        : { ...base, lines: r() < 0.7 ? [line(pick(r, [0, 1]), 1)] : [line(2, between(r, 2, 8))] };
+      if (kind(next) !== what || out.some((x, k) => k !== at && x.supplier.name === next.supplier.name && (x.invoiceNo === next.invoiceNo || totalOf(x) === totalOf(next)))) continue;
+      out = out.map((x, k) => (k === at ? next : x));
+    }
+  }
+  return out;
+}
+/** A big practice invoice starts here (cents): far enough above the practice limit that nobody wonders why it needs a signature. */
+const BIG_FROM = 150_000;
+
 /** The amount a supplier's contract in code says (integer cents), or undefined: only for a supplier whose net is its total. */
 const contractOf = (s: Supplier): number | undefined => (s.currency === "EUR" && s.vatPct === 0 && Object.hasOwn(CONTRACTED_EUR_CENTS, s.name) ? CONTRACTED_EUR_CENTS[s.name] : undefined);
 

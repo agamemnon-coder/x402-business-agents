@@ -18,7 +18,7 @@ export interface KeyProgress {
   id: string; slug: string; name: string; made_at: string;
   /** Until when its key still works; null once it is used, stopped or run out. */
   key_until: string | null;
-  /** When its first passkey was made: the key is used. */
+  /** When it was first opened with its key, or its first passkey was made: the key is used. */
   started_at: string | null;
   invoices: number; held: number; signed: number; paid: number;
   last_seen: string | null;
@@ -29,7 +29,7 @@ export const AUDIT_STEPS: Readonly<Record<string, string>> = {
   "proposal.created": "asked", "proposal.approved": "signed", "proposal.within_limit": "code_paid", "proposal.executed": "paid", "proposal.rejected": "refused",
 };
 export const SECURITY_STEPS: Readonly<Record<string, string>> = {
-  "passkey.enrolled": "key_used", "sandbox.reset": "reset", "approval_key.enrolled": "sign_key", "key.created": "api_key",
+  "starter_key.opened": "key_used", "passkey.enrolled": "passkey", "sandbox.reset": "reset", "approval_key.enrolled": "sign_key", "key.created": "api_key",
 };
 export const STEP_WORDS = [...new Set([...Object.values(AUDIT_STEPS), ...Object.values(SECURITY_STEPS), "login", "made", "note"])] as readonly string[];
 
@@ -44,7 +44,7 @@ export async function keyProgress(sql: Sql, now: Date): Promise<KeyProgress[]> {
   const rows = await sql.all<KeyProgress>(
     `SELECT t.id, t.slug, t.name, t.created_at AS made_at,
       (SELECT MAX(k.expires_at) FROM api_keys k WHERE k.tenant_id = t.id AND k.purpose = 'first-owner' AND k.revoked_at IS NULL AND k.expires_at > ?) AS key_until,
-      (SELECT MIN(s.at) FROM security_events s WHERE s.tenant_id = t.id AND s.kind = 'passkey.enrolled') AS started_at,
+      (SELECT MIN(s.at) FROM security_events s WHERE s.tenant_id = t.id AND s.kind IN ('starter_key.opened', 'passkey.enrolled')) AS started_at,
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id) AS invoices,
       (SELECT COUNT(*) FROM invoices i WHERE i.tenant_id = t.id AND i.status IN (${inList(held)})) AS held,
       (SELECT COUNT(DISTINCT a.subject) FROM audit_rows a WHERE a.tenant_id = t.id AND a.event = 'proposal.approved') AS signed,

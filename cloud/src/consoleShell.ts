@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -142,8 +142,8 @@ function navSync(){
     const to=(k,words)=>{const a=el('a','',words);a.href='#/'+k;return a},parts=[];
     if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
-  // Request a pilot for whoever is not in one; a pilot company has "Your pilot" in the menu instead, never both.
-  const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||!!(ME.sandbox&&ME.sandbox.pilot);
+  // Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages.
+  const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);
   placeAsk();
 }
 // A button and the short menu it opens: arrows, Escape, a click elsewhere or another page closes it.
@@ -171,7 +171,7 @@ async function openStop(){const old=$('#estop');if(old&&!old.closest('dialog')){
 function stopSync(st0){const st=stopKnown(st0),on=!!(CFG.engine&&S&&!S.guest)&&(st?!!st.emergency_stop:ENG.down),stopped=!!(on&&st&&stopOn(st));for(const b of document.querySelectorAll('.stop-all')){b.hidden=!on;b.classList.toggle('is-on',!!stopped);b.textContent=sw(stopped?'stop_on':'stop')}}
 {const b=$('#stopbtn');if(b)b.onclick=openStop}
 // More (#/more): what a phone's bottom bar has no room for, and every other page once more, a tap away.
-async function moreView(){title(sw('more_h'));const m=await me();shell();
+async function moreView(){const onPage=running();title(sw('more_h'));const m=await me();shell();
   const row=(icon,words,href)=>{const a=el('a','row-s mo-r',[ic(icon),el('b','',words),ic('chevron-right')]);a.href=href;return a};
   const page=(k)=>row(TAB_IC[k],tabName(k),'#/'+k),out=[el('div','head',el('div','',el('h1','',sw('more_h'))))];
   for(const [g,pages] of [NAV_GROUPS[NAV_GROUPS.length-1],...NAV_GROUPS.slice(0,-1)]){const ps=pages.filter(tabOn);if(g==='overview'||!ps.length)continue;
@@ -182,7 +182,7 @@ async function moreView(){title(sw('more_h'));const m=await me();shell();
   help.children[0].after(row('info',wn('h'),'#/whats-new'));
   if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cw('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
-  out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));view().replaceChildren(...out);
+  out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));if(!onPage())return;view().replaceChildren(...out);
   if(CFG.engine)stopSync(await engineStatus())}
 // Search (Ctrl K, or the menu's field): pages by name and settings by title at once (settingsFind, ./consoleSettings.ts:
 // it opens a setting on its page and never changes one); invoices, suppliers and payments of this company as the API

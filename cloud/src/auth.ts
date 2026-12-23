@@ -140,9 +140,12 @@ export interface Caller {
   purpose?: string | null;
   /**
    * How a session signed in: "oidc" for Sign in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts), which reads only:
-   * never admin, never a step-up's "fresh passkey", never an approval. Absent: the passkey.
+   * never admin, never a step-up's "fresh passkey", never an approval. "starter": a sandbox company's pilot key opened to
+   * look around before any passkey exists (starterSession below): the same reading, plus practice invoices. Absent: the passkey.
    */
-  via?: "oidc";
+  via?: "oidc" | "starter";
+  /** The starter key a look-around session was opened with: it is live only while that key is. */
+  starterKey?: string;
   /**
    * Why a signed-in person may approve (docs/security/roles.md): "cfo", or "owner_without_cfo" (an owner of a company
    * that has no CFO who can sign in: the owner approves, and the console says so). Absent: they may not.
@@ -382,9 +385,9 @@ export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean
  * a listed session (sid) SESSION_ABSOLUTE_MS after the sign-in, its idle end kept in its row (./sessions.ts); without one,
  * SESSION_TTL_MS.
  */
-export async function sessionToken(secret: string, s: { tenantId: string; userId: string; role: Role; gen: number; via?: "oidc"; sid?: string }, now: Date): Promise<string> {
+export async function sessionToken(secret: string, s: { tenantId: string; userId: string; role: Role; gen: number; via?: "oidc" | "starter"; key?: string; sid?: string }, now: Date): Promise<string> {
   const exp = now.getTime() + (s.sid ? SESSION_ABSOLUTE_MS : SESSION_TTL_MS);
-  const body = toB64u(new TextEncoder().encode(JSON.stringify({ t: s.tenantId, u: s.userId, r: s.role, g: s.gen, i: now.getTime(), exp, ...(s.via ? { m: s.via } : {}), ...(s.sid ? { s: s.sid } : {}) })));
+  const body = toB64u(new TextEncoder().encode(JSON.stringify({ t: s.tenantId, u: s.userId, r: s.role, g: s.gen, i: now.getTime(), exp, ...(s.via ? { m: s.via } : {}), ...(s.key ? { k: s.key } : {}), ...(s.sid ? { s: s.sid } : {}) })));
   return `pcs.${body}.${await hmacB64u(secret, body)}`;
 }
 
@@ -401,7 +404,7 @@ export async function sessionPayload(secret: string, token: string, previous?: s
 }
 
 async function fromSession(sql: Sql, secret: string, token: string, now: Date, o: { slide: boolean; previous?: string | null }): Promise<Caller> {
-  const p = await sessionPayload(secret, token, o.previous) as { t: string; u: string; r: Role; g: number; exp: number; m?: unknown; s?: unknown; i?: unknown } | null;
+  const p = await sessionPayload(secret, token, o.previous) as { t: string; u: string; r: Role; g: number; exp: number; m?: unknown; k?: unknown; s?: unknown; i?: unknown } | null;
   if (!p) throw new AuthError(401, "bad session");
   if (typeof p.exp !== "number" || p.exp <= now.getTime()) throw new AuthError(401, "the session expired; sign in again");
   // MEDIUM audit finding (21 Dec 2026): a token's end is capped by what a session may last, whatever it says: a listed
@@ -410,7 +413,8 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   if (p.exp > now.getTime() + cap || (typeof p.i === "number" && p.exp - p.i > cap)) throw new AuthError(401, "bad session");
   // And a session without a row is a test company's or the demo guest's only: a person's own session is always listed
   // (./sessions.ts), so it can be ended on its own and sits idle no longer than its role allows.
-  if (p.m !== undefined && p.m !== "oidc") throw new AuthError(401, "bad session");
+  if (p.m !== undefined && p.m !== "oidc" && p.m !== "starter") throw new AuthError(401, "bad session");
+  if ((p.m === "starter") !== (p.k !== undefined)) throw new AuthError(401, "bad session");
   if (p.s === undefined && !ROWLESS_SESSIONS(String(p.t))) throw new AuthError(401, "this sign-in is no longer valid");
   // A person erased, given another role or signed out since the token was issued, or a closed company: access ends at once.
   const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null; deactivated_at: string | null }>(
@@ -423,7 +427,7 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   const sid = typeof p.s === "string" ? p.s : null;
   let sessionEndsAt = p.exp;
   if (p.s !== undefined) {
-    const live = sid ? await touchSession(sql, { id: sid, tenantId: p.t, userId: p.u, now, idleMs: idleMsOf(p.r), absoluteEnd: p.exp, slide: o.slide }) : "ended";
+    const live = sid ? await touchSession(sql, { id: sid, tenantId: p.t, userId: p.u, now, idleMs: p.m === "starter" ? STARTER_IDLE_MS : idleMsOf(p.r), absoluteEnd: p.exp, slide: o.slide }) : "ended";
     if (live === "ended") throw new AuthError(401, "this session was ended; sign in again");
     if (live === "idle") throw new AuthError(401, "the session sat idle too long, or reached its 8 hours; sign in again");
     sessionEndsAt = live.endsAt;
@@ -431,6 +435,13 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   // Signed in with Google, Microsoft, GitHub or Apple: read only, whatever the role (cloud/src/oidc.ts): never admin, never
   // approve (docs/security/roles.md), so no approves either.
   if (p.m === "oidc") return { tenantId: p.t, kind: "session", principal: p.u, scopes: new Set<Scope>(["read"]), role: p.r, user: p.u, via: "oidc", sessionId: sid, sessionEndsAt };
+  // A pilot key's look-around (23 Dec 2026): read only too, and live exactly as long as the key it was opened with. The
+  // first owner's passkey revokes that key in its own write, as a new start link does, so this session ends with it.
+  if (p.m === "starter") {
+    const key = await liveKey(sql, String(p.k), null, now);
+    if (key.purpose !== "first-owner" || key.tenantId !== p.t || key.user !== p.u) throw new AuthError(401, "bad session");
+    return { tenantId: p.t, kind: "session", principal: p.u, scopes: new Set<Scope>(["read"]), role: p.r, user: p.u, via: "starter", starterKey: key.principal, sessionId: sid, sessionEndsAt };
+  }
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
   const scopes = scopesOf(p.r, { companyHasCfo: hasCfo });
@@ -449,6 +460,50 @@ export async function oidcSession(sql: Sql, secret: string, tenantId: string, us
   return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, session_id: sid, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
+/** How long a look-around with a pilot key may sit idle: as a person who only reads. */
+export const STARTER_IDLE_MS = SESSION_IDLE_MS.viewer;
+
+/**
+ * A look around a sandbox company with its pilot key, before any passkey exists (23 Dec 2026, the owner: "first just get
+ * into the sandbox after putting in the key"). It reads, makes practice invoices (STARTER_WRITES), and does what the key
+ * itself does: the company's name and the first owner's own enrolment (STARTER_AS_KEY). It never signs, approves, pays,
+ * files, uploads, makes a key or changes a setting: each of those asks for the passkey first. Only for a sandbox company
+ * (the route asks ./pilot.ts) and only from a live starter key.
+ */
+export async function starterSession(sql: Sql, secret: string, c: Caller, now: Date, client: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
+  if (c.kind !== "key" || c.purpose !== "first-owner" || !c.user) throw new AuthError(403, "only a new company's starter key opens a look around");
+  const u = await new TenantDb(sql, c.tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: c.user });
+  if (!u || u.erased_at || u.role !== "owner" || (await isDeactivated(sql, c.tenantId, c.user))) throw new AuthError(401, "this person has no access");
+  const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + STARTER_IDLE_MS) });
+  return { token: await sessionToken(secret, { tenantId: c.tenantId, userId: c.user, role: u.role, gen: u.session_gen, via: "starter", key: c.principal, sid }, now), role: u.role, user_id: c.user, idle_ms: STARTER_IDLE_MS, absolute_ms: SESSION_ABSOLUTE_MS };
+}
+
+/** What a look around may send that is not a read; every other write takes the passkey first (PasskeyRequired). */
+export const STARTER_WRITES: ReadonlySet<string> = new Set(["POST /v1/sandbox/generate", "POST /v1/sandbox/time", "POST /v1/auth/step-up/start", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}", "POST /v1/ask/company"]);
+/** What it does as the starter key itself, under that key's own rules (./app.ts): nothing the key could not do alone. */
+export const STARTER_AS_KEY: ReadonlySet<string> = new Set(["POST /v1/company", "POST /v1/users/{id}/enrolment"]);
+/** The caller a look around acts as on this route: its starter key where that key does it, else itself. */
+export async function actingCaller(sql: Sql, c: Caller, routeKey: string, now: Date): Promise<Caller> {
+  return c.via === "starter" && c.starterKey && STARTER_AS_KEY.has(routeKey) ? liveKey(sql, c.starterKey, null, now) : c;
+}
+/** Practice invoices ask for the payables' scope; a look around has only read, and may do this one write of them. */
+export const mayAsStarter = (c: Caller, routeKey: string): boolean => c.via === "starter" && (routeKey === "POST /v1/sandbox/generate" || routeKey === "POST /v1/sandbox/time");
+
+/**
+ * A person's session right after they made their passkey (23 Dec 2026): the new passkey signed the enrolment's secret a
+ * moment ago, with the person verified, which is what a sign-in proves; asking for it again is one prompt too many.
+ * The rows of what they had open before their first passkey (a look around, a provider's read-only session) end.
+ */
+export async function enrolledSession(sql: Sql, secret: string, a: { tenantId: string; userId: string; now: Date; client: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; idle_ms: number; absolute_ms: number }> {
+  const db = new TenantDb(sql, a.tenantId);
+  const u = await db.one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: a.userId });
+  if (!u || u.erased_at || (await isDeactivated(sql, a.tenantId, a.userId))) throw new AuthError(401, "this person has no access");
+  if ((await db.count("credentials", { user_id: a.userId })) === 1) await endAllSessions(sql, a.tenantId, a.userId, a.now);
+  await noteSignIn(sql, a.tenantId, a.userId, a.now);
+  const sid = await recordSession(sql, { tenantId: a.tenantId, userId: a.userId, ...a.client, now: a.now, expiresAt: new Date(a.now.getTime() + idleMsOf(u.role)) });
+  return { token: await sessionToken(secret, { tenantId: a.tenantId, userId: a.userId, role: u.role, gen: u.session_gen, sid }, a.now), role: u.role, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+}
+
 /**
  * What a session signed in with a provider's account may send that is not a read (21 Dec 2026): the passkey check that
  * raises it, signing out, ending one of its own sessions, and a question to Ask Purser (which only reads). Everything
@@ -457,7 +512,7 @@ export async function oidcSession(sql: Sql, secret: string, tenantId: string, us
  */
 export const OIDC_WRITES: ReadonlySet<string> = new Set(["POST /v1/auth/step-up/start", "POST /v1/auth/step-up", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}", "POST /v1/ask/company"]);
 export function requirePasskeySession(c: Caller, method: string, routeKey: string): void {
-  if (c.via && method !== "GET" && method !== "HEAD" && !OIDC_WRITES.has(routeKey)) throw new PasskeyRequired();
+  if (c.via && method !== "GET" && method !== "HEAD" && !(c.via === "starter" ? STARTER_WRITES : OIDC_WRITES).has(routeKey)) throw new PasskeyRequired();
 }
 
 /**
@@ -466,7 +521,7 @@ export function requirePasskeySession(c: Caller, method: string, routeKey: strin
  * read-only session ends, so one sign-in stays one session in the person's list.
  */
 export async function raisedSession(sql: Sql, secret: string, c: Caller, now: Date, client: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; idle_ms: number; absolute_ms: number }> {
-  if (c.kind !== "session" || !c.via || !c.user) throw new AuthError(403, "only a session signed in with a provider's account is raised");
+  if (c.kind !== "session" || c.via !== "oidc" || !c.user) throw new AuthError(403, "only a session signed in with a provider's account is raised");
   const u = await new TenantDb(sql, c.tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: c.user });
   if (!u || u.erased_at || (await isDeactivated(sql, c.tenantId, c.user))) throw new AuthError(401, "this person has no access");
   await noteSignIn(sql, c.tenantId, c.user, now);

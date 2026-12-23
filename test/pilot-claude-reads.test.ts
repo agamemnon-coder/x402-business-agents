@@ -7,6 +7,7 @@ import { ensureSchema } from "../cloud/src/app.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { d1Sql, type Sql } from "../cloud/src/store.js";
 import { ALLOWANCE_USED, claimRead, claudeReadsUsed, claudeReadsView, OWN_RESERVED, PILOT_CLAUDE_CAPS, PILOT_CLAUDE_READS, pilotSwitches, PRACTICE_USED, withPilotAllowance } from "../cloud/src/pilotReads.js";
+import { allowanceFor, isKeyCompany, KEY_ALLOWANCE, KEY_CLAUDE_READS, KEY_COMPANY_MICROS, keySwitches, PILOT_ALLOWANCE } from "../cloud/src/pilotReads.js";
 import type { ClaudeAccess, Reservation } from "../src/engine/budget.js";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
@@ -81,6 +82,22 @@ describe("Claude's pilot allowance of 100 reads", () => {
     const v = await claudeReadsView(sql, "t_pilot_a");
     expect(v).toMatchObject({ used: 100, allowance: 100, remaining: 0, percent: 100, parser_only: 1 });
     expect(v.after_allowance[0]).toMatchObject({ doc: doc(100), reason: ALLOWANCE_USED });
+  });
+
+  it("a company opened with a pilot key: 40 reads, practice ones may use them all, then the parser; USD 5 at most, and nothing when its rows cannot be read", async () => {
+    const sql = await fresh(), s = stand(), a = withPilotAllowance(s.access, sql, "t_sandbox_only", () => NOW, () => allowanceFor(sql, "t_sandbox_only"));
+    expect([await isKeyCompany(sql, "t_sandbox_only"), await isKeyCompany(sql, "t_pilot_a"), await isKeyCompany(sql, "t_ordinary")]).toEqual([true, false, false]);
+    expect([await allowanceFor(sql, "t_pilot_a"), await allowanceFor(sql, "t_ordinary")]).toEqual([PILOT_ALLOWANCE, null]);
+    const practice = async (i: number) => { const r = await a.reserve({ task: `engine.practice:${doc(i)}` }); if (r.ok) await r.reservation.settle(1000); return r; };
+    for (let i = 0; i < KEY_CLAUDE_READS; i++) expect((await practice(i)).ok, `read ${i + 1}`).toBe(true);
+    expect(await practice(40)).toEqual({ ok: false, reason: "pilot_allowance" }); expect(s.calls.reserve).toBe(40);
+    expect(await sql.first("SELECT reader, reason FROM claude_reads WHERE tenant_id = 't_sandbox_only' AND doc = ?", [doc(40)])).toEqual({ reader: "parser", reason: KEY_ALLOWANCE.usedWords });
+    expect(keySwitches({}).cap_company_micros).toBe(KEY_COMPANY_MICROS); expect(KEY_COMPANY_MICROS).toBe(5_000_000);
+    expect(keySwitches({ cap_company_micros_pilot: 90_000_000 }).cap_company_micros, "the platform cannot raise it").toBe(5_000_000);
+    expect(keySwitches({ cap_company_micros_pilot: 1_000_000, claude: "off" })).toMatchObject({ cap_company_micros: 1_000_000, claude: "off" });
+    const broken = { ...sql, first: async () => { throw new Error("D1 down"); } } as unknown as Sql, b = stand();
+    expect(await withPilotAllowance(b.access, broken, "t_sandbox_only", () => NOW, () => allowanceFor(broken, "t_sandbox_only")).reserve({ task: task(1) })).toEqual({ ok: false, reason: "switch_off" });
+    expect(b.calls.reserve).toBe(0);
   });
 
   it("is per company: another pilot's count is untouched and it still reads; a company that is not a pilot is never counted", async () => {

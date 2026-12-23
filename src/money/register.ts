@@ -21,6 +21,7 @@ import { bankAccountFor } from "../config/gl.js";
 import type { DB } from "../db/open.js";
 import { FEED_ACTOR } from "../ledger/feed.js";
 import { baseUnitsToCents, fromCents, toCents } from "../lib/money.js";
+import { POLICY_METHOD } from "../policy/signedApproval.js";
 
 import { RAIL_LABELS, RECONCILIATION_WORDS, totalsOf, type Reconciliation, type Register, type TxRow } from "./registerShape.js";
 
@@ -280,8 +281,10 @@ export function transactionRegister(db: DB): Register {
     const a = d.approval.proposal_id
       ? (approvalById.get(d.approval.proposal_id) as { proposal_id: string; terms_sha256: string; decision: string | null; method: string | null; created_at: string | null } | undefined)
       : d.approval.sha ? (approvalOf.get(d.approval.sha) as { proposal_id: string; decision: string | null; method: string | null; created_at: string | null } | undefined) : undefined;
+    const alone = a?.decision === "APPROVED" && a.method === POLICY_METHOD;
     const approval: TxRow["approval"] = {
-      required: d.approval.required, authority: d.approval.authority, proposal_id: a?.proposal_id ?? d.approval.proposal_id,
+      // Approved by Purser's code within a limit to pay alone (no person signed it): never written down as the CFO's approval.
+      ...(alone ? { required: false, authority: "Purser's code, within the limit to pay alone" } : { required: d.approval.required, authority: d.approval.authority }), proposal_id: a?.proposal_id ?? d.approval.proposal_id,
       decision: a?.decision ?? null, method: a?.method ?? null, approved_at: a?.created_at ?? null,
       terms_sha256: d.approval.terms_sha256 ?? ((a as { terms_sha256?: string } | undefined)?.terms_sha256 ?? null),
     };

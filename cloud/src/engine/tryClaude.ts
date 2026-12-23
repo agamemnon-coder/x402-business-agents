@@ -8,7 +8,7 @@ import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
 import { aiTeller } from "../aiOutage.js";
 import { claudeAccess, readerModels } from "./claudeAccess.js";
-import { companyClaudeOff, isPilot, PILOT_ALLOWANCE, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
+import { allowanceFor, companyClaudeOff, isKeyCompany, isPilot, keySwitches, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
 import { isPilotFive, PILOT_FIVE_READS, PILOT_FIVE_READS_USED, trialSwitches } from "../try/pilotFiveCompany.js";
 
 import { anthropicBaseUrl } from "../../../src/lib/anthropicBase.js";
@@ -29,10 +29,12 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
   // caps, held to its own allowance of PILOT_FIVE_READS.
   let known = false;
   const five = async () => isPilotFive(sql, tenantId).catch(() => false);
-  const pilot = async () => (known = (await isPilot(sql, tenantId).catch(() => false)) || (await five()));
+  // 23 Dec 2026: a company opened with a pilot key reads its practice invoices in the pilots' pool too, for USD 5 at most.
+  const keyed = async () => isKeyCompany(sql, tenantId).catch(() => false);
+  const pilot = async () => (known = (await isPilot(sql, tenantId).catch(() => false)) || (await five()) || (await keyed()));
   // A trial: its own pool and caps (TRIAL_CLAUDE_CAPS), never the pilot programme's.
   // A row that cannot be read throws here, and the reservation is refused (fail closed): the parser reads.
-  const allowance = async (): Promise<ReadAllowance | null> => (await isPilotFive(sql, tenantId)) ? { limit: PILOT_FIVE_READS, usedWords: PILOT_FIVE_READS_USED } : (await isPilot(sql, tenantId)) ? PILOT_ALLOWANCE : null;
+  const allowance = async (): Promise<ReadAllowance | null> => (await isPilotFive(sql, tenantId)) ? { limit: PILOT_FIVE_READS, usedWords: PILOT_FIVE_READS_USED } : allowanceFor(sql, tenantId);
   const access = claudeAccess({
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, baseUrl: anthropicBaseUrl(env), chain: env, sql, tenantId,
     models: () => readerModels(known),
@@ -44,6 +46,7 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
       let sw: Record<string, unknown>;
       try { sw = await readSwitches(s); } catch { return {}; }
       if (await five()) { known = true; return trialSwitches(sw); }
+      if (await keyed()) { known = true; return keySwitches(sw); }
       return (await pilot()) ? pilotSwitches(sw) : sw;
     },
     scopes: async (s, id) => {

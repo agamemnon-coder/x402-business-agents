@@ -88,8 +88,10 @@ describe("the console page carries them", () => {
   it("as their own source, with the warning, the fresh passkey sign-in behind Stay signed in, and the page kept at the end", () => {
     expect(html).toContain(SESSION_JS);
     // "Stay signed in" signs in with the passkey again (signIn: the challenge and navigator.credentials.get), never a renewal call.
-    expect(html).toMatch(/stay\.onclick=async\(\)=>\{(?:[^\n]*\n){1,3}[^\n]*await signIn\(was\.slug,st\)/);
+    expect(html).toMatch(/stay\.onclick=async\(\)=>\{(?:[^\n]*\n){1,5}[^\n]*await signIn\(was\.slug,st\)/);
     expect(html).not.toMatch(/\/v1\/auth\/(renew|refresh|extend)/);
+    // 23 Dec 2026: a look around with a pilot key has no passkey yet. Being here moves its end, as any request does; it opens nothing more.
+    expect(html).toContain("else if(was.via==='starter')await api('/v1/me');");
     // The end keeps the page; the sign-in opens it.
     expect(html).toContain("function endSession(){keepPage();");
     expect(html).toContain("go(takePage(slug)||'#/overview')");

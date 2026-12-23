@@ -12,7 +12,7 @@ const PLACES: Record<string, "menu" | { tab: string } | { behind: string }> = {
   overview: "menu", invoices: "menu", suppliers: "menu", receivables: "menu", cash: "menu", transactions: "menu", books: "menu",
   agents: "menu", passports: "menu", tokenisation: "menu", security: "menu", register: "menu", pq: "menu", records: "menu", connections: "menu", pilot: "menu", settings: "menu",
   airwallex: { tab: "connections" }, claude: { tab: "connections" }, sandbox: { tab: "pilot" }, onboarding: { tab: "pilot" }, exit: { tab: "pilot" },
-  archive: { behind: "invoices" }, callbacks: { behind: "suppliers" }, shadow: { behind: "register" }, "security-settings": { behind: "security" }, company: { behind: "settings" },
+  archive: { behind: "invoices" }, callbacks: { behind: "suppliers" }, shadow: { behind: "register" }, "security-settings": { behind: "security" }, company: { behind: "settings" }, welcome: { behind: "overview" },
 };
 const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
 const script = /<script type="module" nonce="n">([\s\S]*?)<\/script>/.exec(html)![1]!;
@@ -56,6 +56,14 @@ describe("every page of the portal is still there", () => {
     for (const top of [...Object.values(NAV_UNDER), ...Object.values(NAV_PART_OF)]) expect(PLACES[top], top).toBe("menu");
   });
 
+  // 23 Dec 2026: a slow page that finished after the next one was opened drew itself over it (two browser walks met it).
+  it("a page that reads first asks whether it is still the one open before it draws", () => {
+    const views = [...new Set([...[.../const pages=\{([\s\S]*?)\};\n/.exec(script)![1]!.matchAll(/:([a-zA-Z]+View)/g)].map((m) => m[1]!), "recordsView", "invoiceView", "payeeView", "overviewNext"])];
+    expect(views.length).toBeGreaterThan(25);
+    const body = (n: string) => { const at = script.indexOf(`async function ${n}(`); expect(at, n).toBeGreaterThan(0); return script.slice(at, script.indexOf("\n}", at)); };
+    for (const n of views.filter((v) => v !== "overviewView")) expect(body(n), n).toMatch(n === "overviewNext" ? /location\.hash!==here/ : /=running\(\)[;,]/);
+  });
+
   it("every link inside the console leads to a page there is", () => {
     const known = new Set([...routes, "sign-in", "sign-up", "start", "platform", "enrol", "oidc", "passkey", "deleted", "guest", "connect"]);
     const links = [...new Set([...script.matchAll(/['"`]#\/([a-z-]+)/g)].map((m) => m[1]!))];
@@ -83,7 +91,9 @@ describe("the menu follows the company", () => {
 
   it("shows a pilot company its own pilot, everyone else the way to ask for one, never both", () => {
     expect(menu.find((m) => m.tab === "pilot")!.hidden).toBe(true);
-    expect(script).toMatch(/\$\('#rqp'\)[\s\S]{0,40}\.hidden=[^;]*pilot/);
+    // 23 Dec 2026: every company on test money is already in one, also one a pilot key opened (sandbox, not yet "pilot").
+    expect(script).toContain("const inSandbox=(m)=>!!(m&&m.sandbox&&m.sandbox.on);");
+    expect(script).toMatch(/\$\('#rqp'\)[\s\S]{0,40}\.hidden=[^;]*inSandbox\(ME\)/);
   });
 
   it("on a phone: five places at the bottom, the rest behind More", () => {
