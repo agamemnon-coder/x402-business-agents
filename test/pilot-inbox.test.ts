@@ -90,6 +90,19 @@ describe("Telegram and WhatsApp for each stored request", () => {
 });
 
 describe("/inbox", () => {
+  it("shows the people before the counts, the notices and the tools (23 Dec 2026)", () => {
+    const at = ["ib-search", "ib-list", "ib-n-new", "ib-test", "ib-csv"].map((id) => INBOX_PAGE.indexOf(`id="${id}"`));
+    expect(at.every((n) => n > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((x, y) => x - y));
+  });
+
+  it("says as whom you are signed in and what is missing when Cloudflare let you in and the inbox did not (23 Dec 2026)", () => {
+    expect(INBOX_PAGE).toContain('api("/cdn-cgi/access/get-identity")');
+    expect(INBOX_PAGE).toMatch(/keyIn\.focus\(\); door\(\); return;/);
+    expect(INBOX_PAGE).toContain("Put that address on PILOT_OWNER_EMAILS");
+    expect(INBOX_PAGE).toContain("Zet dat adres in PILOT_OWNER_EMAILS");
+  });
+
   it("never paints a main button in the card's colour: Open and Reply were dark on dark, white on white (23 Dec 2026)", () => {
     const plain = [...inboxPage().matchAll(/([^{}]*\.btn:not\([^{}]*)\{[^{}]*background:/g)].map((m) => m[1]!);
     expect(plain.length).toBeGreaterThan(0);

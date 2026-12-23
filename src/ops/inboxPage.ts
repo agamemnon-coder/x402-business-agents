@@ -47,6 +47,8 @@ main { padding: 28px 0 48px; }
 .ib-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
 .ib-stat { padding: 14px 16px; border-radius: 16px; } .ib-stat b { display: block; font-size: 28px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .ib-stat span { color: var(--muted); font-size: 12.5px; }
 .ib-stat:first-child b { color: #a8c6ff; }
+/* 23 Dec 2026 (the owner: "ik wil alle inbox dingen kunnen zien"): the people first, the counts and settings under them. */
+.ib-list + .ib-stats { margin-top: 28px; }
 .ib-funnel { margin: 0 0 12px; color: var(--muted); font-size: 13px; } .ib-funnel:empty { display: none; }
 .ib-chan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; margin: 0 0 18px; border-radius: 14px; font-size: 13.5px; color: var(--muted); }
 .ib-chan .ib-where { flex: 1 1 220px; } .ib-chan .btn { min-height: 36px; padding: 0 12px; font-size: 13.5px; }
@@ -268,12 +270,16 @@ ${GROWTH_JS}${TODAY_JS}${SUPPORT_JS}${COMPANIES_JS}
     keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle; ways();
     say(why || "Locked.", bad); keyIn.focus();
   };
+  // Signed in at Cloudflare and still shut (23 Dec 2026): say as whom and what is missing, not only "your inbox key".
+  var door = function () {
+    api("/cdn-cgi/access/get-identity").then(function (x) { if (x.res.ok && typeof x.j.email === "string" && x.j.email && app.hidden && !key) say(tw("door").replace("{who}", function () { return x.j.email; })); }, function () {});
+  };
   var load = function (quiet) {
     if (!key && !session) return;
     if (!quiet) say("Opening…");
     api("/api/pilot-requests").then(function (x) {
       // No session (or it ran out) and no key yet: ask for the key, without calling it wrong.
-      if (x.res.status === 401 && !key) { session = false; if (timer) clearInterval(timer); timer = null; keyBox.hidden = false; app.hidden = true; ways(); say(""); keyIn.focus(); return; }
+      if (x.res.status === 401 && !key) { session = false; if (timer) clearInterval(timer); timer = null; keyBox.hidden = false; app.hidden = true; ways(); say(""); keyIn.focus(); door(); return; }
       if (x.res.status === 401) { lock("That key does not open the inbox.", true); return; }
       if (!x.res.ok) { say((x.j && x.j.error) || ("The inbox did not answer (" + x.res.status + ")."), true); return; }
       if (key) { try { sessionStorage.setItem(KEY, key); } catch (e) {} }
@@ -287,7 +293,7 @@ ${GROWTH_JS}${TODAY_JS}${SUPPORT_JS}${COMPANIES_JS}
       if (first) deskShow(location.hash === "#growth" ? "growth" : location.hash === "#requests" ? "req" : location.hash === "#companies" ? "co" : "today"); else if (desk === "today") tdLoad();
       channels(x.j);
       draw();
-      say((session && !key ? "Opened with your Cloudflare login. " : "") + "Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Looks again every minute while this tab is open. Kept " + (x.j.kept_days || 365) + " days.");
+      say("Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Kept " + (x.j.kept_days || 365) + " days.");
     }, function () { if (!key && app.hidden) keyBox.hidden = false; say("No connection. Trying again in a minute.", true); });
   };
   var open = function () {
@@ -372,6 +378,12 @@ export function inboxPage(): string {
   ${COMPANIES_HTML}
   ${GROWTH_HTML}
   <div class="ib-req" id="ib-req" hidden>
+  <div class="ib-tools">
+    <div class="ib-tabs" role="group" aria-label="Show">${tab("inbox", "Inbox", true)}${tab("done", "Done")}${tab("spam", "Spam")}${tab("all", "All")}</div>
+    <label class="sr" for="ib-search">Search</label>
+    <input class="ib-search" type="search" id="ib-search" placeholder="Search name, e-mail or reference" autocomplete="off">
+  </div>
+  <ul class="ib-list" id="ib-list" aria-label="Pilot requests"></ul>
   <div class="ib-stats">${stat("ib-n-new", "New")}${stat("ib-n-replied", "Replied")}${stat("ib-n-done", "Done")}${stat("ib-n-week", "This week")}</div>
   <p class="ib-funnel" id="ib-funnel"></p>
   <section class="card ib-chan" aria-label="Where new requests are announced">
@@ -381,16 +393,10 @@ export function inboxPage(): string {
     <ul class="ib-tests" id="ib-tests" aria-live="polite" hidden></ul>
   </section>
   <div class="ib-tools">
-    <div class="ib-tabs" role="group" aria-label="Show">${tab("inbox", "Inbox", true)}${tab("done", "Done")}${tab("spam", "Spam")}${tab("all", "All")}</div>
-    <label class="sr" for="ib-search">Search</label>
-    <input class="ib-search" type="search" id="ib-search" placeholder="Search name, e-mail or reference" autocomplete="off">
-  </div>
-  <div class="ib-tools">
     <button class="btn" type="button" id="ib-refresh">${icon("arrow-right", 16)}Refresh</button>
     <button class="btn" type="button" id="ib-seen">${icon("check", 16)}Mark all seen</button>
     <button class="btn" type="button" id="ib-csv">${icon("download", 16)}Export CSV</button>
   </div>
-  <ul class="ib-list" id="ib-list" aria-label="Pilot requests"></ul>
   </div>
 </div>
 </div></main>`;
