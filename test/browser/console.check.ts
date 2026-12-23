@@ -170,7 +170,7 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   ok(!!card && Math.abs(card.x + card.width / 2 - width / 2) < 2 && card.x >= 16 && card.width <= 520, `${tag}: one card, in the middle (${Math.round(card?.width ?? 0)} px)`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);
   ok(await p.locator(".card.auth .btn.primary").count() === 1 && (await p.textContent("#passkey"))?.trim() === SIGNIN_WORDS.en.passkey, `${tag}: one primary action, the passkey`);
-  ok(await p.locator("[id^='oidc-']").count() === 0 && await p.locator(".card.auth .or").count() === 0, `${tag}: a provider that is not set up is not offered`);
+  ok(await p.locator("[id^='oidc-']").count() === 0 && await p.locator(".card.auth .or").count() === 1 && await p.isVisible(".card.auth .or ~ * #pilot-key, .card.auth .or ~ #pilot-key"), `${tag}: a provider that is not set up is not offered; the one other way is the pilot key`);
   ok(!(await p.isVisible("#guest")) && !(await p.isVisible("#slug")), `${tag}: the other ways in are folded`);
   ok(await p.locator(".si-brand .mk svg").count() === 1 && !(await p.isVisible(".apptabs")), `${tag}: the brand's mark, and no menu before the sign-in`);
   if (shots) await p.screenshot({ path: join(shots, `console-signin-${width}-${scheme}.png`) });

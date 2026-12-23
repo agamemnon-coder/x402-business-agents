@@ -840,7 +840,7 @@ function startView(q){
   box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
   siFrame(box);stage1();
   // From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing.
-  const typed=keyIn;keyIn='';const give=inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)?inv.k:inv?'':typed;
+  const typed=keyIn;keyIn='';const give=!inv?typed:/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)?inv.k:'';
   if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),b=body.querySelector('button');if(k&&b){k.value=give;b.click()}}
 }
 

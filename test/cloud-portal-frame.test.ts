@@ -57,7 +57,7 @@ describe("every page of the portal is still there", () => {
   });
 
   it("every link inside the console leads to a page there is", () => {
-    const known = new Set([...routes, "sign-in", "start", "platform", "enrol", "oidc", "passkey", "deleted", "guest", "connect"]);
+    const known = new Set([...routes, "sign-in", "sign-up", "start", "platform", "enrol", "oidc", "passkey", "deleted", "guest", "connect"]);
     const links = [...new Set([...script.matchAll(/['"`]#\/([a-z-]+)/g)].map((m) => m[1]!))];
     expect(links.length).toBeGreaterThan(15);
     expect(links.filter((l) => !known.has(l))).toEqual([]);
