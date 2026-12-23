@@ -10,6 +10,7 @@
 // says who reads the invoices (Claude, by Anthropic in the United States, reads their text) and offers Purser's parser
 // alone instead. The page's script talks to this deployment's routes and to the site's sign-in (/api/pilot-signin,
 // /auth/pilot/<provider>/start?to=pilot) on the same host; it holds the trial's visitor token in sessionStorage only.
+import { SAMPLE_SHA256, SIGNED } from "../../../src/redesign/homeDemo.js";
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { MARKS } from "../consoleSignIn.js";
@@ -49,6 +50,11 @@ export const COPY = {
   closedLine: "For your own invoices you need a pilot key. Ask for one, and we send it to you.",
   closedKey: "I have a pilot key",
   closedDemo: "Try the live demo",
+  askLine: "30 days, free, with test money",
+  keyLine: "Make your passkey and start",
+  demoLine: "No account. Sign one yourself",
+  sceneInvoice: "Example invoice", sceneTotal: "Total", sceneDue: "Due", sceneRead: "Read", sceneChecked: "Checked", sceneSigned: "Face ID", scenePaid: "Paid",
+  sceneSays: "An example: an invoice is read, checked, signed with Face ID and paid in test money.",
   limitHead: "Your limit",
   limitLine: "Purser's agents pay invoices up to this amount alone. Anything above waits for your Face ID.",
   limitOnce: "You set it once. Raising it later needs your Face ID, as in every Purser company.",
@@ -199,8 +205,27 @@ label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-s
 .acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px}.acts:has(.pv){flex-direction:column;align-items:stretch;max-width:400px}.pv{gap:12px;flex:none;min-height:54px;justify-content:flex-start;padding:0 22px}.pv svg{flex:none;width:20px;height:20px}.note{margin-top:12px;font-size:14px;color:var(--muted)}.note.w1{color:var(--warn)}
 .lang{display:flex;justify-content:flex-end;margin:0;padding-top:14px;font-size:14px;color:var(--muted)}.lang a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* The first step: the words and the way in on one side, one invoice going through on the other. */
+.pilot.shut{grid-template-columns:minmax(0,1fr);padding:8px 0 64px;align-items:center;min-height:0}.shut .side{display:none}
+.first{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}.shut .first{gap:72px;min-height:520px}.first .pt{margin-bottom:28px}.first .pt p{font-size:18px;line-height:1.5}.shut .pt h1{font-size:60px;max-width:9em}.pilot:not(.shut) .first h1{font-size:38px}
+.ways{display:grid;gap:10px;max-width:480px}.way{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:16px;align-items:center;min-height:78px;padding:14px 20px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-decoration:none}
+.way b{display:block;font-size:17px;font-weight:680}.way span>span{color:var(--muted);font-size:15px}.wi{display:grid;place-items:center;width:44px;height:44px;border-radius:11px;background:var(--raise)}.wi .ic{width:21px;height:21px}.way>.ic{transition:transform .2s var(--ease)}.way:hover{border-color:var(--muted)}.way:hover>.ic{transform:translateX(4px)}
+.way.p{background:var(--text);border-color:var(--text);color:var(--bg)}.way.p span>span{color:inherit;opacity:.82}.way.p .wi{background:color-mix(in srgb,var(--bg) 16%,transparent)}
+.scene{--rx:0;--ry:0;position:relative;margin:0;perspective:1400px}
+.sc-room{position:relative;height:500px;transform-style:preserve-3d;transform:rotateX(calc(8deg - var(--ry)*5deg)) rotateY(calc(-14deg + var(--rx)*8deg));transition:transform .5s var(--ease)}
+.sc-paper,.sc-card{position:absolute;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 40px 60px -40px rgba(4,14,24,.6)}
+.sc-paper{left:0;top:0;width:76%;padding:26px 26px 24px;transform:translateZ(-110px) rotateZ(-3deg)}.sc-top{display:flex;flex-direction:column-reverse;gap:2px}.sc-top b{font-size:18px;font-weight:700}.sc-top span{color:var(--muted);font-size:15px}
+.sc-lines{display:grid;gap:12px;margin:26px 0 30px}.sc-lines i{height:8px;border-radius:4px;background:var(--raise)}.sc-lines i:nth-child(2){width:82%}.sc-lines i:nth-child(3){width:58%}
+.sc-paper dl{margin:0;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between}.sc-paper dl>div+div{text-align:right}.sc-paper dt{font-size:14px;color:var(--muted)}.sc-paper dd{margin:0;font-weight:640;font-size:16px}.sc-paper dd.big{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.sc-card{right:0;bottom:0;width:80%;padding:24px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px;align-items:center;transform:translateZ(0)}.sc-seal{position:relative;aspect-ratio:1;width:100%}
+.sc-card ol{list-style:none;margin:0;padding:0;display:grid;gap:18px}.sc-card li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;font-size:17px;font-weight:600;line-height:1.25;color:var(--muted);transition:color .4s}
+.sc-card li .ic{width:26px;height:26px;padding:4px;border-radius:50%;border:1.5px solid var(--line);color:transparent;transition:background-color .4s,color .4s,border-color .4s}.sc-card li.on{color:var(--text)}.sc-card li.on .ic{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+@media(max-width:1080px){.pilot:not(.shut) .first{grid-template-columns:minmax(0,1fr)}.shut .first{gap:40px}.shut .pt h1{font-size:46px}.sc-card{width:84%}}
+@media(max-width:860px){.shut .first{grid-template-columns:minmax(0,1fr);min-height:0}.ways{max-width:none}.scene{max-width:480px}.sc-room{height:auto;display:grid;transform:none}.sc-paper,.sc-card{position:relative;width:100%;transform:none}.sc-paper{width:90%}.sc-card{justify-self:end;width:94%;margin-top:-18px;padding:18px;gap:16px}}
+.pilot:not(.shut) .sc-room{height:520px}.pilot:not(.shut) .sc-paper b{font-size:16px}.pilot:not(.shut) .sc-card{width:88%}@media(max-width:860px){.pilot .first .sc-room{height:auto}}
+@media (prefers-reduced-motion:reduce){.sc-room,.way>.ic,.sc-card li,.sc-card li .ic{transition:none}}
 @media (prefers-reduced-motion:no-preference){.row{transition:background-color .18s}}
-@media(max-width:760px){.w,footer.foot>.wrap{padding:0 18px}.pilot h1{font-size:36px}.pilot{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:12px}.side button{display:none}.side p{display:block;color:var(--muted);font-size:14px}
+@media(max-width:760px){.w,footer.foot>.wrap{padding:0 18px}.pilot h1,.shut .pt h1,.pilot:not(.shut) .first h1{font-size:36px}.pilot.shut{padding:4px 0 56px}.pilot{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:12px}.side button{display:none}.side p{display:block;color:var(--muted);font-size:14px}
 .row{padding:16px;gap:8px 12px;flex-wrap:wrap}.row>div:first-child{flex:1 1 55%}.row>.seal-slot+div{flex:1 1 60%}.st{width:100%;justify-content:flex-start;min-width:0}.lim{padding:16px}.x{padding:16px;flex-direction:column;align-items:stretch}.x .b{justify-content:center}.sum b{font-size:19px}.sum div{padding:16px 12px}.pt{flex-direction:column;align-items:flex-start}.acts .b{flex:1 1 auto}}
 @media print{header.top,footer.foot,.side,.acts,.lang,.noprint{display:none!important}.pilot{display:block;padding:0}:root:root:root{--bg:#fff;--card:#fff;--raise:#fff;--line:#ccc;--text:#000;--muted:#333;color-scheme:light}}
 `;
@@ -226,6 +251,10 @@ const I = {
 const I_NODES = {
   ok: [["path", { d: "m5 12 5 5L20 7" }]],
   hold: [["path", { d: "M12 8v5M12 16.5v.01" }], ["circle", { cx: "12", cy: "12", r: "9" }]],
+  go: [["path", { d: "M5 12h14M13 6l6 6-6 6" }]],
+  send: [["path", { d: "M3 6h18v12H3zM3 7l9 7 9-7" }]],
+  key: [["circle", { cx: "8", cy: "15", r: "4" }], ["path", { d: "m11 12 8-8M16 7l3 3M19 4l2 2" }]],
+  play: [["path", { d: "M7 4.5v15l12-7.5z" }]],
   face: [["path", { d: "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0" }]],
 } as const;
 
@@ -317,17 +346,34 @@ async function go(k){view=k;drawSide(k);main.replaceChildren();
   const h=main.querySelector('h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
 }
 
+// The picture beside the first step: one sample invoice (the site's own, src/redesign/homeDemo.ts) that is read, checked,
+// signed and paid, in relief. An example, and called one: it asks no server and signs nothing. It plays once, in four
+// seconds; for someone who asked for less motion it stands finished.
+let sceneRun=0,sceneSeal=null;
+function scene(){
+  const E=CFG.example,ring=el('div','sc-seal'),step=(w)=>el('li','',[icon('ok'),w]);
+  const paper=el('div','sc-paper',[el('div','sc-top',[el('b','',E.payee),el('span','',C.sceneInvoice)]),el('div','sc-lines',[el('i'),el('i'),el('i')]),el('dl','',[el('div','',[el('dt','',C.sceneDue),el('dd','',E.due)]),el('div','',[el('dt','',C.sceneTotal),el('dd','big',E.amount)])])]);
+  const f=el('figure','scene',[el('div','sc-room',[paper,el('div','sc-card',[ring,el('ol','',[step(C.sceneRead),step(C.sceneChecked),step(C.sceneSigned),step(C.scenePaid)])])])]);
+  f.setAttribute('role','img');f.setAttribute('aria-label',C.sceneSays);return f}
+function runScene(){
+  const f=main.querySelector('.scene'),run=++sceneRun;if(!f)return;const li=[...f.querySelectorAll('li')],still=matchMedia('(prefers-reduced-motion: reduce)').matches,o={sha:CFG.example.sha,signatures:'passkey'};
+  try{sceneSeal=PurserSeal.seal(f.querySelector('.sc-seal'),{...o,state:still?'signed':'waiting'})}catch(e){sceneSeal=null}
+  li.forEach((x,i)=>{const on=()=>{if(run!==sceneRun||!f.isConnected)return;x.className='on';if(i===2&&!still&&sceneSeal)sceneSeal.print({...o,state:'signed'})};if(still)on();else setTimeout(on,700+i*800+(i>2?700:0))});
+  // The papers turn a little toward the pointer: only with a mouse, and never for someone who asked for less motion.
+  if(!still&&matchMedia('(hover: hover)').matches)f.addEventListener('pointermove',(e)=>{const b=f.getBoundingClientRect();f.style.setProperty('--rx',((e.clientX-b.left)/b.width-.5).toFixed(3));f.style.setProperty('--ry',((e.clientY-b.top)/b.height-.5).toFixed(3))});
+}
+
 // 1. Sign in.
 // Nobody signs in for nothing: while the trial is closed (its switch, or its ticket secret) the page says so instead.
 function step1(){
-  main.append(head(C.title,CFG.open?C.lede:C.closedLine));
-  const acts=el('div','acts');if(CFG.open)acts.style.marginTop='0';
+  const words=el('div','',[head(C.title,CFG.open?C.lede:C.closedLine)]),acts=el('div','acts');if(CFG.open)acts.style.marginTop='0';
+  main.append(el('div','first',[words,scene()]));runScene();
   if(!CFG.open){side.replaceChildren();
-    const ask=el('a','b big p',C.askPilot),key=el('a','b big',C.closedKey),demo=el('a','b big',C.closedDemo);ask.href=CFG.site+'/business#pilot';key.href=CFG.cloud+'/#/start';demo.href=CFG.site+'/try/full';acts.append(ask,key,demo);
-    main.append(acts);return}
+    const way=(ic,h,p,to,cls)=>{const a=el('a','way'+cls,[el('span','wi',icon(ic)),el('span','',[el('b','',h),el('span','',p)]),icon('go')]);a.href=to;return a};
+    words.append(el('div','ways',[way('send',C.askPilot,C.askLine,CFG.site+'/business#pilot',' p'),way('key',C.closedKey,C.keyLine,CFG.cloud+'/#/start',''),way('play',C.closedDemo,C.demoLine,CFG.site+'/try/full','')]));return}
   if(providers&&providers.length){for(const p of providers){const a=el('a','b big pv',[document.getElementById('pv-'+p).content.cloneNode(true),X('Continue with {n}',{n:CFG.labels[p]})]);a.href='/auth/pilot/'+p+'/start?to=pilot'+(NL?'&lang=nl':'');acts.append(a)}}
   else acts.append(el('p','m',providers?C.noProviders:'…'));
-  main.append(acts);if(failed)main.append(note(C.signinFailed,true));main.append(note(C.signInLine));
+  words.append(acts);if(failed)words.append(note(C.signinFailed,true));words.append(note(C.signInLine));
   const card=el('div','card',[el('div','row',[el('div','',[el('b','',C.whatIs),el('span','m s',C.whatIsLine)])]),el('div','row',[el('div','',[el('b','',C.realPilot),el('span','m s',C.realPilotLine)]),(()=>{const a=el('a','b',X('For companies'));a.href=CFG.site+'/business#pilot';return a})()])]);
   main.append(el('div','lab'),card);
 }
@@ -569,10 +615,13 @@ const PQ_WORDS: Record<string, string> = {
   "cs.eng.cancelled": "The passkey window was closed.",
 };
 
+const exampleAmount = (nl: boolean) => `€${nl ? "\u00a0" : ""}${(SIGNED.cents / 100).toLocaleString(nl ? "nl-NL" : "en-US", { minimumFractionDigits: 2 })}`;
+const exampleDue = (nl: boolean) => new Date(`${SIGNED.dueIso}T12:00:00Z`).toLocaleDateString(nl ? "nl-NL" : "en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+
 export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"): string {
   const nl = lang === "nl", copy = nl ? COPY_NL : COPY, steps = nl ? STEPS_NL : STEPS;
   const pqWords = nl ? Object.fromEntries(Object.entries(PQ_WORDS).map(([k, v]) => [k, nlText(v)])) : PQ_WORDS;
-  const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, cloud: PORTAL_ORIGIN, rpId: cfg.rpId, open: cfg.open, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
+  const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, cloud: PORTAL_ORIGIN, rpId: cfg.rpId, open: cfg.open, example: { sha: SAMPLE_SHA256, payee: SIGNED.vendor, amount: exampleAmount(nl), due: exampleDue(nl) }, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
   const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__STEP__", () => STEP_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
@@ -580,7 +629,7 @@ export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"):
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(copy.lede)}"><meta name="robots" content="noindex">
 <title>${esc(nl ? "Probeer Purser met je facturen" : "Try Purser on your invoices")}</title>
 <style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}${FOOTER_NAV_CSS}${SITE_LAST_CSS}</style></head><body>${HEADER[lang]}<div class="w">${otherLanguage(PILOT_PATH, lang)}
-${(["google", "microsoft", "github"] as const).map((p) => `<template id="pv-${p}">${MARKS[p]}</template>`).join("")}<main class="pilot" id="main"><nav class="side" id="side" aria-label="${nl ? "Stappen van de proef" : "Trial steps"}"><p>${nl ? "Stap 1 van 5" : "Step 1 of 5"}: ${esc(steps[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h1>${esc(copy.title)}</h1><p class="m">${esc(copy.lede)}</p></div></div><noscript><p class="m">${nl ? "Deze pagina heeft JavaScript nodig." : "This page needs JavaScript."}</p></noscript></section></main>
+${(["google", "microsoft", "github"] as const).map((p) => `<template id="pv-${p}">${MARKS[p]}</template>`).join("")}<main class="pilot${cfg.open ? "" : " shut"}" id="main"><nav class="side" id="side" aria-label="${nl ? "Stappen van de proef" : "Trial steps"}"><p>${nl ? "Stap 1 van 5" : "Step 1 of 5"}: ${esc(steps[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h1>${esc(copy.title)}</h1><p class="m">${esc(cfg.open ? copy.lede : copy.closedLine)}</p></div></div><noscript><p class="m">${nl ? "Deze pagina heeft JavaScript nodig." : "This page needs JavaScript."}</p></noscript></section></main>
 </div>${FOOTER[lang]}<p class="sr" id="say" role="status" aria-live="polite"></p>
 <script type="module" nonce="${n}">${script}</script>
 </body></html>`;

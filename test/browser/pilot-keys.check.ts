@@ -77,12 +77,12 @@ async function walk(how: { key: string } | { link: string }, pay: boolean, snaps
   await page.check("#privacy-ok"); await page.click("text=Make my passkey");
   await page.waitForSelector("#first-5", { timeout: 25_000 });
   ok(true, "one key and one passkey, and the person is in");
-  if (snaps) await look(page, "4-in");
+  if (snaps) await look(page, "4-in", true);
   await page.goto(`${ORIGIN}/#/sandbox`); await page.click("button:has-text('Generate')");
   await page.waitForSelector(".note-ok", { timeout: 60_000 });
   if (pay) {
     await page.waitForSelector("#sbx-first", { timeout: 15_000 });
-    if (snaps) await look(page, "4b-practice-invoices");
+    if (snaps) await look(page, "4b-practice-invoices", true);
     await page.click("#sbx-first"); await page.waitForSelector("#pay .btn", { timeout: 15_000 });
     await page.click("#pay .btn"); await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
     await page.click("#pay .btn"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });

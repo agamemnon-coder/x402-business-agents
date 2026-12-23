@@ -57,6 +57,7 @@ import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
 import { FIX_CSS, FIX_JS } from "./consoleFix.js";
 import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
 import { PILOT_KEYS_CSS, PILOT_KEYS_JS } from "./consolePilotKeys.js";
+import { START_CSS, START_JS } from "./consoleStart.js";
 import { HELD_JS } from "./consoleHeld.js";
 import { SIGN_CARD_JS } from "./consoleSignCard.js";
 import { BATCH_CARD_CSS } from "./batchCard.js";
@@ -752,7 +753,7 @@ function startView(q){
   // Until the passkey is made, changing the page's language opens the same invite again (siLang, ./consoleSignIn.ts).
   if(inv){history.replaceState(null,'','#/start');siKeep='#/start?c='+encodeURIComponent(inv.c)+'&k='+encodeURIComponent(inv.k)}
   if(inv&&inviteLang(q.get('l')))return;
-  const box=el('div','card auth start');
+  const box=el('div','card auth start'),pass=companyPass();
   // The three steps in one row: numbered, the current one marked, done ones ticked; the current one's line below.
   const steps=el('ol','stepper');const sub=el('p','stepsub');const status=el('div','');status.setAttribute('role','status');
   function stepItem(n,label,state){const li=el('li',state||'',[el('span','n',state==='done'?ic('circle-check'):String(n)),el('span','sl',label)]);if(state==='now')li.setAttribute('aria-current','step');return li}
@@ -761,6 +762,7 @@ function startView(q){
       stepItem(1,t('cs.step1'),stage>1?'done':'now'),
       stepItem(2,t('cs.step2'),stage>2?'done':stage===2?'now':''),
       stepItem(3,t('cs.step3'),stage===3?'now':''));
+    pass.stage(stage);
     sub.textContent=[t('cs.step1_sub'),t('cs.step2_sub'),t('cs.step3_sub')][stage-1];
   }
   // Each stage in a fresh block, so it fades in (CSS only, off for those who ask for less motion).
@@ -789,7 +791,7 @@ function startView(q){
   }
   function stage2(){
     draw(2);status.replaceChildren();
-    const name=el('input','field');name.value=info.tenant.name||'';name.id='start-name';
+    const name=el('input','field');name.value=info.tenant.name||'';name.id='start-name';name.oninput=()=>pass.name(name.value);pass.name(name.value);
     const b=btn(t('cs.make_passkey'),'primary big','scan-face');
     const ln=el('label','',t('cs.company_name'));ln.htmlFor='start-name';
     if(info.owner_has_passkey)b.disabled=true;
@@ -835,10 +837,9 @@ function startView(q){
         el('code','cmd','PURSER_CLOUD_URL='+CFG.origin+' PURSER_CLOUD_KEY='+sync.api_key+' npm run cloud -- push')]))}catch(e){out.replaceChildren(note(e.message,'bad'));make.disabled=false}};
     key='';
   }
-  // Test money, said where the company is set up, in the console's colour for it (amber, consoleColor.ts).
-  const tm=()=>el('p','tm-chip',[ic('flask'),t('cs.side.status')]);
-  box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
-  siFrame(box);stage1();
+  // The company's pass on the left (./consoleStart.ts: it says test money), the three steps on the right.
+  box.append(pass.el,el('div','st-main',[el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),steps,sub,body,status]));
+  siFrame(box);pass.show();stage1();
   // From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing.
   const typed=keyIn;keyIn='';const give=!inv?typed:/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)?inv.k:'';
   if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),b=body.querySelector('button');if(k&&b){k.value=give;b.click()}}
@@ -1886,29 +1887,29 @@ async function sandboxView(){
   const sb=await api('/v1/sandbox');
   if(!sb.sandbox){view().replaceChildren(head(t('cs.sbx.h'),t('cs.sbx.not')));return}
   const inv=sb.invoices||{},money=sb.money;
-  const used=(v)=>t('cs.sbx.used',{used:String(v.used||0),quota:v.quota==null?'∞':String(v.quota)});
-  const meter=el('p','',used(inv));
+  // The limits before a payment meets one (pilot audit, 11 Dec): this month's invoices, the test money, today's and this month's use.
+  const part=(a,b)=>b?a/b:null,eur=(c)=>mc('EUR',c),lt=[],meter=limitTile('receipt',stw('m_inv'));lt.push(meter);
+  const used=(v)=>meter.set(v.quota==null?stw('no_end',{a:v.used||0}):stw('of',{a:v.used||0,b:v.quota}),v.quota==null?null:part(v.used||0,v.quota));used(inv);
+  if(money){const left=limitTile('wallet',stw('m_left'));left.el.classList.add('left');left.set(stw('of',{a:eur(money.balance_cents),b:eur(money.budget_cents)}),part(money.balance_cents,money.budget_cents));lt.push(left);
+    if(money.caps&&money.used)for(const [k,u,cap] of [['m_day',money.used.day_cents,money.caps.day_cents],['m_month',money.used.month_cents,money.caps.month_cents]]){const x=limitTile('calendar-range',stw(k));x.set(stw('of',{a:eur(u),b:eur(cap)}),part(u,cap));lt.push(x)}}
   // The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten.
-  const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});
+  const recount=()=>api('/v1/sandbox').then((s)=>{used(s.invoices||{})}).catch(()=>{});
   const seeLink=()=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href='#/invoices';return el('div','row2',[a])};
   const firstLink=(id)=>{const a=el('a','btn primary',t('cs.sbx.first'));a.href='#/invoices/'+encodeURIComponent(id);a.id='sbx-first';const r=seeLink();r.prepend(a);return r};
-  const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:mc('EUR',money.balance_cents),budget:mc('EUR',money.budget_cents)})):null;
-  // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
-  const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
-  const capsP=money&&money.caps&&money.used?el('p','sub',t('cs.sbx.caps',{each:eur(money.caps.invoice_max_cents),day:eur(money.used.day_cents),dayCap:eur(money.caps.day_cents),month:eur(money.used.month_cents),monthCap:eur(money.caps.month_cents)})):null;
+  const capsP=money&&money.caps?el('p','',stw('each',{each:eur(money.caps.invoice_max_cents)})):null;
   const nearQuota=inv.quota!=null&&(inv.used||0)>=0.75*inv.quota?note(t('cs.sbx.quota_near',{used:String(inv.used||0),quota:String(inv.quota)})):null;
   // Scenario packs.
-  const genSaid=el('div','');genSaid.setAttribute('role','status');
-  const pack=el('select','field');for(const [v,k] of [['mixed','cs.sbx.pack_mixed'],['fraud_week','cs.sbx.pack_fraud'],['month_end','cs.sbx.pack_month']]){const o=el('option','',t(k));o.value=v;pack.append(o)}
-  const n=el('input','field');n.type='number';n.min='1';n.max='25';n.value='10';
+  const genSaid=el('div','sb-out');genSaid.setAttribute('role','status');
+  const pack=pickOne(stw('pick'),'cards',[['mixed','file-check'],['fraud_week','triangle-alert'],['month_end','calendar-range']].map(([v,icon])=>({v,icon,h:stw(v),p:stw(v+'_p')})),'mixed');
+  const n=pickOne(stw('many'),'gp-n',['5','10','25'].map((v)=>({v,h:v})),'10');
   const gen=btn(t('cs.sbx.generate'),'primary','sparkles');
   gen.onclick=async()=>{gen.disabled=true;genSaid.replaceChildren();
-    try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value,n:Math.max(1,Math.min(25,Number(n.value)||1))}});
+    try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value(),n:Number(n.value())}});
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
       recount();
       const first=await engineStatus().then((x)=>x&&x.practice_first,()=>null);
-      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
+      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...[cameIn(r.filed)].filter(Boolean),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
   // An invoice typed in: one line, a test IBAN from the list.
   const said=el('div','');said.setAttribute('role','status');
@@ -1932,15 +1933,19 @@ async function sandboxView(){
   reset.onclick=async()=>{if(!confirm(t('cs.sbx.reset_confirm')))return;reset.disabled=true;
     try{await api('/v1/sandbox/reset',{method:'POST',body:{confirm:'RESET'}});engineStale();resetSaid.replaceChildren(note(t('cs.sbx.reset_done'),'ok'))}
     catch(e){if(!(e instanceof Expired))resetSaid.replaceChildren(note(e.message,'bad'))}finally{reset.disabled=false}};
-  const program=sb.pilot?(()=>{const a=el('a','btn primary',[ic('sparkles'),t('cs.pp.open')]);a.href='#/pilot';return el('div','row2',[a])})():null;
-  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','card panel',[meter,nearQuota,moneyP,capsP,program].filter(Boolean)),
-    el('section','card panel',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
-    el('section','card panel',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
+  const program=sb.pilot?(()=>{const a=el('a','btn',[ic('flag'),stw('pilot')]);a.href='#/pilot';return a})():null;
+  // The first thing to do first and large; what is asked for less often is folded under it.
+  const fold=(icon,h,p,kids)=>el('details','card fold',[el('summary','',[el('span','gp-ic',ic(icon)),el('div','',[el('b','',h),p?el('span','m',p):null]),ic('chevron-down')]),el('div','in',kids)]);
+  view().replaceChildren(head(t('cs.sbx.h'),t('cs.sbx.lede'),program),el('div','sb',[
+    el('section','card',[pack,el('div','sb-go',[n,gen]),genSaid]),
+    el('section','card lts',[...lt.map((x)=>x.el),capsP,nearQuota]),
+    el('h2','',stw('own')),
+    fold('file-text',stw('up_h'),null,[uploadRow({filed:async()=>{}})]),
+    fold('receipt',stw('type_h'),stw('type_p'),[
       el('div','form-row',[fld(t('cs.sbx.supplier'),name),fld('IBAN',iban),fld(t('cs.sbx.no'),no)]),
       el('div','form-row',[fld(t('cs.sbx.issue'),issue),fld(t('cs.sbx.due'),dueIn),fld(t('cs.sbx.vat'),vat)]),
       el('div','form-row',[fld(t('cs.sbx.desc'),desc),fld(t('cs.sbx.qty'),qty),fld(t('cs.sbx.price'),price)]),el('div','row2',[send]),said]),
-    el('section','card panel',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
-    ME&&ME.role==='owner'?el('section','card panel',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
+    ME&&ME.role==='owner'?fold('circle-minus',t('cs.sbx.reset_h'),null,[el('p','',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null]));
 }
 // The pilot sandbox (./pilot.ts): "Test money only" on every page of a sandbox company (GET /v1/me's sandbox), never hidden
 // by it: under the company's name in the menu on a laptop, a line under the page's name on a phone or a closed menu.
@@ -2915,11 +2920,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2935,7 +2940,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

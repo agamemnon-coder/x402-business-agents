@@ -137,6 +137,7 @@ const ALLOWED: Allowed[] = [
   { file: "cloud/src/headless/channels.ts", rule: "short-random", line: /id: `hq_\$\{randomBytes\(12\)/, reason: "a quarantine note's row id (96 bits), a label read only by the company's owners" },
   { file: "cloud/src/headless/routes.ts", rule: "short-random", line: /const id = `hl_\$\{randomBytes\(12\)/, reason: "a chat link's row id (96 bits), a label; the owner's session and the tenant id guard it" },
   { file: "cloud/src/headless/routes.ts", rule: "short-random", line: /const id = `he_\$\{randomBytes\(12\)/, reason: "an allow-listed sender's row id (96 bits), a label; the owner's session and the tenant id guard it" },
+  { file: "cloud/src/consolePilotKeys.ts", rule: "short-random", line: /const pkRnd=\(\)=>Array\.from/, reason: "the tail of a pilot company's address (pilot-01-xxxxxx), a name; the start key that opens it is made by the server" },
   { file: "src/ap/inbox.ts", rule: "short-random", line: /`HC-\$\{randomBytes\(9\)/, reason: "the row id of a hold a person cleared (72 bits), a label in the record; the passkey signs the hold's SHA-256, never this id" },
   { file: "cloud/src/headless/push.ts", rule: "aes-128", line: /Content-Encoding: aes128gcm/, reason: "Web Push's content coding, fixed by RFC 8188 and RFC 8291 (every push service takes only aes128gcm); the message says only \"N waiting for your Face ID\", no amount" },
   { file: "cloud/src/headless/push.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"|content-e/, reason: "the same RFC 8291 content coding, named in the request header" },
