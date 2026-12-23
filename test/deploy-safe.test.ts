@@ -4,9 +4,11 @@
 // before the deploy, by its id: with none named, wrangler takes the one before the last deployment, which is this deploy's
 // own (its secret put deploys a second version). And purser-cloud, with its migrations, is deployed only when it is named.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canaryRefusal, deploySteps, forwardOnlyFailed, leftOut, rollBack, rolledBackProblems, rollbackSteps, rollbackTargets, runSteps, selectTargets, TARGETS, type Served, type Step } from "../scripts/deploy.js";
+import { canaryRefusal, deploySteps, forwardOnlyFailed, leftOut, manifestTargets, rollBack, rolledBackProblems, rollbackSteps, rollbackTargets, runSteps, selectTargets, TARGETS, type Served, type Step } from "../scripts/deploy.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const OLD = "11111111-2222-4333-8444-555555555555";
@@ -118,6 +120,32 @@ describe("purser-cloud only when it is named", () => {
       expect(leftOut(argv)).toBeNull();
     }
     for (const only of ["purser-try", "purser-cloud"]) expect(leftOut(["--only", only])).toBeNull();
+  });
+
+  // 23 Dec 2026: the workflow signs the manifests with no --only. Purser-cloud was left out of the signing as if that were a
+  // deploy, and its own job was then refused: "no code manifest published".
+  it("the code manifests are made for all three, or for the one named: signing puts nothing live", { timeout: 60_000 }, () => {
+    const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "manifests-"));
+    try {
+      writeFileSync(join(dir, "build-report.json"), JSON.stringify({
+        schema: "purser.build-report/v1", commit: SHA, source_date_epoch: 1_796_000_000, builds: 2, inputs: {},
+        toolchain: { node: "22.23.5", wrangler: "4.169.1", esbuild: "0.28.2" }, targets: TARGETS.map((t) => ({ target: t.name, removed: [], differences: [] })),
+      }));
+      const made = (...args: string[]) => {
+        const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/code-transparency.ts", "manifest", "--bundle", dir, ...args], { encoding: "utf8" });
+        expect(r.status, r.stderr).toBe(0);
+        return [...r.stdout.matchAll(/^ {2}"target": "([^"]+)"/gm)].map((m) => m[1]);
+      };
+      expect(made()).toEqual(["purser-try", "kit11", "purser-cloud"]);
+      expect(made("--only", "purser-cloud")).toEqual(["purser-cloud"]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("each job of the workflow that deploys names a target whose manifest the signing step made", () => {
+    const wf = readFileSync(".github/workflows/deploy.yml", "utf8");
+    const deployed = [...wf.matchAll(/npm run deploy -- --only (\S+)/g)].map((m) => m[1]!);
+    expect([...new Set(deployed)].sort()).toEqual(names(manifestTargets([])).sort());
+    expect(wf).toMatch(/code-transparency -- publish --bundle "\$RUNNER_TEMP\/bundle" --out "\$RUNNER_TEMP\/code-manifests" --provenance/);
   });
 });
 
