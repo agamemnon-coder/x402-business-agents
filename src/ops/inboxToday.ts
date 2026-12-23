@@ -6,7 +6,7 @@
 import { COMPANY_PATH } from "../company/api.js";
 
 export const TODAY_CSS = `
-.td-lang { display: none; } .on-today .td-lang { display: inline-flex; margin-right: -10px; } .td-lang button { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--gm); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-underline-offset: 6px; } .td-lang button[aria-pressed="true"] { color: var(--gt); text-decoration: underline; text-decoration-thickness: 2px; }
+.td-lang { display: none; flex: none; } :is(.on-today, .on-req, .on-co) .td-lang { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--gl); border-radius: 11px; background: var(--gc); } .td-lang button { min-width: 40px; min-height: 36px; border: 0; border-radius: 8px; background: none; color: var(--gm); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; } .td-lang button[aria-pressed="true"] { background: color-mix(in srgb, var(--gt) 9%, transparent); color: var(--gt); } .td-lang button:focus-visible { outline: 3px solid var(--ga); outline-offset: 1px; }
 .td-now { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .td-item { padding: 22px 20px; display: grid; gap: 10px; }
 .td-item h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; overflow-wrap: anywhere; } .td-now > li:first-child h2 { font-size: 28px; letter-spacing: -.025em; line-height: 1.15; }
@@ -20,13 +20,14 @@ export const TODAY_CSS = `
 .td-more .gw-sub { display: block; margin-top: 2px; } .td-more h3 { padding: 18px 20px 6px; color: var(--gm); font-size: 14px; }
 .td-more .gw-b { min-height: 44px; font-size: 15px; } .td-bad { color: var(--gw); } .td-list { list-style: none; margin: 0; padding: 0; } .td-look { padding: 14px 20px 20px; border-top: 1px solid var(--gl); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .gw p.td-open { margin: 0 0 18px; color: var(--gm); font-size: 17px; line-height: 1.45; }
-.ib-wrap.on-today .ib-status:not(.bad), .ib-wrap:not(.on-req) .ib-head p { display: none; }
+.ib-wrap.on-today .ib-status:not(.bad) { display: none; }
+@media (min-width: 900px) { .td-now { grid-template-columns: repeat(2, minmax(0, 1fr)); } .td-now > li:first-child, .td-now > li:nth-child(2):last-child { grid-column: 1 / -1; } .td-item { padding: 24px; align-content: start; } }
 @media (max-width: 560px) { .td-stack .gw-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } .td-stack .gw-b { justify-self: start; } }
 .td-sub { border-top: 1px solid var(--gl); } .td-more .td-sub summary { font-weight: 600; } .td-more .td-sub .gw-row { padding-left: 32px; }
-@media (max-width: 420px) { .td-item .gw-acts .gw-b { flex: 1 1 auto; } .ib-desk { display: flex; } .ib-desk button { flex: 1 1 auto; padding: 0 6px; font-size: 15px; } }
+@media (max-width: 420px) { .td-item .gw-acts .gw-b { flex: 1 1 auto; } }
 `;
 
-/** In the page's head, beside its title: only while Today is open. */
+/** In the page's head, beside its title: on every part but Growth, which is in English. */
 export const LANG_HTML = `<div class="td-lang" role="group" aria-label="Language"><button type="button" id="td-en" lang="en" aria-label="English">EN</button><button type="button" id="td-nl" lang="nl" aria-label="Nederlands">NL</button></div>`;
 
 export const TODAY_HTML = `<section class="gw" id="td" aria-labelledby="ib-title" hidden>
@@ -76,9 +77,11 @@ export const TODAY_JS = `
   };
   var tdRow = function (title, sub, end) { var li = el("li", "gw-row"), l = el("div"); l.append(el("span", "gw-lab", title)); if (sub) l.append(el("span", "gw-sub", sub)); li.append(l); if (end) li.append(end); return li; };
   var tdPart = function (id, title, fill) { var d = el("details"); d.id = "td-d-" + id; d.open = !!tdOpen[id]; d.append(el("summary", "", title)); d.addEventListener("toggle", function () { tdOpen[id] = d.open; }); fill(d); $("td-more").append(d); };
+  var tdLangs = function () { ["en", "nl"].forEach(function (l) { $("td-" + l).setAttribute("aria-pressed", String(tdLang === l)); }); };
+  tdLangs();
   var tdDraw = function () {
     var s = tdState, now = $("td-now"), more = $("td-more"); if (!s) return;
-    $("td").lang = tdLang; $("td-en").setAttribute("aria-pressed", String(tdLang === "en")); $("td-nl").setAttribute("aria-pressed", String(tdLang === "nl"));
+    $("td").lang = tdLang; deskCount("today", s.today.length);
     now.textContent = ""; more.textContent = "";
     $("td-open").textContent = tv(s.opening); $("td-open").hidden = !s.opening;
     s.today.forEach(function (i, n) { now.append(tdItem(i, n === 0)); });
@@ -136,14 +139,16 @@ export const TODAY_JS = `
     }, function () { tdSay(tw("offline")); });
   };
   /** Locked: nothing of the desk stays on the page. */
-  var tdClear = function () { tdState = null; tdDrawn = ""; tdOpen = {}; ["td-open", "td-now", "td-more", "td-toast"].forEach(function (i) { $(i).textContent = ""; }); };
-  ["en", "nl"].forEach(function (l) { $("td-" + l).addEventListener("click", function () { tdLang = l; try { localStorage.setItem(LANG, l); } catch (e) {} tdDrawn = ""; tdDraw(); ways(); if (desk === "co") coDraw(); }); });
+  var tdClear = function () { deskCount("today", 0); deskCount("req", 0); tdState = null; tdDrawn = ""; tdOpen = {}; ["td-open", "td-now", "td-more", "td-toast"].forEach(function (i) { $(i).textContent = ""; }); };
+  ["en", "nl"].forEach(function (l) { $("td-" + l).addEventListener("click", function () { tdLang = l; try { localStorage.setItem(LANG, l); } catch (e) {} tdDrawn = ""; tdLangs(); tdDraw(); reqWords(); ways(); if (desk === "co") coDraw(); }); });
 
   // ── Which part of the desk is open ──
   var desk = "", deskWords = function () {
-    $("ib-title").textContent = desk === "today" ? tw("today") : desk === "co" ? (coRec ? coRec.name : tw("companies")) : desk === "growth" ? "Growth" : "Pilot inbox"; $("ib-title").lang = desk === "today" || desk === "co" ? tdLang : "en";
-    [["today", "today"], ["co", "companies"], ["req", "requests"], ["growth", "growth"]].forEach(function (b) { $("ib-d-" + b[0]).textContent = tw(b[1]); }); $("ib-desk").lang = tdLang;
+    $("ib-title").textContent = app.hidden ? rw("title") : desk === "today" ? tw("today") : desk === "co" ? (coRec ? coRec.name : tw("companies")) : desk === "growth" ? "Growth" : tw("requests"); $("ib-title").lang = desk === "growth" && !app.hidden ? "en" : tdLang;
+    [["today", "today"], ["co", "companies"], ["req", "requests"], ["growth", "growth"]].forEach(function (b) { $("ib-d-" + b[0]).querySelector(".ib-w").textContent = tw(b[1]); }); $("ib-desk").lang = tdLang;
   };
+  /** How many wait there, beside a part of the menu; none shows nothing. */
+  var deskCount = function (part, n) { var c = $("ib-c-" + part); c.textContent = n || ""; c.hidden = !n; };
   /** With one set, a company is being opened, so the list need not load. */
   var deskShow = function (part, one) {
     if ((part === "today" || part === "co") && !tdHas) part = "req";

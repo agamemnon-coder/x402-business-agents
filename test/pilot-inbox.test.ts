@@ -7,7 +7,7 @@ import { sqlOver } from "./support/trySign.js";
 import { INBOX_KEY_MIN, PilotDesk, TEST_MAX, pilotChannelReport, pilotMessengers, pilotNotifier, type PilotNotifier } from "../worker/src/pilotDesk.js";
 import { PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH } from "../src/business/pilotRequest.js";
 import { noticeRequest, type Notice } from "../src/ops/uptime.js";
-import { inboxPage, INBOX_PATH } from "../src/ops/inboxPage.js";
+import { inboxPage, INBOX_PATH, REQUEST_WORDS } from "../src/ops/inboxPage.js";
 import { INBOX_CSP, INBOX_PAGE } from "../src/servers/dashboard.js";
 import { GROWTH_JS } from "../src/ops/inboxGrowth.js";
 
@@ -243,5 +243,29 @@ describe("Discord for each stored request", () => {
     expect(report).toEqual({ channels: ["discord"], problems: ["PILOT_TELEGRAM_BOT_TOKEN is not a bot token"] });
     expect(pilotChannelReport({})).toEqual({ channels: [], problems: [] });
     expect(JSON.stringify(report)).not.toContain("a".repeat(68));
+  });
+});
+
+describe("the inbox in the portal's look, in English and Dutch (23 Dec 2026)", () => {
+  const page = inboxPage();
+  it("has every fixed word of the requests in both languages, and the page knows each one it asks for", () => {
+    for (const [k, pair] of Object.entries(REQUEST_WORDS)) {
+      expect(pair, k).toHaveLength(2);
+      for (const t of pair) expect(t.trim(), k).not.toBe("");
+      const names = (t: string) => (t.match(/\{\w+\}/g) ?? []).sort();
+      expect(names(pair[1]), k).toEqual(names(pair[0]));
+    }
+    const asked = [...page.matchAll(/data-w="(\w+)"/g), ...page.matchAll(/\brw\("(\w+)"[,)]/g)].map((m) => m[1]!);
+    expect(asked.length).toBeGreaterThan(30);
+    for (const k of asked) expect(Object.keys(REQUEST_WORDS), k).toContain(k);
+  });
+  it("gives each part of the menu an icon, a word and a count, and keeps the count apart from the word", () => {
+    for (const id of ["today", "req", "co", "growth"]) expect(page).toMatch(new RegExp(`<button type="button" id="ib-d-${id}" aria-pressed="(?:true|false)"><svg[\\s\\S]*?</svg><span class="ib-w">[^<]+</span><span class="ib-n" id="ib-c-${id}" hidden></span></button>`));
+    expect(page).toContain('.querySelector(".ib-w").textContent');
+  });
+  it("carries none of the old blues and no pills of its own", () => {
+    const own = page.slice(page.indexOf("/* 23 Dec 2026 (the owner: \"upgrade it to our theme\")"), page.indexOf("</style>", page.indexOf("upgrade it to our theme")));
+    expect(own.length).toBeGreaterThan(5000);
+    expect(own).not.toMatch(/#6ea0ff|#8ea2ff|#1f3fd6|#a8c6ff|gradient\(|999px/i);
   });
 });
