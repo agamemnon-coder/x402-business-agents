@@ -52,8 +52,10 @@ export default defineConfig({
     // out at 5 s in both kinds on a busy runner).
     provide: { fileTimeouts: fileTimeouts(ROOT) },
     // Windows laptops start child processes and read files slower than CI's Linux runners: 30 s per test there
-    // (16 Nov, the owner's laptop: six page builds took over 5 s). Linux keeps the default 5 s.
-    ...(process.platform === "win32" ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
+    // (16 Nov, the owner's laptop: six page builds took over 5 s). CI's runners differ by a factor of two from one run to
+    // the next (23 Dec: the same shard took 11, then 20 minutes, and two tests of 3 s went over 5 s): 15 s there. The limit
+    // only ends a test that hangs. Linux elsewhere keeps the default 5 s.
+    ...(process.platform === "win32" ? { testTimeout: 30_000, hookTimeout: 60_000 } : process.env.CI ? { testTimeout: 15_000, hookTimeout: 30_000 } : {}),
     // CI's test job sets VITEST_JSON_REPORT: vitest's JSON report is written there as well, for the job's summary
     // (scripts/ci-test-summary.ts). The usual output and, on GitHub, its annotations stay as they are.
     ...(process.env.VITEST_JSON_REPORT
