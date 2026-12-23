@@ -148,8 +148,12 @@ const walks: Record<string, () => Promise<void>> = {
     await q.page.waitForSelector("#pay details.about-sign", { timeout: 20_000 });
     ok(true, "the same payment waits for her in both tabs");
     const a = await w.sign(p); ok(a.status === "approved", "signed in the first tab");
-    const b = await w.sign(q), said = flat(await q.page.locator("#pay").innerText());
-    ok(b.status !== "approved" && await w.paid() === 0, `the second tab, still showing the button, signs nothing: ${b.status}`);
+    // The second tab still shows the button. Its press reads the payment again first, so no signature is even asked for (23 Dec 2026).
+    const sent: string[] = []; q.page.on("request", (r) => { if (r.method() === "POST" && /\/approve$/.test(new URL(r.url()).pathname)) sent.push(r.url()); });
+    await q.page.locator("#pay .btn:visible").first().click();
+    await q.page.waitForSelector("#held-look", { timeout: 20_000 }); await q.page.waitForTimeout(700);
+    const said = flat(await q.page.locator("#pay").innerText());
+    ok(sent.length === 0 && await w.paid() === 0 && said.includes(MESSAGES[nl ? "nl" : "en"]["cs.eng.changed_open"]!), "the second tab, still showing the button, signs nothing and sends nothing");
     ok(!/undefined|\bP-\d+ is APPROVED\b|TypeError/.test(said), `and says so in words: ${said.slice(0, 240)}`);
     ok(await w.count("SELECT COUNT(*) AS n FROM invoices WHERE tenant_id = ? AND status IN ('approved','paid','waiting_cfo')") === 1, "one payment, not two");
     // Cancelled in one tab, the other still shows "let it go".
