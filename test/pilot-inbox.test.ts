@@ -90,6 +90,12 @@ describe("Telegram and WhatsApp for each stored request", () => {
 });
 
 describe("/inbox", () => {
+  it("never paints a main button in the card's colour: Open and Reply were dark on dark, white on white (23 Dec 2026)", () => {
+    const plain = [...inboxPage().matchAll(/([^{}]*\.btn:not\([^{}]*)\{[^{}]*background:/g)].map((m) => m[1]!);
+    expect(plain.length).toBeGreaterThan(0);
+    for (const selector of plain) expect(selector).toMatch(/\.btn:not\([^)]*\.primary[^)]*\)/);
+  });
+
   it("is not indexed, reads only this origin, and builds every row with the DOM", () => {
     expect(INBOX_PATH).toBe("/inbox");
     expect(INBOX_PAGE).toBe(inboxPage());

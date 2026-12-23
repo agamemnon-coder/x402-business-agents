@@ -21,7 +21,7 @@ body { ${PAPER} }
 :root:root body:has(.ib-wrap) { background: var(--gb); } body:has(.ib-wrap)::before, body:has(.ib-wrap)::after { display: none; } header.top { position: static; background: var(--gb); border-color: var(--gl); }
 .ib-wrap { --text: var(--gt); --muted: var(--gm); --border: var(--gl); --glass-line: var(--gl); --bg: var(--gb); color: var(--gt); }
 .ib-wrap .btn, .ib-wrap .ib-tabs, .ib-wrap .ib-tab, .ib-wrap .ib-item, .ib-wrap .ib-stat, .ib-wrap .ib-key, .ib-wrap .ib-empty { border-radius: 12px; }
-.ib-wrap .ib-item, .ib-wrap .ib-stat, .ib-wrap .ib-key, .ib-wrap .ib-chan, .ib-wrap .ib-tabs, .ib-wrap .ib-empty { background: var(--gc); box-shadow: none; } .ib-wrap .btn:not([aria-pressed="true"]), .ib-wrap .ib-search, .ib-wrap .ib-key input { background: var(--gc); box-shadow: none; } .ib-wrap .ib-search { border-color: var(--gi); }
+.ib-wrap .ib-item, .ib-wrap .ib-stat, .ib-wrap .ib-key, .ib-wrap .ib-chan, .ib-wrap .ib-tabs, .ib-wrap .ib-empty { background: var(--gc); box-shadow: none; } .ib-wrap .btn:not([aria-pressed="true"], .primary), .ib-wrap .ib-search, .ib-wrap .ib-key input { background: var(--gc); box-shadow: none; } .ib-wrap .ib-search { border-color: var(--gi); }
 @media (max-width: 640px) { .ib-wrap .ib-tools:last-of-type { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ib-wrap .ib-tools:last-of-type .btn { font-size: 14px; } }
  .ib-wrap .ib-tab { border-radius: 9px; }
 .ib-wrap .ib-stat:first-child b, .ib-wrap .ib-chip .i { color: var(--ga); } .ib-wrap .ib-st.st-new { color: var(--ga); border-color: var(--ga); background: transparent; }
