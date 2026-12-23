@@ -1325,6 +1325,9 @@ export const LIVE = {
     "proposal.approved": "You approved the exact terms {method}.",
     "proposal.approved_plain": "You approved the exact terms.",
     "proposal.within_limit": "Within your limit, Purser's code approved the exact terms. The agent pays it, with no signature.",
+    // The practice limit of a sandbox company (src/policy/practiceAlone.ts): the approver's own switch.
+    "practice.limit_on": "Switched on: Purser pays small practice invoices it made itself, with no signature.",
+    "practice.limit_off": "Switched off: small practice invoices ask for a signature again.",
     // 21 Nov: within the limit, but one of the deciders did not say pay (src/ap/pay.ts payAlone): it waits for the CFO.
     "ap.alone_declined_why": "Within your limit, but not paid alone: {declined}. It waits for your signature.",
     "ap.alone_declined": "Within your limit, but not paid alone: not every decider said pay. It waits for your signature.",
