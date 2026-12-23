@@ -1,0 +1,120 @@
+// Pilot keys on the operator's page (23 Dec 2026, the owner: "create like 10 keys to enter and we can see the progress and
+// all of it through an admin window and what they did"). One button makes ten test companies, one after another, each
+// with its own start key; the keys are shown here once and kept nowhere. Under it, how far each one got.
+//
+//   the keys      each is a sandbox company made by the route the form uses (POST /v1/admin/tenants, sandbox: true, with
+//                 the admin's own passkey step-up): test money and practice invoices only. A key works once, for a week, and
+//                 only to make its first owner's passkey. One that fails stops the row; those made stay on the page.
+//   the window    GET /v1/admin/progress and /v1/admin/progress/{id} (./pilotKeyProgress.ts): steps, counts and times. What
+//                 is in an invoice never comes here.
+// The page decides nothing: every rule is the API's.
+
+export const KEY_WORDS = {
+  en: {
+    tab_keys: "Pilot keys", tab_companies: "Companies", tab_notes: "Notes",
+    h: "Pilot keys", p: "One key lets one person in: test money and practice invoices. It works once, for 7 days.", go: "Make 10 pilot keys", many: "How many", lang: "Language",
+    making: "Making key {n} of {all}…", made: "{n} keys are ready. You see them once, here: copy them now.", made1: "1 key is ready. You see it once, here: copy it now.", stopped: "Stopped after {n}. {why}",
+    copy_all: "Copy all", copy_link: "Copy link", copy_key: "Copy key", copied: "Copied", link: "Link", key: "Key",
+    send: "Copy them now: you see these keys once. One link per person, then Face ID, and they are in.",
+    w_h: "Progress", w_none: "No keys yet. Make some above.", again: "Refresh", t_keys: "Keys", t_used: "Used", t_signed: "Payments signed", t_paid: "Paid",
+    s1: "Key used", s2: "Invoices", s3: "Signed", s4: "Paid", seen: "Last seen {when}", until: "Not used yet. Works until {day}.", dead: "Not used. The key ran out: make a new link under Companies.",
+    did: "What they did", did_none: "Nothing yet.", hide: "Hide", held: "{n} held by the checks", now: "just now", mins: "{n} min ago", hours: "{n} h ago", yesterday: "yesterday",
+    d_key_used: "Used the key and made a passkey", d_login: "Logged in", d_made: "Made practice invoices", d_asked: "Asked to pay an invoice", d_signed: "Signed a payment with Face ID", d_code_paid: "A small payment passed without a signature",
+    d_paid: "Payment paid", d_refused: "Refused a payment", d_sign_key: "Made a signing key", d_api_key: "Made an API key", d_reset: "Cleared the test invoices", d_note: "Sent a note",
+  },
+  nl: {
+    tab_keys: "Pilotsleutels", tab_companies: "Bedrijven", tab_notes: "Berichten",
+    h: "Pilotsleutels", p: "Met één sleutel komt één persoon binnen: testgeld en oefenfacturen. Hij werkt één keer, 7 dagen lang.", go: "Maak 10 pilotsleutels", many: "Hoeveel", lang: "Taal",
+    making: "Sleutel {n} van {all} wordt gemaakt…", made: "{n} sleutels zijn klaar. Je ziet ze één keer, hier: kopieer ze nu.", made1: "1 sleutel is klaar. Je ziet hem één keer, hier: kopieer hem nu.", stopped: "Gestopt na {n}. {why}",
+    copy_all: "Kopieer alles", copy_link: "Kopieer link", copy_key: "Kopieer sleutel", copied: "Gekopieerd", link: "Link", key: "Sleutel",
+    send: "Kopieer ze nu: je ziet deze sleutels één keer. Eén link per persoon, dan Face ID, en die is binnen.",
+    w_h: "Voortgang", w_none: "Nog geen sleutels. Maak ze hierboven.", again: "Ververs", t_keys: "Sleutels", t_used: "Gebruikt", t_signed: "Betalingen getekend", t_paid: "Betaald",
+    s1: "Sleutel gebruikt", s2: "Facturen", s3: "Getekend", s4: "Betaald", seen: "Laatst gezien {when}", until: "Nog niet gebruikt. Werkt tot {day}.", dead: "Niet gebruikt. De sleutel is verlopen: maak een nieuwe link onder Bedrijven.",
+    did: "Wat ze deden", did_none: "Nog niets.", hide: "Verberg", held: "{n} tegengehouden door de controles", now: "net", mins: "{n} min geleden", hours: "{n} uur geleden", yesterday: "gisteren",
+    d_key_used: "Gebruikte de sleutel en maakte een passkey", d_login: "Logde in", d_made: "Maakte oefenfacturen", d_asked: "Vroeg om een factuur te betalen", d_signed: "Tekende een betaling met Face ID", d_code_paid: "Een kleine betaling ging door zonder handtekening",
+    d_paid: "Betaling betaald", d_refused: "Weigerde een betaling", d_sign_key: "Maakte een sleutel om te tekenen", d_api_key: "Maakte een API-sleutel", d_reset: "Ruimde de testfacturen op", d_note: "Stuurde een bericht",
+  },
+} as const;
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+export const PILOT_KEYS_JS = String.raw`
+// --- Pilot keys and how far they got (cloud/src/consolePilotKeys.ts) --------------------------------------------------------
+const PK_W=` + json(KEY_WORDS) + String.raw`;
+const pkw=(k,v)=>{let s=PK_W[NL?'nl':'en'][k]??PK_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+/** The next keys' names and addresses: "Pilot 07" and pilot-07-<six random characters>, counting on from the highest one there. Pure but for rnd. */
+const pkNext=(slugs,n,rnd)=>{let top=0;for(const s of slugs){const m=/^pilot-(\d{2,4})-[a-z0-9]{6}$/.exec(s);if(m)top=Math.max(top,Number(m[1]))}
+  return Array.from({length:n},(_,i)=>{const no=String(top+i+1).padStart(2,'0');return {name:'Pilot '+no,slug:'pilot-'+no+'-'+rnd()}})};
+const pkRnd=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),(b)=>'abcdefghijkmnpqrstuvwxyz23456789'[b&31]).join('');
+/** How long ago, in short words. Pure. */
+const pkAgo=(iso,now)=>{const m=Math.floor((now-Date.parse(iso))/60000);return m<1?pkw('now'):m<60?pkw('mins',{n:m}):m<1440?pkw('hours',{n:Math.floor(m/60)}):m<2880?pkw('yesterday'):stamp(iso)};
+/** The four steps of one key: done or not, with the count beside it. Pure. */
+const pkSteps=(c)=>[['s1',!!c.started_at,null],['s2',c.invoices>0,c.invoices],['s3',c.signed>0,c.signed],['s4',c.paid>0,c.paid]].map(([k,done,n])=>({k,done,n:done&&n?n:null}));
+/** The people who are in come first, the last seen on top; then the keys nobody used, by name. Pure. */
+const pkOrder=(cs)=>[...cs].sort((a,b)=>(!a.started_at)-(!b.started_at)||(a.started_at?String(b.last_seen||'').localeCompare(String(a.last_seen||'')):a.name.localeCompare(b.name)));
+const PK_IC={key_used:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
+function pkCopy(words,text,cls){const b=btn(words,cls||'','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);const l=b.lastChild;b.replaceChildren(ic('circle-check'),document.createTextNode(pkw('copied')));setTimeout(()=>b.replaceChildren(ic('copy'),document.createTextNode(words)),1600)}catch(e){}};return b}
+/** The keys made in this visit of the page, kept in the page only: leaving it forgets them. */
+let PK_MADE=[];
+/** The card that makes them. call(path,body): the admin's call with its step-up; slugs: the companies there are; after(): the lists read again. */
+function pilotKeysCard(call,slugs,after){
+  const n=el('select','field');n.id='pk-n';n.setAttribute('aria-label',pkw('many'));for(const v of [1,3,5,10]){const o=el('option','',String(v));o.value=String(v);if(v===10)o.selected=true;n.append(o)}
+  const lang=el('select','field');lang.id='pk-lang';lang.setAttribute('aria-label',pkw('lang'));for(const [v,l] of [['en','English'],['nl','Nederlands']]){const o=el('option','',l);o.value=v;if(v===(NL?'nl':'en'))o.selected=true;lang.append(o)}
+  const go=btn(pkw('go'),'primary','key-round');go.id='pk-make';const goText=go.lastChild;n.onchange=()=>{goText.textContent=pkw('go').replace('10',n.value)};
+  const said=el('div','pk-said');said.setAttribute('role','status');const list=el('div','');
+  const draw=()=>{if(!PK_MADE.length){list.replaceChildren();return}
+    const all=PK_MADE.map((k)=>k.name+'\n'+pkw('link')+': '+k.link+'\n'+pkw('key')+': '+k.key).join('\n\n');const cp=pkCopy(pkw('copy_all'),all,'primary');cp.id='pk-copy-all';
+    list.replaceChildren(el('div','pk-top',[el('p','',pkw('send')),cp]),el('ol','pk-list',PK_MADE.map((k)=>el('li','',[el('b','',k.name),el('code','idc',k.key),el('span','pk-acts',[pkCopy(pkw('copy_link'),k.link),pkCopy(pkw('copy_key'),k.key)])]))))};
+  go.onclick=async()=>{const want=Number(n.value),next=pkNext([...slugs,...PK_MADE.map((k)=>k.slug)],want,pkRnd),old=PK_MADE;let done=[];go.disabled=n.disabled=lang.disabled=true;
+    try{for(const k of next){said.replaceChildren(note(pkw('making',{n:done.length+1,all:want})));
+        const j=await call('/v1/admin/tenants',{slug:k.slug,name:k.name,owner:{display_name:k.name},language:lang.value,sandbox:true});
+        // Address and key ride in the fragment, which a browser never sends; made here from this answer and kept nowhere.
+        done=[...done,{...k,key:j.api_key,link:CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key)+'&l='+lang.value}];PK_MADE=[...done,...old]}
+      said.replaceChildren(note(done.length===1?pkw('made1'):pkw('made',{n:done.length}),'ok'))}
+    catch(e){said.replaceChildren(note(pkw('stopped',{n:done.length,why:e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message}),'bad'))}
+    finally{go.disabled=n.disabled=lang.disabled=false;draw();if(done.length)await after()}};
+  draw();
+  return el('div','card pk',[el('div','pk-h',[el('div','',[el('h2','',pkw('h')),el('p','',pkw('p'))]),el('div','pk-go',[n,lang,go])]),said,list])}
+/** The window: each key's steps, and on request what was done there. */
+function progressCard(call,cs,again){
+  const now=Date.now(),used=cs.filter((c)=>c.started_at),sum=(k)=>cs.reduce((a,c)=>a+c[k],0);
+  const re=btn(pkw('again'),'');re.id='pk-again';re.onclick=async()=>{re.disabled=true;try{await again()}finally{re.disabled=false}};
+  const num=(k,v)=>el('div','',[el('b','num',String(v)),el('span','',pkw(k))]);
+  const row=(c)=>{const out=el('div','pk-did'),more=btn(pkw('did'),'','');let open=false;more.id='pk-did-'+c.slug;more.setAttribute('aria-expanded','false');
+    more.onclick=async()=>{open=!open;more.textContent=pkw(open?'hide':'did');more.setAttribute('aria-expanded',String(open));if(!open){out.replaceChildren();return}
+      more.disabled=true;try{const {steps}=await call('/v1/admin/progress/'+encodeURIComponent(c.id));
+        if(open)out.replaceChildren(steps.length?el('ol','pk-tl',steps.filter((s)=>PK_IC[s.what]).map((s)=>el('li','',[ic(PK_IC[s.what]),el('span','',pkw('d_'+s.what)+(s.n>1?' × '+s.n:'')),el('time','',pkAgo(s.at,Date.now()))]))):el('p','',pkw('did_none')))}
+      catch(e){out.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{more.disabled=false}};
+    const no=/^pilot-(\d{2,4})-/.exec(c.slug),tag=no&&c.name!=='Pilot '+no[1]?'Pilot '+no[1]:null;
+    const line=c.started_at?[c.last_seen?pkw('seen',{when:pkAgo(c.last_seen,now)}):null,c.held?pkw('held',{n:c.held}):null]:[c.key_until?pkw('until',{day:stamp(c.key_until)}):pkw('dead')];
+    return el('li','pk-row'+(c.started_at?'':' off'),[el('div','pk-who',[el('b','',c.name),el('span','',[tag,...line].filter(Boolean).join(' · '))]),
+      el('ol','pk-steps',pkSteps(c).map((s)=>el('li',s.done?'done':'',[el('i','',s.done?ic('circle-check'):null),el('span','',[pkw(s.k),s.n?el('b','num',String(s.n)):null])]))),c.started_at?more:el('span','pk-gap'),out])};
+  return el('div','card pk',[el('div','pk-h',[el('h2','',pkw('w_h')),re]),
+    cs.length?el('div','pk-sum',[num('t_keys',cs.length),num('t_used',used.length),num('t_signed',sum('signed')),num('t_paid',sum('paid'))]):null,
+    cs.length?el('ul','pk-rows',pkOrder(cs).map(row)):el('p','pk-none',pkw('w_none'))])}
+/** The page's tabs: one part in view, the others kept as they are. */
+let PK_TAB='keys';
+function pkTabs(parts){const bar=el('div','pk-tabs');bar.setAttribute('role','tablist');const show=(k)=>{PK_TAB=k;for(const p of parts){const on=p.k===k;p.box.hidden=!on;p.tab.setAttribute('aria-selected',String(on));p.tab.tabIndex=on?0:-1}};
+  for(const p of parts){p.tab=el('button','',[pkw('tab_'+p.k),p.n?el('span','num',String(p.n)):null]);p.tab.type='button';p.tab.id='pk-tab-'+p.k;p.tab.setAttribute('role','tab');p.box.id='pk-part-'+p.k;p.box.setAttribute('role','tabpanel');p.box.setAttribute('aria-labelledby',p.tab.id);p.tab.setAttribute('aria-controls',p.box.id);p.tab.onclick=()=>show(p.k);bar.append(p.tab)}
+  bar.onkeydown=(e)=>{const i=parts.findIndex((p)=>p.k===PK_TAB),to=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:-1;if(to>=0&&to<parts.length){show(parts[to].k);parts[to].tab.focus()}};
+  show(parts.some((p)=>p.k===PK_TAB)?PK_TAB:parts[0].k);return [bar,...parts.map((p)=>p.box)]}
+`;
+
+export const PILOT_KEYS_CSS = `
+.pk-tabs { display: flex; gap: 4px; margin: 0 0 20px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.pk-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-weight: 580; white-space: nowrap; cursor: pointer; }
+.pk-tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); } .pk-tabs .num { min-width: 22px; padding: 1px 6px; border-radius: 6px; background: var(--sunken); color: var(--text); font-size: 13px; text-align: center; }
+.pk { padding: 22px; margin: 0 0 20px; display: grid; gap: 16px; } .pk > :empty { display: none; } .pk h2 { margin: 0; } .pk p { margin: 0; } .pk-said > * { margin: 0; }
+.pk-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; } .pk-h > div:first-child { flex: 1 1 320px; display: grid; gap: 6px; } .pk-go { display: flex; flex-wrap: wrap; gap: 10px; } :root body .pk-go select { width: auto; min-width: 76px; height: 44px; min-height: 44px; padding-top: 0; padding-bottom: 0; } :root body .pk-go .btn { min-height: 44px; }
+.pk-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.pk-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; } .pk-list li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 14px; } .pk-list li + li { border-top: 1px solid var(--border); } .pk-list code { background: none; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pk-acts { display: flex; gap: 8px; }
+.pk-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; } .pk-sum > div { display: grid; gap: 2px; padding: 14px 16px; } .pk-sum > div + div { border-left: 1px solid var(--border); } .pk-sum b { font-size: 26px; font-weight: 640; line-height: 1.1; } .pk-sum span { font-size: 14px; color: var(--muted); }
+.pk-rows { list-style: none; margin: 0; padding: 0; } .pk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.5fr) 128px; align-items: center; gap: 12px 20px; padding: 16px 0; border-top: 1px solid var(--border); } .pk-row > .btn { justify-content: center; }
+.pk-who { display: grid; gap: 3px; min-width: 0; } .pk-who b { overflow: hidden; text-overflow: ellipsis; } .pk-who span { font-size: 14px; color: var(--muted); }
+.pk-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .pk-steps li { position: relative; display: grid; justify-items: start; gap: 6px; font-size: 14px; color: var(--muted); }
+.pk-steps li::before { content: ""; position: absolute; top: 10px; left: 0; right: 0; height: 2px; background: var(--border); } .pk-steps li:last-child::before { right: auto; width: 0; } .pk-steps li:has(+ .done)::before { background: var(--accent); }
+.pk-steps i { position: relative; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); } .pk-steps .done i { border-color: var(--accent); color: var(--accent); } .pk-steps i .ic, .pk-steps i svg { display: block; width: 18px; height: 18px; } .pk-steps .done { color: var(--text); } .pk-steps b { margin-left: 6px; }
+.pk-did { grid-column: 1 / -1; } .pk-did:empty { display: none; } .pk-tl { list-style: none; margin: 0; padding: 6px 16px; border-radius: 10px; background: var(--sunken); } .pk-tl li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 40px; } .pk-tl li + li { border-top: 1px solid var(--border); } .pk-tl .ic, .pk-tl svg { display: block; width: 18px; height: 18px; } .pk-tl time { font-size: 14px; color: var(--muted); }
+@media (max-width: 900px) { .pk-row { grid-template-columns: minmax(0, 1fr); } .pk-gap { display: none; } }
+@media (max-width: 760px) { .pk { padding: 18px 16px; } .pk-sum { grid-template-columns: 1fr 1fr; } .pk-sum > div:nth-child(3) { border-left: 0; } .pk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--border); } .pk-list li { grid-template-columns: minmax(0, 1fr); gap: 8px; } .pk-acts .btn, .pk-go .btn { flex: 1; justify-content: center; } .pk-go { width: 100%; } }
+`;

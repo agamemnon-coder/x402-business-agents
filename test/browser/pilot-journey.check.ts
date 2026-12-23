@@ -82,9 +82,20 @@ try {
   await A.page.waitForSelector("#pf-face", { timeout: 10_000 });
   await A.page.click("#pf-face");
   await A.page.waitForSelector(".pfchip", { timeout: 20_000 });
+  await A.page.waitForSelector("table.pft", { state: "attached", timeout: 15_000 });
   ok(await A.page.locator("table.pft").count() === 1, "the admin signs in again with Face ID alone, no key pasted");
 
   // --- 2. A pilot company and its invite link ----------------------------------------------------------------------
+  // 23 Dec 2026: ten pilot keys with one press, and how far each got (cloud/src/consolePilotKeys.ts), before the companies.
+  await A.page.waitForSelector("#pk-make");
+  await A.page.selectOption("#pk-n", "3"); await A.page.selectOption("#pk-lang", "en");
+  await A.page.click("#pk-make");
+  await A.page.waitForSelector(".pk-list li:nth-child(3)", { timeout: 60_000 });
+  const pilotKeys = await A.page.locator(".pk-list code").allTextContents();
+  ok(pilotKeys.length === 3 && new Set(pilotKeys).size === 3 && pilotKeys.every((k) => /^pck_/.test(k)), "one press makes three pilot keys, each its own, shown once");
+  ok(await A.page.locator(".pk-row.off").count() === 3, "and the window shows three keys nobody used yet");
+  await snap(A.page, "02k-admin-keys");
+  await A.page.click("#pk-tab-companies");
   const fields = A.page.locator(".card .pfin input");
   await fields.nth(0).fill("purser-test");
   await fields.nth(1).fill("Purser Test BV");
@@ -160,10 +171,8 @@ try {
     await env.blobs.put(`t/${tid}/mail/m_journey.eml`, bytes);
     await env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_journey', ?, 'm_journey', ?, ?, 'queued')", [tid, `t/${tid}/mail/m_journey.eml`, bytes.length, new Date().toISOString()]);
     const filed = await fileMail({ sql: env.sql, blobs: env.blobs, engine: env.engine! }, { tenant_id: tid, mail_id: "m_journey" }, 1);
-    ok(filed.outcome === "filed", `a mailed invoice is filed (${filed.outcome})`);
-    const pop = await C.page.waitForSelector(".mailpop", { timeout: 35_000 }).then(() => true, () => false);
-    ok(pop, "the mailed invoice pops up on the open page");
-    if (pop) { await full("10m-mail-pop"); ok(/^#\/invoices\/AP-\d+$/.test((await C.page.getAttribute(".mailpop", "href")) ?? ""), "the pop-up opens the invoice"); }
+    // Since 22 Dec 2026 (the agreement gate): a company's own invoice waits until its signed agreement is recorded.
+    ok(filed.outcome === "waiting", `a mailed invoice waits: no signed agreement is recorded yet (${filed.outcome})`);
   }
   // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
   await C.page.click("#helpbtn"); await C.page.click("#fbfab");
@@ -200,12 +209,13 @@ try {
   await C.page.click("#pay .btn");
   await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   await full("14-approval-set-up");
+  const atOnce = /goes out at once after Face ID/.test(await C.page.innerText("#pay"));
   const approving = C.page.waitForResponse((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
   await C.page.click("#pay .btn");
   const approved = (await (await approving).json()) as { status: string; message: string; cooldown_until?: string };
-  // The company's own cancel window (Purser Cloud's defaults): approved now, paid when the window closes.
-  ok(approved.status === "approved" && !!approved.cooldown_until, `the passkey over the exact terms approved it; it waits in the cancel window (${approved.message.slice(0, 90)})`);
-  await C.page.waitForSelector("#pay :text('cancel window')", { timeout: 15_000 });
+  // Since 22 Dec 2026 a small practice payment goes out at once and every other one waits (src/policy/practiceNow.ts): as the page said before the signature.
+  ok(approved.status === "approved" && !approved.cooldown_until === atOnce, `the passkey over the exact terms approved it; it ${atOnce ? "goes out at once" : "waits in the cancel window"}, as the page said (${approved.message.slice(0, 90)})`);
+  await C.page.waitForTimeout(1500);
   await full("15-approved");
   await C.page.goto(`${ORIGIN}/#/exit`);
   await C.page.waitForTimeout(2500); await full("16a-exit-raw"); console.log("      exit errors:", realErrors(C.errors).join(" | ").slice(0, 600));

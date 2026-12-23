@@ -56,7 +56,7 @@ describe("the way in says only what is open", () => {
       await keyless.env.sql.run("INSERT OR REPLACE INTO try_switches (key, value, updated_at) VALUES ('pilot_five', 'on', ?)", [new Date().toISOString()]);
       expect(cfg(await page(keyless)).trial, "the switch without its key").toBe(false);
     } finally { c.close(); keyless.close(); }
-    expect(SIGNIN_JS).toContain("siLink(si(CFG.trial?'new_a':'new_ask'),TRY_OWN)");
+    expect(SIGNIN_JS).toContain("siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])");
     expect(SIGNIN_JS).toContain("/business#pilot");
     expect(SIGNIN_WORDS.en.lang).toBe("Nederlands");
     expect(SIGNIN_WORDS.nl.lang).toBe("English");
@@ -374,9 +374,9 @@ describe("the console's language, mark and first run", () => {
   });
 
   it("says the first run in fewer words, in both languages, and keeps its honesty points", () => {
-    const keys = ["cs.setup", "cs.setup_lede", "cs.step1", "cs.step1_sub", "cs.step2", "cs.step2_sub", "cs.step3", "cs.step3_sub", "cs.company_address", "cs.starter_key", "cs.starter_note",
+    const keys = ["cs.setup", "cs.setup_lede", "cs.step1", "cs.step1_sub", "cs.step2", "cs.step2_sub", "cs.step3", "cs.step3_sub", "cs.starter_key", "cs.starter_note",
       "cs.continue", "cs.company_name", "cs.make_passkey", "cs.owner_has_passkey", "cs.mail_to", "cs.inbox_later", "cs.make_runner_key", "cs.connect_runner", "cs.starter_gone", "cs.open_console",
-      "cs.run_this", "cs.shown_once", "cs.sign_in", "cs.sign_in_lede", "cs.sign_in_passkey", "cs.new_company", "cs.set_it_up"] as const;
+      "cs.run_this", "cs.shown_once", "cs.sign_in", "cs.sign_in_lede", "cs.sign_in_passkey"] as const;
     const words = (lang: "en" | "nl") => keys.reduce((n, k) => n + MESSAGES[lang][k].trim().split(/\s+/).length, 0);
     // Before the polish: 257 English and 261 Dutch words. The ceilings are the polished counts.
     expect(words("en")).toBeLessThanOrEqual(183);

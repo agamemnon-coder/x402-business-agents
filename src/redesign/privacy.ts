@@ -340,6 +340,7 @@ export function keptRows(): { icon: string; what: string; where: string; how: st
   if (!minutes) throw new Error("/privacy: the sign-in's storage no longer says how many minutes it lasts");
   return [
     { icon: "users", what: "Personal data: name, e-mail, passkeys, sessions", where: "Purser Cloud", how: "Gone at once on erasure or leaving; the name becomes a pseudonym" },
+    { icon: "clock", what: "How far a test company got: its steps, counts and times", where: "Purser Cloud; Purser sees it, to help", how: "Never an amount, a supplier or a person there; goes with the company" },
     { icon: "clock", what: "Sessions, links, exports", where: "Purser Cloud", how: "Expire on their own" },
     { icon: "file-text", what: "Books and audit chain", where: "Purser Cloud, EU", how: `After leaving: ${LEAVE_GRACE_DAYS} days, or seven years if you ask` },
     { icon: "mail", what: "A pilot request", where: "Cloudflare", how: PILOT_RETENTION_WORDS },

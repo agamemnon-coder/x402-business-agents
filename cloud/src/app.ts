@@ -58,6 +58,7 @@ import { accessList, dueAt, fingerprintOf as accessFingerprint, lastSignOff, REV
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
+import { keyProgress, keySteps } from "./pilotKeyProgress.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
@@ -1128,6 +1129,12 @@ export const ROUTES: Route[] = [
     }
   } },
   { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number); and pilots_not_told, the ended pilots that stay open because no notice of the end has reached anyone.", need: "platform", run: async (c) => json(200, { ...(await platformCompanies(c.env.sql, c.now)), pilots_not_told: await pilotsNotTold(c.env.sql) }) },
+  // 23 Dec 2026 (./pilotKeyProgress.ts): how far each test company got. Steps, counts and times; never what is in an invoice.
+  { method: "GET", path: "/v1/admin/progress", summary: "For the platform operator: how far each sandbox company got: { companies: [{ id, slug, name, made_at, key_until, started_at, invoices, held, signed, paid, last_seen }] }. key_until: until when its start key still works (null once used or run out). Counts and times only: never an invoice, a supplier, an amount or a person. A company that is not a sandbox is not listed.", need: "platform", run: async (c) => json(200, { companies: await keyProgress(c.env.sql, c.now) }) },
+  { method: "GET", path: "/v1/admin/progress/{id}", summary: "For the platform operator: what was done at one sandbox company, newest first: { steps: [{ at, what, n }] }, each a word from a fixed list (key_used, login, made, asked, signed, code_paid, paid, refused, sign_key, api_key, reset, note) with its time and how often in a row. Never what is in an invoice, an amount or a name. 404 for a company that is not a sandbox.", need: "platform", run: async (c) => {
+    const id = c.params[0]!, steps = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) ? await keySteps(c.env.sql, id) : null;
+    return steps ? json(200, { steps }) : notFound("company");
+  } },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. A standing finding's daily repeat is marked standing, and the findings found again in the last week are listed apart (standing), so a new one shows at once. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
     const since = c.url.searchParams.get("since");
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");

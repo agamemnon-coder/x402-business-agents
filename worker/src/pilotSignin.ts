@@ -23,7 +23,7 @@
 // so there is no extra secret to set. Every answer from a provider is parsed with zod before it is read.
 
 import { z } from "zod";
-import { EMAIL_SHAPE, PILOT_LIMITS, PILOT_SIGNIN_PATH, SIGNIN_PROVIDERS, signinCallbackPath, type SigninProvider } from "../../src/business/pilotRequest.js";
+import { EMAIL_SHAPE, PILOT_LIMITS, PILOT_SIGNIN_PATH, PORTAL_ORIGIN, SIGNIN_PROVIDERS, signinCallbackPath, type SigninProvider } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, sameSecret } from "./core.js";
 import { sealPilotTicket, usableTicketKey } from "../../src/business/pilotTicket.js";
 
@@ -265,6 +265,18 @@ export function startedHere(req: Request): boolean {
   return site === null || site === "same-origin" || site === "none";
 }
 
+/**
+ * 23 Dec 2026: Purser Cloud's Sign up (cloud/src/consoleSignIn.ts signUpView) starts the same sign-in from its own host. The
+ * browser then says "same-site", and that alone is not enough: the Referer must be exactly the portal's origin, which a
+ * page cannot set for another one. Any other sibling host, and any other site, stays refused. Only a start: the name and
+ * e-mail still go to this site's own page alone, and the form still waits for the person's own press on Send, as this tab
+ * did not start the sign-in on it.
+ */
+export function startedInPortal(req: Request): boolean {
+  if (req.headers.get("sec-fetch-site") !== "same-site") return false;
+  try { return new URL(req.headers.get("referer") ?? "").origin === PORTAL_ORIGIN; } catch { return false; }
+}
+
 const PATH = /^\/auth\/pilot\/([a-z]+)\/(start|callback)$/;
 /** True for this module's paths. */
 export const isSigninPath = (path: string): boolean => path === PILOT_SIGNIN_PATH || PATH.test(path);
@@ -298,6 +310,8 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   const [, name, step] = PATH.exec(url.pathname)!;
   const p = Provider.safeParse(name);
   const client = p.success ? clientOf(env, p.data) : null;
+  // From the portal, a provider that is not set up here still brings the person to the form.
+  if (p.success && !client && step === "start" && startedInPortal(req)) return redirect(SIGNIN_DONE);
   if (!p.success || !client) return json(404, { error: "not found" });
   const provider = p.data, spec = PROVIDERS[provider];
   const redirectUri = `${url.origin}${signinCallbackPath(provider)}`;
@@ -306,7 +320,7 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
     // Only from this site's own page (or typed by the person): another site may not start a sign-in, which would send
     // the pilot request in the visitor's name. Back to the form, nothing set, one word in the log.
     const back: { r?: "pilot"; l?: "nl" } = url.searchParams.get("to") === "pilot" ? { r: "pilot" as const, ...(url.searchParams.get("lang") === "nl" ? { l: "nl" as const } : {}) } : {};
-    if (!startedHere(req)) {
+    if (!startedHere(req) && !startedInPortal(req)) {
       log({ level: "warn", event: "pilot_signin", provider, ok: false, fault: "cross-site" });
       return redirect(inTheirLanguage(back.r ? PILOT_FIVE_FAILED : SIGNIN_FAILED, back.l === "nl"));
     }

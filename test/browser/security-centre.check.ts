@@ -68,7 +68,6 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2
 
 // The first run: the owner's passkey, signed in.
 await page.goto(`${ORIGIN}/#/start`);
-await page.fill("#start-slug", "northwind");
 await page.fill("#start-key", starter);
 await page.click("text=Continue");
 await page.waitForSelector("#start-name");

@@ -56,6 +56,7 @@ import { AGREEMENT_CSS, AGREEMENT_JS } from "./consoleAgreement.js";
 import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
 import { FIX_CSS, FIX_JS } from "./consoleFix.js";
 import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
+import { PILOT_KEYS_CSS, PILOT_KEYS_JS } from "./consolePilotKeys.js";
 import { HELD_JS } from "./consoleHeld.js";
 import { SIGN_CARD_JS } from "./consoleSignCard.js";
 import { BATCH_CARD_CSS } from "./batchCard.js";
@@ -768,23 +769,23 @@ function startView(q){
   const login=()=>el('p','hint',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
   function stage1(){
     draw(1);
-    const s=el('input','field');s.placeholder='your-company';s.spellcheck=false;s.id='start-slug';
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';
     const b=btn(t('cs.continue'),'primary big');
-    const ls=el('label','',t('cs.company_address'));ls.htmlFor='start-slug';const lk=el('label','',t('cs.starter_key'));lk.htmlFor='start-key';
+    const lk=el('label','',t('cs.starter_key'));lk.htmlFor='start-key';
     // No starter key yet: the way to one (the pilot), under the field that asks for it.
     const apply=pilotLink(t('cs.apply_pilot'));
-    stageOf([ls,el('div','addr',[s,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),lk,k,
+    stageOf([lk,k,
       el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b,login()]);
     // Plain words for what went wrong; the API's own reason ("not a Purser API key") stays out of the page.
-    b.onclick=async()=>{slug=s.value.trim().toLowerCase();key=k.value.trim();
-      if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
+    k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
+    // 23 Dec 2026: the key alone says which company it is for (GET /v1/me); a whole start link pasted here works too.
+    b.onclick=async()=>{key=keyOf(k.value);
       if(!key){status.replaceChildren(note(t('cs.starter_missing'),'bad'));return}
       if(!/^pck_/.test(key)){status.replaceChildren(note(t('cs.starter_bad'),'bad'));return}
       let got;try{got=await api('/v1/me',{token:key})}catch(e){status.replaceChildren(note(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e),'bad'));return}
-      info=got;if(!info||!info.tenant||info.tenant.slug!==slug){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
+      info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c)){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
       if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
-      stage2()};
+      slug=info.tenant.slug;stage2()};
   }
   function stage2(){
     draw(2);status.replaceChildren();
@@ -801,7 +802,7 @@ function startView(q){
     // Or with an account first (cloud/src/consoleSignIn.ts): the owner looks around at once, and makes the passkey next.
     const idps=info.owner_has_passkey?[]:idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),async()=>{await nameIt();const e=await inviteOf();await idpGo(p,{invite:{enrolment_id:e.enrolment_id,token:e.token},privacy_notice:CFG.privacyNotice},{purpose:'invite'})},status));
     const pkOff=b.disabled;const c=consentBox({set disabled(v){b.disabled=v||pkOff;for(const x of idps)x.disabled=v},get disabled(){return false}});
-    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,c,b,...(idps.length?[el('div','or',si('or')),...idps]:[]),login()]);
+    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,c,b,...(idps.length?[el('div','or',si('or')),...idps]:[]),login(),el('p','alt',t('cs.steps_seen'))]);
     let saved=false;
     b.onclick=async()=>{b.disabled=true;try{
       await nameIt();
@@ -838,8 +839,9 @@ function startView(q){
   const tm=()=>el('p','tm-chip',[ic('flask'),t('cs.side.status')]);
   box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
   siFrame(box);stage1();
-  // From an invite link: both fields filled and checked as if typed; a link that is not well formed fills nothing.
-  if(inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)){const s=$('#start-slug'),k=$('#start-key'),b=body.querySelector('button');if(s&&k&&b){s.value=inv.c;k.value=inv.k;b.click()}}
+  // From an invite link, or the key typed on the log-in page: filled and checked as if typed here; a link that is not well formed fills nothing.
+  const typed=keyIn;keyIn='';const give=inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)?inv.k:inv?'':typed;
+  if(/^pck_[A-Za-z0-9_-]{10,200}$/.test(give)){const k=$('#start-key'),b=body.querySelector('button');if(k&&b){k.value=give;b.click()}}
 }
 
 // --- Overview ------------------------------------------------------------------------------------------------------
@@ -2533,7 +2535,7 @@ function platformView(){
       // A pilot is made only with its business identity check (./consoleKyb.ts): asked here, judged by the API.
       const kyb=kybForm(nName,()=>nOut.replaceChildren());nPilot.onchange=()=>{kyb.box.hidden=!nPilot.checked};
       nBtn.onclick=async()=>{const k=nPilot.checked?kyb.read():null;if(k&&k.error){nOut.replaceChildren(note(k.error,'bad'));return}nBtn.disabled=true;nOut.replaceChildren();
-        const body={slug:nSlug.value.trim().toLowerCase(),name:nName.value.trim(),owner:{display_name:nOwner.value.trim()},language:nLang.value,pilot:nPilot.checked,...(k?{kyb:k.body}:{})};
+        const body={slug:nSlug.value.trim().toLowerCase(),name:nName.value.trim(),owner:{display_name:nOwner.value.trim()},language:nLang.value,sandbox:true,pilot:nPilot.checked,...(k?{kyb:k.body}:{})};
         try{let {r,j}=await adminCall('/v1/admin/tenants',body);
           if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants',body))}
           if(!r.ok){kyb.refused(j.code);throw new Error(j.error||r.statusText)}
@@ -2549,7 +2551,12 @@ function platformView(){
       if(made)nOut.replaceChildren(...made);
       // The testers' notes (18 Dec 2026, the tester portal): the operator reads them here, by company name.
       let fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok)fb=el('section','section',[feedbackList(f.j.items)])}catch(e){}
-      out.replaceChildren(...(untold?[untold]:[]),tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]),fb||'')};
+      // 23 Dec 2026 (./consolePilotKeys.ts): the pilot keys and how far each got come first; the companies and the notes are a tab away.
+      let far=[];try{far=(await opsCall('/v1/admin/progress')).companies}catch(e){}
+      const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
+      const notes=el('div','',fb?[fb]:[]);
+      out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw),progressCard(opsCall,far,redraw)])},
+        {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
@@ -2585,7 +2592,7 @@ async function route(){
   // The emergency stop's banner is asked afresh on every page: another person's Face ID may have pulled it meanwhile.
   if(S&&ME&&!frzAt){frzAt=Date.now();freezeShow(ME.frozen||null)}else freezeAsk().catch(()=>{});
   if(CFG.engine){engineChip(true);if(S){engineStale();engineLook()}else{clearTimeout(ENG.t);stopBar(null)}}
-  const open={'/sign-in':signInView,'/start':startView,'/platform':platformView};
+  const open={'/sign-in':signInView,'/sign-up':signUpView,'/start':startView,'/platform':platformView};
   try{
     if(path==='/enrol')return enrolView(q);
     if(path==='/oidc')return oidcBack(q);
@@ -2908,11 +2915,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2928,7 +2935,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">
@@ -3001,7 +3008,7 @@ const PAGE_HEADERS = {
 const FONTS: Readonly<Record<string, VersionedAsset>> = { "/assets/inter.woff2": "inter.woff2", "/assets/mona-sans.woff2": "mona-sans.woff2" };
 
 /** Paths people type for the console, and the console route each one opens. */
-export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/overview": "#/overview" };
+export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/signup": "#/sign-up", "/sign-up": "#/sign-up", "/overview": "#/overview" };
 
 
 /** Whether the trial on somebody's own invoices is open now: its one switch (./try/switches.ts pilot_five) and the secret its

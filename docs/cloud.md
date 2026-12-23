@@ -136,6 +136,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/connections` | anyone | Every connection Purser has to other systems, each labelled live, sandbox, testnet, format export or built and not tested live, with its guide; the payment rails listed apart ([integrations/README.md](integrations/README.md), [connections.md](connections.md)). The console shows it on its Connections page. |
 | `GET /v1/admin/companies` | platform admin | The companies on this cloud for the operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (no key, no account number); and `pilots_not_told`, the ended pilots that stay open because no notice of the end reached anyone. The console shows it at `#/platform`. |
 | `GET /v1/admin/feedback` | platform admin | The pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text and when. |
+| `GET /v1/admin/progress` | platform admin | How far each test company got (23 Dec 2026, `cloud/src/pilotKeyProgress.ts`): its key used, its invoices, payments signed and paid, and when it was last seen. Counts and times, never a supplier, an amount, a number or a person. The console shows it at `#/platform` under *Pilot keys*, where one press makes up to ten test companies through `POST /v1/admin/tenants`. |
+| `GET /v1/admin/progress/{id}` | platform admin | What was done in one test company, newest first, at most 60 lines: which step, when and how often. 404 for a company that is not a test company, is closed or does not exist. |
 | `GET /v1/admin/tenants/{id}/pilot/progress` | platform admin | One pilot company's onboarding progress, as `GET /v1/pilot/progress` gives it to the company: kinds and counts, never who. |
 | `POST /v1/admin/tenants/{id}/legal-hold` | platform admin | Put a company's records on legal hold: `{ reason }` (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased (P15-017). |
 | `DELETE /v1/admin/tenants/{id}/legal-hold` | platform admin | Release the hold; the purge and erasures go on as before. |
@@ -614,7 +616,7 @@ each invoice (what Purser read, the checks, the timeline, the document), the tra
 CSV, the books (VAT overview per quarter, the journal) and, for owners, settings: people and their single-use passkey
 links, API keys, and the export of everything; and, on its own Connections page (a tab since 21 Nov): every way in or
 out of Purser from `GET /v1/connections`, each with its label and its guide, and links to `/connect-ai` and
-[Connect Purser to anything](integrations/README.md). A new company's first run takes the starter key Purser hands over, makes
+[Connect Purser to anything](integrations/README.md). A new company's first run takes the starter key Purser hands over (a *pilot key* on the page; it can also be typed on the log-in page), makes
 the owner's passkey, shows the inbox address and makes the runner's sync key with the one command to run; the starter
 key can then be revoked from the same screen. The console reads and manages; it never pays: payments are approved on
 the CFO's phone with Face ID, through the runner.

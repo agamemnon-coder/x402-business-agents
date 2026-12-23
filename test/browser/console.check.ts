@@ -135,7 +135,6 @@ async function pdfDrawn(p: Page) {
 /** A company's first run in the console, from its starter key to the owner's passkey made and signed in (the first run's last step on screen). */
 async function firstRun(p: Page, origin: string, slug: string, key: string, snap: (name: string) => Promise<void> = async () => {}) {
   await p.goto(`${origin}/#/start`);
-  await p.fill("#start-slug", slug);
   await p.fill("#start-key", key);
   ok((await p.evaluate(() => document.documentElement.lang)) === "en" && (await p.textContent("h1")) === "Set up your company", "the first run paints in English, with nothing chosen");
   ok(await p.evaluate(() => document.querySelector("ol.stepper li.now")?.getAttribute("aria-current") === "step" && document.querySelectorAll("ol.stepper li").length === 3), "the first run marks the current of its three steps");

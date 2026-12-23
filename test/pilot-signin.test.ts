@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
 import { FLOW_COOKIE, FLOW_TTL_MS, GITHUB_API, IDENTITY_COOKIE, PROVIDERS, SIGNIN_DONE, SIGNIN_FAILED, configuredProviders, pilotSigninResponse, signinTicketCheck, type SigninDeps } from "../worker/src/pilotSignin.js";
 import { PilotDesk } from "../worker/src/pilotDesk.js";
-import { PILOT_REQUESTS_ADMIN_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, SIGNIN_PROVIDERS, pilotNoticeWords, signinCallbackPath, signinStartPath, type SigninProvider } from "../src/business/pilotRequest.js";
+import { PILOT_REQUESTS_ADMIN_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, PORTAL_ORIGIN, SIGNIN_PROVIDERS, pilotNoticeWords, signinCallbackPath, signinStartPath, type SigninProvider } from "../src/business/pilotRequest.js";
 import { PILOT_JS, PILOT_LEAD, PILOT_SIGNIN_NOTE, PILOT_TITLE, SIGNIN_MARK_TTL_MS } from "../src/redesign/business.js";
 import { BUSINESS_PAGE } from "../src/servers/dashboard.js";
 
@@ -150,6 +150,28 @@ describe("a sign-in only this site's page can start (Fetch Metadata)", () => {
       expect(w.logs, site).toEqual([{ level: "warn", event: "pilot_signin", provider: "github", ok: false, fault: "cross-site" }]);
       expect(w.f.calls, site).toEqual([]);
     }
+  });
+
+  it("starts from Purser Cloud's own Sign up, and from no other host that only looks like it", async () => {
+    const from = (path: string, site: string, referer?: string, env?: Record<string, string>) => world({}, env).askWith(path, { "sec-fetch-site": site, ...(referer === undefined ? {} : { referer }) });
+    for (const referer of [PORTAL_ORIGIN, `${PORTAL_ORIGIN}/`]) {
+      const res = (await from(signinStartPath("google"), "same-site", referer))!;
+      expect(new URL(res.headers.get("location")!).origin, referer).toBe("https://accounts.google.com");
+      expect(cookieOf(res, FLOW_COOKIE), referer).not.toBeNull();
+    }
+    for (const [site, referer] of [["same-site", undefined], ["same-site", ""], ["same-site", "null"], ["same-site", "https://evil.purseragent.com/"], ["same-site", "https://app.purseragent.com.evil.example/"],
+      ["same-site", "http://app.purseragent.com/"], ["same-site", "https://app.purseragent.com:8443/"], ["cross-site", `${PORTAL_ORIGIN}/`]] as const) {
+      const res = (await from(signinStartPath("google"), site, referer))!;
+      expect(res.headers.get("location"), `${site} ${referer}`).toBe(SIGNIN_FAILED);
+      expect(cookieOf(res, FLOW_COOKIE), `${site} ${referer}`).toBeNull();
+    }
+    // The name and e-mail never go to the portal: they are this site's own page's alone.
+    const w = world(), done = await signIn(w, "google");
+    const r = (await w.askWith(PILOT_SIGNIN_PATH, { "sec-fetch-site": "same-site", referer: `${PORTAL_ORIGIN}/`, cookie: `${IDENTITY_COOKIE}=${cookieOf(done, IDENTITY_COOKIE)}` }))!;
+    expect(((await r.json()) as { profile: unknown }).profile).toBeNull();
+    // A provider this site has not set up: the form itself for someone from the portal, 404 for anyone else.
+    expect((await from(signinStartPath("google"), "same-site", `${PORTAL_ORIGIN}/`, {}))!.headers.get("location")).toBe(SIGNIN_DONE);
+    expect((await from(signinStartPath("google"), "same-site", "https://evil.purseragent.com/", {}))!.status).toBe(404);
   });
 
   it("starts from this site's own page, a typed address, or a browser that sends no Fetch Metadata", async () => {
