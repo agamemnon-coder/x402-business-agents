@@ -616,7 +616,7 @@ each invoice (what Purser read, the checks, the timeline, the document), the tra
 CSV, the books (VAT overview per quarter, the journal) and, for owners, settings: people and their single-use passkey
 links, API keys, and the export of everything; and, on its own Connections page (a tab since 21 Nov): every way in or
 out of Purser from `GET /v1/connections`, each with its label and its guide, and links to `/connect-ai` and
-[Connect Purser to anything](integrations/README.md). A new company's first run takes the starter key Purser hands over (a *pilot key* on the page; it can also be typed on the log-in page), makes
+[Connect Purser to anything](integrations/README.md). A new company's first run takes the starter key Purser hands over, makes
 the owner's passkey, shows the inbox address and makes the runner's sync key with the one command to run; the starter
 key can then be revoked from the same screen. The console reads and manages; it never pays: payments are approved on
 the CFO's phone with Face ID, through the runner.

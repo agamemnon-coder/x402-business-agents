@@ -15,6 +15,7 @@ import { consoleCsp } from "../console.js";
 import { MARKS } from "../consoleSignIn.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, TRY_HEADER_LINKS } from "../siteHeader.js";
 import { footer, header } from "../../../src/redesign/ui.js";
+import { PORTAL_ORIGIN } from "../../../src/business/pilotRequest.js";
 import { FOOTER_NAV_CSS } from "../../../src/ui/footerNav.js";
 import { SITE_BASE_CSS, SITE_LAST_CSS, SITE_TOKENS, siteFontFace, tickCss } from "../../../src/ui/siteLook.js";
 import { SIGN_JS } from "../tryPage.js";
@@ -45,8 +46,8 @@ export const COPY = {
   signInLine: "We use your sign-in only to keep one trial per account. Purser keeps a keyed hash of your account's id at Google, Microsoft or GitHub, never your e-mail.",
   signinFailed: "That sign-in didn't finish. Please try again.",
   noProviders: "Sign-in isn't available here. Open purseragent.com/pilot.",
-  closedLine: "Trying your own invoices isn't open yet, so there is nothing to sign in to.",
-  closedNow: "You can try Purser now with a made-up invoice: sign it with your own Face ID and see it paid with test money.",
+  closedLine: "For your own invoices you need a pilot key. Ask for one, and we send it to you.",
+  closedKey: "I have a pilot key",
   closedDemo: "Try the live demo",
   limitHead: "Your limit",
   limitLine: "Purser's agents pay invoices up to this amount alone. Anything above waits for your Face ID.",
@@ -320,10 +321,10 @@ async function go(k){view=k;drawSide(k);main.replaceChildren();
 // Nobody signs in for nothing: while the trial is closed (its switch, or its ticket secret) the page says so instead.
 function step1(){
   main.append(head(C.title,CFG.open?C.lede:C.closedLine));
-  const acts=el('div','acts');acts.style.marginTop='0';
+  const acts=el('div','acts');if(CFG.open)acts.style.marginTop='0';
   if(!CFG.open){side.replaceChildren();
-    const demo=el('a','b big p',C.closedDemo),ask=el('a','b big',C.askPilot);demo.href=CFG.site+'/';ask.href=CFG.site+'/business#pilot';acts.append(demo,ask);
-    main.append(el('p','m',C.closedNow),acts);return}
+    const ask=el('a','b big p',C.askPilot),key=el('a','b big',C.closedKey),demo=el('a','b big',C.closedDemo);ask.href=CFG.site+'/business#pilot';key.href=CFG.cloud+'/#/start';demo.href=CFG.site+'/try/full';acts.append(ask,key,demo);
+    main.append(acts);return}
   if(providers&&providers.length){for(const p of providers){const a=el('a','b big pv',[document.getElementById('pv-'+p).content.cloneNode(true),X('Continue with {n}',{n:CFG.labels[p]})]);a.href='/auth/pilot/'+p+'/start?to=pilot'+(NL?'&lang=nl':'');acts.append(a)}}
   else acts.append(el('p','m',providers?C.noProviders:'…'));
   main.append(acts);if(failed)main.append(note(C.signinFailed,true));main.append(note(C.signInLine));
@@ -571,7 +572,7 @@ const PQ_WORDS: Record<string, string> = {
 export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"): string {
   const nl = lang === "nl", copy = nl ? COPY_NL : COPY, steps = nl ? STEPS_NL : STEPS;
   const pqWords = nl ? Object.fromEntries(Object.entries(PQ_WORDS).map(([k, v]) => [k, nlText(v)])) : PQ_WORDS;
-  const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, rpId: cfg.rpId, open: cfg.open, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
+  const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, cloud: PORTAL_ORIGIN, rpId: cfg.rpId, open: cfg.open, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
   const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__STEP__", () => STEP_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>

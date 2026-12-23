@@ -11,8 +11,8 @@
 // not a sandbox is never listed and answers 404: the operator does not follow a company that works with its own bank.
 import { HELD_STATUSES } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
-import { isDemoTenant } from "./guest/guest.js";
-import { isTryTenant } from "./try/start.js";
+import { DEMO_TENANT, isDemoTenant } from "./guest/guest.js";
+import { TRY_PREFIX, isTryTenant } from "./try/start.js";
 
 export interface KeyProgress {
   id: string; slug: string; name: string; made_at: string;
@@ -53,8 +53,9 @@ export async function keyProgress(sql: Sql, now: Date): Promise<KeyProgress[]> {
         UNION ALL SELECT MAX(g.at) FROM sandbox_generated g WHERE g.tenant_id = t.id
         UNION ALL SELECT MAX(a.ts) FROM audit_rows a WHERE a.tenant_id = t.id AND a.event IN ('proposal.approved', 'proposal.rejected'))) AS last_seen
      FROM tenants t WHERE t.closed_at IS NULL AND EXISTS (SELECT 1 FROM company_modes m WHERE m.tenant_id = t.id AND m.sandbox = 1)
-     ORDER BY t.created_at DESC, t.slug LIMIT ${MAX_COMPANIES}`, [iso, ...held]);
-  return rows.filter((r) => mine(r.id)).map((r) => ({ ...r, key_until: r.started_at ? null : r.key_until }));
+       AND substr(t.id, 1, ${TRY_PREFIX.length}) <> ? AND t.id <> ?
+     ORDER BY t.created_at DESC, t.slug LIMIT ${MAX_COMPANIES}`, [iso, ...held, TRY_PREFIX, DEMO_TENANT]);
+  return rows.map((r) => ({ ...r, key_until: r.started_at ? null : r.key_until }));
 }
 
 export interface KeyStep { at: string; what: string; n: number }

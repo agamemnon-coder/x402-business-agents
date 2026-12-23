@@ -128,11 +128,20 @@ try {
   await again.page.goto(link(0)); await again.page.waitForSelector(".note-bad", { timeout: 15_000 });
   ok(await again.page.locator("#start-name").count() === 0, "a key that was used opens nothing for a second person");
 
+  // Signing out, and leaving the page, forget them too: the next admin at this tab sees none.
+  const backIn = async () => { await A.page.click("#pf-face"); await A.page.waitForSelector("#pk-make", { timeout: 20_000 }); return A.page.content(); };
+  await A.page.click("button.linkish:has-text('Sign out')"); await A.page.waitForSelector("#pf-face");
+  ok(!(await A.page.content()).includes(keys[3]!) && !(await backIn()).includes(keys[3]!), "signed out and in again in the same tab: no key is left");
+  await A.page.selectOption("#pk-n", "1"); await A.page.click("#pk-make"); await A.page.waitForSelector(".pk-list code", { timeout: 20_000 });
+  const extra = await A.page.innerText(".pk-list code");
+  await A.page.evaluate("location.hash='#/log-in'"); await A.page.waitForFunction("!document.querySelector('#pk-make')");
+  await A.page.evaluate("location.hash='#/platform'"); await A.page.waitForSelector("#pf-face");
+  ok(extra.startsWith("pck_") && !(await backIn()).includes(extra), "another page and back: no key is left");
   await A.page.goto(`${ORIGIN}/#/platform`); await A.page.reload();
   await A.page.waitForSelector("#pf-face, #pk-make", { timeout: 20_000 });
   ok(!(await A.page.content()).includes(keys[3]!), "after a reload the keys are gone: shown once"); await A.page.waitForSelector(".pk-row", { timeout: 20_000 }).catch(async () => { await A.page.click("#pf-face"); await A.page.waitForSelector(".pk-row", { timeout: 20_000 }); });
   await A.page.click("#pk-again"); await A.page.waitForTimeout(1500);
-  ok(await A.page.locator(".pk-row:not(.off)").count() === 3 && await A.page.locator(".pk-row.off").count() === 7, "three keys used, seven not");
+  ok(await A.page.locator(".pk-row:not(.off)").count() === 3 && await A.page.locator(".pk-row.off").count() === 8, "three keys used, eight not");
   const rows = await A.page.locator(".pk-row:not(.off)").evaluateAll((ls) => ls.map((l) => l.querySelectorAll(".pk-steps .done").length).sort());
   ok(rows[0] === 2 && rows[1]! >= 3 && rows[2]! >= 3, `each row stands where its person is (${rows.join(", ")} steps done)`);
   const first = A.page.locator(".pk-row", { hasText: "Pilot 01" });

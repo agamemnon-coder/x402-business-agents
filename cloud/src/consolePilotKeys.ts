@@ -54,25 +54,25 @@ const pkSteps=(c)=>[['s1',!!c.started_at,null],['s2',c.invoices>0,c.invoices],['
 const pkOrder=(cs)=>[...cs].sort((a,b)=>(!a.started_at)-(!b.started_at)||(a.started_at?String(b.last_seen||'').localeCompare(String(a.last_seen||'')):a.name.localeCompare(b.name)));
 const PK_IC={key_used:'scan-face',login:'users',made:'file-text',asked:'clock',signed:'scan-face',code_paid:'circle-check',paid:'circle-check',refused:'octagon-x',sign_key:'key-round',api_key:'key-round',reset:'x',note:'mail'};
 function pkCopy(words,text,cls){const b=btn(words,cls||'','copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(text);const l=b.lastChild;b.replaceChildren(ic('circle-check'),document.createTextNode(pkw('copied')));setTimeout(()=>b.replaceChildren(ic('copy'),document.createTextNode(words)),1600)}catch(e){}};return b}
-/** The keys made in this visit of the page, kept in the page only: leaving it forgets them. */
-let PK_MADE=[];
-/** The card that makes them. call(path,body): the admin's call with its step-up; slugs: the companies there are; after(): the lists read again. */
-function pilotKeysCard(call,slugs,after){
+/** The keys made in one sign-in on the operator's page: signing out or leaving it forgets them, also with keys still being made. */
+const pkStore=()=>({list:[],gone:false});
+/** The card that makes them. call(path,body): the admin's call with its step-up; slugs: the companies there are; after(): the lists read again; store: pkStore() of this sign-in. */
+function pilotKeysCard(call,slugs,after,store){
   const n=el('select','field');n.id='pk-n';n.setAttribute('aria-label',pkw('many'));for(const v of [1,3,5,10]){const o=el('option','',String(v));o.value=String(v);if(v===10)o.selected=true;n.append(o)}
   const lang=el('select','field');lang.id='pk-lang';lang.setAttribute('aria-label',pkw('lang'));for(const [v,l] of [['en','English'],['nl','Nederlands']]){const o=el('option','',l);o.value=v;if(v===(NL?'nl':'en'))o.selected=true;lang.append(o)}
   const go=btn(pkw('go'),'primary','key-round');go.id='pk-make';const goText=go.lastChild;n.onchange=()=>{goText.textContent=pkw('go').replace('10',n.value)};
   const said=el('div','pk-said');said.setAttribute('role','status');const list=el('div','');
-  const draw=()=>{if(!PK_MADE.length){list.replaceChildren();return}
-    const all=PK_MADE.map((k)=>k.name+'\n'+pkw('link')+': '+k.link+'\n'+pkw('key')+': '+k.key).join('\n\n');const cp=pkCopy(pkw('copy_all'),all,'primary');cp.id='pk-copy-all';
-    list.replaceChildren(el('div','pk-top',[el('p','',pkw('send')),cp]),el('ol','pk-list',PK_MADE.map((k)=>el('li','',[el('b','',k.name),el('code','idc',k.key),el('span','pk-acts',[pkCopy(pkw('copy_link'),k.link),pkCopy(pkw('copy_key'),k.key)])]))))};
-  go.onclick=async()=>{const want=Number(n.value),next=pkNext([...slugs,...PK_MADE.map((k)=>k.slug)],want,pkRnd),old=PK_MADE;let done=[];go.disabled=n.disabled=lang.disabled=true;
-    try{for(const k of next){said.replaceChildren(note(pkw('making',{n:done.length+1,all:want})));
+  const draw=()=>{if(store.gone||!store.list.length){list.replaceChildren();return}
+    const all=store.list.map((k)=>k.name+'\n'+pkw('link')+': '+k.link+'\n'+pkw('key')+': '+k.key).join('\n\n');const cp=pkCopy(pkw('copy_all'),all,'primary');cp.id='pk-copy-all';
+    list.replaceChildren(el('div','pk-top',[el('p','',pkw('send')),cp]),el('ol','pk-list',store.list.map((k)=>el('li','',[el('b','',k.name),el('code','idc',k.key),el('span','pk-acts',[pkCopy(pkw('copy_link'),k.link),pkCopy(pkw('copy_key'),k.key)])]))))};
+  go.onclick=async()=>{const want=Number(n.value),next=pkNext([...slugs,...store.list.map((k)=>k.slug)],want,pkRnd),old=store.list;let done=[];go.disabled=n.disabled=lang.disabled=true;
+    try{for(const k of next){if(store.gone||!go.isConnected)return;said.replaceChildren(note(pkw('making',{n:done.length+1,all:want})));
         const j=await call('/v1/admin/tenants',{slug:k.slug,name:k.name,owner:{display_name:k.name},language:lang.value,sandbox:true});
         // Address and key ride in the fragment, which a browser never sends; made here from this answer and kept nowhere.
-        done=[...done,{...k,key:j.api_key,link:CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key)+'&l='+lang.value}];PK_MADE=[...done,...old]}
+        done=[...done,{...k,key:j.api_key,link:CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key)+'&l='+lang.value}];if(store.gone)return;store.list=[...done,...old]}
       said.replaceChildren(note(done.length===1?pkw('made1'):pkw('made',{n:done.length}),'ok'))}
     catch(e){said.replaceChildren(note(pkw('stopped',{n:done.length,why:e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message}),'bad'))}
-    finally{go.disabled=n.disabled=lang.disabled=false;draw();if(done.length)await after()}};
+    finally{go.disabled=n.disabled=lang.disabled=false;draw();if(done.length&&!store.gone)await after()}};
   draw();
   return el('div','card pk',[el('div','pk-h',[el('div','',[el('h2','',pkw('h')),el('p','',pkw('p'))]),el('div','pk-go',[n,lang,go])]),said,list])}
 /** The window: each key's steps, and on request what was done there. */

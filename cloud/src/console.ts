@@ -2450,13 +2450,13 @@ function platformView(){
   const sum=(m)=>{const e=Object.entries(m||{});return e.length?e.map(([c,v])=>ma(c,v)).join(' · '):''};
   const lab=(td,l)=>{td.dataset.l=l;return td};
   // The token lives in this closure only: never in storage, gone when the page is left or the person signs out here.
-  let token='';
+  let token='',keys=pkStore();
   // 18 Dec 2026 (the owner: "I am getting tired of this admin key stuff"): Face ID first. The admin key is pasted once,
   // to set up the admin's passkey; after that the passkey alone signs in (POST /v1/admin/signin, cloud/src/adminPasskeys.ts).
   const face=btn(t('cs.pf.face'),'primary','scan-face');face.id='pf-face';let faceIn=false;
   const gateKids=()=>[el('div','pfin',[face]),el('p','fine',t('cs.pf.face_or')),el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status];
   const gate=el('div','pfgate',gateKids());
-  function signOut(){token='';tok.value='';up=null;out.replaceChildren();gate.replaceChildren(...gateKids());face.focus()}
+  function signOut(){keys.gone=true;keys=pkStore();token='';tok.value='';up=null;out.replaceChildren();gate.replaceChildren(...gateKids());face.focus()}
   // Each named admin's own passkey (cloud/src/adminPasskeys.ts): registered once, then a fresh step-up with it for this
   // key, kept in this closure only, like the key. A 403 that asks for one starts its ceremony, once, then asks again.
   let up=null;
@@ -2555,7 +2555,7 @@ function platformView(){
       let far=[];try{far=(await opsCall('/v1/admin/progress')).companies}catch(e){}
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
       const notes=el('div','',fb?[fb]:[]);
-      out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw),progressCard(opsCall,far,redraw)])},
+      out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
         {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};

@@ -666,7 +666,7 @@ describe("the page while the trial is closed", () => {
   it("closed: it says so, offers the demo and a pilot, and nobody signs in for nothing; a sign-in that brought no ticket is said", () => {
     const js = pilotPage("n", { rpId: "localhost", open: false }), step = js.slice(js.indexOf("function step1()"), js.indexOf("function step2()"));
     const closed = step.slice(step.indexOf("if(!CFG.open)"), step.indexOf("return}"));
-    expect(closed).toContain("C.closedDemo"); expect(closed).toContain("/business#pilot"); expect(closed).not.toContain("/auth/pilot/");
+    expect(closed).toContain("C.closedDemo"); expect(closed).toContain("CFG.cloud+'/#/start'"); expect(closed).toContain("/try/full"); expect(closed).toContain("/business#pilot"); expect(closed).not.toContain("/auth/pilot/");
     expect(step.indexOf("/auth/pilot/")).toBeGreaterThan(step.indexOf("return}"));
     expect(js).toContain("if(location.hash==='#signed-in'){failed=");
   });

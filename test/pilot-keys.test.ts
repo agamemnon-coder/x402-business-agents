@@ -72,6 +72,17 @@ describe("the operator's progress window", () => {
     for (const w of [...Object.values(AUDIT_STEPS), ...Object.values(SECURITY_STEPS)]) expect(STEP_WORDS).toContain(w);
   });
 
+  it("two hundred newer trials do not push the pilot keys off the list", async () => {
+    for (let i = 0; i < 205; i++) {
+      const id = `t_try_${i.toString(16).padStart(16, "0")}`;
+      await c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at) VALUES (?, ?, 'Trial', '2099-01-01T00:00:00.000Z')", [id, `try-${i}`]);
+      await c.env.sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, set_at, set_by) VALUES (?, 'main', 1, '2099-01-01T00:00:00.000Z', 'test')", [id]);
+    }
+    const ids = ((await list()).json.companies as P[]).map((x) => x.id);
+    expect(ids).toEqual(expect.arrayContaining([A.id, unused]));
+    expect(ids.some((id) => id.startsWith("t_try_"))).toBe(false);
+  });
+
   it("never lists or opens a company that is not a sandbox, one that does not exist, or a closed one", async () => {
     expect(await of(B.id)).toBeUndefined();
     for (const id of [B.id, "t_nobodyhere", "x' OR 1=1"]) expect((await c.req("GET", `/v1/admin/progress/${encodeURIComponent(id)}`, { key: ADMIN_TOKEN })).status, id).toBe(404);
