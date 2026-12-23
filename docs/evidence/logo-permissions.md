@@ -65,6 +65,6 @@ links the hub that gives it (docs/integrations/README.md).
 
 The owner asked for a line "Works with" with the logos and names of what Purser connects to, one at a time, and for every
 AI to be in it. The files are the ones recorded above (ChatGPT, Gemini, Cursor, VS Code, MCP, Moneybird, Claude, Airwallex,
-Alta), each unchanged on a white tile; Visa stays text. The line says that Purser works with them, never "partner",
-"certified" or "endorsed", and links to the Connections page, which says for each one whether it ran live. The three
+Alta), each unchanged on a white tile; Visa stays text. The line says that Purser works with them and nothing more (no
+partnership, no approval by them), and links to the Connections page, which says for each one whether it ran live. The three
 sign-in marks (Google, Microsoft, GitHub) stand on their own "Continue with" buttons, as each provider's guidance asks.
